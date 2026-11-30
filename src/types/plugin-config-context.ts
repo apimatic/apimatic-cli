@@ -189,11 +189,17 @@ export class PluginConfigContext {
     return state.state === 'parsed' && namesNoLanguage(state.document);
   }
 
-  // Merged against `languages` alone, as `addMetadataIfMissing` is against `plugin`.
+  // Merged against `languages` alone, as `addMetadataIfMissing` is against `plugin`. With none, the
+  // block is left out: the portal builds without SDKs from a missing block and refuses an empty one.
   public async addLanguagesIfMissing(languages: readonly Language[]): Promise<Result<void, PluginConfigWriteFailure>> {
-    const merged = await this.configContext.merge(['languages'], (document) =>
-      namesNoLanguage(document) ? document.with('languages', recorded(document, languages, keepsRecord)) : document
-    );
+    const merged = await this.configContext.merge(['languages'], (document) => {
+      if (!namesNoLanguage(document)) {
+        return document;
+      }
+      return languages.length === 0
+        ? document.without('languages')
+        : document.with('languages', recorded(document, languages, keepsRecord));
+    });
     return merged.map(() => undefined);
   }
 

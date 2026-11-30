@@ -460,6 +460,15 @@ describe('PluginConfigContext', () => {
       expect((await context.addLanguagesIfMissing([Language.CSHARP])).isOk()).to.be.true;
       expect(writtenDocument().languages).to.deep.equal({ csharp: {} });
     });
+
+    // The portal refuses an empty block, and builds without SDKs from a missing one.
+    it('leaves the block out when no language is chosen, removing an empty one', async () => {
+      withConfig({ portal: {}, languages: {} });
+
+      expect((await context.addLanguagesIfMissing([])).isOk()).to.be.true;
+
+      expect(writtenDocument()).to.deep.equal({ portal: {} });
+    });
   });
 
   describe('the state a write hands back', () => {

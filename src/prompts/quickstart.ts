@@ -238,25 +238,28 @@ Let's get started!`);
   }
 
   // Everything is checked: a first portal covering every language it can is the answer one Enter gives.
-  public async selectLanguages(): Promise<Language[] | undefined> {
-    const selected = await multiselect<Language>({
-      message: 'Which languages should your portal include?',
-      options: AVAILABLE_LANGUAGES.map((language) => ({ value: language, label: languageLabel(language) })),
-      initialValues: [...AVAILABLE_LANGUAGES],
-      required: false
-    });
-
-    if (isCancel(selected)) {
-      return undefined;
+  public async selectLanguages(withoutSdksOffered: boolean): Promise<Language[] | undefined> {
+    if (!withoutSdksOffered) {
+      log.info(
+        `${f.var(APIMATIC_CONFIG_FILE_NAME)} has a ${f.var('plugin')} block, and a context plugin is built from ` +
+          `SDK languages, so pick at least one. To build a portal without SDKs, remove ${f.var('plugin')} and run ` +
+          `the quickstart again.`
+      );
     }
-
     log.message(f.hint(`${UPCOMING_LANGUAGES.map(languageLabel).join(', ')} are coming soon`));
 
-    return selected;
+    const question = 'Which SDK languages should your portal include?';
+    const selected = await multiselect<Language>({
+      message: withoutSdksOffered ? `${question} Untick them all for a portal without SDKs.` : question,
+      options: AVAILABLE_LANGUAGES.map((language) => ({ value: language, label: languageLabel(language) })),
+      initialValues: [...AVAILABLE_LANGUAGES],
+      required: !withoutSdksOffered
+    });
+    return isCancel(selected) ? undefined : selected;
   }
 
-  public noLanguagesSelected() {
-    log.warn('No languages selected. Exiting without building a portal.');
+  public languageSelectionCancelled() {
+    log.warn('No languages were chosen. Exiting without building a portal.');
   }
 
   public configNotWritten(failure: PluginConfigWriteFailure, sourceDirectory: DirectoryPath) {

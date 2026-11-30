@@ -112,22 +112,28 @@ export class QuickstartAction {
       this.prompts.scaffoldFailed(adopted.error, sourceDirectory);
       return ActionResult.failed();
     }
+    // Asked before the plugin block is written, since a portal without SDKs gets none.
     const pluginConfig = project.pluginConfig();
-    const pluginAdded = await pluginConfig.addMetadataIfMissing(PLACEHOLDER_METADATA);
-    if (pluginAdded.isErr()) {
-      this.prompts.configNotWritten(pluginAdded.error, sourceDirectory);
-      return ActionResult.failed();
-    }
-
-    if (await pluginConfig.languagesMissing()) {
-      const languages = await this.prompts.selectLanguages();
-      if (!languages?.length) {
-        this.prompts.noLanguagesSelected();
+    let namesLanguages = !(await pluginConfig.languagesMissing());
+    if (!namesLanguages) {
+      // A plugin the project bundles is built from the languages, so the preview would refuse it with none.
+      const languages = await this.prompts.selectLanguages(!(await portalSource.bundlesPlugin()));
+      if (languages === undefined) {
+        this.prompts.languageSelectionCancelled();
         return ActionResult.cancelled();
       }
       const languagesAdded = await pluginConfig.addLanguagesIfMissing(languages);
       if (languagesAdded.isErr()) {
         this.prompts.configNotWritten(languagesAdded.error, sourceDirectory);
+        return ActionResult.failed();
+      }
+      namesLanguages = languages.length > 0;
+    }
+
+    if (namesLanguages) {
+      const pluginAdded = await pluginConfig.addMetadataIfMissing(PLACEHOLDER_METADATA);
+      if (pluginAdded.isErr()) {
+        this.prompts.configNotWritten(pluginAdded.error, sourceDirectory);
         return ActionResult.failed();
       }
     }
@@ -208,20 +214,23 @@ export class QuickstartAction {
       return ActionResult.failed();
     }
 
-    const selection = await this.prompts.selectLanguages();
-    if (!selection?.length) {
-      this.prompts.noLanguagesSelected();
+    // Nothing has written a plugin block yet, so a portal without SDKs is always on offer.
+    const selection = await this.prompts.selectLanguages(true);
+    if (selection === undefined) {
+      this.prompts.languageSelectionCancelled();
       return ActionResult.cancelled();
     }
 
-    const pluginConfig = project.pluginConfig();
-    const languagesRecorded = await pluginConfig.recordLanguages(selection);
-    const pluginConfigRecorded = languagesRecorded.isErr()
-      ? languagesRecorded
-      : await pluginConfig.upsertMetadata(PLACEHOLDER_METADATA);
-    if (pluginConfigRecorded.isErr()) {
-      this.prompts.configNotWritten(pluginConfigRecorded.error, sourceDirectory);
-      return ActionResult.failed();
+    if (selection.length > 0) {
+      const pluginConfig = project.pluginConfig();
+      const languagesRecorded = await pluginConfig.recordLanguages(selection);
+      const pluginConfigRecorded = languagesRecorded.isErr()
+        ? languagesRecorded
+        : await pluginConfig.upsertMetadata(PLACEHOLDER_METADATA);
+      if (pluginConfigRecorded.isErr()) {
+        this.prompts.configNotWritten(pluginConfigRecorded.error, sourceDirectory);
+        return ActionResult.failed();
+      }
     }
     return await this.completeProject(project, projectDirectory, scaffolded.value);
   }

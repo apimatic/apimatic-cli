@@ -355,6 +355,17 @@ export class PortalSourceContext {
     return ok({ config: config.value, generatedPages: GeneratedPages.of(languages.value, plugin) });
   }
 
+  /** Whether a build would bundle a plugin, which the server builds from the SDK languages; false for a file it cannot read. */
+  public async bundlesPlugin(): Promise<boolean> {
+    const document = await this.readConfigDocument();
+    if (document.isErr()) {
+      return false;
+    }
+    // The site's name plays no part in the answer, so the placeholder stands in for the one the specifications suggest.
+    const config = PortalConfig.fromBlock(document.value.portal(), PLACEHOLDER_SITE);
+    return config.isOk() && PortalSourceContext.pluginSource(config.value, document.value)?.kind === 'bundled';
+  }
+
   /** A hosted plugin is installed from its address, whatever the block says; otherwise the block's is bundled. */
   private static pluginSource(config: PortalConfig, document: ApimaticConfigDocument): PluginSource | null {
     const url = config.pluginUrl();

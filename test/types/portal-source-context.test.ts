@@ -1632,6 +1632,23 @@ describe('PortalSourceContext', () => {
       expect(generated(reloaded)).to.deep.equal(['sdks/index.mdx', 'sdks/csharp.mdx', 'context-plugin/index.mdx']);
     });
 
+    describe('whether a build bundles a plugin', () => {
+      const bundles = () => new PortalSourceContext(new DirectoryPath(root)).bundlesPlugin();
+
+      it('is yes for a plugin block, which the server builds', async () => {
+        writeFile({ portal: {}, plugin: {} });
+        expect(await bundles()).to.be.true;
+      });
+
+      it('is no for a plugin hosted elsewhere, block or not, and with no block at all', async () => {
+        writeFile({ portal: { pluginUrl: 'https://plugins.acme.test/calc.zip' }, plugin: {} });
+        expect(await bundles()).to.be.false;
+
+        writeFile({ portal: {} });
+        expect(await bundles()).to.be.false;
+      });
+    });
+
     describe('with no languages block', () => {
       const BUNDLED_PLUGIN_WITHOUT_LANGUAGES =
         `'plugin' builds a context plugin from the project's SDK languages, and apimatic.json has no ` +
