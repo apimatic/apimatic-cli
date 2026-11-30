@@ -1,7 +1,13 @@
 import { ok, Result, ResultAsync } from 'neverthrow';
 import { ApimaticConfigContext, ApimaticConfigWriteFailure } from './apimatic-config-context.js';
 import { ApimaticConfigDocument, ConfigBlockName, findingClause } from './apimatic-config/document.js';
-import { isPublished, languagesOf, PluginLanguageEntry, PluginLanguages } from './apimatic-config/languages-block.js';
+import {
+  isPublished,
+  languagesOf,
+  namesNone,
+  PluginLanguageEntry,
+  PluginLanguages
+} from './apimatic-config/languages-block.js';
 import { DirectoryPath } from './file/directoryPath.js';
 import { FilePath } from './file/filePath.js';
 import {
@@ -11,7 +17,6 @@ import {
   PluginIdentityData,
   PluginMetadata
 } from './plugin/plugin-config.js';
-import { PortalLanguages } from './portal/portal-languages.js';
 import { SemVersion } from './publish/version.js';
 import { isAvailableLanguage, Language } from './sdk/generate.js';
 
@@ -121,7 +126,7 @@ const keepsRecord = (language: string, entry: PluginLanguageEntry<Language> | un
 const isUnavailableLanguage = (language: string): boolean => !isAvailableLanguage(language);
 
 const namesNoLanguage = (document: ApimaticConfigDocument): boolean =>
-  PortalLanguages.namesNone(document.languages(), document.findingsFor('languages'));
+  namesNone(document.languages(), document.findingsFor('languages'));
 
 const withMetadata = (
   document: ApimaticConfigDocument,

@@ -1,6 +1,6 @@
 import { err, ok, Result } from 'neverthrow';
 import { ConfigFinding, findingSentences } from '../apimatic-config/document.js';
-import { LANGUAGES_EXAMPLE } from '../apimatic-config/languages-block.js';
+import { LANGUAGES_EXAMPLE, namesNone } from '../apimatic-config/languages-block.js';
 import { Language, PORTAL_LANGUAGES } from '../sdk/generate.js';
 import { quotedList } from './config/fields.js';
 import { PortalSdk } from './portal-sdk.js';
@@ -30,7 +30,7 @@ export class PortalLanguages {
   ): Result<PortalLanguages, string[]> {
     const errors = findingSentences(findings);
     const entries = Object.entries(block ?? {});
-    if (PortalLanguages.namesNone(block, findings)) {
+    if (namesNone(block, findings)) {
       errors.push(REQUIRED);
     }
     for (const [key] of entries.filter(([key]) => !SUPPORTED_LANGUAGES.includes(key))) {
@@ -44,11 +44,6 @@ export class PortalLanguages {
       return err(errors);
     }
     return ok(new PortalLanguages(entries.map(([key, entry]) => PortalSdk.fromEntry(key as Language, entry))));
-  }
-
-  /** False for a block of the wrong shape, which `findings` reports instead. */
-  public static namesNone(block: Record<string, unknown> | undefined, findings: readonly ConfigFinding[]): boolean {
-    return Object.keys(block ?? {}).length === 0 && findings.length === 0;
   }
 
   /** In the order the block lists them. */
