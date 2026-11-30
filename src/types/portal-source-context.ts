@@ -5,6 +5,7 @@ import { errorMessage } from '../utils/error-utils.js';
 import { isJsonObject } from '../utils/json-utils.js';
 import { ApimaticConfigContext } from './apimatic-config-context.js';
 import { APIMATIC_CONFIG_FILE_NAME, ApimaticConfigDocument, findingSentences } from './apimatic-config/document.js';
+import { LANGUAGES_EXAMPLE } from './apimatic-config/languages-block.js';
 import { Directory } from './file/directory.js';
 import { DirectoryPath } from './file/directoryPath.js';
 import { FileName } from './file/fileName.js';
@@ -45,6 +46,10 @@ import { SpecContext } from './spec-context.js';
 import { TRANSFORMATIONS_DIRECTORY_NAME, transformedFileName } from './transform-context.js';
 
 const METADATA_FILE = new FileName(METADATA_FILE_NAME);
+
+const BUNDLED_PLUGIN_WITHOUT_LANGUAGES =
+  `'plugin' builds a context plugin from the project's SDK languages, and ${APIMATIC_CONFIG_FILE_NAME} has no ` +
+  `'languages' block. Add one, for example ${LANGUAGES_EXAMPLE}, or remove 'plugin' to build a portal without SDKs.`;
 
 const definitionNames = (fileNames: FileName[]): FileName[] =>
   fileNames.filter((name) => !name.isEqual(METADATA_FILE) && !name.isHidden());
@@ -324,9 +329,10 @@ export class PortalSourceContext {
 
   /**
    * The root and the `languages` block are this command's to judge as well, since the portal
-   * documents the project's SDK languages. The `plugin` block is the plugin commands' to judge,
-   * so it never fails a build and nothing in it is read: an object gets the context plugin page
-   * whatever it holds, and anything else counts as no block.
+   * documents the project's SDK languages. What the `plugin` block holds is the plugin commands'
+   * to judge, so nothing in it is read: an object gets the context plugin page, and anything else
+   * counts as no block. A bundled plugin with no languages fails the build, as the server could
+   * not build it.
    */
   private static parseSettings(
     document: ApimaticConfigDocument,
@@ -335,18 +341,18 @@ export class PortalSourceContext {
     const block = document.portal();
     const config = PortalConfig.fromBlock(block, suggested);
     const languages = PortalLanguages.fromBlock(document.languages(), document.findingsFor('languages'));
+    const plugin = config.isOk() ? PortalSourceContext.pluginSource(config.value, document) : null;
+    const unbuildablePlugin = plugin?.kind === 'bundled' && languages.isOk() && languages.value.listed().length === 0;
     const errors = [
       ...findingSentences(document.findingsFor('root')),
       ...(config.isErr() ? config.error : []),
-      ...(languages.isErr() ? languages.error : [])
+      ...(languages.isErr() ? languages.error : []),
+      ...(unbuildablePlugin ? [BUNDLED_PLUGIN_WITHOUT_LANGUAGES] : [])
     ];
     if (config.isErr() || languages.isErr() || errors.length > 0) {
       return err({ kind: 'invalidConfig', errors, missingPortal: block === undefined });
     }
-    return ok({
-      config: config.value,
-      generatedPages: GeneratedPages.of(languages.value, PortalSourceContext.pluginSource(config.value, document))
-    });
+    return ok({ config: config.value, generatedPages: GeneratedPages.of(languages.value, plugin) });
   }
 
   /** A hosted plugin is installed from its address, whatever the block says; otherwise the block's is bundled. */
@@ -376,8 +382,8 @@ export class PortalSourceContext {
   }
 
   /**
-   * Writes everything `portal generate` and `portal serve` need but the `languages` block,
-   * which the user adds by hand until the wizard asks for it. Every fault is reported rather
+   * Writes everything `portal generate` and `portal serve` need; the SDK languages are the
+   * wizard's to record, since a portal builds without them. Every fault is reported rather
    * than thrown, the file service's included: the caller is a wizard that has asked its
    * questions already. Answers with the `apimatic.json` it wrote.
    */

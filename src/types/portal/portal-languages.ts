@@ -9,16 +9,14 @@ const KNOWN_LANGUAGES: readonly string[] = Object.values(Language);
 
 const SUPPORTED_LANGUAGES: readonly string[] = PORTAL_LANGUAGES;
 
-// Written out in full so the one-line fix is in the message: nothing in the portal's own
-// commands writes this block yet.
-const REQUIRED =
-  `'languages' must name at least one SDK language, for example ${LANGUAGES_EXAMPLE}. ` +
-  `It is the project's one list of SDK languages, which the plugin commands read too, and ` +
-  `'apimatic sdk publish' adds to it.`;
+const NAMES_NONE =
+  `'languages' names no SDK language. Add one, for example ${LANGUAGES_EXAMPLE}, ` +
+  `or remove 'languages' to build a portal without SDKs.`;
 
 /**
- * Read from the top-level `languages` block the plugin commands share. An entry without a
- * `publishing` record counts: it is a language the project wants and has not published yet.
+ * Read from the top-level `languages` block the plugin commands share; a portal without the block
+ * has no SDKs. An entry without a `publishing` record counts: it is a language the project wants
+ * and has not published yet.
  */
 export class PortalLanguages {
   private constructor(private readonly sdks: readonly PortalSdk[]) {}
@@ -30,8 +28,9 @@ export class PortalLanguages {
   ): Result<PortalLanguages, string[]> {
     const errors = findingSentences(findings);
     const entries = Object.entries(block ?? {});
-    if (namesNone(block, findings)) {
-      errors.push(REQUIRED);
+    // Leaving the block out chooses no SDKs; an empty one is more likely a mistake.
+    if (block !== undefined && namesNone(block, findings)) {
+      errors.push(NAMES_NONE);
     }
     for (const [key] of entries.filter(([key]) => !SUPPORTED_LANGUAGES.includes(key))) {
       errors.push(

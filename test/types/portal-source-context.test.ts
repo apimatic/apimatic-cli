@@ -47,8 +47,6 @@ describe('PortalSourceContext', () => {
   /** A configuration holding the given portal block and the smallest languages block. */
   const writeConfig = (portal: object) => write('apimatic.json', JSON.stringify({ portal, languages: LANGUAGES }));
 
-  const REQUIRED_LANGUAGES = /^'languages' must name at least one SDK language/;
-
   const resolve = () => new PortalSourceContext(new DirectoryPath(root)).resolve({ analytics: true });
 
   /** The ignored navigation files as the warning names them, relative to the source directory. */
@@ -172,17 +170,26 @@ describe('PortalSourceContext', () => {
       });
     });
 
-    it('requires a languages block, and lists it with the portal errors', async () => {
-      write('apimatic.json', JSON.stringify({ portal: { site: { name: '' } } }));
+    it('builds without a languages block, as a portal without SDKs', async () => {
+      write('apimatic.json', JSON.stringify({ portal: {} }));
       write('spec/api.json', OPENAPI);
 
-      const problem = (await resolve())._unsafeUnwrapErr();
+      expect((await resolve())._unsafeUnwrap().generatedPages.pages()).to.be.empty;
+    });
 
-      expect(problem.kind).to.equal('invalidConfig');
-      const errors = problem.kind === 'invalidConfig' ? problem.errors : [];
-      expect(errors).to.have.lengthOf(2);
-      expect(errors[0]).to.equal("'portal.site.name' must be a non-empty string.");
-      expect(errors[1]).to.match(REQUIRED_LANGUAGES);
+    it('refuses an empty languages block, and lists it with the portal errors', async () => {
+      write('apimatic.json', JSON.stringify({ portal: { site: { name: '' } }, languages: {} }));
+      write('spec/api.json', OPENAPI);
+
+      expect((await resolve())._unsafeUnwrapErr()).to.deep.equal({
+        kind: 'invalidConfig',
+        errors: [
+          "'portal.site.name' must be a non-empty string.",
+          `'languages' names no SDK language. Add one, for example "languages": { "typescript": {} }, ` +
+            `or remove 'languages' to build a portal without SDKs.`
+        ],
+        missingPortal: false
+      });
     });
 
     it('reports a missing portal block as the one thing wrong, whatever else the file holds', async () => {
@@ -1624,6 +1631,47 @@ describe('PortalSourceContext', () => {
 
       expect(generated(reloaded)).to.deep.equal(['sdks/index.mdx', 'sdks/csharp.mdx', 'context-plugin/index.mdx']);
     });
+
+    describe('with no languages block', () => {
+      const BUNDLED_PLUGIN_WITHOUT_LANGUAGES =
+        `'plugin' builds a context plugin from the project's SDK languages, and apimatic.json has no ` +
+        `'languages' block. Add one, for example "languages": { "typescript": {} }, or remove 'plugin' to ` +
+        `build a portal without SDKs.`;
+
+      // The server builds the plugin from the languages, so it could not build this one.
+      it('refuses a plugin block, saying how to go either way', async () => {
+        writeFile({ portal: {}, plugin: {} });
+
+        expect((await resolve())._unsafeUnwrapErr()).to.deep.equal({
+          kind: 'invalidConfig',
+          errors: [BUNDLED_PLUGIN_WITHOUT_LANGUAGES],
+          missingPortal: false
+        });
+      });
+
+      it('refuses a plugin block added while portal serve runs', async () => {
+        writeFile({ portal: { site: { name: 'Calc' } }, plugin: {} });
+
+        const reloaded = await new PortalSourceContext(new DirectoryPath(root)).resolveSettings(null, {
+          analytics: true
+        });
+
+        expect(reloaded._unsafeUnwrapErr()).to.deep.equal({
+          kind: 'invalidConfig',
+          errors: [BUNDLED_PLUGIN_WITHOUT_LANGUAGES],
+          missingPortal: false
+        });
+      });
+
+      // A plugin built elsewhere needs nothing from this project's languages.
+      it('carries only the context plugin page for a pluginUrl, with or without a plugin block', async () => {
+        writeFile({ portal: { pluginUrl: 'https://plugins.acme.test/calc.zip' } });
+        expect(generated((await resolve())._unsafeUnwrap())).to.deep.equal(['context-plugin/index.mdx']);
+
+        writeFile({ portal: { pluginUrl: 'https://plugins.acme.test/calc.zip' }, plugin: {} });
+        expect(generated((await resolve())._unsafeUnwrap())).to.deep.equal(['context-plugin/index.mdx']);
+      });
+    });
   });
 
   describe('the addresses the generated pages are served at', () => {
@@ -2672,11 +2720,6 @@ describe('PortalSourceContext', () => {
     const read = (relative: string) => fs.readFileSync(path.join(source.toString(), relative), 'utf8');
 
     /** What the user adds by hand before the portal builds: nothing in quickstart writes it yet. */
-    const addLanguages = () => {
-      const file = path.join(source.toString(), 'apimatic.json');
-      fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), languages: LANGUAGES }));
-    };
-
     const frontMatterOf = (markdown: string): Record<string, unknown> => {
       const match = /^---\r?\n([\s\S]*?)\r?\n---/.exec(markdown);
       expect(match, `no front matter in:\n${markdown}`).to.not.be.null;
@@ -2687,12 +2730,8 @@ describe('PortalSourceContext', () => {
       source = new DirectoryPath(root).join('project').join('src');
     });
 
-    it('writes a source directory it accepts itself, once a language is named', async () => {
+    it('writes a source directory it accepts itself, as a portal without SDKs', async () => {
       await scaffold(writeSpec({ title: 'Petstore', version: '1' }));
-
-      const unnamed = (await new PortalSourceContext(source).resolve({ analytics: true }))._unsafeUnwrapErr();
-      expect(unnamed.kind === 'invalidConfig' ? unnamed.errors : []).to.have.lengthOf(1);
-      addLanguages();
 
       const resolved = (await new PortalSourceContext(source).resolve({ analytics: true }))._unsafeUnwrap();
       expect(resolved.config.siteTitle()).to.equal('Petstore');
@@ -2704,8 +2743,8 @@ describe('PortalSourceContext', () => {
       await scaffold(writeSpec({ title: 'Petstore', version: '1', description: 'All the pets.' }));
 
       const written = JSON.parse(read('apimatic.json'));
-      // The schema first, where an editor looks for it, and no `languages` block: nothing in
-      // the wizard asks for the project's languages yet.
+      // The schema first, where an editor looks for it, and no `languages` block: the wizard
+      // records the languages apart.
       expect(Object.keys(written)).to.deep.equal(['$schema', 'schemaVersion', 'portal']);
       expect(written.$schema).to.equal(APIMATIC_SCHEMA_URL);
       expect(written.schemaVersion).to.equal(1);
@@ -2718,10 +2757,9 @@ describe('PortalSourceContext', () => {
     // block written by hand. The two have to make the same portal.
     it('writes a block that resolves to the portal an empty block makes', async () => {
       await scaffold(writeSpec({ title: 'Petstore', version: '1', description: 'All the pets.' }));
-      addLanguages();
       const scaffolded = (await new PortalSourceContext(source).resolve({ analytics: true }))._unsafeUnwrap().config;
 
-      write('project/src/apimatic.json', JSON.stringify({ portal: {}, languages: LANGUAGES }));
+      write('project/src/apimatic.json', JSON.stringify({ portal: {} }));
       const empty = (await new PortalSourceContext(source).resolve({ analytics: true }))._unsafeUnwrap().config;
 
       expect(scaffolded.toJSON()).to.deep.equal(empty.toJSON());
@@ -2757,7 +2795,6 @@ describe('PortalSourceContext', () => {
     // `meta.json`, which the CLI would not remark on and the sidebar would not honour.
     it('writes a navigation file the build reads, and nothing it ignores', async () => {
       await scaffold(writeSpec({ title: 'Petstore', version: '1' }));
-      addLanguages();
 
       const contentFiles = fs.readdirSync(path.join(source.toString(), 'content')).sort();
       const scaffolded = (await new PortalSourceContext(source).resolve({ analytics: true }))._unsafeUnwrap();
