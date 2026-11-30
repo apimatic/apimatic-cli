@@ -1,0 +1,240 @@
+**Repo:** [apimatic/apimatic-cli](https://github.com/apimatic/apimatic-cli). Line references are at `dev` [`bab883c9`](https://github.com/apimatic/apimatic-cli/commit/bab883c914839d2cac2e95c4c5933b33dd31d15b).
+**Status:** implementation plan, updated 2026-11-30. Nothing is implemented. Every decision and open question is settled: D1 to D11 in review on 2026-11-27 (D1 with a change: an empty `languages` block stays an error), then D12, D13 and Q3 to Q6 in the answers of 2026-11-30. Section 9 says where each review point landed, and section 10 does the same for each answer. Ready to implement.
+
+This builds on the requirement write-up *"Changes for an HTTP-only portal"*, written against `dc266c72` on `sohail/subpath-external-own-files`. That branch merged into `dev` as apimatic/apimatic-cli#486 (`bab883c9`), and every file this plan touches is identical at the two commits, so the write-up's line numbers hold on `dev`.
+
+## 1. Goal and scope
+
+An HTTP-only portal is one whose `apimatic.json` has no `languages` block. It has the API reference with its cURL tab and playground, the user's own pages, and nothing else: no SDKs tab, no SDK samples, no downloads.
+
+```jsonc
+// Accepted today: cURL + SDK tabs
+{ "portal": { "site": { "name": "Acme API" } }, "languages": { "typescript": {} } }
+
+// HTTP-only: refused today with "'languages' must name at least one SDK language…"
+{ "portal": { "site": { "name": "Acme API" } } }
+
+// Refused today and after this change: an empty block names nothing (D1)
+{ "portal": { "site": { "name": "Acme API" } }, "languages": {} }
+```
+
+The cURL tab needs nothing from the server. [`usage-tabs.tsx:34`](https://github.com/apimatic/apimatic-cli/blob/bab883c9/portal-template/src/components/usage-tabs.tsx#L33-L40) puts it first and appends SDK samples after it, so with no samples it stands alone. No `http` key is added to the config.
+
+"HTTP-only" is this plan's own term. The CLI and the template use it nowhere, and it can be read as "not HTTPS", so every message a user sees says "a portal without SDKs" instead.
+
+**In scope:** apimatic-cli only, `portal-pages/` included.
+**Out of scope:** codegen-v2 (never called for an HTTP-only portal, per D3) and `portal-template/` (no change; the e2e build in step 3 confirms it). The browser suite in apimatic/v4-test-automation gets an HTTP-only build of its own, outside the CLI PR (section 4).
+
+## 2. Decisions
+
+### Confirmed in review, 2026-11-27
+
+D1 to D4 came from the requirement write-up as recommendations; they are confirmed here, D1 with a change.
+
+- [x] **D1 (changed). A missing `languages` block means HTTP-only to the portal commands. `"languages": {}` is a validation error**, as it is today: an empty block names nothing, and is more likely a mistake than a choice. The draft treated both as HTTP-only.
+- [x] **D2.** No `http` key. `languages` stays the project's one list of SDK languages, shared with `sdk publish` and the plugin commands. Accepted with it: `sdk publish` and `plugin generate` write to that block, so either one turns an HTTP-only portal into an SDK portal on its next build.
+- [x] **D3.** When nothing the portal shows needs the server (no languages and no bundled plugin), the CLI skips the zip and the `/portal-artifacts` call. codegen-v2 stays as it is. Accepted with it: an HTTP-only build still needs sign-in and the on-prem portal entitlement, and codegen-v2 records no tracking event for it (Q1). Because D4 refuses a bundled plugin with no languages first, the check comes down to "no languages" (3.3).
+- [x] **D4.** A bundled plugin (a `plugin` block, no `portal.pluginUrl`) with no languages is refused when the source is read, because codegen-v2 cannot build a plugin from no languages. Accepted with it: a project the quickstart made carries a placeholder `plugin` block, so going HTTP-only by hand means removing both `languages` and `plugin`, which the D4 message says. The quickstart must not end in this refusal: D7 and D12 see to it.
+- [x] **D5. Hosted plugin with no languages: build the page and drop the "Supported languages" heading.** The CLI cannot know a hosted plugin's languages, since the plugin is built elsewhere, so an empty list means "nothing to show" rather than an error. Refusing would block a setup that can be legitimate: SDK docs hosted elsewhere, plugin linked from here.
+- [x] **D6. Quickstart: an empty selection builds an HTTP-only portal**, and the prompt says so before the question is answered (3.7). Cancelling (Ctrl+C) still cancels. Today both reach `!languages?.length` and cancel ([`quickstart.ts:124`](https://github.com/apimatic/apimatic-cli/blob/bab883c9/src/actions/quickstart.ts#L122-L127), [`:212`](https://github.com/apimatic/apimatic-cli/blob/bab883c9/src/actions/quickstart.ts#L211-L215)), so the two have to be told apart.
+- [x] **D7. Quickstart writes no `plugin` block for an HTTP-only answer.** The quickstart always writes a placeholder `plugin` block ([`:116`](https://github.com/apimatic/apimatic-cli/blob/bab883c9/src/actions/quickstart.ts#L116), [`:221`](https://github.com/apimatic/apimatic-cli/blob/bab883c9/src/actions/quickstart.ts#L221)), and its last step runs `portal serve` itself ([`:243`](https://github.com/apimatic/apimatic-cli/blob/bab883c9/src/actions/quickstart.ts#L243)). Without this change, D4 refuses the project the quickstart just made and the quickstart fails on its own last step. In the adopt flow, the language question moves ahead of `addMetadataIfMissing`, so the answer is known before the block is written.
+- [x] **D8 (replaced, follows from the changed D1). Quickstart writes no `languages` block for an HTTP-only answer, and `languagesMissing()` stays as it is.** The draft wrote `"languages": {}` to mark the choice, which D1 now refuses. An empty block already in the file has to go too, or the quickstart's own serve step refuses the project. With nothing in the file to mark the choice, re-running the quickstart on an HTTP-only project asks the language question again: see Q4.
+- [x] **D9. One info line when a build goes HTTP-only.** Because of D1, a forgotten `languages` block now builds without complaint instead of failing. The line *"No SDK languages in apimatic.json: building a portal without SDKs."* costs nothing and catches the mistake. It is shown once per build or serve, not on every config reload. Reworded on 2026-11-30 from "building an HTTP-only portal", so that no message uses the term (answer 7).
+- [x] **D10. `namesNone` moves from `PortalLanguages` to `languages-block.ts`.** [`plugin-config-context.ts:124`](https://github.com/apimatic/apimatic-cli/blob/bab883c9/src/types/plugin-config-context.ts#L123-L124) calls it, and under the changed D1 the portal's empty-block check may call it too, so it belongs beside `languagesOf` rather than on a portal class.
+- [x] **D11. The comment at [`portal-source-context.ts:326-330`](https://github.com/apimatic/apimatic-cli/blob/bab883c9/src/types/portal-source-context.ts#L325-L330) is rewritten.** It says the `plugin` block "never fails a build", which D4 makes untrue. The other comments this change makes untrue are listed in 3.8.
+
+### Proposed in answer to the review on 2026-11-27, confirmed on 2026-11-30
+
+- [x] **D12. The quickstart offers no HTTP-only answer to a project that bundles a plugin** (review point 2). D7 keeps the quickstart from writing a `plugin` block for an HTTP-only answer, but the adopt flow can find one already there, in a project whose `languages` block was removed by hand (one the quickstart made earlier, for example). A platform download never takes this path: it ships all three languages and no `plugin` block (answer 8). An empty answer there ends in the D4 refusal at the quickstart's own serve step. So the adopt flow reads, before the question, whether the project bundles a plugin: a `plugin` block and no `portal.pluginUrl`, the rule [`pluginSource()`](https://github.com/apimatic/apimatic-cli/blob/bab883c9/src/types/portal-source-context.ts#L352-L359) applies, shared rather than copied. If it does, the multiselect requires at least one language, and a line before it says why:
+  > apimatic.json has a 'plugin' block, and a context plugin is built from SDK languages, so pick at least one. To build a portal without SDKs, remove 'plugin' and run the quickstart again.
+
+  Chosen over refusing the empty answer once given, because a refusal wastes a run the user has just answered (answer 1). The quickstart does not remove the block itself: it cannot tell its own placeholder from a block the user filled in, and only a hand-edited project takes this path, so the code would not pay for itself.
+- [x] **D13. Under `portal serve`, removing the last language behaves as removing any language does today, and is not fixed here** (review point 5). On the next save the SDKs section and its pages go. The reference's SDK sample tabs and the downloads stay until the preview restarts: [`applyConfig`](https://github.com/apimatic/apimatic-cli/blob/bab883c9/src/infrastructure/portal-project-service.ts#L309-L328) rewrites only the appearance files and the generated pages, and `code-samples.json` and the downloads are written once, in `prepare`. With the last language gone, the preview shows a portal that `portal generate` would not build; with one of two gone, it already does. A fix (rewriting the samples and downloads on a save) applies to every removed language, so it belongs in its own change, tracked in apimatic/apimatic-io#2361 (answer 2), reproduced by hand on 2026-11-30. Section 4 tests the behaviour as it is.
+
+## 3. Changes, in the order a build runs
+
+### 3.1 Read `apimatic.json`: [`src/types/portal/portal-languages.ts`](https://github.com/apimatic/apimatic-cli/blob/bab883c9/src/types/portal/portal-languages.ts#L12-L47)
+
+Narrow the check at `:33` to a block that is present and empty, and replace the `REQUIRED` message at `:14`. A missing block gives a `PortalLanguages` with no SDKs; an empty one is still an error (D1). Draft message:
+
+> 'languages' names no SDK language. Add one, for example "languages": { "typescript": {} }, or remove 'languages' to build a portal without SDKs.
+
+The checks for an unsupported or unknown key stay. `LANGUAGES_EXAMPLE` stays, because this message, the plugin commands and the D4 message use it.
+
+### 3.2 Refuse a bundled plugin with no languages: [`src/types/portal-source-context.ts` `parseSettings`](https://github.com/apimatic/apimatic-cli/blob/bab883c9/src/types/portal-source-context.ts#L325-L359)
+
+Once languages and config parse, if `languages.value.listed()` is empty and `pluginSource(...)` is `{ kind: 'bundled' }`, add an error to the same `invalidConfig` list. The check runs only after the languages parse, and D1 refuses an empty block, so the message shows only when the block is missing (answer 7):
+
+> 'plugin' builds a context plugin from the project's SDK languages, and apimatic.json has no 'languages' block. Add one, for example "languages": { "typescript": {} }, or remove 'plugin' to build a portal without SDKs.
+
+Under `portal serve` the same check runs on every config save, so adding a `plugin` block to an HTTP-only portal is refused through the existing `configRejected` path. Rewrite the method comment as D11 says.
+
+### 3.3 Decide the generated pages: [`src/types/portal/generated-pages.ts`](https://github.com/apimatic/apimatic-cli/blob/bab883c9/src/types/portal/generated-pages.ts#L77-L150)
+
+- `sections()` (`:88`) includes `SDK_SECTION` only when `sdks.length > 0`.
+- `pages()` (`:99`) writes the SDKs index page and the language pages only then.
+- `navigationFiles()` follows `sections()`, so it needs no change.
+- Add `needsArtifacts(): boolean`, true when `sdks.length > 0`. It drives 3.4. The plugin is not consulted (review point 4): D4 refuses a bundled plugin with no languages when the source is read, so by the time `prepare-project` asks, a bundled plugin always comes with a language, and a hosted plugin needs nothing from the server.
+- `pluginPage()` (`:139`): see 3.6.
+- The class comment (`:77-80`) and the one on `pluginPage()` (`:138`) describe the old rule: see 3.8.
+
+`makesSameSectionsAs` already compares sections, so adding or removing the last language under `portal serve` triggers the content recheck ([`serve.ts:85`](https://github.com/apimatic/apimatic-cli/blob/bab883c9/src/actions/portal/serve.ts#L83-L89)). An `apimatic:sdks` entry in a user's `nav.json` then names nothing. Both the CLI and the template already handle that ([`content-tree.ts:264`](https://github.com/apimatic/apimatic-cli/blob/bab883c9/src/types/portal/content-tree.ts#L263-L267), [template `navigation.ts:291`](https://github.com/apimatic/apimatic-cli/blob/bab883c9/portal-template/src/lib/navigation.ts#L285-L298)), as they do for `apimatic:plugin` today. The scaffolded `nav.json` lists every token ([`portal-source-context.ts:467`](https://github.com/apimatic/apimatic-cli/blob/bab883c9/src/types/portal-source-context.ts#L464-L468)), so for an HTTP-only portal this is the normal path, not an edge case.
+
+### 3.4 Fetch the artifacts: [`src/actions/portal/prepare-project.ts:86-114`](https://github.com/apimatic/apimatic-cli/blob/bab883c9/src/actions/portal/prepare-project.ts#L84-L125)
+
+When `source.value.generatedPages.needsArtifacts()` is false, skip `project.buildZip` and `artifactsService.generate`, and continue with `PortalArtifacts.none()` ([`portal-artifacts.ts:23`](https://github.com/apimatic/apimatic-cli/blob/bab883c9/src/types/portal/portal-artifacts.ts#L22-L25)). That method was written for this case and nothing calls it today.
+
+The skip is an `if` around the two calls, in the callback where they are now, not a helper (review point 7). `.ai/instructions.md` allows no private instance methods, and a `private static` would take most of the action's fields as arguments to save a few lines. Sketch:
+
+```ts
+let artifacts = PortalArtifacts.none();
+if (source.value.generatedPages.needsArtifacts()) {
+  const build = await project.buildZip(artifactsDirectory);
+  if (build.isErr()) {
+    this.prompts.sourceNotZipped(build.error, sourceDirectory);
+    return ActionResult.failed();
+  }
+  const generated = await this.prompts.generateArtifacts(this.artifactsService.generate(build.value /* , … */));
+  if (generated.isErr()) {
+    return ActionResult.failed();
+  }
+  artifacts = generated.value;
+}
+```
+
+The rest of the callback (`codeSamples`, `missingFrom`, `prepare`) then reads `artifacts` instead of `artifacts.value`. With `none()`, its checks pass trivially.
+
+The entitlement check (`:56`) is a separate, earlier call and still runs. The D9 info line is printed here, beside the other source notices (`:72-78`).
+
+Under `portal serve`, the `artifacts` captured at start are `none()`, so adding a first language is refused with the restart message ([`serve.ts:151`](https://github.com/apimatic/apimatic-cli/blob/bab883c9/src/actions/portal/serve.ts#L150-L155), `editNeedsRestart`). That is already what happens to any language added during a preview.
+
+### 3.5 Write the project: [`src/infrastructure/portal-project-service.ts:127-143`](https://github.com/apimatic/apimatic-cli/blob/bab883c9/src/infrastructure/portal-project-service.ts#L127-L143)
+
+Create `generated/` (`GENERATED_DIRECTORY_NAME`) and `generated-includes/` (`GENERATED_INCLUDES_DIRECTORY_NAME`) before the pages and fragments are written, the same way `contentDirectory()` creates the copy of `content/`. Today a language guarantees both. Without one:
+
+- `generated/` gets nothing when there is no plugin either, since `pages()` is empty. The template reads it through `defineDocs({ dir: 'generated' })` ([`source.ts:28`](https://github.com/apimatic/apimatic-cli/blob/bab883c9/portal-template/src/lib/source.ts#L26-L29)).
+- `generated-includes/` gets nothing, since [`writeFragments`](https://github.com/apimatic/apimatic-cli/blob/bab883c9/src/infrastructure/portal-project-service.ts#L204-L209) creates it only when there is an SDK doc to write (review point 3). The template's stylesheet names it in an `@source` line ([`app.css:24`](https://github.com/apimatic/apimatic-cli/blob/bab883c9/portal-template/src/styles/app.css#L24)).
+
+Nobody has tried whether the template tolerates either directory missing, and creating both settles it. The CLI side already copes with their absence: `removeStale` lists `generated/` through [`file-service.ts:252`](https://github.com/apimatic/apimatic-cli/blob/bab883c9/src/infrastructure/file-service.ts#L252-L270), which reports an unreadable directory as empty.
+
+### 3.6 Hosted plugin page: [`portal-pages/context-plugin.mdx:16`](https://github.com/apimatic/apimatic-cli/blob/bab883c9/portal-pages/context-plugin.mdx) and `pluginPage()` (D5)
+
+`PageValues` allows only strings and lists of records ([`page-template.ts:9`](https://github.com/apimatic/apimatic-cli/blob/bab883c9/src/types/portal/page-template.ts#L6-L11)), and tag names cannot contain dots, so `{{#languages.length}}` is not available. Pass a one-item list as a flag (for example `supportedLanguages: [{}]`, or `[]` when there are none) and wrap the heading and the `<PluginLanguages>` block in `{{#supportedLanguages}}…{{/supportedLanguages}}`. The inner `{{#languages}}` still resolves from the root context. The rest of the page talks about "this API's SDKs", which still reads correctly for a plugin built elsewhere.
+
+### 3.7 Quickstart: [`src/actions/quickstart.ts`](https://github.com/apimatic/apimatic-cli/blob/bab883c9/src/actions/quickstart.ts#L108-L135), [`src/prompts/quickstart.ts`](https://github.com/apimatic/apimatic-cli/blob/bab883c9/src/prompts/quickstart.ts#L240-L260) (D6–D8, D12)
+
+- `selectLanguages()`: the hint about an empty selection goes in the prompt's `message`, so it is read before the answer (review point 1). The message (answer 7; today it is "Which languages should your portal include?"):
+  > Which SDK languages should your portal include? Untick them all for a portal without SDKs.
+
+  The action passes whether a portal without SDKs is offered (D12). When it is not, the message is its first sentence alone, the D12 line is logged before the prompt, and `required` is true.
+- The "… are coming soon" hint moves before the prompt, outside `message` (answer 9). Today it is logged once the multiselect has resolved ([`:249-253`](https://github.com/apimatic/apimatic-cli/blob/bab883c9/src/prompts/quickstart.ts#L249-L253)), but it explains why the list has three languages. When the D12 line shows too, the D12 line comes first and the hint sits directly above the list.
+- Both flows tell a cancel (`undefined`) from an empty selection (`[]`). Only a cancel goes to `noLanguagesSelected()`, which becomes the cancel message, or is removed if the generic cancel covers it.
+- **Start flow (`:211-225`):** an empty selection writes neither block. `recordLanguages` and `upsertMetadata(PLACEHOLDER_METADATA)` run only when a language was chosen (D7, D8). Nothing has written a `plugin` block at that point, so HTTP-only is always offered.
+- **Adopt flow (`:108-135`):** read first whether the project bundles a plugin (D12). Then, when `languagesMissing()`, ask the language question, offering HTTP-only only when there is no bundled plugin. Call `addMetadataIfMissing` only if a language was chosen or the config already names one (D7). An empty answer writes no `languages` block, and removes an empty one already in the file, which D1 would refuse at serve time (D8).
+- [`PluginConfigContext.languagesMissing()`](https://github.com/apimatic/apimatic-cli/blob/bab883c9/src/types/plugin-config-context.ts#L182-L185): unchanged. It is true for a missing block and for an empty one, so the question is asked in both cases (D8).
+- Check `nextSteps` and the other quickstart copy for anything that promises SDKs.
+
+### 3.8 Cleanups and stale comments (D10, D11, review point 9)
+
+- Move `namesNone` to [`src/types/apimatic-config/languages-block.ts`](https://github.com/apimatic/apimatic-cli/blob/bab883c9/src/types/apimatic-config/languages-block.ts#L41-L42) beside `languagesOf`, and update its callers (D10).
+- Rewrite the comments this change makes untrue, in the step that makes them untrue:
+  - [`portal-source-context.ts:326-330`](https://github.com/apimatic/apimatic-cli/blob/bab883c9/src/types/portal-source-context.ts#L325-L330): the `plugin` block "never fails a build" (D11, step 3).
+  - [`portal-source-context.ts:378-382`](https://github.com/apimatic/apimatic-cli/blob/bab883c9/src/types/portal-source-context.ts#L378-L383): the scaffold "writes everything … but the `languages` block, which the user adds by hand", as if a build needed the block (step 3).
+  - [`generated-pages.ts:77-80`](https://github.com/apimatic/apimatic-cli/blob/bab883c9/src/types/portal/generated-pages.ts#L77-L80): "the SDKs page and one page per language", now only when there is a language (step 3).
+  - [`generated-pages.ts:138`](https://github.com/apimatic/apimatic-cli/blob/bab883c9/src/types/portal/generated-pages.ts#L138): "so the page lists them all", which under D5 can be none (step 4).
+
+## 4. Tests
+
+| File | Change |
+| --- | --- |
+| `test/types/portal/portal-languages.test.ts` | "is required…" (`:16`) becomes "accepts a missing block". "needs at least one entry" (`:23`) stays an error and checks the new message (D1). |
+| `test/types/portal/generated-pages.test.ts` | No languages: no SDK section, pages or `nav.json`. `needsArtifacts` is true with a language and false without one, whatever the plugin. Hosted plugin with no languages: no heading. |
+| `test/types/portal-source-context.test.ts` | Bundled plugin with no languages is refused with the D4 message. Hosted plugin with no languages is accepted. |
+| `test/actions/portal/prepare-project.test.ts` | No languages: no zip, no service call, `none()` handed on, D9 line printed. With a language, the service is called as today. No test for a bundled plugin without languages, which D4 refuses before this runs (review point 4). |
+| `test/infrastructure/portal-project-service.test.ts` | `generated/` and `generated-includes/` exist when no pages and no fragments are written. |
+| `test/infrastructure/portal-pages-service.test.ts` | Writing no pages into an existing `generated/` removes the stale `sdks/`. |
+| `test/actions/quickstart.test.ts` | Start flow, empty selection: no `languages` block, no `plugin` block, serve runs. Cancel still cancels. Adopt flow, empty answer with an empty `languages` block in the file: the block is removed. Adopt flow with a bundled `plugin` block and no languages: HTTP-only is not offered and the D12 line is shown; with a hosted plugin it is offered (D12). |
+| `test/actions/portal/serve.test.ts` | First language added during serve: restart message. Last language removed during serve: the SDKs section and its pages go, and `code-samples.json` and the downloads are left as they were until a restart (D13). |
+| `test/e2e/portal-build.test.ts` | A build with no `languages` succeeds, has no `/sdks` route, and its reference page has the cURL tab. This settles the template questions in 3.5. |
+
+### Browser check in apimatic/v4-test-automation (review point 6)
+
+`portal_tests.yml` runs that suite's Playwright tests against every push to `dev`. All six of its builds (`apimatic`, `auth`, `codegen-oas30`, `codegen-oas31`, `codegen-requests`, `petstore`) declare `languages`, so the suite never builds an HTTP-only portal and should pass unchanged. Add one: a build with neither `languages` nor `plugin` (a copy of `petstore` without both blocks, for example), checking that there is no SDKs tab, that the reference's code panel offers only cURL, and that no download link shows. This work opens the suite PR, and the suite's maintainer merges it, as apimatic/v4-test-automation#26 went (answer 3).
+
+1. Before the CLI PR merges, run "Portal automation tests" by hand on the CLI branch, with `tests_ref` set to the suite branch. The run gates the merge when both hold:
+   - the new HTTP-only tests pass, and
+   - it fails nothing that the latest `dev` run passes.
+
+   The whole run cannot be the gate: the last two pushes to `dev` each failed one unrelated test, the petstore `llms-full.txt` baseline on [27 Nov](https://github.com/apimatic/apimatic-cli/actions/runs/45972158357) and the nav.json visual test TC-16c-2 on [24 Nov](https://github.com/apimatic/apimatic-cli/actions/runs/45341145918). Compare with the latest `dev` run on the day, since `dev` may have changed.
+2. Merge the CLI PR first, then the suite branch: the suite's `main` runs against every push to `dev`, and until the CLI change lands, a build with no `languages` is refused.
+
+## 5. Docs and plans that state the old rule
+
+- `.ai/plans/generated-pages.md:46` (the block "required since #355"), `:184` (`generated/` always holds `sdks/index.mdx`) and `:818` ("impossible today, since at least one…").
+- `.ai/plans/portal-config.md:56`, `:90`, `:206` list `languages` as required for the portal, with at least one entry.
+- `.ai/plans/apimatic-config.md:37`: the portal "requires `portal` and at least one entry in `languages`".
+- `.ai/plans/portal-navigation.md:97` and `:220`: a required `languages` property, "at least one entry keyed by a known language".
+- `apimatic.schema.json`: the `languages` description should say that a missing block builds a portal without SDKs and an empty one is refused (D1). Editors show it, so it uses the user-facing phrase. The schema allows an empty block today; `minProperties: 1` would let an editor flag it.
+- apimatic-docs: `v4/src/content/generate-developer-portals/apimatic-json-reference.mdx` already lists `languages` as not required, so it needs a sentence on what a missing block builds (a portal without SDKs; an empty block is refused), not a correction.
+- Code comments: see 3.8.
+
+## 6. Implementation steps
+
+Branch from `origin/dev`. Built top-down, as apimatic/apimatic-cli#473 was (review point 7): each step changes code a command already calls, so no step adds code that waits for a later one, and every commit builds and passes on its own.
+
+- [ ] **1. Move `namesNone`** (3.8, D10). A refactor with its one existing caller.
+- [ ] **2. `generated/` and `generated-includes/` always exist** (3.5). `prepare` runs it on every build.
+- [ ] **3. Accept a portal with no SDK languages** (3.1 to 3.4, D9, D11 and the step-3 comments of 3.8). Written from the outside in: first a failing `prepare-project` test for a project with no `languages`, then 3.4, 3.3, 3.1 and 3.2 until it passes. This is the user-facing change, in one commit (answer 4): accepting a missing block alone would send a config with no languages to codegen-v2, which rejects it, so the user would get a server error in place of today's local one, and the other parts cannot be reached until the block is accepted. The e2e build (section 4) can follow as a commit of its own, to keep this diff smaller.
+- [ ] **4. Hosted plugin page without a language list** (3.6, D5). Reachable once step 3 lands.
+- [ ] **5. Quickstart builds a portal without SDKs** (3.7, D6–D8, D12), with the "coming soon" hint moved before the prompt (answer 9).
+- [ ] **6. Docs and plans** (section 5).
+- [ ] **7. Browser check** in apimatic/v4-test-automation (section 4): open the suite PR, run it against the CLI branch before the CLI PR merges, and pass the gate.
+
+PR title (squash-merged, so it becomes the release line): `feat(portal): build a portal with no SDK languages`.
+
+## 7. Open questions
+
+- [x] **Q1. codegen-v2's post-generation step.** Answered from the code: [`PostGeneration.cs:42-53`](https://github.com/apimatic/codegen-v2/blob/2c9632175a7bf835a5942b4d2298fdb8a72a818d/src/CodegenV2.Func/Application/Features/PostGeneration.cs#L42-L53) publishes a `PortalArtifactsGenerationV4Success`, `…Failed` or `…Exception` tracking event (user, user agent, languages), then delivers the callback when the caller gave one. Nothing in that step bills or meters; where the tracking handler sends the event was not traced. So an HTTP-only build is not counted there, and the CLI's own telemetry records only failed commands. D3 is confirmed with that known. If a count is wanted later, an event sent by the CLI is the alternative to sending the run.
+- [x] **Q2. Confirm D5–D11.** Done, see section 2.
+- [x] **Q3. Wording.** Settled on 2026-11-30 (answer 7). The empty-block message in 3.1 stays as drafted. The D4 message (3.2), the quickstart message (3.7) and the D12 line were reworded, and the D9 line was reworded to match, so no message says "HTTP-only".
+- [x] **Q4. Re-running the quickstart on an HTTP-only project.** Nothing in the file tells "chose HTTP-only" from "not asked yet" (D1, D8), so the quickstart asks the language question again, and its multiselect starts with every language ticked: pressing Enter adds all three. Accepted, with no marker (answer 6): a marker is the `http` key D2 ruled out, under another name. Re-running the quickstart on an existing project is rare, and the question is on screen.
+- [x] **Q5. Confirm D12 and D13.** Both confirmed (answers 1 and 2).
+- [x] **Q6. The browser check (step 7).** This work adds the HTTP-only build and opens the suite PR, and the suite's maintainer merges it. Its run gates the CLI PR in a narrower form than proposed: the new tests pass, and nothing fails that `dev` passes (answer 3, section 4).
+
+## 8. Not verified
+
+- No portal has been built without `languages`. The e2e build in step 3 is the check.
+- Whether the template tolerates a missing `generated/` (`defineDocs`) or `generated-includes/` (the stylesheet's `@source`): moot once step 2 creates both, but nobody has tried it.
+- The platform's downloaded builds: answered from the code (answer 8). The platform app builds a download from apimatic/sample-docs-as-code-portal (`PORTAL_TEMPLATE_REPO_CLEAN_ZIP_URL`), whose `v2` branch ships [`src/apimatic.json`](https://github.com/apimatic/sample-docs-as-code-portal/blob/v2/src/apimatic.json) with all three languages and no `plugin` block. The address was read from the app's local env files, not from the deployed configuration. D12 covers the case either way.
+- Where codegen-v2's tracking handler sends its events (Q1).
+- apimatic/v4-test-automation: checked on 2026-11-27 that all six builds declare `languages`. What each of its tests covers was not read.
+
+## 9. Review points of 2026-11-27, and where they landed
+
+| # | Point | Landed in |
+| --- | --- | --- |
+| 1 | The quickstart hint appears after the answer | 3.7 (hint in the prompt's `message`), D6 |
+| 2 | The quickstart can still end in the D4 refusal | D12, 3.7, section 4 |
+| 3 | `generated-includes/` goes missing as well | 3.5, step 2 |
+| 4 | `needsArtifacts()` has a half no command can reach | 3.3 (plugin clause dropped), section 4 |
+| 5 | Removing the last language under `portal serve` | D13, section 4 |
+| 6 | No browser check is planned | Section 4, step 7, Q6 |
+| 7 | Private method; code with no caller | 3.4 (an `if`, no helper), section 6 (reordered top-down) |
+| 8 | Stale base commit | Header; every link re-pinned to `bab883c9` |
+| 9 | Section 5 incomplete | Section 5; comments in 3.8 |
+
+## 10. Answers of 2026-11-30, and where they landed
+
+The questions are in [this comment](https://github.com/apimatic/apimatic-io/issues/2359#issuecomment-7217437602), and the answers in [this one](https://github.com/apimatic/apimatic-io/issues/2359#issuecomment-7269488543).
+
+| # | Question | Answer | Landed in |
+| --- | --- | --- | --- |
+| 1 | D12: offer no HTTP-only answer, or refuse it once given | Do not offer it | D12 |
+| 2 | D13: fix it here or not | Not here; file a follow-up issue | D13, apimatic/apimatic-io#2361 |
+| 3 | Browser check: who adds it, and is it a gate | This work adds it and the suite's maintainer merges it; a narrower gate | Section 4, step 7, Q6 |
+| 4 | Step 3 in one commit | Yes; the e2e build may follow on its own | Step 3 |
+| 5 | An `if` with `let artifacts`, not a helper | Yes | 3.4 (unchanged) |
+| 6 | Q4: re-running the quickstart | Accept it, no marker | Q4 |
+| 7 | Wording | Three messages reworded, and "HTTP-only" kept out of messages; D9 reworded to match | Section 1, D9, D12, 3.2, 3.7, section 5, Q3 |
+| 8 | Platform downloads with a `plugin` block and no `languages` | Never, as far as the code shows | D12, section 8 |
+| 9 | The "coming soon" hint shows after the answer | Move it before the prompt, in the same step | 3.7, step 5 |
