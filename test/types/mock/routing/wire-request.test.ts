@@ -9,7 +9,7 @@ describe('requestModelOf', () => {
     const request = requestModelOf('GET', '/v1/x%252541?q=%2541', [], NO_BODY);
 
     expect([request.path, request.queryValues('q'), request.line()]).to.deep.equal([
-      '/v1/x%2541',
+      '/v1/x%252541',
       ['%41'],
       'GET /v1/x%252541?q=%2541'
     ]);

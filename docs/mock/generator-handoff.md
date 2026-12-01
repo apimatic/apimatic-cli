@@ -193,7 +193,7 @@ For anything built against `mock-server-poc-v4`. The stub format, the 418 report
 | Exit codes | 0 stopped, 1 stub problems, 2 bad arguments, 3 port | 130 stopped, 1 stub problems or port, 2 bad flag |
 | `--host 127.0.0.1` | binds both loopbacks | binds 127.0.0.1 alone; `localhost` binds both |
 | A method in lower case | 418 naming the method | 400 from the HTTP parser |
-| The request path | percent-decoded twice, `+` read as a space | percent-decoded once, `+` kept |
+| The request path | percent-decoded twice, `+` read as a space | each segment percent-decoded once, `+` kept |
 | A chunked body over 30,000,000 bytes | 500 | 413 |
 | `GET /__admin/requests` | WireMock's log entries | the mock's own shape ([the request log](stub-format.md#the-request-log)) |
 | `DELETE /__admin/requests` | 200 | 204 |

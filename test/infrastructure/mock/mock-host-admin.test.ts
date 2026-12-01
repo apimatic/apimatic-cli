@@ -101,8 +101,7 @@ describe('the admin API over HTTP', () => {
     ['POST', '/__admin/mappings'],
     ['POST', '/__admin/mappings/reset'],
     ['POST', '/__admin/requests/find'],
-    ['DELETE', '/__ADMIN/requests'],
-    ['POST', '/__admin%2Fmappings']
+    ['DELETE', '/__ADMIN/requests']
   ]) {
     it(`answers 404 to ${method} ${path}: the request log is all the admin API has`, async () => {
       const mock = await oneStub();
@@ -116,7 +115,7 @@ describe('the admin API over HTTP', () => {
     });
   }
 
-  for (const path of ['/__admin%2Frequests', '/%5F%5Fadmin/requests']) {
+  for (const path of ['/%5F%5Fadmin/requests']) {
     it(`reads the path decoded once, so ${path} is the request log`, async () => {
       const mock = await oneStub();
 
@@ -126,7 +125,7 @@ describe('the admin API over HTTP', () => {
     });
   }
 
-  for (const path of ['/%255F%255Fadmin/requests', '/v1/../__admin/requests']) {
+  for (const path of ['/%255F%255Fadmin/requests', '/v1/../__admin/requests', '/__admin%2Fmappings']) {
     it(`leaves ${path} to the router, which answers 418`, async () => {
       const mock = await oneStub();
 

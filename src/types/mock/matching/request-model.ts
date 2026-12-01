@@ -15,8 +15,8 @@ export interface NamedValues {
 
 /** The escape character and what ends a key or a value: a value `a&b` would otherwise read as a key `b` that was never sent. */
 const QUERY_DELIMITERS = '%&=#';
-/** The escape character and what ends a path: a decoded `%3F` would otherwise read as the start of a query string. */
-const PATH_DELIMITERS = '%?#';
+/** What ends a path: a decoded `%3F` would otherwise read as the start of a query string; a `%` arrives escaped. */
+const PATH_DELIMITERS = '?#';
 
 /**
  * An incoming request as the matcher sees it: free of the HTTP server and already decoded, so the
@@ -25,7 +25,7 @@ const PATH_DELIMITERS = '%?#';
  */
 export class RequestModel {
   public readonly method: string;
-  /** The path only, percent-decoded, without the query string. */
+  /** The path only, without the query string; each segment decoded, a `%` or `/` inside one kept as `%25` or `%2F`. */
   public readonly path: string;
   /** By key, decoded (`filter[min_amount]`) and compared exactly. */
   public readonly query: readonly NamedValues[];
