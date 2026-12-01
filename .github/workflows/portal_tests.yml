@@ -19,17 +19,46 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-jobs:
-  portal-tests:
-    name: Portal tests against this build
-    # windows-latest is required, not a preference: the suite's visual baselines
-    # were captured on win32/Chromium, and font rasterisation differs enough
-    # across operating systems that a ubuntu runner would fail every snapshot.
-    runs-on: windows-latest
-    timeout-minutes: 45
+# windows-latest is required, not a preference: the suite's visual baselines
+# were captured on win32/Chromium, and font rasterisation differs enough across
+# operating systems that a ubuntu runner would fail every snapshot.
+#
+# The CLI is built once (build-cli), then each stage of the suite runs as its
+# own job, side by side: a failing stage goes red — with its own report to
+# download — as soon as it finishes, instead of at the end of one long job.
 
+env:
+  PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}\.playwright-browsers
+
+jobs:
+  # Builds and packs this commit, installs it from the tarball — exactly as a
+  # user would — with http-server under their own prefix, and caches that
+  # under the commit. Every stage job restores exactly this build and fails if
+  # it's missing, so none pays the ~3.5 min install. A re-run of the same
+  # commit skips the build.
+  build-cli:
+    name: Build the CLI
+    runs-on: windows-latest
+    timeout-minutes: 20
+    outputs:
+      cache-key: ${{ steps.key.outputs.key }}
     steps:
+      - name: cache key
+        id: key
+        shell: bash
+        run: |
+          echo "key=portal-tests-cli-${{ runner.os }}-${{ github.sha }}" >> "$GITHUB_OUTPUT"
+          echo "${{ runner.temp }}\apimatic-cli" >> "$GITHUB_PATH"
+
+      - name: restore an earlier build of this commit
+        id: cached
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ runner.temp }}\apimatic-cli
+          key: ${{ steps.key.outputs.key }}
+
       - name: checkout cli
+        if: steps.cached.outputs.cache-hit != 'true'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
@@ -38,12 +67,14 @@ jobs:
       # Corepack is not distributed with Node 25 and newer, so pnpm is installed
       # standalone — same as the other workflows in this repo.
       - name: setup pnpm
+        if: steps.cached.outputs.cache-hit != 'true'
         uses: pnpm/action-setup@a15d269cd4658e1107c09f1fabf4cbd7bd1f308a # v4.4.0
         with:
           version: 11.0.8
           standalone: true
 
       - name: setup node
+        if: steps.cached.outputs.cache-hit != 'true'
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24'
@@ -51,10 +82,12 @@ jobs:
           cache-dependency-path: cli/pnpm-lock.yaml
 
       - name: install dependencies
+        if: steps.cached.outputs.cache-hit != 'true'
         working-directory: cli
         run: pnpm install --frozen-lockfile
 
       - name: build
+        if: steps.cached.outputs.cache-hit != 'true'
         working-directory: cli
         run: pnpm build
 
@@ -63,6 +96,7 @@ jobs:
       # commands. The filename carries the version, so it's globbed rather than
       # hardcoded.
       - name: pack
+        if: steps.cached.outputs.cache-hit != 'true'
         id: pack
         shell: bash
         working-directory: cli
@@ -77,103 +111,105 @@ jobs:
           echo "tarball=$(pwd)/${tarball}" >> "$GITHUB_OUTPUT"
           echo "packed ${tarball}"
 
-      # Installed globally from the tarball, exactly as a user would install it,
-      # so `apimatic` on PATH is this commit's build.
-      - name: install the packed cli
+      - name: install the packed cli and http-server
+        if: steps.cached.outputs.cache-hit != 'true'
         shell: bash
         run: |
-          npm install -g "${{ steps.pack.outputs.tarball }}"
+          npm install -g --prefix "${{ runner.temp }}\apimatic-cli" \
+            "${{ steps.pack.outputs.tarball }}" http-server@14.1.1
+
+      # Saved here rather than at job end: actions/cache only saves from a job
+      # that succeeded, and the stage jobs need it either way.
+      - name: cache the build for the stage jobs
+        if: steps.cached.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ runner.temp }}\apimatic-cli
+          key: ${{ steps.key.outputs.key }}
+
+      - name: check the cli runs
+        shell: bash
+        run: |
           echo "apimatic on PATH: $(which apimatic)"
           apimatic --version
+          http-server --version
 
-      # ---- the test suite -------------------------------------------------
-      - name: checkout portal tests
+  # ---- stage 1 ----------------------------------------------------------
+  # Each scenario generates its own portal, so this needs the CLI
+  # authenticated but no generate step.
+  artifacts:
+    name: Artifacts
+    needs: build-cli
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      # Only for .github/actions — the suite itself is checked out by the setup.
+      - name: checkout cli workflows
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          repository: apimatic/v4-test-automation
-          ref: ${{ inputs.tests_ref || 'main' }}
-          path: tests
+          persist-credentials: false
+          sparse-checkout: .github
 
-      - name: install test dependencies
-        working-directory: tests
-        run: pnpm install --frozen-lockfile
-
-      - name: cache playwright browsers
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      - uses: ./.github/actions/portal-tests-setup
         with:
-          path: ${{ github.workspace }}\.playwright-browsers
-          key: playwright-${{ runner.os }}-${{ hashFiles('tests/pnpm-lock.yaml') }}
-          restore-keys: playwright-${{ runner.os }}-
+          tests-ref: ${{ inputs.tests_ref || 'main' }}
+          cli-cache-key: ${{ needs.build-cli.outputs.cache-key }}
+          auth-key: ${{ secrets.APIMATIC_AUTH_KEY }}
+          dev-base-url: ${{ secrets.DEV_APIMATIC_BASE_URL }}
 
-      # No --with-deps: it installs OS-level libraries, a Linux concern that
-      # only costs minutes on a Windows runner.
-      - name: install chromium
+      - name: artifacts — produced vs declared
         working-directory: tests
-        env:
-          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}\.playwright-browsers
-        run: pnpm exec playwright install chromium
+        run: pnpm test:artifacts
 
-      - name: install http-server
-        run: npm install -g http-server@14.1.1
+      - name: upload playwright report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: playwright-report-artifacts
+          path: tests/playwright-report/
+          retention-days: 30
 
-      # Portal generation is subscription-gated, so a fresh runner has no
-      # credentials. Checked before login so a missing secret says so plainly
-      # rather than surfacing as an opaque CLI error a few steps later.
-      - name: check the auth key is configured
-        shell: bash
-        env:
-          AUTH_KEY: ${{ secrets.APIMATIC_AUTH_KEY }}
-        run: |
-          if [ -z "$AUTH_KEY" ]; then
-            echo "::error::APIMATIC_AUTH_KEY is not set, so the CLI cannot generate a portal."
-            echo "::error::Add it under Settings -> Secrets and variables -> Actions."
-            exit 1
-          fi
-          echo "auth key is present"
+      - name: upload failure output
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: test-results-artifacts
+          path: tests/test-results/
+          retention-days: 30
+          if-no-files-found: ignore
 
-      # Points the CLI at the dev environment. The value is three base URLs
-      # separated by `;`: API, auth, and package publishing. Written to
-      # GITHUB_ENV so it applies to every later step — login and portal
-      # generation both need to hit the same environment.
-      - name: point the cli at the dev environment
-        shell: bash
-        env:
-          BASE_URL: ${{ secrets.DEV_APIMATIC_BASE_URL }}
-        run: |
-          echo "APIMATIC_BASE_URL=$BASE_URL" >> "$GITHUB_ENV"
-          echo "APIMATIC_BASE_URL set for the remaining steps"
+  # ---- stage 2 ----------------------------------------------------------
+  visual:
+    name: Visual
+    needs: build-cli
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: checkout cli workflows
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          sparse-checkout: .github
 
-      - name: authenticate the cli
-        shell: bash
-        env:
-          AUTH_KEY: ${{ secrets.APIMATIC_AUTH_KEY }}
-        run: |
-          apimatic auth login --auth-key "$AUTH_KEY"
-          # The account's allowed languages land in this log. A subscription
-          # that doesn't cover a declared language is a plausible cause of a
-          # missing SDK artifact further down.
-          apimatic auth status
+      - uses: ./.github/actions/portal-tests-setup
+        with:
+          tests-ref: ${{ inputs.tests_ref || 'main' }}
+          cli-cache-key: ${{ needs.build-cli.outputs.cache-key }}
+          auth-key: ${{ secrets.APIMATIC_AUTH_KEY }}
+          dev-base-url: ${{ secrets.DEV_APIMATIC_BASE_URL }}
 
       - name: generate the portal
         id: generate
         working-directory: tests
         run: pnpm portal:generate
 
-      
-      - name: artifacts — produced vs declared
-        working-directory: tests
-        env:
-          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}\.playwright-browsers
-        run: pnpm test:artifacts
-
-# PORTAL_PREBUILT tells the suite's web server to serve what was just
-      # generated instead of regenerating it for every project.
+      # PORTAL_PREBUILT tells the suite's web server to serve what was just
+      # generated instead of regenerating it.
       - name: visual
         if: ${{ !cancelled() && steps.generate.outcome == 'success' }}
         working-directory: tests
         env:
           PORTAL_PREBUILT: '1'
-          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}\.playwright-browsers
         run: pnpm test:visual
 
       # The nav.json layouts that build. Each scenario generates its own copy
@@ -183,60 +219,13 @@ jobs:
       - name: visual — nav.json
         if: ${{ !cancelled() }}
         working-directory: tests
-        env:
-          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}\.playwright-browsers
         run: pnpm test:nav:visual
-
-      # Functional runs against the suite's auth build, whose playground calls
-      # the API Tester (tests/api-tester/) on localhost:3000.
-      # Playwright starts the API Tester itself (webServer in playwright.config.ts),
-      # because a server started in its own step doesn't outlive that step.
-
-      - name: generate the auth portal
-        id: generate-auth
-        if: ${{ !cancelled() }}
-        working-directory: tests
-        env:
-          PORTAL: auth
-        run: pnpm portal:generate
-
-      - name: functional
-        if: ${{ !cancelled() && steps.generate-auth.outcome == 'success' }}
-        working-directory: tests
-        shell: bash
-        env:
-          PORTAL: auth
-          PORTAL_PREBUILT: '1'
-          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}\.playwright-browsers
-        run: pnpm test:functional
-
-      # Functional against the suite's petstore build: server selection, server
-      # variables and request parameters on the playground
-      # (tests/functional/petstore/). The tests intercept their own calls, so
-      # this needs no API Tester and no secrets beyond generation.
-      - name: generate the petstore portal
-        id: generate-petstore
-        if: ${{ !cancelled() }}
-        working-directory: tests
-        env:
-          PORTAL: petstore
-        run: pnpm portal:generate
-
-      - name: functional — petstore
-        if: ${{ !cancelled() && steps.generate-petstore.outcome == 'success' }}
-        working-directory: tests
-        shell: bash
-        env:
-          PORTAL: petstore
-          PORTAL_PREBUILT: '1'
-          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}\.playwright-browsers
-        run: pnpm test:functional
 
       - name: upload playwright report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: playwright-report
+          name: playwright-report-visual
           path: tests/playwright-report/
           retention-days: 30
 
@@ -246,8 +235,120 @@ jobs:
         if: ${{ failure() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: test-results
-          path: |
-            tests/test-results/
+          name: test-results-visual
+          path: tests/test-results/
+          retention-days: 30
+          if-no-files-found: ignore
+
+  # ---- stage 3, one job per build ----------------------------------------
+  #   auth      the playground against the API Tester (tests/api-tester/) on
+  #             localhost:3000. Playwright starts it itself (webServer in
+  #             playwright.config.ts), because a server started in its own
+  #             step doesn't outlive that step.
+  #   petstore  server selection, server variables and request parameters on
+  #             the playground. The tests intercept their own calls, so this
+  #             needs no API Tester and no secrets beyond generation.
+  functional:
+    name: Functional — ${{ matrix.build }}
+    needs: build-cli
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        build: [auth, petstore]
+    env:
+      PORTAL: ${{ matrix.build }}
+    steps:
+      - name: checkout cli workflows
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          sparse-checkout: .github
+
+      - uses: ./.github/actions/portal-tests-setup
+        with:
+          tests-ref: ${{ inputs.tests_ref || 'main' }}
+          cli-cache-key: ${{ needs.build-cli.outputs.cache-key }}
+          auth-key: ${{ secrets.APIMATIC_AUTH_KEY }}
+          dev-base-url: ${{ secrets.DEV_APIMATIC_BASE_URL }}
+
+      - name: generate the ${{ matrix.build }} portal
+        working-directory: tests
+        run: pnpm portal:generate
+
+      - name: functional — ${{ matrix.build }}
+        working-directory: tests
+        shell: bash
+        env:
+          PORTAL_PREBUILT: '1'
+        run: pnpm test:functional
+
+      - name: upload playwright report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: playwright-report-functional-${{ matrix.build }}
+          path: tests/playwright-report/
+          retention-days: 30
+
+      - name: upload failure output
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: test-results-functional-${{ matrix.build }}
+          path: tests/test-results/
+          retention-days: 30
+          if-no-files-found: ignore
+
+  # ---- stage 3, analytics -----------------------------------------------
+  # portal.analytics and portal.scripts. Each describe generates and serves
+  # its own copy of petstore, so this needs no generate step. A test-suite
+  # ref older than the analytics suites has no `test:analytics` script; the
+  # job then says so and passes, rather than fail on a script it can't have.
+  analytics:
+    name: Functional — analytics
+    needs: build-cli
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: checkout cli workflows
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          sparse-checkout: .github
+
+      - uses: ./.github/actions/portal-tests-setup
+        with:
+          tests-ref: ${{ inputs.tests_ref || 'main' }}
+          cli-cache-key: ${{ needs.build-cli.outputs.cache-key }}
+          auth-key: ${{ secrets.APIMATIC_AUTH_KEY }}
+          dev-base-url: ${{ secrets.DEV_APIMATIC_BASE_URL }}
+
+      - name: functional — analytics
+        working-directory: tests
+        shell: bash
+        run: |
+          if ! node -e 'process.exit(require("./package.json").scripts["test:analytics"] ? 0 : 1)'; then
+            echo "::notice::This test-suite ref has no test:analytics script, so there are no analytics suites to run."
+            exit 0
+          fi
+          pnpm test:analytics
+
+      - name: upload playwright report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: playwright-report-analytics
+          path: tests/playwright-report/
+          retention-days: 30
+          if-no-files-found: ignore
+
+      - name: upload failure output
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: test-results-analytics
+          path: tests/test-results/
           retention-days: 30
           if-no-files-found: ignore
