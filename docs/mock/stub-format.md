@@ -8,7 +8,7 @@ A file is a JSON **array of stubs**. Comments (`//`, `/* */`) and trailing comma
 [
   {
     "name": "listTransactions 200 page 1",        // required; unique across all files
-    "operation": "listTransactions",              // required for success and error stubs: the spec's operationId
+    "operation": "listTransactions",              // required for success and error stubs: the spec's operationId; selected with Prefer: operation=listTransactions
     "kind": "success",                            // success (default) | error | oauth2
     "example": "page1",                           // optional: the spec's example name; selected with Prefer: example=page1
     "description": "cursor paging with filters",  // optional; a miss repeats it in the 418 body
@@ -23,16 +23,19 @@ A file is a JSON **array of stubs**. Comments (`//`, `/* */`) and trailing comma
 
 | kind | Served when | Has |
 |---|---|---|
-| `success` | the request matches `request` exactly and its `Prefer` header, if any, asks for no other status (`code=<response.status>` is tolerated) and no other example | `request`, `response` |
-| `error` | the request matches the route and credentials and carries `Prefer: code=<response.status>` | `request` (method, path, headers, cookies, auth only), `response` with status ≥ 400 |
+| `success` | the request matches `request` exactly and its `Prefer` header, if any, asks for no other operation, no other status (`code=<response.status>` is tolerated) and no other example | `request`, `response` |
+| `error` | the request matches the route and credentials, carries `Prefer: code=<response.status>` and asks for no other operation | `request` (method, path, headers, cookies, auth only), `response` with status ≥ 400 |
 | `oauth2` | always; registers the token endpoint and the authorize endpoint of each redirecting flow | `oauth2` |
 
 Error stubs are how a test asks for a declared error response (the Prism and Scalar convention). They never look at the query string or the body, so an error stub must not declare `query`, `queryMode` or `body`. An `oauth2` stub describes one authorization server; a stubs directory may hold several, each on its own paths.
 
-The `Prefer` header carries two preferences, each at most once (the first token of its kind counts; other tokens such as `respond-async` are ignored). Tokens are separated by `,` or `;` and read as RFC 7240 spells them, so whitespace around `=` and a quoted value are allowed (`code = 404`, `code="404"`, `example="page 2"`):
+The `Prefer` header carries three preferences, each at most once (the first token of its kind counts; other tokens such as `respond-async` are ignored). Tokens are separated by `,` or `;` and read as RFC 7240 spells them, so whitespace around `=` and a quoted value are allowed (`code = 404`, `code="404"`, `example="page 2"`):
 
 - `code=<status>` asks for the error stub of that status. A success stub also accepts its own status, so a generated test can always send the status it expects.
-- `example=<name>` asks for the stub whose `example` is that name, when an operation's spec carries several named examples and the stubs differ only in what they respond. Without it, the first matching stub in file order answers, whether or not it has an `example`; with it, only the stub of that name does (a stub without an `example` reports `no example= preference (this stub has no example)`). An `oauth2` stub has no `example`. A name holds no `,`, `;` or `"`: the header is split at the first two before a quoted value is read, and a quoted value has no escape for the third, so no request could ask for such a name, and it is a load problem.
+- `example=<name>` asks for the stub whose `example` is that name, when an operation's spec carries several named examples and the stubs differ only in what they respond. Without it, the first matching stub in file order answers, whether or not it has an `example`; with it, only the stub of that name does (a stub without an `example` reports `no example= preference (this stub has no example)`). An `oauth2` stub has no `example`. A name holds no `,`, `;` or `"`: the header is split at the first two before a quoted value is read, and a quoted value has no escape for the third, so no request could ask for such a name, and it is a load problem. Nor does a name hold a character outside printable ASCII, since a header carries printable ASCII only (some clients, .NET's HttpClient among them, refuse to send anything else): write each such character percent-encoded as UTF-8 (`é` as `%C3%A9`), in the stub and in the test's `Prefer`; the mock compares the encoded text as written.
+- `operation=<name>` asks for the stubs whose `operation` is that name, compared ordinally, letter case included. A merged spec can put two operations on one method and path (two services that each serve `GET /v1/Services/{Sid}`), and the mock serves every server group on one origin, so without it the first matching stub in file order answers for both; with it, only a stub of that operation answers, and a miss is explained by a stub of that operation whenever one exists. It combines with the other two (`operation=getAccount, code=404`). A name holds no `,`, `;`, `"` or character outside printable ASCII, for the reasons given for `example=`, so a stub whose `operation` holds one is a load problem; a percent-encoded name (`cr%C3%A9erCompte`) is read as written.
+
+A stub has no `Prefer` rule among its `headers`. A header rule is checked against everything the request sends in that header, the preferences above included, so `{ "absent": true }` or an exact value there refuses every request that names its operation, asks for a status or picks an example.
 
 ## `request`
 
@@ -42,7 +45,7 @@ The `Prefer` header carries two preferences, each at most once (the first token 
   "path": "/v1/accounts/7a1b…/transactions",        // includes the base path; see Paths
   "query": { "limit": "2", "tags": ["rent", "shared"], "cursor": null, "page_token": { "startsWith": "pt_" } },
   "queryMode": "closed",                            // closed (default) | open
-  "headers": { "Idempotency-Key": "9b2f…", "Content-Type": { "startsWith": "application/json" }, "Prefer": { "absent": true } },
+  "headers": { "Idempotency-Key": "9b2f…", "Content-Type": { "startsWith": "application/json" }, "X-Dry-Run": { "absent": true } },
   "cookies": { "ledger_session": "sess_7f3a" },
   "auth": { "anyOf": [ … ] },
   "body": { "json": { … } }
@@ -239,7 +242,7 @@ Loading a stubs directory reads every `*.json` file at its top level, in any let
    - every `bytes` value is valid base64;
    - every `dateTime` is an instant in one of the accepted spellings (a bare date is not);
    - every one-property `$` object inside a `json` request body (multipart parts included) is one of `$any`, `$contains`, `$dateTime`, `$endsWith` and `$startsWith` with its operand (`true`, a non-empty string, an instant);
-   - an `oauth2` stub has no `example`, and no `example` holds `,`, `;` or `"`, which no `Prefer` header could carry;
+   - an `oauth2` stub has no `example`, and no `example` or `operation` holds `,`, `;`, `"` or a character outside printable ASCII, which no `Prefer` header could carry;
    - every `path` is a valid template with no empty segment (`//`) and no dot segment (`.`, `..`) (see Paths), and every fault of one path is reported, not only the first;
    - no `path`, token path or authorize path is under `/__admin`, in any letter case, because the mock's admin API answers there before any stub;
    - `chunkDelayMs` appears only with an `sse` or `ndjson` body;
@@ -257,7 +260,7 @@ Loading a stubs directory reads every `*.json` file at its top level, in any let
 ## Conventions the mock applies
 
 - Query keys and values are decoded the way form encoders write them (Python's `urlencode`, `URLSearchParams`, Go's `url.Values`, .NET's `FormUrlEncodedContent`): `+` is a space and percent-escapes are decoded once, so `filter%5Bstatus%5D` is `filter[status]` and `%2B` is a plus. A `+` in a stub value therefore matches only `%2B` on the wire, which is also how a `dateTime` offset (`%2B01:00`) arrives. A key sent twice is one key with two values. The path is percent-decoded once, and a `+` in it is a plus.
-- The first stub in file order that matches answers. `Prefer: code=<status>` selects an error stub (a success stub tolerates its own status and refuses any other); `Prefer: example=<name>` selects the stub of that `example` among the stubs of one request, and without it file order decides. Across operations the more specific path therefore comes first (`/v1/users/me` before `/v1/users/{user_id}`), or the template's error stubs answer for it (see [Validation](#validation)).
+- The first stub in file order that matches answers. `Prefer: code=<status>` selects an error stub (a success stub tolerates its own status and refuses any other); `Prefer: example=<name>` selects the stub of that `example` among the stubs of one request, and without it file order decides; `Prefer: operation=<name>` lets only that operation's stubs answer, so two operations on one method and path each reach their own. Across operations the more specific path therefore comes first (`/v1/users/me` before `/v1/users/{user_id}`), or the template's error stubs answer for it (see [Validation](#validation)).
 - A request that matches no stub gets **418** `application/problem+json` with an `X-Mock-Mismatch` header (a one-line summary) and the differences against the closest stub in the body. Each difference has `where`, `name`, `expected` and `actual`. Inside a JSON body the name is a JSON pointer (RFC 6901) into the stub's body, empty for the root; inside a multipart part it is the part and then the pointer (`metadata /owner/id`), and the part alone for its root. The closest stub is the one whose differences weigh least, added up: of single differences a wrong path weighs most, a wrong method next (so a body of many renamed keys can outweigh a wrong method), and a query key the stub does not take (left out of a closed set, or `null`) weighs twice a changed value, so a wrong `offset` is reported against the stub that takes `offset`; of stubs that weigh the same, the one with fewer differences comes first, then a success stub before an error stub, then file order. Reports echo what the request sent, credentials included, so a mock-mode test must never run with real credentials. Each `name`, `expected` and `actual` is quoted up to 10,000 characters and then cut, with the full length after it (`aaa… (29000008 characters)`), so a miss on a body of many MB answers with a report of a few KB. The request log (`/__admin/requests`, see [The request log](#the-request-log)) records every request that reaches the stubs, with its status; an admin request is not logged, nor one the mock answers itself before that (see [Requests the mock answers itself](#requests-the-mock-answers-itself)).
 - Test credentials used across Spec S stubs: `Bearer test-bearer-token`, `X-API-Key: test-api-key`, `test-user`/`test-password`, client `test-client-id`/`test-client-secret`, client-credentials token `cc-access-token`, authorization-code tokens `ac-access-token-<n>`.
 
