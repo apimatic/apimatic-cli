@@ -143,14 +143,19 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
-      # Only for .github/actions — the suite itself is checked out by the setup.
+      # Only for .github/actions — the suite itself is checked out by the
+      # setup, into tests/. Into cli/, not the workspace root: a sparse
+      # checkout still brings the repo's root files, and pnpm, run in tests/,
+      # would find the CLI's pnpm-workspace.yaml above it and install the
+      # CLI's dependencies instead of the suite's.
       - name: checkout cli workflows
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+          path: cli
           sparse-checkout: .github
 
-      - uses: ./.github/actions/portal-tests-setup
+      - uses: ./cli/.github/actions/portal-tests-setup
         with:
           tests-ref: ${{ inputs.tests_ref || 'main' }}
           cli-cache-key: ${{ needs.build-cli.outputs.cache-key }}
@@ -189,9 +194,10 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+          path: cli
           sparse-checkout: .github
 
-      - uses: ./.github/actions/portal-tests-setup
+      - uses: ./cli/.github/actions/portal-tests-setup
         with:
           tests-ref: ${{ inputs.tests_ref || 'main' }}
           cli-cache-key: ${{ needs.build-cli.outputs.cache-key }}
@@ -264,9 +270,10 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+          path: cli
           sparse-checkout: .github
 
-      - uses: ./.github/actions/portal-tests-setup
+      - uses: ./cli/.github/actions/portal-tests-setup
         with:
           tests-ref: ${{ inputs.tests_ref || 'main' }}
           cli-cache-key: ${{ needs.build-cli.outputs.cache-key }}
@@ -316,9 +323,10 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+          path: cli
           sparse-checkout: .github
 
-      - uses: ./.github/actions/portal-tests-setup
+      - uses: ./cli/.github/actions/portal-tests-setup
         with:
           tests-ref: ${{ inputs.tests_ref || 'main' }}
           cli-cache-key: ${{ needs.build-cli.outputs.cache-key }}
