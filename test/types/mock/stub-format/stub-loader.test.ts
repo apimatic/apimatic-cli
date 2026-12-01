@@ -118,7 +118,7 @@ describe('loadStubs, reading the sample set', () => {
     const read = {
       method: stub.route.method,
       idempotencyKey: ruleNamed(stub.route.headers, 'Idempotency-Key'),
-      prefer: ruleNamed(stub.route.headers, 'Prefer'),
+      dryRun: ruleNamed(stub.route.headers, 'X-Dry-Run'),
       session: ruleNamed(stub.route.cookies, 'ledger_session'),
       creditLimit: stub.body.kind === 'json' ? memberOf(stub.body.json, 'credit_limit') : undefined,
       status: stub.response.status,
@@ -128,7 +128,7 @@ describe('loadStubs, reading the sample set', () => {
     expect(read).to.deep.equal({
       method: 'POST',
       idempotencyKey: exact('9b2f6c1e-7d3a-4e8b-a5c4-1f0e9d8c7b6a'),
-      prefer: { kind: 'absent' },
+      dryRun: { kind: 'absent' },
       session: exact('sess_7f3a'),
       creditLimit: { kind: 'string', value: '1250.75' },
       status: 201,

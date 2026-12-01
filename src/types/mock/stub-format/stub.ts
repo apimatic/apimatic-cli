@@ -14,7 +14,7 @@ interface Named {
 }
 
 interface Endpoint extends Named {
-  /** The spec's operationId. */
+  /** The spec's operationId; a request that names it with `Prefer: operation=` is answered only by this operation's stubs. */
   readonly operation: string;
   /** The spec's example name when the operation has several, selected with `Prefer: example=`. */
   readonly example?: string;
@@ -22,7 +22,7 @@ interface Endpoint extends Named {
   readonly response: StubResponse;
 }
 
-/** Served when the request matches the route, the query string and the body exactly, and asks for no other status or example. */
+/** Served when the request matches the route, the query string and the body exactly, and asks for no other operation, status or example. */
 export interface SuccessStub extends Endpoint {
   readonly kind: 'success';
   readonly query: QueryExpectation;
@@ -30,8 +30,9 @@ export interface SuccessStub extends Endpoint {
 }
 
 /**
- * Served when the request matches the route and carries `Prefer: code=<status>`. A declared error
- * looks the same whatever the query string or body says, so an error stub has neither.
+ * Served when the request matches the route, carries `Prefer: code=<status>` and asks for no other
+ * operation or example. A declared error looks the same whatever the query string or body says, so
+ * an error stub has neither.
  */
 export interface ErrorStub extends Endpoint {
   readonly kind: 'error';
