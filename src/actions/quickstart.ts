@@ -119,7 +119,7 @@ export class QuickstartAction {
       // A plugin the project bundles is built from the languages, so the preview would refuse it with none.
       const languages = await this.prompts.selectLanguages(!(await portalSource.bundlesPlugin()));
       if (languages === undefined) {
-        this.prompts.languageSelectionCancelled();
+        this.prompts.languageSelectionCancelled(projectDirectory);
         return ActionResult.cancelled();
       }
       const languagesAdded = await pluginConfig.addLanguagesIfMissing(languages);
@@ -217,7 +217,7 @@ export class QuickstartAction {
     // Nothing has written a plugin block yet, so a portal without SDKs is always on offer.
     const selection = await this.prompts.selectLanguages(true);
     if (selection === undefined) {
-      this.prompts.languageSelectionCancelled();
+      this.prompts.languageSelectionCancelled(projectDirectory);
       return ActionResult.cancelled();
     }
 

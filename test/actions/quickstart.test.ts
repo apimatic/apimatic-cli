@@ -147,11 +147,21 @@ describe('QuickstartAction', () => {
     expect(prepare.called, 'the wizard reached the preview').to.be.true;
   });
 
-  it('stops when the language question is cancelled', async () => {
+  it('stops when the language question is cancelled, naming the project to run the quickstart in again', async () => {
     prompts.selectLanguages.resolves(undefined);
 
     expect((await execute()).isCancelled()).to.be.true;
     expect(prompts.languageSelectionCancelled.calledOnce).to.be.true;
+    expect(prompts.languageSelectionCancelled.firstCall.args[0].isEqual(projectDirectory)).to.be.true;
+  });
+
+  it('picks up at the language question when run again in the project it was cancelled in', async () => {
+    prompts.selectLanguages.resolves(undefined);
+    await execute();
+
+    expect((await execute(projectDirectory)).isCancelled()).to.be.true;
+    expect(prompts.specPathPrompt.calledOnce, 'asked again for the specification it wrote').to.be.true;
+    expect(prompts.selectLanguages.calledTwice).to.be.true;
   });
 
   // A build downloaded from the platform arrives with `src/spec/` filled, beside its own
@@ -245,6 +255,7 @@ describe('QuickstartAction', () => {
 
       expect((await execute(downloaded)).isCancelled()).to.be.true;
       expect(prompts.languageSelectionCancelled.calledOnce).to.be.true;
+      expect(prompts.languageSelectionCancelled.firstCall.args[0].isEqual(downloaded)).to.be.true;
       expect(JSON.parse(fs.readFileSync(inSource('apimatic.json'), 'utf8')).plugin).to.be.undefined;
     });
 

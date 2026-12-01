@@ -82,6 +82,18 @@ describe('QuickstartPrompts', () => {
     expect(printed()[1]).to.contain('could not be written. Check that it can be written and try again.');
   });
 
+  // Not "no languages were chosen": choosing none builds a portal without SDKs.
+  it('calls a cancelled language question a cancel, and says where to run the quickstart again', () => {
+    const info = sinon.stub(log, 'info');
+    const project = new DirectoryPath('project');
+
+    prompts.languageSelectionCancelled(project);
+
+    expect(stripVTControlCharacters(String(info.firstCall.args[0]))).to.equal(
+      `Quickstart cancelled. To choose the SDK languages and build the portal later, run apimatic quickstart from inside '${project}'.`
+    );
+  });
+
   it('gives a spec that names no OpenAPI version the fix portal generate gives', () => {
     prompts.specNotRecognised(new FilePath(specs, new FileName('calculator.raml')));
 

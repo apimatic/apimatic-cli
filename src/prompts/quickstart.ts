@@ -258,8 +258,12 @@ Let's get started!`);
     return isCancel(selected) ? undefined : selected;
   }
 
-  public languageSelectionCancelled() {
-    log.warn('No languages were chosen. Exiting without building a portal.');
+  // Asked once `src` is written, so the quickstart run there again picks up at this question.
+  public languageSelectionCancelled(projectDirectory: DirectoryPath) {
+    log.info(
+      `Quickstart cancelled. To choose the SDK languages and build the portal later, run ` +
+        `${f.cmdAlt('apimatic', 'quickstart')} from inside ${f.path(projectDirectory)}.`
+    );
   }
 
   public configNotWritten(failure: PluginConfigWriteFailure, sourceDirectory: DirectoryPath) {
