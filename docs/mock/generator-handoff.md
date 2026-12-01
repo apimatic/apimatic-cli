@@ -205,13 +205,13 @@ For anything built against `mock-server-poc-v4`. The stub format, the 418 report
 
 ## 6. The endpoint `apimatic mock generate` calls
 
-`apimatic mock generate` fetches the stub files of a project: it sends the project's build, waits for the run, downloads the stub files and replaces the stubs directory with them, where `apimatic mock serve` reads them. The command is built and hidden, and is shown once this endpoint is live. Until then it is written against the contract below, which is planned and has the shape of `/plugin`. Everything the contract fixes is in one file of the CLI, `src/infrastructure/services/stub-generation-service.ts`.
+`apimatic mock generate` fetches the stub files of a project: it sends the project's build, waits for the run, downloads the stub files and replaces the stubs directory with them, where `apimatic mock serve` reads them. The command is built and hidden, and is shown once this endpoint is live behind the gateway. codegen-v2 has built the contract below (its ADR-0050, on its branch `feat/mock-endpoint`), which has the shape of `/plugin`, and the CLI has been run against it on a local function app. Everything the contract fixes is in one file of the CLI, `src/infrastructure/services/stub-generation-service.ts`.
 
 | Call | The CLI sends | The CLI expects |
 |---|---|---|
-| `POST /mock` | the query parameter `origin` (`APIMATIC CLI mock:generate`, the command's id, as `plugin generate` sends `APIMATIC CLI plugin:generate`) and a `multipart/form-data` body with one field, `file`: a zip of the project's `src` directory without `static/`, as `sdk generate` uploads it. No language and no `plugin` block, since one stub set serves every SDK | 202 with a JSON body whose `id` names the run |
-| `GET /mock/{id}/status` | `Accept: application/json`; a redirect is not followed | 200 with a status body while the run is under way, and 302 once it has finished, as the gateway answers for `/plugin` |
-| `GET /mock/{id}/download` | | 200 with a zip that holds the stub files at its root |
+| `POST /mock-stubs` | the query parameter `origin` (`APIMATIC CLI mock:generate`, the command's id, as `plugin generate` sends `APIMATIC CLI plugin:generate`) and a `multipart/form-data` body with one field, `file`: a zip of the project's `src` directory without `static/`, as `sdk generate` uploads it. No language and no `plugin` block, since one stub set serves every SDK | 202 with a JSON body whose `id` names the run |
+| `GET /mock-stubs/{id}/status` | `Accept: application/json`; a redirect is not followed | 200 with a status body while the run is under way. Once it has finished, either 200 with the status `Completed`, as codegen-v2's function answers, or 302, as the gateway answers for `/plugin` |
+| `GET /mock-stubs/{id}/download` | | 200 with a zip that holds the stub files at its root |
 
 Every call carries `Authorization: X-Auth-Key <key>`.
 
@@ -225,8 +225,8 @@ A status body is `{ "status": "<value>", "errors": { "<key>": ["<message>"] } }`
 | `Failed` | stops, with its own wording for an unexpected error |
 | any other value (`Queued`, `ExecutionStarted`, `GeneratingArtifacts`, `Unknown`) | asks again after 3 seconds, for 30 minutes at most |
 
-A 400 or 403 on `POST /mock` is read as problem details: its `title`, then the first message of `errors`, or else its `detail`. A 401 on any call tells the user to log in, and a 404 on the status call ends the run.
+A 400 or 403 on `POST /mock-stubs` is read as problem details: its `title`, then the first message of `errors`, or else its `detail`. A 401 on any call tells the user to log in, and a 404 on the status call ends the run.
 
 The zip is unpacked and the `*.json` files at its root are loaded exactly as `apimatic mock serve` loads a stubs directory, before anything is written. A set the loader refuses is reported problem by problem, and the stubs directory is left as it was; so is a zip without a stub. Otherwise everything at the root of the zip replaces the contents of the stubs directory. The zip therefore holds the `NN-<operationId>.json` and `oauth2` files of [section 2](#2-one-stub-file-per-operation) at its root, and nothing a stubs directory should not hold.
 
-Two things are open on the generator's side, and each is one line of that file: the names of the three routes, and the folder of the stub files inside the zip, which ADR-0036 leaves to the packaging change.
+codegen-v2's ADR-0050 settled the two things this contract left open. The routes are named `mock-stubs`, not `mock`, so that they are not read as the mock server itself. The stub files sit at the root of the zip, with nothing beside them. A valid specification that gives no stub completes with an empty zip, which the CLI reports as no stub generated.

@@ -2,7 +2,7 @@
 
 Status: in progress on `feat/mock-server`, cut from `dev` at `4b748d5d` on 2026-11-10.
 Phases 0 to 6 are done, committed and pushed as `feat/mock-server`. Phase 7 is done but for the CLI Reference rows in apimatic-docs, which wait for the release.
-Phase 8, `apimatic mock generate`, is built on `feat/mock-generate`, a branch stacked on `feat/mock-server`. The command is hidden until codegen-v2 serves the endpoint it calls.
+Phase 8, `apimatic mock generate`, is built on `feat/mock-generate`, a branch stacked on `feat/mock-server`. codegen-v2 has built the endpoint it calls, `/mock-stubs` (its ADR-0050, on its branch `feat/mock-endpoint`); the command stays hidden until that endpoint is live behind the gateway.
 
 The mock that v4 SDK test suites run against exists as a C#/.NET proof of concept in
 `apimatic/mock-server-poc-v4` (reference commit `0d5a84f`: about 4,800 lines of source and 1,220
@@ -53,7 +53,7 @@ src/actions/mock/serve.ts         MockServeAction
 src/prompts/mock/serve.ts         MockServePrompts
 src/commands/mock/serve.ts        the command
 src/infrastructure/services/stub-generation-service.ts
-                                  codegen's /mock endpoint: its three routes and where its download holds the stub files
+                                  codegen's /mock-stubs endpoint: its three routes and where its download holds the stub files
 src/types/stubs-context.ts        the stubs directory as `mock generate` replaces it
 src/actions/mock/generate.ts      MockGenerateAction, with its prompts and command beside those of `mock serve`
 test/helpers/mock-sample.ts       the sample stub set (20 stubs) the tests share, held in code; the
@@ -348,12 +348,16 @@ Phase 8:
   codegen-v2, waits for the run, downloads the stub files and writes the stubs directory. Flags:
   `--input`, `--destination` (default `<input>/stubs`), `--force` and `--auth-key`. It asks for no
   language and reads nothing from `apimatic.json`, since one stub set serves every SDK.
-- **The endpoint does not exist yet.** codegen-v2 can render the stub files (its ADR-0036, PR
-  #838); the HTTP endpoint and the gateway route come later. The command is built against the
-  planned contract, which has the shape of `/plugin`: `POST /mock` with the build as the multipart
-  field `file` and the `origin` query parameter, answered 202 with an `id`; `GET /mock/{id}/status`,
-  answered 200 with a status body while the run is under way and 302 once it has finished; and
-  `GET /mock/{id}/download`, a zip with the stub files at its root. All of it is in
+- **The endpoint is built in codegen-v2 and not yet live.** codegen-v2 renders the stub files (its
+  ADR-0036, PR #838) and serves them through `/mock-stubs` (its ADR-0050, on its branch
+  `feat/mock-endpoint`); the gateway route comes later. The contract has the shape of `/plugin`:
+  `POST /mock-stubs` with the build as the multipart field `file` and the `origin` query parameter,
+  answered 202 with an `id`; `GET /mock-stubs/{id}/status`, answered 200 with a status body while
+  the run is under way, and once it has finished either 200 with `Completed` (codegen-v2's
+  function) or 302 (the gateway, as for `/plugin`); and `GET /mock-stubs/{id}/download`, a zip with
+  the stub files at its root. The command was first written against `/mock`; ADR-0050 named the
+  routes `mock-stubs` so that they are not read as the mock server itself, and the CLI followed on
+  2026-12-01. All of it is in
   `infrastructure/services/stub-generation-service.ts`: the three paths and
   `STUB_FILES_IN_DOWNLOAD`. `docs/mock/generator-handoff.md` section 6 states it for codegen-v2.
   The `origin` is `APIMATIC CLI mock:generate`: it carries the command's id, which oclif spells
@@ -367,6 +371,17 @@ Phase 8:
   project directory wrote 23 files to `./stubs`, and `apimatic mock serve` there, given no stubs
   directory, served 84 stubs, answered `GET /health` with 200 and a request no stub describes with
   418. A second run over a directory holding a left-over file removed it.
+- **The built CLI was run against codegen-v2's endpoint** (2026-12-01, Windows): its function app
+  from `feat/mock-endpoint` on `localhost:7200` over Azurite, reached through
+  `APIMATIC_BASE_URL=http://localhost:7200/api`. On the Mist API specification the run went
+  `Queued`, `ExecutionStarted`, `GeneratingArtifacts` and `Completed` in about 30 seconds; the zip
+  held 1011 stub files at its root; the loader took all 6174 stubs; and `mock serve` on them
+  answered a matching `POST /api/v1/login` with 200, the same request with `Prefer: code=400` with
+  its 400 stub, and a wrong password with 418 naming `/password`. A second run with `--force`
+  replaced the directory and removed a left-over file. Called directly, the endpoint answered an
+  unknown id with 404, an id that is not a GUID with 400, a request without `file` with 400, a body
+  that is not a form with 415, and a specification that is not YAML with `ValidationError` and its
+  message under `errors.importSummary`.
 - The stubs directory is named once, `STUBS_DIRECTORY_NAME` in `types/project-layout.ts`, for the
   default of `mock generate` and of `mock serve`. With no flags the first writes what the second
   reads; with `--input X` the stub files go to `X/stubs`, and the last line of the output is the
@@ -392,20 +407,22 @@ Phase 8:
   theirs. A stub set is small, so holding it in memory costs nothing: Spec S is 23 files.
 - `stubs` is not among `OUTPUT_DIRECTORY_NAMES`, so `quickstart` does not add it to a project's
   `.gitignore`. Whether it should is decided when the command is shown.
-- Not known until the endpoint exists: the folder of the stub files inside the zip (ADR-0036 leaves
-  it to the packaging change), the status values and the keys of a validation error, and that the
-  gateway answers a finished run with 302 on this route.
+- Settled by the endpoint: the stub files sit at the root of the zip (ADR-0050); the status values
+  are those every run kind reports; and a specification that does not import ends as
+  `ValidationError` with its messages under `importSummary`, in HTML the CLI strips. Still open
+  until the gateway route exists: whether the gateway answers a finished run with 302 on this route,
+  as it does for `/plugin`. The CLI takes a 302 or a 200 with `Completed`.
 - **To show the command**: run it against the live endpoint for each reference specification and
   serve what it wrote; remove `hidden` from the command and its test; widen the `mock` topic's
   description in `package.json`; run `pnpm readme`; add the `mock generate` rows to the CLI
   Reference proposal of phase 7 (its four flags are `FlagsProvider`'s, as `plugin generate` has
-  them); and reword section 6 of the handoff from planned to served.
+  them); and say in section 6 of the handoff that the endpoint is live behind the gateway.
 
 ## 7. Risks
 
-- `mock generate` is written against an endpoint nobody has built. A difference in a route, the
-  status body or the zip is a change to `stub-generation-service.ts`; a difference in how a run is
-  started or finished is more.
+- `mock generate` has been run against codegen-v2's endpoint only on a local function app, not
+  through the gateway. A difference the gateway makes in a route, the status answer or the zip is a
+  change to `stub-generation-service.ts`; a difference in how a run is started or finished is more.
 - Every SDK's CI needs Node and this CLI to run the mock, including SDKs in other languages. The
   core imports nothing from the CLI so that a package or binary of its own stays possible.
 - The 4010 default follows what generated SDK settings assume; `--port 0` is the hermetic choice.
@@ -415,6 +432,6 @@ Phase 8:
 
 `apimatic mock validate`, a standalone package or binary, a Docker image.
 
-Rendering the stub files is codegen-v2's work (its ADR-0036), and so are the `/mock` endpoint and
+Rendering the stub files is codegen-v2's work (its ADR-0036), and so are the `/mock-stubs` endpoint and
 the gateway route in front of it. Phase 8 is the CLI's side of that: it fetches what codegen-v2
 renders.
