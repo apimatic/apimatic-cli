@@ -132,6 +132,30 @@ describe('the mock over HTTP, on the sample stubs', () => {
     });
   });
 
+  describe('a path value with an encoded slash', () => {
+    for (const path of ['/v1/accounts/2018%2F10%2F15', '/v1/accounts/2018%252F10%252F15']) {
+      it(`is one segment, so a {name} segment matches it: ${path}`, async () => {
+        const response = await mock().send(TestRequest.get(path).bearer().prefer('code=404'));
+
+        expect(response.status).to.equal(404);
+      });
+    }
+
+    it('ends where its segment ends, so the literal segment after it matches on its own', async () => {
+      const response = await mock().send(
+        TestRequest.get('/v1/accounts/2018%2F10%2F15/transactions').bearer().prefer('code=404')
+      );
+
+      expect([response.status, response.json().message]).to.deep.equal([404, 'No account with that id.']);
+    });
+
+    it('is shown inside its segment in the report', async () => {
+      const response = await mock().send(TestRequest.get('/v1/x/a%2Fb'));
+
+      expect(response.expectJson(418).request).to.equal('GET /v1/x/a%2Fb');
+    });
+  });
+
   describe('the body', () => {
     it('refuses JSON with a duplicate key, which a lenient reader would match', async () => {
       const body = `${ledger.createAccountBody.slice(0, -1)},"name":"Operating cash"}`;

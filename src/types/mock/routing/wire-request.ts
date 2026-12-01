@@ -6,9 +6,9 @@ import { percentDecode } from '../text/percent.js';
 const AUTHORITY_MARK = '://';
 
 /**
- * A request as it came off the wire, turned into the matcher's: the method as sent, the path
- * percent-decoded once, the query decoded as a form encoder writes it, each header line on its own
- * so a header sent twice is seen twice, and the body's bytes as sent, never inflated.
+ * A request as it came off the wire, turned into the matcher's: the method as sent, each path
+ * segment percent-decoded once, the query decoded as a form encoder writes it, each header line on
+ * its own so a header sent twice is seen twice, and the body's bytes as sent, never inflated.
  */
 export function requestModelOf(
   method: string,
@@ -17,7 +17,11 @@ export function requestModelOf(
   body: Uint8Array
 ): RequestModel {
   const [path, query] = pathAndQuery(target);
-  return new RequestModel(method, percentDecode(path), parseQuery(query), headerLines, body);
+  // Split before decoding, so an encoded slash stays in its segment; '%' first, so that '%2F' is not escaped again.
+  const segments = path
+    .split('/')
+    .map((segment) => percentDecode(segment).replaceAll('%', '%25').replaceAll('/', '%2F'));
+  return new RequestModel(method, segments.join('/'), parseQuery(query), headerLines, body);
 }
 
 export function headerValues(headerLines: readonly (readonly [string, string])[], name: string): string[] {
