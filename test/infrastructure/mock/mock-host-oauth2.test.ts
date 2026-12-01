@@ -88,6 +88,18 @@ describe('the OAuth2 authorization server over HTTP, on the sample stubs', () =>
         'OAuth2 token request rejected'
       ]);
     });
+
+    it('is not reached by a path that holds its slash encoded, which is one segment', async () => {
+      const request = TestRequest.post('/oauth2%2Ftoken').form(
+        ['grant_type', 'client_credentials'],
+        ['client_id', ledger.clientId],
+        ['client_secret', ledger.clientSecret]
+      );
+
+      const response = await mock().send(request);
+
+      expect(response.expectJson(418).request).to.equal('POST /oauth2%2Ftoken');
+    });
   });
 
   describe('a second server', () => {

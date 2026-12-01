@@ -144,4 +144,13 @@ describe('the admin API over HTTP', () => {
 
     expect(response.status).to.equal(200);
   });
+
+  it('leaves a path that holds the slash after its prefix encoded to the stubs, as one segment', async () => {
+    const mock = await oneStub();
+
+    const response = await mock.send(TestRequest.get('/__admin%2Frequests'));
+
+    const logged = (await logOf(mock)).map((entry: any) => entry.request.path);
+    expect([response.status, logged]).to.deep.equal([418, ['/__admin%2Frequests']]);
+  });
 });

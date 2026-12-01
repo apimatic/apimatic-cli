@@ -15,6 +15,18 @@ describe('requestModelOf', () => {
     ]);
   });
 
+  for (const [what, target, path] of [
+    ['a slash sent encoded', '/v1/accounts/a%2Fb', '/v1/accounts/a%2Fb'],
+    ['a slash sent encoded in lower-case hex', '/v1/x/a%2fb', '/v1/x/a%2Fb'],
+    ['a percent sign sent encoded', '/zz/50%25', '/zz/50%25']
+  ] as const) {
+    it(`keeps ${what} escaped inside its segment`, () => {
+      const request = requestModelOf('GET', target, [], NO_BODY);
+
+      expect([request.path, request.line()]).to.deep.equal([path, `GET ${path}`]);
+    });
+  }
+
   it('keeps the method as sent, so a lower-case one is seen as written', () => {
     const request = requestModelOf('patch', '/v1/x', [], NO_BODY);
 

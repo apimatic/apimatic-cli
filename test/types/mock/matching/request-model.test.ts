@@ -136,6 +136,7 @@ describe('RequestModel', () => {
     ],
     ['the delimiters of a path escaped in the path', TestRequest.get('/zz/a?b=c#d'), 'GET /zz/a%3Fb=c%23d'],
     ['a percent sign in the path escaped', TestRequest.get('/zz/50%'), 'GET /zz/50%25'],
+    ['a slash inside a segment as it arrives, escaped', TestRequest.get('/zz/a%2Fb'), 'GET /zz/a%2Fb'],
     [
       'a question mark in the path kept apart from the query',
       TestRequest.get('/zz/a?b').query('k', 'v'),
