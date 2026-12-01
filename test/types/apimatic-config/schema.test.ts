@@ -477,12 +477,13 @@ describe('apimatic.schema.json', () => {
       expect(schemaVerdict({ languages }).valid, 'schema').to.be.false;
     });
 
-    // Each language names its package in its own field, and the schema asks for the one its
-    // settings reader refuses to map without. Java, PHP, Ruby and Go have no reader, so none.
+    // Each language names its package in its own fields, and the schema asks for the ones its
+    // settings reader refuses to map without. PHP, Ruby and Go have no reader, so none.
     const identity: [string, object][] = [
       ['csharp', { packageId: 'Acme.Calc' }],
       ['typescript', { name: '@acme/calc' }],
-      ['python', { name: 'acme-calc' }]
+      ['python', { name: 'acme-calc' }],
+      ['java', { groupId: 'io.acme', artifactId: 'calc' }]
     ];
 
     for (const [language, packageConfiguration] of identity) {
@@ -543,7 +544,7 @@ describe('apimatic.schema.json', () => {
 
     // Nothing generates these yet, so nothing writes them: `sdk generate` refuses a language
     // outside `CODEGEN_OPTIONS`, and a publish records only what it generated.
-    for (const language of ['java', 'php', 'ruby', 'go']) {
+    for (const language of ['php', 'ruby', 'go']) {
       it(`refuses ${language}, which nothing can generate yet`, () => {
         const languages = { [language]: {} };
 
@@ -568,7 +569,7 @@ describe('apimatic.schema.json', () => {
   describe('accepts what `sdk publish` writes', () => {
     const person = { name: 'Acme', email: 'dev@acme.io', url: null };
 
-    const publishable = [Language.CSHARP, Language.TYPESCRIPT, Language.PYTHON] as const;
+    const publishable = [Language.CSHARP, Language.TYPESCRIPT, Language.PYTHON, Language.JAVA] as const;
 
     it('covers every language the CLI can generate', () => {
       expect([...publishable]).to.have.members([...AVAILABLE_LANGUAGES]);
@@ -606,6 +607,16 @@ describe('apimatic.schema.json', () => {
         keywords: ['sdk'],
         homepage: null,
         repository: { type: null, url: null, directory: null }
+      },
+      [Language.JAVA]: {
+        groupId: 'io.acme',
+        artifactId: 'calc',
+        name: 'Acme Calc',
+        description: 'Calc SDK',
+        url: 'https://acme.io',
+        developers: [{ name: 'Acme', email: 'dev@acme.io', organization: null, organizationUrl: null }],
+        distributionManagement: { snapShotRepository: { id: 'ossrh', name: null, url: null } },
+        scm: { connection: 'scm:git:...', developerConnection: 'scm:git:...', url: 'https://github.com/acme/calc' }
       }
     };
 

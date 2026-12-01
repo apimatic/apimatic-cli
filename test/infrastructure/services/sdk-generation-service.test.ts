@@ -9,7 +9,7 @@ import { Status } from '@apimatic/sdk';
 import { SdkGenerationService } from '../../../src/infrastructure/services/sdk-generation-service';
 import { DirectoryPath } from '../../../src/types/file/directoryPath';
 import { FilePath } from '../../../src/types/file/filePath';
-import { Language, Stability } from '../../../src/types/sdk/generate';
+import { defaultStability, Language, Stability } from '../../../src/types/sdk/generate';
 import { ServiceError, ServiceErrorCode } from '../../../src/infrastructure/service-error';
 import { envInfo } from '../../../src/infrastructure/env-info';
 
@@ -25,6 +25,7 @@ describe('SdkGenerationService generation status polling', () => {
   let service: SdkGenerationService;
   let respondToStatus: (res: http.ServerResponse, attempt: number) => void;
   const statusRequests: { url: string; headers: http.IncomingHttpHeaders }[] = [];
+  const generateBodies: string[] = [];
 
   const json = (res: http.ServerResponse, statusCode: number, body: unknown) => {
     res.writeHead(statusCode, { 'Content-Type': 'application/json' });
@@ -51,16 +52,18 @@ describe('SdkGenerationService generation status polling', () => {
       const url = req.url ?? '';
 
       if (req.method === 'POST') {
-        req.resume();
-        req.on('end', () =>
+        const chunks: Buffer[] = [];
+        req.on('data', (chunk: Buffer) => chunks.push(chunk));
+        req.on('end', () => {
+          generateBodies.push(Buffer.concat(chunks).toString('latin1'));
           json(res, 202, {
             id: GENERATION_ID,
             links: {
               status: `${url}/${GENERATION_ID}/status`,
               download: `${url}/${GENERATION_ID}/download`
             }
-          })
-        );
+          });
+        });
         return;
       }
 
@@ -103,6 +106,7 @@ describe('SdkGenerationService generation status polling', () => {
 
   beforeEach(() => {
     statusRequests.length = 0;
+    generateBodies.length = 0;
   });
 
   const errorFrom = (result: { _unsafeUnwrapErr(): unknown }) => result._unsafeUnwrapErr() as ServiceError;
@@ -119,6 +123,25 @@ describe('SdkGenerationService generation status polling', () => {
       expect(result.isOk(), 'generation should succeed').to.be.true;
       expect(await drain(result._unsafeUnwrap())).to.be.greaterThan(0);
       expect(statusRequests.map((request) => request.url)).to.deep.equal([`/sdk/v2/${GENERATION_ID}/status`]);
+    });
+
+    // v4 renders Java at beta alone, and the service refuses stable for it, so an unasked run sends beta.
+    it('asks for java at the level a run that names none takes', async () => {
+      respondToStatus = (res) => redirectToDownload(res);
+
+      const result = await service.generateSdk(
+        buildPath,
+        Language.JAVA,
+        defaultStability(Language.JAVA),
+        configDir,
+        metadata,
+        AUTH_KEY
+      );
+
+      expect(result.isOk(), 'generation should succeed').to.be.true;
+      const [body] = generateBodies;
+      expect(body).to.match(/name="language"\r\n(?:[^\r\n]+\r\n)*\r\njava\r\n/);
+      expect(body).to.match(/name="stability"\r\n(?:[^\r\n]+\r\n)*\r\nbeta\r\n/);
     });
 
     it('turns the HTML sdk generation embeds in messages into lines under their bullet', async () => {

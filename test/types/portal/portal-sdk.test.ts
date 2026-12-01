@@ -51,6 +51,16 @@ describe('PortalSdk', () => {
       expect(published?.install).to.equal('dotnet add package Acme.Calculator');
     });
 
+    // Maven has no command that adds a dependency, so the card shows Gradle's line, pinned to the release.
+    it('is on Maven Central for Java, named by its group and artifact ids', () => {
+      const published = released(Language.JAVA, { groupId: 'io.acme', artifactId: 'calculator', name: 'Calculator' });
+
+      expect(published?.name).to.equal('io.acme:calculator');
+      expect(published?.registry).to.equal('Maven Central');
+      expect(`${published?.url}`).to.equal('https://central.sonatype.com/artifact/io.acme/calculator');
+      expect(published?.install).to.equal('implementation("io.acme:calculator:2.1.0")');
+    });
+
     it('encodes what an address cannot carry as it is', () => {
       expect(`${released(Language.PYTHON, { name: 'calc tools' })?.url}`).to.equal(
         'https://pypi.org/project/calc%20tools/'
@@ -71,6 +81,8 @@ describe('PortalSdk', () => {
       expect(released(Language.TYPESCRIPT, { description: 'A calculator.' })).to.be.null;
       expect(released(Language.CSHARP, { name: 'Acme.Calculator' })).to.be.null;
       expect(released(Language.PYTHON, { name: '  ' })).to.be.null;
+      expect(released(Language.JAVA, { groupId: 'io.acme', artifactId: '' })).to.be.null;
+      expect(released(Language.JAVA, { artifactId: 'calculator' })).to.be.null;
     });
 
     it('for a language with no registry the portal knows', () => {
