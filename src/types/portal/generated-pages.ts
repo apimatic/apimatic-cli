@@ -144,8 +144,7 @@ export class GeneratedPages {
     return sdks.length > 0 || sdkDocs.length > 0 || plugin ? { sdks, sdkDocs, plugin } : null;
   }
 
-  // Every language the portal supports can be carried by a plugin, so the page lists them all.
-  // A hosted plugin may come with none, being built elsewhere; its page then drops the list.
+  // A plugin carries every language the portal supports; with none (a hosted plugin, built elsewhere) the page drops the list.
   private pluginPage(plugin: PluginSource): GeneratedPage {
     return {
       section: PLUGIN_SECTION,

@@ -342,7 +342,8 @@ export class PortalSourceContext {
     const config = PortalConfig.fromBlock(block, suggested);
     const languages = PortalLanguages.fromBlock(document.languages(), document.findingsFor('languages'));
     const plugin = config.isOk() ? PortalSourceContext.pluginSource(config.value, document) : null;
-    const unbuildablePlugin = plugin?.kind === 'bundled' && languages.isOk() && languages.value.listed().length === 0;
+    const unbuildablePlugin =
+      PortalSourceContext.bundlesPluginIn(document) && languages.isOk() && languages.value.listed().length === 0;
     const errors = [
       ...findingSentences(document.findingsFor('root')),
       ...(config.isErr() ? config.error : []),
@@ -358,12 +359,13 @@ export class PortalSourceContext {
   /** Whether a build would bundle a plugin, which the server builds from the SDK languages; false for a file it cannot read. */
   public async bundlesPlugin(): Promise<boolean> {
     const document = await this.readConfigDocument();
-    if (document.isErr()) {
-      return false;
-    }
-    // The site's name plays no part in the answer, so the placeholder stands in for the one the specifications suggest.
-    const config = PortalConfig.fromBlock(document.value.portal(), PLACEHOLDER_SITE);
-    return config.isOk() && PortalSourceContext.pluginSource(config.value, document.value)?.kind === 'bundled';
+    return document.isOk() && PortalSourceContext.bundlesPluginIn(document.value);
+  }
+
+  // Read as written, so a `portal` block with errors still tells the two apart; a `pluginUrl` of any value means hosted.
+  private static bundlesPluginIn(document: ApimaticConfigDocument): boolean {
+    const portal = document.portal();
+    return document.plugin() !== undefined && !(isJsonObject(portal) && portal.pluginUrl !== undefined);
   }
 
   /** A hosted plugin is installed from its address, whatever the block says; otherwise the block's is bundled. */

@@ -271,6 +271,17 @@ describe('QuickstartAction', () => {
       expect(prompts.selectLanguages.calledOnceWith(false)).to.be.true;
     });
 
+    // The preview reports the portal block later; a portal without SDKs would then meet the plugin's refusal too.
+    it('requires a language of a project that bundles a plugin, even when its portal block has errors', async () => {
+      const config = { portal: { site: { name: 'Ours' }, unknownSetting: true }, plugin: {} };
+      fs.writeFileSync(inSource('apimatic.json'), JSON.stringify(config));
+      prompts.selectLanguages.resolves(undefined);
+
+      await execute(downloaded);
+
+      expect(prompts.selectLanguages.calledOnceWith(false)).to.be.true;
+    });
+
     it('offers a portal without SDKs to a project whose plugin is hosted elsewhere', async () => {
       fs.writeFileSync(
         inSource('apimatic.json'),

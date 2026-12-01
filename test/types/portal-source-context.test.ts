@@ -1647,6 +1647,18 @@ describe('PortalSourceContext', () => {
         writeFile({ portal: {} });
         expect(await bundles()).to.be.false;
       });
+
+      // The quickstart asks before the build has reported the portal block.
+      it('reads a portal block with errors as written: bundled, unless it sets a pluginUrl, valid or not', async () => {
+        writeFile({ portal: { unknownSetting: true }, plugin: {} });
+        expect(await bundles()).to.be.true;
+
+        writeFile({ portal: { unknownSetting: true, pluginUrl: 'https://plugins.acme.test/calc.zip' }, plugin: {} });
+        expect(await bundles()).to.be.false;
+
+        writeFile({ portal: { pluginUrl: 'not an address' }, plugin: {} });
+        expect(await bundles()).to.be.false;
+      });
     });
 
     describe('with no languages block', () => {
@@ -1678,6 +1690,27 @@ describe('PortalSourceContext', () => {
           errors: [BUNDLED_PLUGIN_WITHOUT_LANGUAGES],
           missingPortal: false
         });
+      });
+
+      const configErrors = async () => {
+        const problem = (await resolve())._unsafeUnwrapErr();
+        return problem.kind === 'invalidConfig' ? problem.errors : [];
+      };
+
+      it("refuses a plugin block alongside the portal block's own errors, so one run reports both", async () => {
+        writeFile({ portal: { unknownSetting: true }, plugin: {} });
+
+        const errors = await configErrors();
+        expect(errors).to.have.length(2);
+        expect(errors).to.include(BUNDLED_PLUGIN_WITHOUT_LANGUAGES);
+      });
+
+      it('leaves a pluginUrl that is not an address to its own error, asking for no languages', async () => {
+        writeFile({ portal: { pluginUrl: 'not an address' }, plugin: {} });
+
+        const errors = await configErrors();
+        expect(errors).to.have.length(1);
+        expect(errors).to.not.include(BUNDLED_PLUGIN_WITHOUT_LANGUAGES);
       });
 
       // A plugin built elsewhere needs nothing from this project's languages.
