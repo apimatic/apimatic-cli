@@ -60,7 +60,7 @@ export const stalled =
 
 /** A finished run is a redirect to the download, as the gateway answers for `/plugin`. */
 export const redirect: Respond = (response) => {
-  response.writeHead(302, { Location: `/mock/${GENERATION_ID}/download` });
+  response.writeHead(302, { Location: `/mock-stubs/${GENERATION_ID}/download` });
   response.end();
 };
 
@@ -72,7 +72,7 @@ const forgetBaseUrl = () => {
 };
 
 /**
- * The `/mock` endpoint the CLI is built against, answered on the loopback: the three routes and
+ * The `/mock-stubs` endpoint the CLI is built against, answered on the loopback: the three routes and
  * nothing else, so a request to any other path is a 404 and fails the test that sent it.
  */
 export class StubGenerationEndpoint {
@@ -95,13 +95,13 @@ export class StubGenerationEndpoint {
         const url = request.url ?? '';
         const received = { url, headers: request.headers, body: Buffer.concat(chunks).toString() };
         const route = `${request.method} ${url.split('?')[0]}`;
-        if (route === 'POST /mock') {
+        if (route === 'POST /mock-stubs') {
           endpoint.generateRequests.push(received);
           endpoint.generate(response, endpoint.generateRequests.length);
-        } else if (route === `GET /mock/${GENERATION_ID}/status`) {
+        } else if (route === `GET /mock-stubs/${GENERATION_ID}/status`) {
           endpoint.statusRequests.push(received);
           endpoint.status(response, endpoint.statusRequests.length);
-        } else if (route === `GET /mock/${GENERATION_ID}/download`) {
+        } else if (route === `GET /mock-stubs/${GENERATION_ID}/download`) {
           endpoint.downloadRequests.push(received);
           endpoint.download(response, endpoint.downloadRequests.length);
         } else {

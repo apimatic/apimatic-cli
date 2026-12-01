@@ -54,14 +54,16 @@ describe('StubGenerationService', () => {
   beforeEach(() => endpoint.reset());
 
   describe('a run that succeeds', () => {
-    it('uploads the build to /mock, polls its status and downloads the stub files once it has finished', async () => {
+    it('uploads the build to /mock-stubs, polls its status and downloads the stub files once it has finished', async () => {
       const result = await generateStubs();
 
       expect(await text(result._unsafeUnwrap())).to.equal('PK stub-files');
       expect(endpoint.generateRequests).to.have.length(1);
-      expect(endpoint.statusRequests.map((request) => request.url)).to.deep.equal([`/mock/${GENERATION_ID}/status`]);
+      expect(endpoint.statusRequests.map((request) => request.url)).to.deep.equal([
+        `/mock-stubs/${GENERATION_ID}/status`
+      ]);
       expect(endpoint.downloadRequests.map((request) => request.url)).to.deep.equal([
-        `/mock/${GENERATION_ID}/download`
+        `/mock-stubs/${GENERATION_ID}/download`
       ]);
     });
 
@@ -69,7 +71,7 @@ describe('StubGenerationService', () => {
       await generateStubs();
 
       const [request] = endpoint.generateRequests;
-      expect(request.url).to.equal('/mock?origin=APIMATIC+CLI+mock:generate');
+      expect(request.url).to.equal('/mock-stubs?origin=APIMATIC+CLI+mock:generate');
       expect(request.headers['content-type']).to.satisfy((type: string) =>
         type.startsWith('multipart/form-data; boundary=')
       );

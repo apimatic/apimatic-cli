@@ -280,7 +280,7 @@ describe('MockGenerateAction', () => {
       const answer = await send(host.url, sampleRequests.listAccountsPage2());
       expect(result.isSuccess()).to.be.true;
       expect(endpoint.generateRequests.map((request) => request.url)).to.deep.equal([
-        '/mock?origin=APIMATIC+CLI+mock:generate'
+        '/mock-stubs?origin=APIMATIC+CLI+mock:generate'
       ]);
       expect(host.stubs.all).to.have.length(20);
       expect(answer.status).to.equal(200);

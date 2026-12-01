@@ -19,7 +19,7 @@ import {
 } from '../generation-status-poller.js';
 import { mapRequestError, mapTransportError, ServiceError } from '../service-error.js';
 
-/** Where the download holds the stub files, from its root. With the three routes below it is all codegen's `/mock` contract fixes. */
+/** Where the download holds the stub files, from its root. With the three routes below it is all codegen's `/mock-stubs` contract fixes. */
 export const STUB_FILES_IN_DOWNLOAD = '.';
 
 export class StubGenerationService {
@@ -84,7 +84,7 @@ export class StubGenerationService {
       const formData = new FormData();
       formData.append('file', build);
 
-      const response = await api.post('/mock', formData, {
+      const response = await api.post('/mock-stubs', formData, {
         headers: formData.getHeaders(),
         params: { origin: `APIMATIC CLI ${commandName}` },
         responseType: 'json'
@@ -104,7 +104,7 @@ export class StubGenerationService {
     generationId: string
   ): Promise<Result<GenerationStatus, ServiceError>> {
     try {
-      const response = await api.get(`/mock/${generationId}/status`, {
+      const response = await api.get(`/mock-stubs/${generationId}/status`, {
         headers: { Accept: 'application/json' },
         maxRedirects: 0,
         validateStatus: () => true
@@ -138,7 +138,9 @@ export class StubGenerationService {
   ): Promise<Result<NodeJS.ReadableStream, ServiceError>> {
     try {
       // Received whole, so a connection that drops part-way fails here and not while the caller saves a stream.
-      const response = await api.get<ArrayBuffer>(`/mock/${generationId}/download`, { responseType: 'arraybuffer' });
+      const response = await api.get<ArrayBuffer>(`/mock-stubs/${generationId}/download`, {
+        responseType: 'arraybuffer'
+      });
       return ok(Readable.from([Buffer.from(response.data)]));
     } catch (error) {
       return err(mapTransportError(error));
