@@ -94,7 +94,7 @@ either can be added later without rework.
 | Name collisions | Fail the build, naming both files. |
 | Leftover `meta.json` | Ignore, silently. Ignoring is real, not nominal, because of the collection restriction above. (Revised 2026-09-22: the warning that named the file and asked for it to be renamed was removed, along with every other message that pointed from `toc.yml` or `meta.json` at `nav.json`. The CLI carries no migration messaging for navigation. A `nav.json` in the wrong case is still reported, because that is the new file itself.) |
 | Config split | Client-safe fields stay in `portal.config.json`; absolute paths move to a server-only file (section 9). |
-| Sequencing | Navigation first. The SDK page and a **required** `languages` property follow as a second change. |
+| Sequencing | Navigation first. The SDK page and a **required** `languages` property follow as a second change. *(Amended 2026-11-30: no longer required; a missing block builds a portal without SDKs, `.ai/plans/http-only-portal.md`, D1.)* |
 
 Rejected, with reasons, so they are not revisited:
 
@@ -220,7 +220,9 @@ earlier, with `.ai/plans/portal-config.md`, for `portal generate` and
 `portal serve` alike, as "at least one entry keyed by a known language". That is a breaking change to the
 schema. It is free if it lands before the next major releases, and a second
 breaking change if it lands after, which is the main argument for not letting
-this follow-up drift.
+this follow-up drift. *(Amended 2026-11-30: relaxed, which breaks nothing: a
+missing block now builds a portal without SDKs, and an empty one is still
+refused. See `.ai/plans/http-only-portal.md`, D1.)*
 
 Both collections are passed to `loader()` with no `baseDir`, so the generated
 page lands at the virtual root beside the user's content and is genuinely a

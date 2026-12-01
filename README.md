@@ -321,8 +321,9 @@ DESCRIPTION
 
   The portal is built on your machine and written as static files for any static host, served at its root or, when
   'portal.site.url' has a path such as 'https://example.com/docs', at that path. Configure it with 'src/apimatic.json',
-  whose 'languages' block gives the portal a page for each SDK language, and whose 'plugin' block, or a 'pluginUrl' in
-  its 'portal' block for a plugin hosted elsewhere, a page for the context plugin.
+  whose 'languages' block gives the portal a page for each SDK language (leave it out for a portal without SDKs), and
+  whose 'plugin' block, or a 'pluginUrl' in its 'portal' block for a plugin hosted elsewhere, a page for the context
+  plugin.
 
 EXAMPLES
   apimatic portal generate

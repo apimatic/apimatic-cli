@@ -174,20 +174,21 @@ Nobody has tried whether the template tolerates either directory missing, and cr
 - `.ai/plans/portal-config.md:56`, `:90`, `:206` list `languages` as required for the portal, with at least one entry.
 - `.ai/plans/apimatic-config.md:37`: the portal "requires `portal` and at least one entry in `languages`".
 - `.ai/plans/portal-navigation.md:97` and `:220`: a required `languages` property, "at least one entry keyed by a known language".
-- `apimatic.schema.json`: the `languages` description should say that a missing block builds a portal without SDKs and an empty one is refused (D1). Editors show it, so it uses the user-facing phrase. The schema allows an empty block today; `minProperties: 1` would let an editor flag it.
+- `apimatic.schema.json`: the `languages` description should say that a missing block builds a portal without SDKs and an empty one is refused (D1). Editors show it, so it uses the user-facing phrase. The schema keeps allowing an empty block, with no `minProperties: 1`: it is shared by every command, and `schema.test.ts` holds that a file `sdk publish` alone wrote stays valid, leaving the portal's rule to the portal command (decided in step 6).
 - apimatic-docs: `v4/src/content/generate-developer-portals/apimatic-json-reference.mdx` already lists `languages` as not required, so it needs a sentence on what a missing block builds (a portal without SDKs; an empty block is refused), not a correction.
+- The `portal generate` description, and the README generated from it: "whose 'languages' block gives the portal a page for each SDK language" gains "(leave it out for a portal without SDKs)" (added in step 6).
 - Code comments: see 3.8.
 
 ## 6. Implementation steps
 
 Branch from `origin/dev`. Built top-down, as apimatic/apimatic-cli#473 was (review point 7): each step changes code a command already calls, so no step adds code that waits for a later one, and every commit builds and passes on its own.
 
-- [ ] **1. Move `namesNone`** (3.8, D10). A refactor with its one existing caller.
-- [ ] **2. `generated/` and `generated-includes/` always exist** (3.5). `prepare` runs it on every build.
-- [ ] **3. Accept a portal with no SDK languages** (3.1 to 3.4, D9, D11 and the step-3 comments of 3.8). Written from the outside in: first a failing `prepare-project` test for a project with no `languages`, then 3.4, 3.3, 3.1 and 3.2 until it passes. This is the user-facing change, in one commit (answer 4): accepting a missing block alone would send a config with no languages to codegen-v2, which rejects it, so the user would get a server error in place of today's local one, and the other parts cannot be reached until the block is accepted. The e2e build (section 4) can follow as a commit of its own, to keep this diff smaller.
-- [ ] **4. Hosted plugin page without a language list** (3.6, D5). Reachable once step 3 lands.
-- [ ] **5. Quickstart builds a portal without SDKs** (3.7, D6–D8, D12), with the "coming soon" hint moved before the prompt (answer 9).
-- [ ] **6. Docs and plans** (section 5).
+- [x] **1. Move `namesNone`** (3.8, D10). A refactor with its one existing caller.
+- [x] **2. `generated/` and `generated-includes/` always exist** (3.5). `prepare` runs it on every build.
+- [x] **3. Accept a portal with no SDK languages** (3.1 to 3.4, D9, D11 and the step-3 comments of 3.8). Written from the outside in: first a failing `prepare-project` test for a project with no `languages`, then 3.4, 3.3, 3.1 and 3.2 until it passes. This is the user-facing change, in one commit (answer 4): accepting a missing block alone would send a config with no languages to codegen-v2, which rejects it, so the user would get a server error in place of today's local one, and the other parts cannot be reached until the block is accepted. The e2e build (section 4) can follow as a commit of its own, to keep this diff smaller.
+- [x] **4. Hosted plugin page without a language list** (3.6, D5). Reachable once step 3 lands.
+- [x] **5. Quickstart builds a portal without SDKs** (3.7, D6–D8, D12), with the "coming soon" hint moved before the prompt (answer 9).
+- [x] **6. Docs and plans** (section 5), in this repo. The apimatic-docs sentence goes with step 7, at the end.
 - [ ] **7. Browser check** in apimatic/v4-test-automation (section 4): open the suite PR, run it against the CLI branch before the CLI PR merges, and pass the gate.
 
 PR title (squash-merged, so it becomes the release line): `feat(portal): build a portal with no SDK languages`.
@@ -203,8 +204,8 @@ PR title (squash-merged, so it becomes the release line): `feat(portal): build a
 
 ## 8. Not verified
 
-- No portal has been built without `languages`. The e2e build in step 3 is the check.
-- Whether the template tolerates a missing `generated/` (`defineDocs`) or `generated-includes/` (the stylesheet's `@source`): moot once step 2 creates both, but nobody has tried it.
+- ~~No portal has been built without `languages`.~~ Built in step 3's e2e (`test/resources/portal-inputs/without-sdks`): no `/sdks` page or tab, the cURL sample on an operation page, no downloads. The template needed no change.
+- Whether the template tolerates a missing `generated/` (`defineDocs`) or `generated-includes/` (the stylesheet's `@source`): moot, since step 2 creates both; still untried.
 - The platform's downloaded builds: answered from the code (answer 8). The platform app builds a download from apimatic/sample-docs-as-code-portal (`PORTAL_TEMPLATE_REPO_CLEAN_ZIP_URL`), whose `v2` branch ships [`src/apimatic.json`](https://github.com/apimatic/sample-docs-as-code-portal/blob/v2/src/apimatic.json) with all three languages and no `plugin` block. The address was read from the app's local env files, not from the deployed configuration. D12 covers the case either way.
 - Where codegen-v2's tracking handler sends its events (Q1).
 - apimatic/v4-test-automation: checked on 2026-11-27 that all six builds declare `languages`. What each of its tests covers was not read.

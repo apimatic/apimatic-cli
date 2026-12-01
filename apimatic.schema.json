@@ -360,7 +360,7 @@
     },
     "languages": {
       "type": "object",
-      "description": "The project's SDK languages, which 'apimatic sdk publish' adds to. An entry without 'publishing' is a language that is wanted but not yet published.",
+      "description": "The project's SDK languages, which 'apimatic sdk publish' adds to. An entry without 'publishing' is a language that is wanted but not yet published. Leave the block out to build a portal without SDKs; the portal commands refuse an empty one.",
       "propertyNames": {
         "enum": ["csharp", "typescript", "python"]
       },
