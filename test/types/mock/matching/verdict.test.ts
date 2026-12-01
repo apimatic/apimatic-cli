@@ -71,6 +71,49 @@ describe('verdictOf', () => {
       [new Difference('header', 'Prefer', 'example=firstPage', 'example=nope')]
     ]);
   });
+
+  describe('for two operations on one method and path', () => {
+    const twoOperations = () =>
+      stubsOf({
+        'a.json': successStub({ name: 'messaging', operation: 'fetchMessagingService' }),
+        'b.json': successStub({ name: 'proxy', operation: 'fetchProxyService' })
+      }).endpoints;
+
+    it('picks the stub of the operation asked for', () => {
+      const request = TestRequest.get('/v1/x').prefer('operation=fetchProxyService');
+
+      const verdict = verdictOf(twoOperations(), request.build());
+
+      expect(matched(verdict)).to.equal('proxy');
+    });
+
+    it('picks the first stub in file order when no operation is asked for', () => {
+      const verdict = verdictOf(twoOperations(), TestRequest.get('/v1/x').build());
+
+      expect(matched(verdict)).to.equal('messaging');
+    });
+
+    it('picks the error stub of the operation asked for, when both declare the status', () => {
+      const stubs = stubsOf({
+        'a.json': errorStub({ name: 'activateProfile 400', status: 400, operation: 'activateProfile' }),
+        'b.json': errorStub({ name: 'setActivate 400', status: 400, operation: 'setActivate' })
+      });
+      const request = TestRequest.get('/v1/x').prefer('operation=setActivate, code=400');
+
+      const verdict = verdictOf(stubs.endpoints, request.build());
+
+      expect(matched(verdict)).to.equal('setActivate 400');
+    });
+
+    it('explains the closest stub when the operation asked for is not one', () => {
+      const verdict = verdictOf(twoOperations(), TestRequest.get('/v1/x').prefer('operation=nope').build());
+
+      expect(closest(verdict)).to.deep.equal([
+        'messaging',
+        [new Difference('header', 'Prefer', 'operation=fetchMessagingService', 'operation=nope')]
+      ]);
+    });
+  });
 });
 
 describe('responseOn', () => {

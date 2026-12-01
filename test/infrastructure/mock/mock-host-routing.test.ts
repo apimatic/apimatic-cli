@@ -211,6 +211,43 @@ describe('the mock over HTTP, on the sample stubs', () => {
         ['example=firstPage', 'example=nope']
       ]);
     });
+
+    const twoOperations = () =>
+      temp.start({
+        'a.json': successStub({
+          name: 'messaging',
+          operation: 'fetchMessagingService',
+          response: '{ "status": 200, "body": { "json": { "served": "messaging" } } }'
+        }),
+        'b.json': successStub({
+          name: 'proxy',
+          operation: 'fetchProxyService',
+          response: '{ "status": 200, "body": { "json": { "served": "proxy" } } }'
+        })
+      });
+
+    for (const [operation, served] of [
+      ['fetchMessagingService', 'messaging'],
+      ['fetchProxyService', 'proxy']
+    ]) {
+      it(`serves the stub of the operation it names, of two on one method and path: ${operation}`, async () => {
+        const mock = await twoOperations();
+
+        const response = await mock.send(TestRequest.get('/v1/x').prefer(`operation=${operation}`));
+
+        expect(response.expectJson(200).served).to.equal(served);
+      });
+    }
+
+    it('answers 418 naming the operation to one no stub has', async () => {
+      const mock = await twoOperations();
+
+      const response = await mock.send(TestRequest.get('/v1/x').prefer('operation=nope'));
+
+      expect(response.expectMismatch().map(({ expected, actual }) => [expected, actual])).to.deep.equal([
+        ['operation=fetchMessagingService', 'operation=nope']
+      ]);
+    });
   });
 
   describe('a header', () => {

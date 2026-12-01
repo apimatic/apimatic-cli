@@ -474,11 +474,19 @@ describe('loadStubs, reading one rule at a time', () => {
     expect(stub.response.body).to.deep.equal({ kind: 'sse', chunkDelayMs: 5, events: [{ retry: 1500, data: 'x' }] });
   });
 
-  for (const name of ['two words', 'a=b', 'back\\slash']) {
+  for (const name of ['two words', 'a=b', 'back\\slash', 'exemple-%C3%A9']) {
     it(`reads the example name '${name}', which a Prefer header can carry`, () => {
       const stub = onlySuccess(successStub({ extraStub: `"example": ${JSON.stringify(name)}` }));
 
       expect(stub.example).to.equal(name);
+    });
+  }
+
+  for (const name of ['two words', 'repos/get', 'a=b', 'cr%C3%A9erCompte']) {
+    it(`reads the operation name '${name}', which a Prefer header can carry`, () => {
+      const stub = onlySuccess(successStub({ operation: name }));
+
+      expect(stub.operation).to.equal(name);
     });
   }
 
