@@ -1,5 +1,5 @@
 **Repo:** [apimatic/apimatic-cli](https://github.com/apimatic/apimatic-cli). Line references are at `dev` [`bab883c9`](https://github.com/apimatic/apimatic-cli/commit/bab883c914839d2cac2e95c4c5933b33dd31d15b).
-**Status:** implementation plan, updated 2026-11-30. Nothing is implemented. Every decision and open question is settled: D1 to D11 in review on 2026-11-27 (D1 with a change: an empty `languages` block stays an error), then D12, D13 and Q3 to Q6 in the answers of 2026-11-30. Section 9 says where each review point landed, and section 10 does the same for each answer. Ready to implement.
+**Status:** implementation plan, updated 2026-12-02. Steps 1 to 6 are built on `feat/portal-without-sdks`, and step 7's regression run passes. Every decision and open question is settled: D1 to D11 in review on 2026-11-27 (D1 with a change: an empty `languages` block stays an error), then D12, D13 and Q3 to Q6 in the answers of 2026-11-30. Section 9 says where each review point landed, and section 10 does the same for each answer.
 
 This builds on the requirement write-up *"Changes for an HTTP-only portal"*, written against `dc266c72` on `sohail/subpath-external-own-files`. That branch merged into `dev` as apimatic/apimatic-cli#486 (`bab883c9`), and every file this plan touches is identical at the two commits, so the write-up's line numbers hold on `dev`.
 
@@ -23,7 +23,7 @@ The cURL tab needs nothing from the server. [`usage-tabs.tsx:34`](https://github
 "HTTP-only" is this plan's own term. The CLI and the template use it nowhere, and it can be read as "not HTTPS", so every message a user sees says "a portal without SDKs" instead.
 
 **In scope:** apimatic-cli only, `portal-pages/` included.
-**Out of scope:** codegen-v2 (never called for an HTTP-only portal, per D3) and `portal-template/` (no change; the e2e build in step 3 confirms it). The browser suite in apimatic/v4-test-automation gets an HTTP-only build of its own, outside the CLI PR (section 4).
+**Out of scope:** codegen-v2 (never called for an HTTP-only portal, per D3) and `portal-template/` (no change; the e2e build in step 3 confirms it). apimatic/v4-test-automation, the QA team's browser suite: it covers a feature after its release, so this work adds no tests to it, and its part here is a regression run (section 4, amended 2026-12-02).
 
 ## 2. Decisions
 
@@ -157,16 +157,15 @@ Nobody has tried whether the template tolerates either directory missing, and cr
 | `test/actions/portal/serve.test.ts` | First language added during serve: restart message. Last language removed during serve: the SDKs section and its pages go, and `code-samples.json` and the downloads are left as they were until a restart (D13). |
 | `test/e2e/portal-build.test.ts` | A build with no `languages` succeeds, has no `/sdks` route, and its reference page has the cURL tab. This settles the template questions in 3.5. |
 
-### Browser check in apimatic/v4-test-automation (review point 6)
+### Browser check: a regression run of apimatic/v4-test-automation (review point 6)
 
-`portal_tests.yml` runs that suite's Playwright tests against every push to `dev`. All six of its builds (`apimatic`, `auth`, `codegen-oas30`, `codegen-oas31`, `codegen-requests`, `petstore`) declare `languages`, so the suite never builds an HTTP-only portal and should pass unchanged. Add one: a build with neither `languages` nor `plugin` (a copy of `petstore` without both blocks, for example), checking that there is no SDKs tab, that the reference's code panel offers only cURL, and that no download link shows. This work opens the suite PR, and the suite's maintainer merges it, as apimatic/v4-test-automation#26 went (answer 3).
+`portal_tests.yml` runs that suite's Playwright tests against every push to `dev`. All six of its builds (`apimatic`, `auth`, `codegen-oas30`, `codegen-oas31`, `codegen-requests`, `petstore`) declare `languages`, so the suite never builds a portal without SDKs and should pass unchanged. The QA team maintains the suite and adds a feature's tests after its release, so this work adds none. *(Amended 2026-12-02: this section had this work add a build with neither `languages` nor `plugin` to the suite and open a suite PR (answer 3). The suite is the QA team's regression suite, which covers a feature once it is released, so it is left as it is, and its part of the gate is the run below.)*
 
-1. Before the CLI PR merges, run "Portal automation tests" by hand on the CLI branch, with `tests_ref` set to the suite branch. The run gates the merge when both hold:
-   - the new HTTP-only tests pass, and
-   - it fails nothing that the latest `dev` run passes.
+Before the CLI PR merges, run "Portal automation tests" by hand on the CLI branch, with `tests_ref` left at the suite's `main`. The run gates the merge when it fails nothing that the latest `dev` run passes.
 
-   The whole run cannot be the gate: the last two pushes to `dev` each failed one unrelated test, the petstore `llms-full.txt` baseline on [27 Nov](https://github.com/apimatic/apimatic-cli/actions/runs/45972158357) and the nav.json visual test TC-16c-2 on [24 Nov](https://github.com/apimatic/apimatic-cli/actions/runs/45341145918). Compare with the latest `dev` run on the day, since `dev` may have changed.
-2. Merge the CLI PR first, then the suite branch: the suite's `main` runs against every push to `dev`, and until the CLI change lands, a build with no `languages` is refused.
+The whole run cannot be the gate: the last two pushes to `dev` each failed one unrelated test, the petstore `llms-full.txt` baseline on [27 Nov](https://github.com/apimatic/apimatic-cli/actions/runs/45972158357) and the nav.json visual test TC-16c-2 on [24 Nov](https://github.com/apimatic/apimatic-cli/actions/runs/45341145918). Compare with the latest `dev` run on the day, since `dev` may have changed, and run it again if `dev` moves before the merge.
+
+Passed on 2026-12-02: [run 46811332398](https://github.com/apimatic/apimatic-cli/actions/runs/46811332398), on `c123f78c`, fails nothing that [the `dev` run](https://github.com/apimatic/apimatic-cli/actions/runs/46621355814) on the same base (`22828822`) passes. Its one failure, the petstore `llms-full.txt` baseline, fails on `dev` too. Its visual tests pass; the `dev` run never reached them, because a network error stopped its portal generation.
 
 ## 5. Docs and plans that state the old rule
 
@@ -188,8 +187,8 @@ Branch from `origin/dev`. Built top-down, as apimatic/apimatic-cli#473 was (revi
 - [x] **3. Accept a portal with no SDK languages** (3.1 to 3.4, D9, D11 and the step-3 comments of 3.8). Written from the outside in: first a failing `prepare-project` test for a project with no `languages`, then 3.4, 3.3, 3.1 and 3.2 until it passes. This is the user-facing change, in one commit (answer 4): accepting a missing block alone would send a config with no languages to codegen-v2, which rejects it, so the user would get a server error in place of today's local one, and the other parts cannot be reached until the block is accepted. The e2e build (section 4) can follow as a commit of its own, to keep this diff smaller.
 - [x] **4. Hosted plugin page without a language list** (3.6, D5). Reachable once step 3 lands.
 - [x] **5. Quickstart builds a portal without SDKs** (3.7, D6–D8, D12), with the "coming soon" hint moved before the prompt (answer 9).
-- [x] **6. Docs and plans** (section 5), in this repo. The apimatic-docs sentence goes with step 7, at the end.
-- [ ] **7. Browser check** in apimatic/v4-test-automation (section 4): open the suite PR, run it against the CLI branch before the CLI PR merges, and pass the gate.
+- [x] **6. Docs and plans** (section 5), in this repo. The apimatic-docs sentence is left to the CLI PR's review, which decides who writes it and when. *(Amended 2026-12-02: it was to go with step 7.)*
+- [x] **7. Regression run** of apimatic/v4-test-automation (section 4): run the suite's `main` against the CLI branch before the CLI PR merges, and pass the gate. Passed on 2026-12-02. *(Amended 2026-12-02: this step was to open a suite PR with an HTTP-only build.)*
 
 PR title (squash-merged, so it becomes the release line): `feat(portal): build a portal with no SDK languages`.
 
@@ -200,7 +199,7 @@ PR title (squash-merged, so it becomes the release line): `feat(portal): build a
 - [x] **Q3. Wording.** Settled on 2026-11-30 (answer 7). The empty-block message in 3.1 stays as drafted. The D4 message (3.2), the quickstart message (3.7) and the D12 line were reworded, and the D9 line was reworded to match, so no message says "HTTP-only".
 - [x] **Q4. Re-running the quickstart on an HTTP-only project.** Nothing in the file tells "chose HTTP-only" from "not asked yet" (D1, D8), so the quickstart asks the language question again, and its multiselect starts with every language ticked: pressing Enter adds all three. Accepted, with no marker (answer 6): a marker is the `http` key D2 ruled out, under another name. Re-running the quickstart on an existing project is rare, and the question is on screen.
 - [x] **Q5. Confirm D12 and D13.** Both confirmed (answers 1 and 2).
-- [x] **Q6. The browser check (step 7).** This work adds the HTTP-only build and opens the suite PR, and the suite's maintainer merges it. Its run gates the CLI PR in a narrower form than proposed: the new tests pass, and nothing fails that `dev` passes (answer 3, section 4).
+- [x] **Q6. The browser check (step 7).** This work adds the HTTP-only build and opens the suite PR, and the suite's maintainer merges it. Its run gates the CLI PR in a narrower form than proposed: the new tests pass, and nothing fails that `dev` passes (answer 3, section 4). *(Amended 2026-12-02: the suite is maintained by the QA team, who add a feature's tests after its release, so this work adds no build and opens no suite PR. The gate is a regression run of the suite's `main`: nothing fails that `dev` passes.)*
 
 ## 8. Not verified
 
@@ -232,7 +231,7 @@ The questions are in [this comment](https://github.com/apimatic/apimatic-io/issu
 | --- | --- | --- | --- |
 | 1 | D12: offer no HTTP-only answer, or refuse it once given | Do not offer it | D12 |
 | 2 | D13: fix it here or not | Not here; file a follow-up issue | D13, apimatic/apimatic-io#2361 |
-| 3 | Browser check: who adds it, and is it a gate | This work adds it and the suite's maintainer merges it; a narrower gate | Section 4, step 7, Q6 |
+| 3 | Browser check: who adds it, and is it a gate | This work adds it and the suite's maintainer merges it; a narrower gate. *Amended 2026-12-02: the QA team adds it after the release, and the gate is a regression run* | Section 4, step 7, Q6 |
 | 4 | Step 3 in one commit | Yes; the e2e build may follow on its own | Step 3 |
 | 5 | An `if` with `let artifacts`, not a helper | Yes | 3.4 (unchanged) |
 | 6 | Q4: re-running the quickstart | Accept it, no marker | Q4 |
