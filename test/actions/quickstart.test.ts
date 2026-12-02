@@ -22,6 +22,7 @@ import { PortalArtifactsService } from '../../src/infrastructure/services/portal
 import { FileDownloadService } from '../../src/infrastructure/services/file-download-service';
 import { ServiceError } from '../../src/infrastructure/service-error';
 import { UrlPath } from '../../src/types/file/urlPath';
+import { PluginConfigContext } from '../../src/types/plugin-config-context';
 import { ProjectContext } from '../../src/types/project-context';
 import { PortalConfig } from '../../src/types/portal/portal-config';
 import { completeArtifacts } from './portal/prepare-project-stubs';
@@ -131,6 +132,28 @@ describe('QuickstartAction', () => {
     expect(artifacts.called, 'the wizard asked for the artifacts').to.be.true;
     expect(prepare.called, 'the wizard reached the preview').to.be.true;
     expect(withoutAnalytics.called, 'the preview counts like a hosted portal').to.be.false;
+  });
+
+  it('stops, saying why, when the chosen languages cannot be written', async () => {
+    prompts.selectLanguages.resolves([Language.TYPESCRIPT]);
+    sinon.stub(PluginConfigContext.prototype, 'recordLanguages').resolves(err('unwritable'));
+    const prepare = sinon.stub(PortalProjectService.prototype, 'prepare');
+
+    expect((await execute()).isFailed()).to.be.true;
+    expect(prompts.configNotWritten.calledOnce).to.be.true;
+    expect(prompts.configNotWritten.firstCall.args[0]).to.equal('unwritable');
+    expect(prepare.called, 'the wizard went on to the preview').to.be.false;
+  });
+
+  it('stops, saying why, when the placeholder plugin identity cannot be written', async () => {
+    prompts.selectLanguages.resolves([Language.TYPESCRIPT]);
+    sinon.stub(PluginConfigContext.prototype, 'upsertMetadata').resolves(err('unreadable'));
+    const prepare = sinon.stub(PortalProjectService.prototype, 'prepare');
+
+    expect((await execute()).isFailed()).to.be.true;
+    expect(prompts.configNotWritten.calledOnce).to.be.true;
+    expect(prompts.configNotWritten.firstCall.args[0]).to.equal('unreadable');
+    expect(prepare.called, 'the wizard went on to the preview').to.be.false;
   });
 
   it('builds a portal without SDKs when no language is chosen, writing neither block', async () => {
