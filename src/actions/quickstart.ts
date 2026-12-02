@@ -116,8 +116,12 @@ export class QuickstartAction {
     const pluginConfig = project.pluginConfig();
     let namesLanguages = !(await pluginConfig.languagesMissing());
     if (!namesLanguages) {
-      // A plugin the project bundles is built from the languages, so the preview would refuse it with none.
-      const languages = await this.prompts.selectLanguages(!(await portalSource.bundlesPlugin()));
+      // A plugin works from the languages, so the preview would refuse one with none.
+      const pluginSettings = await portalSource.pluginSettings();
+      if (pluginSettings.length > 0) {
+        this.prompts.pluginNeedsLanguages(pluginSettings);
+      }
+      const languages = await this.prompts.selectLanguages(pluginSettings.length === 0);
       if (languages === undefined) {
         this.prompts.languageSelectionCancelled(projectDirectory);
         return ActionResult.cancelled();

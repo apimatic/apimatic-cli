@@ -31,6 +31,7 @@ import {
   MissingFile,
   MissingImage,
   MissingStaticFile,
+  PluginSetting,
   PortalBuildOptions,
   PortalScaffoldProblem,
   PortalSettings,
@@ -50,6 +51,20 @@ const METADATA_FILE = new FileName(METADATA_FILE_NAME);
 const BUNDLED_PLUGIN_WITHOUT_LANGUAGES =
   `'plugin' builds a context plugin from the project's SDK languages, and ${APIMATIC_CONFIG_FILE_NAME} has no ` +
   `'languages' block. Add one, for example ${LANGUAGES_EXAMPLE}, or remove 'plugin' to build a portal without SDKs.`;
+
+const hostedPluginWithoutLanguages = (removed: string): string =>
+  `'portal.pluginUrl' links a context plugin for the project's SDK languages, and ${APIMATIC_CONFIG_FILE_NAME} has ` +
+  `no 'languages' block. Add one, for example ${LANGUAGES_EXAMPLE}, or remove ${removed} to build a portal without SDKs.`;
+
+// Removing the pluginUrl alone would leave a bundled plugin, so with both the message names both.
+function pluginWithoutLanguages(settings: PluginSetting[]): string {
+  if (!settings.includes('portal.pluginUrl')) {
+    return BUNDLED_PLUGIN_WITHOUT_LANGUAGES;
+  }
+  return hostedPluginWithoutLanguages(
+    settings.includes('plugin') ? `'portal.pluginUrl' and 'plugin'` : `'portal.pluginUrl'`
+  );
+}
 
 const definitionNames = (fileNames: FileName[]): FileName[] =>
   fileNames.filter((name) => !name.isEqual(METADATA_FILE) && !name.isHidden());
@@ -331,8 +346,8 @@ export class PortalSourceContext {
    * The root and the `languages` block are this command's to judge as well, since the portal
    * documents the project's SDK languages. What the `plugin` block holds is the plugin commands'
    * to judge, so nothing in it is read: an object gets the context plugin page, and anything else
-   * counts as no block. A bundled plugin with no languages fails the build, as the server could
-   * not build it.
+   * counts as no block. A plugin of either kind with no languages fails the build, as a context
+   * plugin works from the SDKs.
    */
   private static parseSettings(
     document: ApimaticConfigDocument,
@@ -342,13 +357,13 @@ export class PortalSourceContext {
     const config = PortalConfig.fromBlock(block, suggested);
     const languages = PortalLanguages.fromBlock(document.languages(), document.findingsFor('languages'));
     const plugin = config.isOk() ? PortalSourceContext.pluginSource(config.value, document) : null;
-    const unbuildablePlugin =
-      PortalSourceContext.bundlesPluginIn(document) && languages.isOk() && languages.value.listed().length === 0;
+    const pluginSettings = PortalSourceContext.pluginSettingsIn(document);
+    const pluginWithoutSdks = pluginSettings.length > 0 && languages.isOk() && languages.value.listed().length === 0;
     const errors = [
       ...findingSentences(document.findingsFor('root')),
       ...(config.isErr() ? config.error : []),
       ...(languages.isErr() ? languages.error : []),
-      ...(unbuildablePlugin ? [BUNDLED_PLUGIN_WITHOUT_LANGUAGES] : [])
+      ...(pluginWithoutSdks ? [pluginWithoutLanguages(pluginSettings)] : [])
     ];
     if (config.isErr() || languages.isErr() || errors.length > 0) {
       return err({ kind: 'invalidConfig', errors, missingPortal: block === undefined });
@@ -356,16 +371,18 @@ export class PortalSourceContext {
     return ok({ config: config.value, generatedPages: GeneratedPages.of(languages.value, plugin) });
   }
 
-  /** Whether a build would bundle a plugin, which the server builds from the SDK languages; false for a file it cannot read. */
-  public async bundlesPlugin(): Promise<boolean> {
+  /** The plugin settings `apimatic.json` holds, each of which needs SDK languages; none for a file it cannot read. */
+  public async pluginSettings(): Promise<PluginSetting[]> {
     const document = await this.readConfigDocument();
-    return document.isOk() && PortalSourceContext.bundlesPluginIn(document.value);
+    return document.isOk() ? PortalSourceContext.pluginSettingsIn(document.value) : [];
   }
 
-  // Read as written, so a `portal` block with errors still tells the two apart; a `pluginUrl` of any value means hosted.
-  private static bundlesPluginIn(document: ApimaticConfigDocument): boolean {
+  // Read as written, so a `pluginUrl` of any value counts, even in a `portal` block with errors.
+  private static pluginSettingsIn(document: ApimaticConfigDocument): PluginSetting[] {
     const portal = document.portal();
-    return document.plugin() !== undefined && !(isJsonObject(portal) && portal.pluginUrl !== undefined);
+    const block: PluginSetting[] = document.plugin() === undefined ? [] : ['plugin'];
+    const url: PluginSetting[] = isJsonObject(portal) && portal.pluginUrl !== undefined ? ['portal.pluginUrl'] : [];
+    return [...block, ...url];
   }
 
   /** A hosted plugin is installed from its address, whatever the block says; otherwise the block's is bundled. */

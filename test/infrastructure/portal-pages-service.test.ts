@@ -7,7 +7,6 @@ import { envInfo } from '../../src/infrastructure/env-info';
 import { FileService } from '../../src/infrastructure/file-service';
 import { PortalPagesService } from '../../src/infrastructure/portal-pages-service';
 import { DirectoryPath } from '../../src/types/file/directoryPath';
-import { UrlPath } from '../../src/types/file/urlPath';
 import { GeneratedPages } from '../../src/types/portal/generated-pages';
 import { PortalLanguages } from '../../src/types/portal/portal-languages';
 import { PORTAL_LANGUAGES } from '../../src/types/sdk/generate';
@@ -72,20 +71,6 @@ describe('PortalPagesService', () => {
     }
     expect(read('context-plugin/index.mdx')).to.contain('## Supported languages');
     expect(read('context-plugin/index.mdx')).to.contain('<PluginInstall path="/__downloads/plugin.zip" />');
-  });
-
-  // A plugin built elsewhere carries languages this project cannot know, so none are listed.
-  it("leaves the supported languages off a hosted plugin's page when the config names none", async () => {
-    const url = new UrlPath('https://plugins.acme.test/calc.zip');
-    const pages = GeneratedPages.of(PortalLanguages.fromBlock(undefined, [])._unsafeUnwrap(), { kind: 'hosted', url });
-
-    (await service.write(generated, pages))._unsafeUnwrap();
-
-    const page = read('context-plugin/index.mdx');
-    expect(page).to.not.contain('Supported languages');
-    expect(page).to.not.contain('<PluginLanguages>');
-    expect(page).to.contain('<PluginInstall path="https://plugins.acme.test/calc.zip" />');
-    expect(page).to.contain('## Supported platforms');
   });
 
   // What the user's `apimatic.json` records reaches the page as it was written, but for a quote.

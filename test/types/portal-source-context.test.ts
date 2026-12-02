@@ -1632,32 +1632,33 @@ describe('PortalSourceContext', () => {
       expect(generated(reloaded)).to.deep.equal(['sdks/index.mdx', 'sdks/csharp.mdx', 'context-plugin/index.mdx']);
     });
 
-    describe('whether a build bundles a plugin', () => {
-      const bundles = () => new PortalSourceContext(new DirectoryPath(root)).bundlesPlugin();
+    describe('which plugin settings the project has', () => {
+      const settings = () => new PortalSourceContext(new DirectoryPath(root)).pluginSettings();
 
-      it('is yes for a plugin block, which the server builds', async () => {
+      it('names a plugin block, a pluginUrl, both, or neither', async () => {
         writeFile({ portal: {}, plugin: {} });
-        expect(await bundles()).to.be.true;
-      });
+        expect(await settings()).to.deep.equal(['plugin']);
 
-      it('is no for a plugin hosted elsewhere, block or not, and with no block at all', async () => {
+        writeFile({ portal: { pluginUrl: 'https://plugins.acme.test/calc.zip' } });
+        expect(await settings()).to.deep.equal(['portal.pluginUrl']);
+
         writeFile({ portal: { pluginUrl: 'https://plugins.acme.test/calc.zip' }, plugin: {} });
-        expect(await bundles()).to.be.false;
+        expect(await settings()).to.deep.equal(['plugin', 'portal.pluginUrl']);
 
         writeFile({ portal: {} });
-        expect(await bundles()).to.be.false;
+        expect(await settings()).to.deep.equal([]);
       });
 
       // The quickstart asks before the build has reported the portal block.
-      it('reads a portal block with errors as written: bundled, unless it sets a pluginUrl, valid or not', async () => {
+      it('reads a portal block with errors as written, and a pluginUrl whatever its value', async () => {
         writeFile({ portal: { unknownSetting: true }, plugin: {} });
-        expect(await bundles()).to.be.true;
+        expect(await settings()).to.deep.equal(['plugin']);
 
         writeFile({ portal: { unknownSetting: true, pluginUrl: 'https://plugins.acme.test/calc.zip' }, plugin: {} });
-        expect(await bundles()).to.be.false;
+        expect(await settings()).to.deep.equal(['plugin', 'portal.pluginUrl']);
 
-        writeFile({ portal: { pluginUrl: 'not an address' }, plugin: {} });
-        expect(await bundles()).to.be.false;
+        writeFile({ portal: { pluginUrl: 'not an address' } });
+        expect(await settings()).to.deep.equal(['portal.pluginUrl']);
       });
     });
 
@@ -1666,6 +1667,13 @@ describe('PortalSourceContext', () => {
         `'plugin' builds a context plugin from the project's SDK languages, and apimatic.json has no ` +
         `'languages' block. Add one, for example "languages": { "typescript": {} }, or remove 'plugin' to ` +
         `build a portal without SDKs.`;
+      const hostedPluginWithoutLanguages = (removed: string) =>
+        `'portal.pluginUrl' links a context plugin for the project's SDK languages, and apimatic.json has no ` +
+        `'languages' block. Add one, for example "languages": { "typescript": {} }, or remove ${removed} to ` +
+        `build a portal without SDKs.`;
+      const HOSTED_PLUGIN_WITHOUT_LANGUAGES = hostedPluginWithoutLanguages(`'portal.pluginUrl'`);
+      const BOTH_PLUGIN_SETTINGS_WITHOUT_LANGUAGES = hostedPluginWithoutLanguages(`'portal.pluginUrl' and 'plugin'`);
+      const PLUGIN_URL = 'https://plugins.acme.test/calc.zip';
 
       // The server builds the plugin from the languages, so it could not build this one.
       it('refuses a plugin block, saying how to go either way', async () => {
@@ -1705,21 +1713,54 @@ describe('PortalSourceContext', () => {
         expect(errors).to.include(BUNDLED_PLUGIN_WITHOUT_LANGUAGES);
       });
 
-      it('leaves a pluginUrl that is not an address to its own error, asking for no languages', async () => {
+      // A context plugin works from the SDKs, hosted or bundled, so a portal without them takes neither.
+      it('refuses a pluginUrl, saying how to go either way', async () => {
+        writeFile({ portal: { pluginUrl: PLUGIN_URL } });
+
+        expect(await configErrors()).to.deep.equal([HOSTED_PLUGIN_WITHOUT_LANGUAGES]);
+      });
+
+      // Removing the pluginUrl alone would leave a bundled plugin, which is refused too.
+      it('refuses a pluginUrl beside a plugin block, saying to remove both', async () => {
+        writeFile({ portal: { pluginUrl: PLUGIN_URL }, plugin: {} });
+
+        expect(await configErrors()).to.deep.equal([BOTH_PLUGIN_SETTINGS_WITHOUT_LANGUAGES]);
+      });
+
+      it('refuses a pluginUrl added while portal serve runs', async () => {
+        writeFile({ portal: { site: { name: 'Calc' }, pluginUrl: PLUGIN_URL } });
+
+        const reloaded = await new PortalSourceContext(new DirectoryPath(root)).resolveSettings(null, {
+          analytics: true
+        });
+
+        expect(reloaded._unsafeUnwrapErr()).to.deep.equal({
+          kind: 'invalidConfig',
+          errors: [HOSTED_PLUGIN_WITHOUT_LANGUAGES],
+          missingPortal: false
+        });
+      });
+
+      it('refuses a pluginUrl that is not an address alongside its own error, so one run reports both', async () => {
         writeFile({ portal: { pluginUrl: 'not an address' }, plugin: {} });
 
         const errors = await configErrors();
-        expect(errors).to.have.length(1);
-        expect(errors).to.not.include(BUNDLED_PLUGIN_WITHOUT_LANGUAGES);
+        expect(errors).to.have.length(2);
+        expect(errors).to.include(BOTH_PLUGIN_SETTINGS_WITHOUT_LANGUAGES);
       });
 
-      // A plugin built elsewhere needs nothing from this project's languages.
-      it('carries only the context plugin page for a pluginUrl, with or without a plugin block', async () => {
-        writeFile({ portal: { pluginUrl: 'https://plugins.acme.test/calc.zip' } });
-        expect(generated((await resolve())._unsafeUnwrap())).to.deep.equal(['context-plugin/index.mdx']);
+      // An empty block is refused on its own; saying the file has no block would be untrue.
+      it('leaves an empty languages block to its own error, whichever plugin is set', async () => {
+        for (const config of [
+          { portal: {}, languages: {}, plugin: {} },
+          { portal: { pluginUrl: PLUGIN_URL }, languages: {} }
+        ]) {
+          writeFile(config);
 
-        writeFile({ portal: { pluginUrl: 'https://plugins.acme.test/calc.zip' }, plugin: {} });
-        expect(generated((await resolve())._unsafeUnwrap())).to.deep.equal(['context-plugin/index.mdx']);
+          const errors = await configErrors();
+          expect(errors, JSON.stringify(config)).to.have.length(1);
+          expect(errors[0], JSON.stringify(config)).to.not.contain("has no 'languages' block");
+        }
       });
     });
   });

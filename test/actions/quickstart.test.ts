@@ -17,6 +17,7 @@ import { FileName } from '../../src/types/file/fileName';
 import { FilePath } from '../../src/types/file/filePath';
 import { CommandMetadata } from '../../src/types/common/command-metadata';
 import { Language } from '../../src/types/sdk/generate';
+import { PluginSetting } from '../../src/types/portal/portal-source';
 import { PortalArtifactsService } from '../../src/infrastructure/services/portal-artifacts-service';
 import { FileDownloadService } from '../../src/infrastructure/services/file-download-service';
 import { ServiceError } from '../../src/infrastructure/service-error';
@@ -232,6 +233,7 @@ describe('QuickstartAction', () => {
       await execute(downloaded);
 
       expect(prompts.selectLanguages.calledOnceWith(true), 'offered a portal without SDKs').to.be.true;
+      expect(prompts.pluginNeedsLanguages.called, 'said a plugin needs a language').to.be.false;
       const written = JSON.parse(fs.readFileSync(inSource('apimatic.json'), 'utf8'));
       expect(written.languages).to.be.undefined;
       expect(written.plugin, 'a placeholder for a plugin built from no language').to.be.undefined;
@@ -268,6 +270,7 @@ describe('QuickstartAction', () => {
 
       await execute(downloaded);
 
+      expect(prompts.pluginNeedsLanguages.calledOnceWith(['plugin'])).to.be.true;
       expect(prompts.selectLanguages.calledOnceWith(false)).to.be.true;
     });
 
@@ -279,19 +282,34 @@ describe('QuickstartAction', () => {
 
       await execute(downloaded);
 
+      expect(prompts.pluginNeedsLanguages.calledOnceWith(['plugin'])).to.be.true;
       expect(prompts.selectLanguages.calledOnceWith(false)).to.be.true;
     });
 
-    it('offers a portal without SDKs to a project whose plugin is hosted elsewhere', async () => {
-      fs.writeFileSync(
-        inSource('apimatic.json'),
-        JSON.stringify({ portal: { pluginUrl: 'https://plugins.acme.test/calc.zip' }, plugin: {} })
-      );
-      prompts.selectLanguages.resolves(undefined);
+    // A hosted plugin works from the languages too, so the preview would refuse it with none.
+    const hostedPlugins: [string, object, PluginSetting[]][] = [
+      [
+        'a plugin hosted elsewhere',
+        { portal: { pluginUrl: 'https://plugins.acme.test/calc.zip' } },
+        ['portal.pluginUrl']
+      ],
+      [
+        'a hosted plugin beside a plugin block',
+        { portal: { pluginUrl: 'https://plugins.acme.test/calc.zip' }, plugin: {} },
+        ['plugin', 'portal.pluginUrl']
+      ]
+    ];
 
-      await execute(downloaded);
+    hostedPlugins.forEach(([project, config, settings]) => {
+      it(`requires a language of a project with ${project}, naming what to remove`, async () => {
+        fs.writeFileSync(inSource('apimatic.json'), JSON.stringify(config));
+        prompts.selectLanguages.resolves(undefined);
 
-      expect(prompts.selectLanguages.calledOnceWith(true)).to.be.true;
+        await execute(downloaded);
+
+        expect(prompts.pluginNeedsLanguages.calledOnceWith(settings)).to.be.true;
+        expect(prompts.selectLanguages.calledOnceWith(false)).to.be.true;
+      });
     });
 
     it('leaves a languages block of the wrong shape for the preview to report, writing nothing to it', async () => {

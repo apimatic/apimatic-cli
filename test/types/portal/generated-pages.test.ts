@@ -169,7 +169,6 @@ describe('GeneratedPages', () => {
 
       expect(plugin?.data).to.deep.equal({
         installPath: '/__downloads/plugin.zip',
-        supportedLanguages: [{}],
         languages: [
           { language: 'python', name: 'Python' },
           { language: 'csharp', name: 'C#' }

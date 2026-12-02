@@ -9,7 +9,7 @@ import { createFileOrUrlFromInput } from '../types/file/resource-input.js';
 import { PortalAuthorizationFailure } from '../infrastructure/services/portal-authorization-service.js';
 import { APIMATIC_CONFIG_FILE_NAME, ConfigFinding, findingClause } from '../types/apimatic-config/document.js';
 import { PluginConfigWriteFailure } from '../types/plugin-config-context.js';
-import { PortalScaffoldProblem, PortalSourceProblem } from '../types/portal/portal-source.js';
+import { PluginSetting, PortalScaffoldProblem, PortalSourceProblem } from '../types/portal/portal-source.js';
 import { GENERATED, GITIGNORE, GitignoreFailure } from '../types/project-context.js';
 import { DownloadProblem, FileReadProblem, ResourceKind } from '../types/resource-context.js';
 import { AVAILABLE_LANGUAGES, Language, languageLabel, UPCOMING_LANGUAGES } from '../types/sdk/generate.js';
@@ -237,15 +237,25 @@ Let's get started!`);
     log.info(heading + message);
   }
 
+  public pluginNeedsLanguages(settings: PluginSetting[]) {
+    const file = f.var(APIMATIC_CONFIG_FILE_NAME);
+    const plugin = f.var('plugin');
+    const pluginUrl = f.var('portal.pluginUrl');
+    const [why, removed] = !settings.includes('portal.pluginUrl')
+      ? [`${file} has a ${plugin} block, and a context plugin is built from SDK languages`, plugin]
+      : settings.includes('plugin')
+      ? [
+          `${file} has a ${plugin} block and sets ${pluginUrl}, and a context plugin needs the project's SDK languages`,
+          'both'
+        ]
+      : [`${file} sets ${pluginUrl}, which links a context plugin for the project's SDK languages`, pluginUrl];
+    log.info(
+      `${why}, so pick at least one. To build a portal without SDKs, remove ${removed} and run the quickstart again.`
+    );
+  }
+
   // Everything is checked: a first portal covering every language it can is the answer one Enter gives.
   public async selectLanguages(withoutSdksOffered: boolean): Promise<Language[] | undefined> {
-    if (!withoutSdksOffered) {
-      log.info(
-        `${f.var(APIMATIC_CONFIG_FILE_NAME)} has a ${f.var('plugin')} block, and a context plugin is built from ` +
-          `SDK languages, so pick at least one. To build a portal without SDKs, remove ${f.var('plugin')} and run ` +
-          `the quickstart again.`
-      );
-    }
     log.message(f.hint(`${UPCOMING_LANGUAGES.map(languageLabel).join(', ')} are coming soon`));
 
     const question = 'Which SDK languages should your portal include?';

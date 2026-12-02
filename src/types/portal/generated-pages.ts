@@ -144,7 +144,7 @@ export class GeneratedPages {
     return sdks.length > 0 || sdkDocs.length > 0 || plugin ? { sdks, sdkDocs, plugin } : null;
   }
 
-  // A plugin carries every language the portal supports; with none (a hosted plugin, built elsewhere) the page drops the list.
+  // Every language the portal supports can be carried by a plugin, so the page lists them all.
   private pluginPage(plugin: PluginSource): GeneratedPage {
     return {
       section: PLUGIN_SECTION,
@@ -152,8 +152,6 @@ export class GeneratedPages {
       template: 'context-plugin',
       data: {
         installPath: plugin.kind === 'hosted' ? attribute(plugin.url) : PLUGIN_DOWNLOAD_ADDRESS,
-        // One item or none: a template section shows its contents once per item.
-        supportedLanguages: this.sdks.length === 0 ? [] : [{}],
         languages: this.sdks.map((sdk) => ({ language: sdk.language, name: LANGUAGE_NAMES[sdk.language] }))
       }
     };

@@ -323,7 +323,7 @@ DESCRIPTION
   'portal.site.url' has a path such as 'https://example.com/docs', at that path. Configure it with 'src/apimatic.json',
   whose 'languages' block gives the portal a page for each SDK language (leave it out for a portal without SDKs), and
   whose 'plugin' block, or a 'pluginUrl' in its 'portal' block for a plugin hosted elsewhere, a page for the context
-  plugin.
+  plugin. A plugin of either kind needs the 'languages' block.
 
 EXAMPLES
   apimatic portal generate
