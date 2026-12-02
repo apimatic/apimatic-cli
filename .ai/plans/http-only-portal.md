@@ -1,5 +1,5 @@
 **Repo:** [apimatic/apimatic-cli](https://github.com/apimatic/apimatic-cli). Line references are at `dev` [`bab883c9`](https://github.com/apimatic/apimatic-cli/commit/bab883c914839d2cac2e95c4c5933b33dd31d15b).
-**Status:** implementation plan, updated 2026-12-02. Steps 1 to 6 and 8 are built on `feat/portal-without-sdks`. Step 8 revises D5 and reverts step 4, so step 7's regression run is due again. Every decision and open question is settled: D1 to D11 in review on 2026-11-27 (D1 with a change: an empty `languages` block stays an error), then D12, D13 and Q3 to Q6 in the answers of 2026-11-30. Section 9 says where each review point landed, and section 10 does the same for each answer.
+**Status:** implementation plan, updated 2026-12-02. Steps 1 to 6 and 8 are built on `feat/portal-without-sdks`. Step 8 revises D5 and reverts step 4, and step 7's regression run passes again after it. Every decision and open question is settled: D1 to D11 in review on 2026-11-27 (D1 with a change: an empty `languages` block stays an error), then D12, D13 and Q3 to Q6 in the answers of 2026-11-30. Section 9 says where each review point landed, and section 10 does the same for each answer.
 
 This builds on the requirement write-up *"Changes for an HTTP-only portal"*, written against `dc266c72` on `sohail/subpath-external-own-files`. That branch merged into `dev` as apimatic/apimatic-cli#486 (`bab883c9`), and every file this plan touches is identical at the two commits, so the write-up's line numbers hold on `dev`.
 
@@ -193,6 +193,10 @@ Passed on 2026-12-02: [run 46811332398](https://github.com/apimatic/apimatic-cli
 
 *(Amended 2026-12-02: step 8 changes code after that run, including `portal-pages/context-plugin.mdx`, which the template renders. So the run is due again before the merge, and step 7 is unticked until it passes (section 11, point 6).)*
 
+Passed again on 2026-12-02 at `e4a96dbb`. [Run 46846473238](https://github.com/apimatic/apimatic-cli/actions/runs/46846473238), with its two attempts on the same commit, fails nothing that the `dev` run passes. The petstore `llms-full.txt` baseline fails in both attempts, as it does on `dev`. Two other failures came from the test environment, and each passed in the other attempt:
+- **Attempt 1:** TC-01's `beforeAll` went past the suite's 300 s limit while generating its portal, so its two sibling tests did not run. In attempt 2, all 38 nav.json tests pass.
+- **Attempt 2:** the visual job's portal generation hit the same `ECONNRESET` that stopped the `dev` run. In attempt 1, its 14 visual tests pass.
+
 ## 5. Docs and plans that state the old rule
 
 - `.ai/plans/generated-pages.md:46` (the block "required since #355"), `:184` (`generated/` always holds `sdks/index.mdx`) and `:818` ("impossible today, since at least one…").
@@ -215,7 +219,7 @@ Branch from `origin/dev`. Built top-down, as apimatic/apimatic-cli#473 was (revi
 - [x] **4. Hosted plugin page without a language list** (3.6, D5). Reachable once step 3 lands. *(Reverted by step 8.)*
 - [x] **5. Quickstart builds a portal without SDKs** (3.7, D6–D8, D12), with the "coming soon" hint moved before the prompt (answer 9).
 - [x] **6. Docs and plans** (section 5), in this repo. The apimatic-docs sentence is left to the CLI PR's review, which decides who writes it and when. *(Amended 2026-12-02: it was to go with step 7.)*
-- [ ] **7. Regression run** of apimatic/v4-test-automation (section 4): run the suite's `main` against the CLI branch before the CLI PR merges, and pass the gate. Passed on 2026-12-02 at `c123f78c`, and due again after step 8. *(Amended 2026-12-02: this step was to open a suite PR with an HTTP-only build.)*
+- [x] **7. Regression run** of apimatic/v4-test-automation (section 4): run the suite's `main` against the CLI branch before the CLI PR merges, and pass the gate. Passed on 2026-12-02 at `c123f78c`, and again after step 8 at `e4a96dbb` (run 46846473238, two attempts). *(Amended 2026-12-02: this step was to open a suite PR with an HTTP-only build.)*
 - [x] **8. No plugin without languages** (the revised D5, D12, 3.2, 3.6, 3.7; section 11). A hosted plugin with no languages is refused as a bundled one is, the quickstart offers no answer without SDKs to a project with either, and step 4 is reverted by hand. One commit, tests first.
 
 PR title (squash-merged, so it becomes the release line): `feat(portal): build a portal with no SDK languages`.
@@ -273,10 +277,10 @@ The plan is in [this comment](https://github.com/apimatic/apimatic-io/issues/235
 
 | # | Point | Landed in |
 | --- | --- | --- |
-| 1 | The quickstart must know which plugin setting is there, not just whether there is one | `pluginSettings()` names the settings as written. The D12 line is its own prompts method, `pluginNeedsLanguages(settings)`, called by the action before `selectLanguages()`, which keeps its boolean. A separate method rather than a new argument, because the multiselect cannot be stubbed in a prompts test, which point 2 needs. So the five `calledOnceWith(true\|false)` assertions (five, not six) stay, and the new ones check `pluginNeedsLanguages`. 3.7, D12 |
+| 1 | The quickstart must know which plugin setting is there, not just whether there is one | `pluginSettings()` (rather than `hasPlugin()`, as it no longer answers yes or no) names the settings as written. The D12 line is its own prompts method, `pluginNeedsLanguages(settings)`, called by the action before `selectLanguages()`, which keeps its boolean. It's a separate method rather than a new argument because clack's `multiselect`, an ESM named export, cannot be stubbed in a prompts test, which point 2 needs. Of the five `calledOnceWith(true\|false)` assertions (five, not six), four stay as they are. The fifth was in "offers a portal without SDKs to a project whose plugin is hosted elsewhere", whose replacement expects `false`. The new tests check `pluginNeedsLanguages`. 3.7, D12 |
 | 2 | Draft the D12 line for a hosted plugin, and test all three | 3.7; `test/prompts/quickstart.test.ts`, one test per wording |
 | 3 | The same `languages.isOk()` condition as D4 | 3.2; "leaves an empty languages block to its own error, whichever plugin is set" |
 | 4 | Remove step 4 by hand, and put the original comment back | 3.6, 3.8, step 4; the template and `pluginPage()` match the code before step 4 |
 | 5 | More of the plan states the old rule | D12, 3.2, 3.7, three rows of the section 4 table; the optional schema `plugin` and `portal generate` descriptions too (section 5) |
-| 6 | Run the regression check again | Section 4; step 7 unticked until it passes |
+| 6 | Run the regression check again | Section 4; it passes again at `e4a96dbb`, and step 7 is ticked |
 | 7 | The apimatic-docs sentence covers the plugin rule | Section 5 |
