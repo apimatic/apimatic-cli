@@ -9,7 +9,7 @@ import { createFileOrUrlFromInput } from '../types/file/resource-input.js';
 import { PortalAuthorizationFailure } from '../infrastructure/services/portal-authorization-service.js';
 import { APIMATIC_CONFIG_FILE_NAME, ConfigFinding, findingClause } from '../types/apimatic-config/document.js';
 import { PluginConfigWriteFailure } from '../types/plugin-config-context.js';
-import { PluginSetting, PortalScaffoldProblem, PortalSourceProblem } from '../types/portal/portal-source.js';
+import { PluginSettings, PortalScaffoldProblem, PortalSourceProblem } from '../types/portal/portal-source.js';
 import { GENERATED, GITIGNORE, GitignoreFailure } from '../types/project-context.js';
 import { DownloadProblem, FileReadProblem, ResourceKind } from '../types/resource-context.js';
 import { AVAILABLE_LANGUAGES, Language, languageLabel, UPCOMING_LANGUAGES } from '../types/sdk/generate.js';
@@ -237,18 +237,22 @@ Let's get started!`);
     log.info(heading + message);
   }
 
-  public pluginNeedsLanguages(settings: PluginSetting[]) {
+  public pluginNeedsLanguages(settings: Exclude<PluginSettings, 'none'>) {
     const file = f.var(APIMATIC_CONFIG_FILE_NAME);
     const plugin = f.var('plugin');
     const pluginUrl = f.var('portal.pluginUrl');
-    const [why, removed] = !settings.includes('portal.pluginUrl')
-      ? [`${file} has a ${plugin} block, and a context plugin is built from SDK languages`, plugin]
-      : settings.includes('plugin')
-      ? [
-          `${file} has a ${plugin} block and sets ${pluginUrl}, and a context plugin needs the project's SDK languages`,
-          'both'
-        ]
-      : [`${file} sets ${pluginUrl}, which links a context plugin for the project's SDK languages`, pluginUrl];
+    const reasons: Record<Exclude<PluginSettings, 'none'>, [why: string, removed: string]> = {
+      plugin: [`${file} has a ${plugin} block, and a context plugin is built from SDK languages`, plugin],
+      'portal.pluginUrl': [
+        `${file} sets ${pluginUrl}, which links a context plugin for the project's SDK languages`,
+        pluginUrl
+      ],
+      both: [
+        `${file} has a ${plugin} block and sets ${pluginUrl}, and a context plugin needs the project's SDK languages`,
+        'both'
+      ]
+    };
+    const [why, removed] = reasons[settings];
     log.info(
       `${why}, so pick at least one. To build a portal without SDKs, remove ${removed} and run the quickstart again.`
     );
@@ -268,7 +272,7 @@ Let's get started!`);
     return isCancel(selected) ? undefined : selected;
   }
 
-  // Asked once `src` is written, so the quickstart run there again picks up at this question.
+  // Names the project: `src` is written by then, and the quickstart run inside it resumes at the language question.
   public languageSelectionCancelled(projectDirectory: DirectoryPath) {
     log.info(
       `Quickstart cancelled. To choose the SDK languages and build the portal later, run ` +

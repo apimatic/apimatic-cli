@@ -116,7 +116,7 @@ export class GeneratedPages {
     return [...index, ...languagePages, ...plugin];
   }
 
-  /** The server builds everything from the languages; a bundled plugin without any is refused before this is asked. */
+  /** The server builds everything from the languages; a plugin without any is refused before this is asked. */
   public needsArtifacts(): boolean {
     return this.sdks.length > 0;
   }

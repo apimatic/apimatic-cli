@@ -1637,28 +1637,28 @@ describe('PortalSourceContext', () => {
 
       it('names a plugin block, a pluginUrl, both, or neither', async () => {
         writeFile({ portal: {}, plugin: {} });
-        expect(await settings()).to.deep.equal(['plugin']);
+        expect(await settings()).to.equal('plugin');
 
         writeFile({ portal: { pluginUrl: 'https://plugins.acme.test/calc.zip' } });
-        expect(await settings()).to.deep.equal(['portal.pluginUrl']);
+        expect(await settings()).to.equal('portal.pluginUrl');
 
         writeFile({ portal: { pluginUrl: 'https://plugins.acme.test/calc.zip' }, plugin: {} });
-        expect(await settings()).to.deep.equal(['plugin', 'portal.pluginUrl']);
+        expect(await settings()).to.equal('both');
 
         writeFile({ portal: {} });
-        expect(await settings()).to.deep.equal([]);
+        expect(await settings()).to.equal('none');
       });
 
       // The quickstart asks before the build has reported the portal block.
       it('reads a portal block with errors as written, and a pluginUrl whatever its value', async () => {
         writeFile({ portal: { unknownSetting: true }, plugin: {} });
-        expect(await settings()).to.deep.equal(['plugin']);
+        expect(await settings()).to.equal('plugin');
 
         writeFile({ portal: { unknownSetting: true, pluginUrl: 'https://plugins.acme.test/calc.zip' }, plugin: {} });
-        expect(await settings()).to.deep.equal(['plugin', 'portal.pluginUrl']);
+        expect(await settings()).to.equal('both');
 
         writeFile({ portal: { pluginUrl: 'not an address' } });
-        expect(await settings()).to.deep.equal(['portal.pluginUrl']);
+        expect(await settings()).to.equal('portal.pluginUrl');
       });
     });
 

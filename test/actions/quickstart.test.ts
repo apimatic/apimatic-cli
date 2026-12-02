@@ -17,7 +17,7 @@ import { FileName } from '../../src/types/file/fileName';
 import { FilePath } from '../../src/types/file/filePath';
 import { CommandMetadata } from '../../src/types/common/command-metadata';
 import { Language } from '../../src/types/sdk/generate';
-import { PluginSetting } from '../../src/types/portal/portal-source';
+import { PluginSettings } from '../../src/types/portal/portal-source';
 import { PortalArtifactsService } from '../../src/infrastructure/services/portal-artifacts-service';
 import { FileDownloadService } from '../../src/infrastructure/services/file-download-service';
 import { ServiceError } from '../../src/infrastructure/service-error';
@@ -270,7 +270,7 @@ describe('QuickstartAction', () => {
 
       await execute(downloaded);
 
-      expect(prompts.pluginNeedsLanguages.calledOnceWith(['plugin'])).to.be.true;
+      expect(prompts.pluginNeedsLanguages.calledOnceWith('plugin')).to.be.true;
       expect(prompts.selectLanguages.calledOnceWith(false)).to.be.true;
     });
 
@@ -282,21 +282,21 @@ describe('QuickstartAction', () => {
 
       await execute(downloaded);
 
-      expect(prompts.pluginNeedsLanguages.calledOnceWith(['plugin'])).to.be.true;
+      expect(prompts.pluginNeedsLanguages.calledOnceWith('plugin')).to.be.true;
       expect(prompts.selectLanguages.calledOnceWith(false)).to.be.true;
     });
 
     // A hosted plugin works from the languages too, so the preview would refuse it with none.
-    const hostedPlugins: [string, object, PluginSetting[]][] = [
+    const hostedPlugins: [string, object, Exclude<PluginSettings, 'none'>][] = [
       [
         'a plugin hosted elsewhere',
         { portal: { pluginUrl: 'https://plugins.acme.test/calc.zip' } },
-        ['portal.pluginUrl']
+        'portal.pluginUrl'
       ],
       [
         'a hosted plugin beside a plugin block',
         { portal: { pluginUrl: 'https://plugins.acme.test/calc.zip' }, plugin: {} },
-        ['plugin', 'portal.pluginUrl']
+        'both'
       ]
     ];
 

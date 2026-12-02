@@ -666,10 +666,7 @@ const stylesheetOf = (output: DirectoryPath) => {
   });
 });
 
-/**
- * A portal whose `apimatic.json` has no `languages` block, so the server is never asked for
- * anything. Its root `nav.json` still names the SDKs, as the scaffolded one does.
- */
+/** No `languages` block, so the server is never asked; its `nav.json` still names the SDKs, as scaffolds do. */
 (enabled ? describe : describe.skip)('portal build, without SDKs (end to end)', function () {
   this.timeout(10 * 60 * 1000);
 

@@ -31,7 +31,7 @@ import {
   MissingFile,
   MissingImage,
   MissingStaticFile,
-  PluginSetting,
+  PluginSettings,
   PortalBuildOptions,
   PortalScaffoldProblem,
   PortalSettings,
@@ -48,23 +48,18 @@ import { TRANSFORMATIONS_DIRECTORY_NAME, transformedFileName } from './transform
 
 const METADATA_FILE = new FileName(METADATA_FILE_NAME);
 
-const BUNDLED_PLUGIN_WITHOUT_LANGUAGES =
-  `'plugin' builds a context plugin from the project's SDK languages, and ${APIMATIC_CONFIG_FILE_NAME} has no ` +
-  `'languages' block. Add one, for example ${LANGUAGES_EXAMPLE}, or remove 'plugin' to build a portal without SDKs.`;
-
 const hostedPluginWithoutLanguages = (removed: string): string =>
   `'portal.pluginUrl' links a context plugin for the project's SDK languages, and ${APIMATIC_CONFIG_FILE_NAME} has ` +
   `no 'languages' block. Add one, for example ${LANGUAGES_EXAMPLE}, or remove ${removed} to build a portal without SDKs.`;
 
 // Removing the pluginUrl alone would leave a bundled plugin, so with both the message names both.
-function pluginWithoutLanguages(settings: PluginSetting[]): string {
-  if (!settings.includes('portal.pluginUrl')) {
-    return BUNDLED_PLUGIN_WITHOUT_LANGUAGES;
-  }
-  return hostedPluginWithoutLanguages(
-    settings.includes('plugin') ? `'portal.pluginUrl' and 'plugin'` : `'portal.pluginUrl'`
-  );
-}
+const PLUGIN_WITHOUT_LANGUAGES: Record<Exclude<PluginSettings, 'none'>, string> = {
+  plugin:
+    `'plugin' builds a context plugin from the project's SDK languages, and ${APIMATIC_CONFIG_FILE_NAME} has no ` +
+    `'languages' block. Add one, for example ${LANGUAGES_EXAMPLE}, or remove 'plugin' to build a portal without SDKs.`,
+  'portal.pluginUrl': hostedPluginWithoutLanguages(`'portal.pluginUrl'`),
+  both: hostedPluginWithoutLanguages(`'portal.pluginUrl' and 'plugin'`)
+};
 
 const definitionNames = (fileNames: FileName[]): FileName[] =>
   fileNames.filter((name) => !name.isEqual(METADATA_FILE) && !name.isHidden());
@@ -358,12 +353,12 @@ export class PortalSourceContext {
     const languages = PortalLanguages.fromBlock(document.languages(), document.findingsFor('languages'));
     const plugin = config.isOk() ? PortalSourceContext.pluginSource(config.value, document) : null;
     const pluginSettings = PortalSourceContext.pluginSettingsIn(document);
-    const pluginWithoutSdks = pluginSettings.length > 0 && languages.isOk() && languages.value.listed().length === 0;
+    const pluginWithoutSdks = pluginSettings !== 'none' && languages.isOk() && languages.value.listed().length === 0;
     const errors = [
       ...findingSentences(document.findingsFor('root')),
       ...(config.isErr() ? config.error : []),
       ...(languages.isErr() ? languages.error : []),
-      ...(pluginWithoutSdks ? [pluginWithoutLanguages(pluginSettings)] : [])
+      ...(pluginWithoutSdks ? [PLUGIN_WITHOUT_LANGUAGES[pluginSettings]] : [])
     ];
     if (config.isErr() || languages.isErr() || errors.length > 0) {
       return err({ kind: 'invalidConfig', errors, missingPortal: block === undefined });
@@ -372,17 +367,23 @@ export class PortalSourceContext {
   }
 
   /** The plugin settings `apimatic.json` holds, each of which needs SDK languages; none for a file it cannot read. */
-  public async pluginSettings(): Promise<PluginSetting[]> {
+  public async pluginSettings(): Promise<PluginSettings> {
     const document = await this.readConfigDocument();
-    return document.isOk() ? PortalSourceContext.pluginSettingsIn(document.value) : [];
+    return document.isOk() ? PortalSourceContext.pluginSettingsIn(document.value) : 'none';
   }
 
   // Read as written, so a `pluginUrl` of any value counts, even in a `portal` block with errors.
-  private static pluginSettingsIn(document: ApimaticConfigDocument): PluginSetting[] {
+  private static pluginSettingsIn(document: ApimaticConfigDocument): PluginSettings {
     const portal = document.portal();
-    const block: PluginSetting[] = document.plugin() === undefined ? [] : ['plugin'];
-    const url: PluginSetting[] = isJsonObject(portal) && portal.pluginUrl !== undefined ? ['portal.pluginUrl'] : [];
-    return [...block, ...url];
+    const block = document.plugin() !== undefined;
+    const url = isJsonObject(portal) && portal.pluginUrl !== undefined;
+    if (block && url) {
+      return 'both';
+    }
+    if (url) {
+      return 'portal.pluginUrl';
+    }
+    return block ? 'plugin' : 'none';
   }
 
   /** A hosted plugin is installed from its address, whatever the block says; otherwise the block's is bundled. */

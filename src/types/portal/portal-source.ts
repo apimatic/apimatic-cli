@@ -21,8 +21,8 @@ export interface PortalSpec {
 /** A part of the source directory that `portal serve` watches, and checks on each save. */
 export type WatchedSource = 'config' | 'content' | 'spec';
 
-/** A setting in `apimatic.json` that gives the portal a context plugin, as the file names it. */
-export type PluginSetting = 'plugin' | 'portal.pluginUrl';
+/** Which settings in `apimatic.json` give the portal a context plugin, named as the file names them. */
+export type PluginSettings = 'none' | 'plugin' | 'portal.pluginUrl' | 'both';
 
 /** What `apimatic.json` decides about a portal, which `portal serve` reads again on every edit. */
 export interface PortalSettings {

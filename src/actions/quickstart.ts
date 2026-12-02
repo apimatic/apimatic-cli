@@ -118,10 +118,10 @@ export class QuickstartAction {
     if (!namesLanguages) {
       // A plugin works from the languages, so the preview would refuse one with none.
       const pluginSettings = await portalSource.pluginSettings();
-      if (pluginSettings.length > 0) {
+      if (pluginSettings !== 'none') {
         this.prompts.pluginNeedsLanguages(pluginSettings);
       }
-      const languages = await this.prompts.selectLanguages(pluginSettings.length === 0);
+      const languages = await this.prompts.selectLanguages(pluginSettings === 'none');
       if (languages === undefined) {
         this.prompts.languageSelectionCancelled(projectDirectory);
         return ActionResult.cancelled();
