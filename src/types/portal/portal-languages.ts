@@ -1,6 +1,6 @@
 import { err, ok, Result } from 'neverthrow';
 import { ConfigFinding, findingSentences } from '../apimatic-config/document.js';
-import { LANGUAGES_EXAMPLE, namesNone } from '../apimatic-config/languages-block.js';
+import { addLanguagesOrRemove, namesNone } from '../apimatic-config/languages-block.js';
 import { Language, PORTAL_LANGUAGES } from '../sdk/generate.js';
 import { quotedList } from './config/fields.js';
 import { PortalSdk } from './portal-sdk.js';
@@ -9,9 +9,7 @@ const KNOWN_LANGUAGES: readonly string[] = Object.values(Language);
 
 const SUPPORTED_LANGUAGES: readonly string[] = PORTAL_LANGUAGES;
 
-const NAMES_NONE =
-  `'languages' names no SDK language. Add one, for example ${LANGUAGES_EXAMPLE}, ` +
-  `or remove 'languages' to build a portal without SDKs.`;
+const NAMES_NONE = `'languages' names no SDK language. ${addLanguagesOrRemove(`'languages'`)}`;
 
 /**
  * Read from the top-level `languages` block the plugin commands share; a portal without the block
@@ -28,7 +26,7 @@ export class PortalLanguages {
   ): Result<PortalLanguages, string[]> {
     const errors = findingSentences(findings);
     const entries = Object.entries(block ?? {});
-    // Leaving the block out chooses no SDKs; an empty one is more likely a mistake.
+    // An empty block is more likely a mistake.
     if (block !== undefined && namesNone(block, findings)) {
       errors.push(NAMES_NONE);
     }

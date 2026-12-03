@@ -9,7 +9,7 @@ import { DirectoryPath } from '../../src/types/file/directoryPath.js';
 import { FileName } from '../../src/types/file/fileName.js';
 import { FilePath } from '../../src/types/file/filePath.js';
 import { UrlPath } from '../../src/types/file/urlPath.js';
-import { PluginSettings } from '../../src/types/portal/portal-source.js';
+import { SomePluginSettings } from '../../src/types/portal/portal-source.js';
 import { ServiceError } from '../../src/infrastructure/service-error.js';
 
 describe('QuickstartPrompts', () => {
@@ -97,7 +97,7 @@ describe('QuickstartPrompts', () => {
 
   // Said before the language question, which then takes no empty answer.
   describe('pluginNeedsLanguages', () => {
-    const said = (settings: Exclude<PluginSettings, 'none'>) => {
+    const said = (settings: SomePluginSettings) => {
       const info = sinon.stub(log, 'info');
       prompts.pluginNeedsLanguages(settings);
       return stripVTControlCharacters(String(info.firstCall.args[0]));

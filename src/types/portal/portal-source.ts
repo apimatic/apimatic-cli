@@ -22,7 +22,10 @@ export interface PortalSpec {
 export type WatchedSource = 'config' | 'content' | 'spec';
 
 /** Which settings in `apimatic.json` give the portal a context plugin, named as the file names them. */
-export type PluginSettings = 'none' | 'plugin' | 'portal.pluginUrl' | 'both';
+export type PluginSettings = 'none' | SomePluginSettings;
+
+/** The plugin settings of a file that holds at least one. */
+export type SomePluginSettings = 'plugin' | 'portal.pluginUrl' | 'both';
 
 /** What `apimatic.json` decides about a portal, which `portal serve` reads again on every edit. */
 export interface PortalSettings {

@@ -12,6 +12,10 @@ const GITHUB_BASE_URL = 'https://github.com';
 
 export const LANGUAGES_EXAMPLE = '"languages": { "typescript": {} }';
 
+/** The two ways past a refusal for want of SDK languages: name one, or remove what wants them. */
+export const addLanguagesOrRemove = (removed: string): string =>
+  `Add one, for example ${LANGUAGES_EXAMPLE}, or remove ${removed} to build a portal without SDKs.`;
+
 export interface LanguageSource {
   repositoryUrl: string;
   branch?: string;

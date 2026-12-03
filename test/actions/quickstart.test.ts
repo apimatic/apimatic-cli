@@ -17,7 +17,7 @@ import { FileName } from '../../src/types/file/fileName';
 import { FilePath } from '../../src/types/file/filePath';
 import { CommandMetadata } from '../../src/types/common/command-metadata';
 import { Language } from '../../src/types/sdk/generate';
-import { PluginSettings } from '../../src/types/portal/portal-source';
+import { SomePluginSettings } from '../../src/types/portal/portal-source';
 import { PortalArtifactsService } from '../../src/infrastructure/services/portal-artifacts-service';
 import { FileDownloadService } from '../../src/infrastructure/services/file-download-service';
 import { ServiceError } from '../../src/infrastructure/service-error';
@@ -307,7 +307,7 @@ describe('QuickstartAction', () => {
     });
 
     // A hosted plugin works from the languages too, so the preview would refuse it with none.
-    const hostedPlugins: [string, object, Exclude<PluginSettings, 'none'>][] = [
+    const hostedPlugins: [string, object, SomePluginSettings][] = [
       [
         'a plugin hosted elsewhere',
         { portal: { pluginUrl: 'https://plugins.acme.test/calc.zip' } },

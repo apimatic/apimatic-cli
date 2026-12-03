@@ -9,7 +9,7 @@ import { createFileOrUrlFromInput } from '../types/file/resource-input.js';
 import { PortalAuthorizationFailure } from '../infrastructure/services/portal-authorization-service.js';
 import { APIMATIC_CONFIG_FILE_NAME, ConfigFinding, findingClause } from '../types/apimatic-config/document.js';
 import { PluginConfigWriteFailure } from '../types/plugin-config-context.js';
-import { PluginSettings, PortalScaffoldProblem, PortalSourceProblem } from '../types/portal/portal-source.js';
+import { PortalScaffoldProblem, PortalSourceProblem, SomePluginSettings } from '../types/portal/portal-source.js';
 import { GENERATED, GITIGNORE, GitignoreFailure } from '../types/project-context.js';
 import { DownloadProblem, FileReadProblem, ResourceKind } from '../types/resource-context.js';
 import { AVAILABLE_LANGUAGES, Language, languageLabel, UPCOMING_LANGUAGES } from '../types/sdk/generate.js';
@@ -237,11 +237,11 @@ Let's get started!`);
     log.info(heading + message);
   }
 
-  public pluginNeedsLanguages(settings: Exclude<PluginSettings, 'none'>) {
+  public pluginNeedsLanguages(settings: SomePluginSettings) {
     const file = f.var(APIMATIC_CONFIG_FILE_NAME);
     const plugin = f.var('plugin');
     const pluginUrl = f.var('portal.pluginUrl');
-    const reasons: Record<Exclude<PluginSettings, 'none'>, [why: string, removed: string]> = {
+    const reasons: Record<SomePluginSettings, [why: string, removed: string]> = {
       plugin: [`${file} has a ${plugin} block, and a context plugin is built from SDK languages`, plugin],
       'portal.pluginUrl': [
         `${file} sets ${pluginUrl}, which links a context plugin for the project's SDK languages`,

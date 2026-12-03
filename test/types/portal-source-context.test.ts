@@ -1749,17 +1749,19 @@ describe('PortalSourceContext', () => {
         expect(errors).to.include(BOTH_PLUGIN_SETTINGS_WITHOUT_LANGUAGES);
       });
 
-      // An empty block is refused on its own; saying the file has no block would be untrue.
-      it('leaves an empty languages block to its own error, whichever plugin is set', async () => {
-        for (const config of [
-          { portal: {}, languages: {}, plugin: {} },
-          { portal: { pluginUrl: PLUGIN_URL }, languages: {} }
-        ]) {
-          writeFile(config);
+      // A block that is there but refused gets its own error; saying the file has no block would be untrue.
+      it('leaves a languages block it refuses to its own error, whichever plugin is set', async () => {
+        for (const languages of [{}, null, ['typescript'], { cobol: {} }]) {
+          for (const config of [
+            { portal: {}, languages, plugin: {} },
+            { portal: { pluginUrl: PLUGIN_URL }, languages }
+          ]) {
+            writeFile(config);
 
-          const errors = await configErrors();
-          expect(errors, JSON.stringify(config)).to.have.length(1);
-          expect(errors[0], JSON.stringify(config)).to.not.contain("has no 'languages' block");
+            const errors = await configErrors();
+            expect(errors, JSON.stringify(config)).to.have.length(1);
+            expect(errors[0], JSON.stringify(config)).to.not.contain("has no 'languages' block");
+          }
         }
       });
     });

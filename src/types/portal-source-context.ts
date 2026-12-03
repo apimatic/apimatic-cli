@@ -5,7 +5,7 @@ import { errorMessage } from '../utils/error-utils.js';
 import { isJsonObject } from '../utils/json-utils.js';
 import { ApimaticConfigContext } from './apimatic-config-context.js';
 import { APIMATIC_CONFIG_FILE_NAME, ApimaticConfigDocument, findingSentences } from './apimatic-config/document.js';
-import { LANGUAGES_EXAMPLE } from './apimatic-config/languages-block.js';
+import { addLanguagesOrRemove } from './apimatic-config/languages-block.js';
 import { Directory } from './file/directory.js';
 import { DirectoryPath } from './file/directoryPath.js';
 import { FileName } from './file/fileName.js';
@@ -38,6 +38,7 @@ import {
   PortalSource,
   PortalSourceProblem,
   PortalSpec,
+  SomePluginSettings,
   SpecConversion,
   UnreadableSpecReason
 } from './portal/portal-source.js';
@@ -48,17 +49,16 @@ import { TRANSFORMATIONS_DIRECTORY_NAME, transformedFileName } from './transform
 
 const METADATA_FILE = new FileName(METADATA_FILE_NAME);
 
-const hostedPluginWithoutLanguages = (removed: string): string =>
-  `'portal.pluginUrl' links a context plugin for the project's SDK languages, and ${APIMATIC_CONFIG_FILE_NAME} has ` +
-  `no 'languages' block. Add one, for example ${LANGUAGES_EXAMPLE}, or remove ${removed} to build a portal without SDKs.`;
+const pluginWithoutLanguages = (setting: string, removed: string): string =>
+  `${setting}, and ${APIMATIC_CONFIG_FILE_NAME} has no 'languages' block. ${addLanguagesOrRemove(removed)}`;
+
+const HOSTED = `'portal.pluginUrl' links a context plugin for the project's SDK languages`;
 
 // Removing the pluginUrl alone would leave a bundled plugin, so with both the message names both.
-const PLUGIN_WITHOUT_LANGUAGES: Record<Exclude<PluginSettings, 'none'>, string> = {
-  plugin:
-    `'plugin' builds a context plugin from the project's SDK languages, and ${APIMATIC_CONFIG_FILE_NAME} has no ` +
-    `'languages' block. Add one, for example ${LANGUAGES_EXAMPLE}, or remove 'plugin' to build a portal without SDKs.`,
-  'portal.pluginUrl': hostedPluginWithoutLanguages(`'portal.pluginUrl'`),
-  both: hostedPluginWithoutLanguages(`'portal.pluginUrl' and 'plugin'`)
+const PLUGIN_WITHOUT_LANGUAGES: Record<SomePluginSettings, string> = {
+  plugin: pluginWithoutLanguages(`'plugin' builds a context plugin from the project's SDK languages`, `'plugin'`),
+  'portal.pluginUrl': pluginWithoutLanguages(HOSTED, `'portal.pluginUrl'`),
+  both: pluginWithoutLanguages(HOSTED, `'portal.pluginUrl' and 'plugin'`)
 };
 
 const definitionNames = (fileNames: FileName[]): FileName[] =>
@@ -351,9 +351,9 @@ export class PortalSourceContext {
     const block = document.portal();
     const config = PortalConfig.fromBlock(block, suggested);
     const languages = PortalLanguages.fromBlock(document.languages(), document.findingsFor('languages'));
-    const plugin = config.isOk() ? PortalSourceContext.pluginSource(config.value, document) : null;
     const pluginSettings = PortalSourceContext.pluginSettingsIn(document);
-    const pluginWithoutSdks = pluginSettings !== 'none' && languages.isOk() && languages.value.listed().length === 0;
+    // A block that is there and refused has its own error already.
+    const pluginWithoutSdks = pluginSettings !== 'none' && !document.has('languages');
     const errors = [
       ...findingSentences(document.findingsFor('root')),
       ...(config.isErr() ? config.error : []),
@@ -363,6 +363,7 @@ export class PortalSourceContext {
     if (config.isErr() || languages.isErr() || errors.length > 0) {
       return err({ kind: 'invalidConfig', errors, missingPortal: block === undefined });
     }
+    const plugin = PortalSourceContext.pluginSource(config.value, pluginSettings);
     return ok({ config: config.value, generatedPages: GeneratedPages.of(languages.value, plugin) });
   }
 
@@ -387,12 +388,12 @@ export class PortalSourceContext {
   }
 
   /** A hosted plugin is installed from its address, whatever the block says; otherwise the block's is bundled. */
-  private static pluginSource(config: PortalConfig, document: ApimaticConfigDocument): PluginSource | null {
+  private static pluginSource(config: PortalConfig, settings: PluginSettings): PluginSource | null {
     const url = config.pluginUrl();
     if (url !== null) {
       return { kind: 'hosted', url };
     }
-    return document.plugin() === undefined ? null : { kind: 'bundled' };
+    return settings === 'plugin' ? { kind: 'bundled' } : null;
   }
 
   private async missingStaticFiles(config: PortalConfig): Promise<MissingStaticFile[]> {
