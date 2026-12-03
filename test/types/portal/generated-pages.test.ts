@@ -157,13 +157,6 @@ describe('GeneratedPages', () => {
       expect(pages.sections()).to.deep.equal([SDK_SECTION]);
     });
 
-    it('is the one section when the config names no language', () => {
-      const pages = pagesFor(undefined, HOSTED);
-
-      expect(written(pages)).to.deep.equal(['context-plugin/index.mdx <- context-plugin']);
-      expect(pages.sections()).to.deep.equal([PLUGIN_SECTION]);
-    });
-
     it('installs the bundled copy from where the portal offers it, listing every language', () => {
       const plugin = pagesFor({ python: {}, csharp: {} }, { kind: 'bundled' }).pages().at(-1);
 

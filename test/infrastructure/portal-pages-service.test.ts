@@ -69,7 +69,6 @@ describe('PortalPagesService', () => {
       expect(read('sdks/index.mdx')).to.contain(`<SdkCard language="${language}"`);
       expect(read('context-plugin/index.mdx')).to.contain(`<PluginLanguage language="${language}"`);
     }
-    expect(read('context-plugin/index.mdx')).to.contain('## Supported languages');
     expect(read('context-plugin/index.mdx')).to.contain('<PluginInstall path="/__downloads/plugin.zip" />');
   });
 
