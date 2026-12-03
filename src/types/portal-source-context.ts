@@ -49,16 +49,16 @@ import { TRANSFORMATIONS_DIRECTORY_NAME, transformedFileName } from './transform
 
 const METADATA_FILE = new FileName(METADATA_FILE_NAME);
 
-const pluginWithoutLanguages = (setting: string, removed: string): string =>
-  `${setting}, and ${APIMATIC_CONFIG_FILE_NAME} has no 'languages' block. ${addLanguagesOrRemove(removed)}`;
+const pluginWithoutLanguages = (does: string, removed: string): string =>
+  `${does}, and ${APIMATIC_CONFIG_FILE_NAME} has no 'languages' block. ${addLanguagesOrRemove(removed)}`;
 
-const HOSTED = `'portal.pluginUrl' links a context plugin for the project's SDK languages`;
+const HOSTED_PLUGIN = `'portal.pluginUrl' links a context plugin for the project's SDK languages`;
 
 // Removing the pluginUrl alone would leave a bundled plugin, so with both the message names both.
 const PLUGIN_WITHOUT_LANGUAGES: Record<SomePluginSettings, string> = {
   plugin: pluginWithoutLanguages(`'plugin' builds a context plugin from the project's SDK languages`, `'plugin'`),
-  'portal.pluginUrl': pluginWithoutLanguages(HOSTED, `'portal.pluginUrl'`),
-  both: pluginWithoutLanguages(HOSTED, `'portal.pluginUrl' and 'plugin'`)
+  'portal.pluginUrl': pluginWithoutLanguages(HOSTED_PLUGIN, `'portal.pluginUrl'`),
+  both: pluginWithoutLanguages(HOSTED_PLUGIN, `'portal.pluginUrl' and 'plugin'`)
 };
 
 const definitionNames = (fileNames: FileName[]): FileName[] =>

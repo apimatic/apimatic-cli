@@ -227,7 +227,7 @@ export class QuickstartAction {
       this.prompts.gitignoreNotUpdated(ignored.error, projectDirectory);
     }
 
-    const structure = await this.fileService.getDirectory(project.sourceDirectory());
+    const structure = await this.fileService.getDirectory(sourceDirectory);
     this.prompts.printDirectoryStructure(projectDirectory, structure);
 
     const result = await new PortalServeAction(this.configDir, this.commandMetadata, null).execute(

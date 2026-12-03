@@ -405,7 +405,7 @@ describe('PluginConfigContext', () => {
       expect(writtenDocument().plugin).to.include(METADATA);
     });
 
-    // A portal without SDKs takes no plugin, and the portal refuses an empty languages block anyway.
+    // A file that names no language builds a portal without SDKs, which takes no plugin.
     ['{"portal":{}}', '{"languages":{}}'].forEach((file) => {
       it(`leaves ${file}, which names no language, as it is`, async () => {
         withFile(file);
