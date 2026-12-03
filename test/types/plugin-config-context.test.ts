@@ -405,6 +405,16 @@ describe('PluginConfigContext', () => {
       expect(writtenDocument().plugin).to.include(METADATA);
     });
 
+    // A portal without SDKs takes no plugin, and the portal refuses an empty languages block anyway.
+    ['{"portal":{}}', '{"languages":{}}'].forEach((file) => {
+      it(`leaves ${file}, which names no language, as it is`, async () => {
+        withFile(file);
+
+        expect((await context.addMetadataIfMissing(METADATA)).isOk()).to.be.true;
+        expect(written()).to.equal(file);
+      });
+    });
+
     const refusedBlocks: [string, unknown][] = [
       ['that is not an object', 'acme'],
       ['whose id the plugin commands refuse', { pluginId: 'Bad Id', pluginName: 'Bad', pluginVersion: '1.0.0' }]

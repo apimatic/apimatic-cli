@@ -1,4 +1,3 @@
-import { ok, Result } from 'neverthrow';
 import { getAuthInfo } from '../client-utils/auth-manager.js';
 import { FileService } from '../infrastructure/file-service.js';
 import { withDirPath } from '../infrastructure/tmp-extensions.js';
@@ -16,11 +15,8 @@ import { PortalAuthorizationService } from '../infrastructure/services/portal-au
 import { PortalProjectService } from '../infrastructure/portal-project-service.js';
 import { APIMATIC_SCHEMA_URL } from '../types/apimatic-config/document.js';
 import { PLACEHOLDER_METADATA } from '../types/plugin/plugin-config.js';
-import { PluginConfigContext, PluginConfigWriteFailure } from '../types/plugin-config-context.js';
-import { PortalSourceContext } from '../types/portal-source-context.js';
 import { ProjectContext } from '../types/project-context.js';
 import { ResourceContext } from '../types/resource-context.js';
-import { Language } from '../types/sdk/generate.js';
 import { DEFAULT_PORTAL_PORT, PortalServeAction } from './portal/serve.js';
 
 export class QuickstartAction {
@@ -116,32 +112,6 @@ export class QuickstartAction {
       this.prompts.scaffoldFailed(adopted.error, sourceDirectory);
       return ActionResult.failed();
     }
-    // Asked before the plugin block is written, since a portal without SDKs gets none.
-    const pluginConfig = project.pluginConfig();
-    let namesLanguages = !(await pluginConfig.languagesMissing());
-    if (!namesLanguages) {
-      // A plugin works from the languages, so the preview would refuse one with none.
-      const languages = await askLanguages(this.prompts, portalSource);
-      if (languages === undefined) {
-        this.prompts.languageSelectionCancelled(projectDirectory);
-        return ActionResult.cancelled();
-      }
-      const languagesAdded = await pluginConfig.addLanguagesIfMissing(languages);
-      if (languagesAdded.isErr()) {
-        this.prompts.configNotWritten(languagesAdded.error, sourceDirectory);
-        return ActionResult.failed();
-      }
-      namesLanguages = languages.length > 0;
-    }
-
-    if (namesLanguages) {
-      const pluginAdded = await pluginConfig.addMetadataIfMissing(PLACEHOLDER_METADATA);
-      if (pluginAdded.isErr()) {
-        this.prompts.configNotWritten(pluginAdded.error, sourceDirectory);
-        return ActionResult.failed();
-      }
-    }
-
     return await this.completeProject(project, projectDirectory, adopted.value);
   }
 
@@ -217,20 +187,6 @@ export class QuickstartAction {
       this.prompts.scaffoldFailed(scaffolded.error, sourceDirectory);
       return ActionResult.failed();
     }
-
-    // Nothing has written a plugin block yet, so a portal without SDKs is always on offer.
-    const selection = await this.prompts.selectLanguages(true);
-    if (selection === undefined) {
-      this.prompts.languageSelectionCancelled(projectDirectory);
-      return ActionResult.cancelled();
-    }
-
-    // Choosing no language writes neither block: a portal without SDKs takes no plugin.
-    const recorded = await recordSelection(project.pluginConfig(), selection);
-    if (recorded.isErr()) {
-      this.prompts.configNotWritten(recorded.error, sourceDirectory);
-      return ActionResult.failed();
-    }
     return await this.completeProject(project, projectDirectory, scaffolded.value);
   }
 
@@ -239,6 +195,32 @@ export class QuickstartAction {
     projectDirectory: DirectoryPath,
     configFile: FilePath
   ): Promise<ActionResult> {
+    const sourceDirectory = project.sourceDirectory();
+    const pluginConfig = project.pluginConfig();
+    if (await pluginConfig.languagesMissing()) {
+      // A plugin works from the languages, so the preview would refuse one with none.
+      const pluginSettings = await project.portalSource().pluginSettings();
+      if (pluginSettings !== 'none') {
+        this.prompts.pluginNeedsLanguages(pluginSettings);
+      }
+      const languages = await this.prompts.selectLanguages(pluginSettings === 'none');
+      if (languages === undefined) {
+        this.prompts.languageSelectionCancelled(projectDirectory);
+        return ActionResult.cancelled();
+      }
+      const languagesAdded = await pluginConfig.addLanguagesIfMissing(languages);
+      if (languagesAdded.isErr()) {
+        this.prompts.configNotWritten(languagesAdded.error, sourceDirectory);
+        return ActionResult.failed();
+      }
+    }
+    // Writes nothing when no language is named: a portal without SDKs takes no plugin.
+    const pluginAdded = await pluginConfig.addMetadataIfMissing(PLACEHOLDER_METADATA);
+    if (pluginAdded.isErr()) {
+      this.prompts.configNotWritten(pluginAdded.error, sourceDirectory);
+      return ActionResult.failed();
+    }
+
     // Reported rather than fatal: what Git tracks does not decide whether a portal can be built.
     const ignored = await project.upsertGitignore();
     if (ignored.isErr()) {
@@ -297,26 +279,4 @@ export class QuickstartAction {
       return { supported: true };
     }
   }
-}
-
-async function askLanguages(
-  prompts: QuickstartPrompts,
-  portalSource: PortalSourceContext
-): Promise<Language[] | undefined> {
-  const pluginSettings = await portalSource.pluginSettings();
-  if (pluginSettings !== 'none') {
-    prompts.pluginNeedsLanguages(pluginSettings);
-  }
-  return prompts.selectLanguages(pluginSettings === 'none');
-}
-
-async function recordSelection(
-  pluginConfig: PluginConfigContext,
-  languages: readonly Language[]
-): Promise<Result<unknown, PluginConfigWriteFailure>> {
-  if (languages.length === 0) {
-    return ok(undefined);
-  }
-  const recorded = await pluginConfig.recordLanguages(languages);
-  return recorded.isErr() ? recorded : await pluginConfig.upsertMetadata(PLACEHOLDER_METADATA);
 }

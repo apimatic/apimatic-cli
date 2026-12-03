@@ -135,9 +135,9 @@ describe('QuickstartAction', () => {
   });
 
   // A different failure for each write, so the reason shown is the one that write gave.
-  const failedWrites: [string, 'recordLanguages' | 'upsertMetadata', PluginConfigWriteFailure][] = [
-    ['the chosen languages', 'recordLanguages', 'unwritable'],
-    ['the placeholder plugin identity', 'upsertMetadata', 'unreadable']
+  const failedWrites: [string, 'addLanguagesIfMissing' | 'addMetadataIfMissing', PluginConfigWriteFailure][] = [
+    ['the chosen languages', 'addLanguagesIfMissing', 'unwritable'],
+    ['the placeholder plugin identity', 'addMetadataIfMissing', 'unreadable']
   ];
 
   failedWrites.forEach(([what, write, failure]) => {

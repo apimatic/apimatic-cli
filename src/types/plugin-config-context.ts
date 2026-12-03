@@ -177,7 +177,8 @@ export class PluginConfigContext {
   // Merged against `plugin` alone: a file's `languages` is not what this write could spread or break.
   public async addMetadataIfMissing(metadata: PluginMetadata): Promise<Result<void, PluginConfigWriteFailure>> {
     const state = await this.configContext.read();
-    if (state.state === 'parsed' && state.document.has('plugin')) {
+    // A file that names no language builds a portal without SDKs, which takes no plugin.
+    if (state.state === 'parsed' && (state.document.has('plugin') || namesNoLanguage(state.document))) {
       return ok(undefined);
     }
     const merged = await this.configContext.merge(['plugin'], (document) => withMetadata(document, metadata));
@@ -189,7 +190,7 @@ export class PluginConfigContext {
     return state.state === 'parsed' && namesNoLanguage(state.document);
   }
 
-  // Merged against `languages` alone, as `addMetadataIfMissing` is against `plugin`; no language leaves the block out, as the portal refuses an empty one.
+  // No language removes an empty block instead, as the portal refuses one.
   public async addLanguagesIfMissing(languages: readonly Language[]): Promise<Result<void, PluginConfigWriteFailure>> {
     const merged = await this.configContext.merge(['languages'], (document) => {
       if (!namesNoLanguage(document)) {
