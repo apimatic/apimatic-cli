@@ -29,7 +29,7 @@ export const OAUTH2_DEFAULTS = {
   refreshTokenPrefix: 'ac-refresh-token-',
   username: 'test-user',
   password: 'test-password', // NOSONAR - the mock's fixed test credential, never a real one
-  passwordAccessToken: 'pw-access-token',
+  passwordAccessToken: 'pw-access-token', // NOSONAR - the mock's fixed test token, never a real one
   implicitAccessToken: 'im-access-token'
 } as const;
 
