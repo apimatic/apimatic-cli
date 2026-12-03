@@ -34,6 +34,7 @@ export class SdkGenerationService {
     buildPath: FilePath,
     language: Language,
     stability: Stability,
+    includeTests: boolean,
     configDir: DirectoryPath,
     commandMetadata: CommandMetadata,
     authKey: string | null
@@ -52,7 +53,9 @@ export class SdkGenerationService {
         this.CONTENT_TYPE,
         file,
         this.languageSdk[language],
-        this.stabilityTag[stability]
+        this.stabilityTag[stability],
+        undefined,
+        includeTests
       );
       generationId = response.result.id;
     } catch (error) {

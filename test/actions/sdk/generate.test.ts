@@ -33,6 +33,7 @@ describe('GenerateAction (sdk)', () => {
       options.destination ?? sdk(),
       Language.PYTHON,
       Stability.STABLE,
+      false,
       options.force ?? true,
       options.canAsk ?? false,
       false

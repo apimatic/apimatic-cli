@@ -35,6 +35,7 @@ export class GenerateAction {
     sdk: DirectoryPath,
     language: Language,
     stability: Stability,
+    includeTests: boolean,
     force: boolean,
     canAsk: boolean,
     gitInit: boolean,
@@ -162,6 +163,7 @@ export class GenerateAction {
           build.value,
           language,
           stability,
+          includeTests,
           this.configDir,
           this.commandMetadata,
           this.authKey

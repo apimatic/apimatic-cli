@@ -81,6 +81,7 @@ To keep your changes to the generated SDK when you regenerate it, install Git 2.
       ),
       language as Language,
       StabilityChoice.for(language as Language, stability).stabilityLevel(),
+      false,
       force,
       terminal.isInteractive(),
       gitInit

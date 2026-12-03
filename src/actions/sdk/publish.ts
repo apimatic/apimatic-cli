@@ -60,6 +60,7 @@ export class SdkPublishAction {
         sdkDirectory,
         language,
         stability,
+        false,
         force,
         canAsk,
         gitInit,

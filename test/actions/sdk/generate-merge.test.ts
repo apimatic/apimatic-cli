@@ -79,6 +79,7 @@ describe('GenerateAction (sdk) — a regeneration merges', () => {
       sdk(),
       Language.PYTHON,
       options.stability ?? Stability.STABLE,
+      false,
       options.force ?? false,
       options.canAsk ?? true,
       options.gitInit ?? false
