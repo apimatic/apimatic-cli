@@ -31,8 +31,14 @@ export const FREE_PORT_ATTEMPTS = 3;
 /** How long a stop waits for the requests being answered before it closes their connections. */
 const STOP_GRACE_MS = 5000;
 
+/** Zero is no limit: a busy mock would count the time a request waits to be read as idle, and close its connection. */
+const KEEP_ALIVE_TIMEOUT_MS = 0;
+
 /** A request without a Host gets the mock's own answer, worded as every unreadable Host is; @types/node 22 does not declare the option. */
-const SERVER_OPTIONS: ServerOptions & { requireHostHeader: boolean } = { requireHostHeader: false };
+const SERVER_OPTIONS: ServerOptions & { requireHostHeader: boolean } = {
+  requireHostHeader: false,
+  keepAliveTimeout: KEEP_ALIVE_TIMEOUT_MS
+};
 
 const REFUSALS: Record<string, string> = {
   HPE_HEADER_OVERFLOW: '431 Request Header Fields Too Large',

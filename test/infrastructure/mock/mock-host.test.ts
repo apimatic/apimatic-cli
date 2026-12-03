@@ -281,6 +281,23 @@ describe('MockHost', () => {
     });
   });
 
+  describe('a connection a client keeps open', () => {
+    it('is given no idle limit, so a request that waits on a busy mock is not cut off', async () => {
+      const mock = await temp.start();
+      const kept = net.connect({ host: IPV4, port: portIn(mock.url) });
+      const answered = new Promise<string>((resolve) => kept.once('data', (chunk) => resolve(chunk.toString('utf8'))));
+      kept.write('GET /v1/anything HTTP/1.1\r\nHost: localhost\r\n\r\n');
+
+      const lines = (await answered).split('\r\n');
+
+      expect([
+        lines.includes('Connection: keep-alive'),
+        lines.some((line) => line.startsWith('Keep-Alive:'))
+      ]).to.deep.equal([true, false]);
+      kept.destroy();
+    });
+  });
+
   describe('a request the HTTP parser rejects', () => {
     it('answers 400 with the reason to a method in lower case, which never reaches the stubs', async () => {
       const mock = await temp.start({ 'a.json': successStub() });
