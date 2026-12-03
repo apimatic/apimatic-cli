@@ -105,6 +105,8 @@ export function isAvailableLanguage(language: string): language is Language {
 // The portal artifacts can be generated for these today; the rest of `Language` comes later.
 export const PORTAL_LANGUAGES: readonly Language[] = [Language.CSHARP, Language.TYPESCRIPT, Language.PYTHON];
 
+export const LANGUAGES_WITH_TESTS: readonly Language[] = [Language.CSHARP];
+
 export function codegenOptionsFor(language: Language): readonly CodegenOption[] {
   return CODEGEN_OPTIONS[language] ?? [];
 }

@@ -44,6 +44,7 @@ To keep your changes to the generated SDK when you regenerate it, install Git 2.
       description: 'Stability level of the generated SDK. Defaults to the level the language offers.',
       options: Object.values(Stability).map((s) => s.valueOf())
     }),
+    ...FlagsProvider.includeTests,
     'git-init': Flags.boolean({
       default: false,
       description: 'Track the SDK directory with its own git repository so your customizations survive regeneration.'
@@ -56,12 +57,22 @@ To keep your changes to the generated SDK when you regenerate it, install Git 2.
   static examples = [
     `${SdkGenerate.cmdTxt} ${format.flag('language', 'typescript')}`,
     `${SdkGenerate.cmdTxt} ${format.flag('language', 'csharp')} ${format.flag('input', './')}`,
+    `${SdkGenerate.cmdTxt} ${format.flag('language', 'csharp')} ${format.flag('include-tests')}`,
     `${SdkGenerate.cmdTxt} ${format.flag('language', 'python')} ${format.flag('destination', './my-python-sdk')}`
   ];
 
   async run() {
     const {
-      flags: { language, input, destination, force, stability, 'auth-key': authKey, 'git-init': gitInit }
+      flags: {
+        language,
+        input,
+        destination,
+        force,
+        stability,
+        'include-tests': includeTests,
+        'auth-key': authKey,
+        'git-init': gitInit
+      }
     } = await this.parse(SdkGenerate);
 
     const project = ProjectContext.at(input);
@@ -81,7 +92,7 @@ To keep your changes to the generated SDK when you regenerate it, install Git 2.
       ),
       language as Language,
       StabilityChoice.for(language as Language, stability).stabilityLevel(),
-      false,
+      includeTests,
       force,
       terminal.isInteractive(),
       gitInit

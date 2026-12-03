@@ -418,7 +418,7 @@ Generate an SDK for your API
 ```
 USAGE
   $ apimatic sdk generate -l csharp|java|php|python|ruby|typescript|go [-d <value>] [--stability stable|beta]
-    [--git-init] [-i <value>] [-f] [-k <value>]
+    [--include-tests] [--git-init] [-i <value>] [-f] [-k <value>]
 
 FLAGS
   -d, --destination=<value>  [default: <input>/sdk/<language>] directory the SDK is generated into
@@ -431,6 +431,8 @@ FLAGS
                              <options: csharp|java|php|python|ruby|typescript|go>
       --git-init             Track the SDK directory with its own git repository so your customizations survive
                              regeneration.
+      --include-tests        Also generate the SDK's tests project. Available for C# only. Without it, tests generated
+                             earlier are removed.
       --stability=<option>   Stability level of the generated SDK. Defaults to the level the language offers.
                              <options: stable|beta>
 
@@ -446,6 +448,8 @@ EXAMPLES
   apimatic sdk generate --language=typescript
 
   apimatic sdk generate --language=csharp --input=./
+
+  apimatic sdk generate --language=csharp --include-tests
 
   apimatic sdk generate --language=python --destination=./my-python-sdk
 ```

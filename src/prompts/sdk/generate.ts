@@ -6,7 +6,13 @@ import { format as f } from '../format.js';
 import { Result } from 'neverthrow';
 import { noteWrapped, notZippedForUpload, withSpinner } from '../prompt.js';
 import { ServiceError } from '../../infrastructure/service-error.js';
-import { AVAILABLE_LANGUAGES, Language, languageLabel, UPCOMING_LANGUAGES } from '../../types/sdk/generate.js';
+import {
+  AVAILABLE_LANGUAGES,
+  Language,
+  languageLabel,
+  LANGUAGES_WITH_TESTS,
+  UPCOMING_LANGUAGES
+} from '../../types/sdk/generate.js';
 import { GitVersion } from '../../types/git/git-version.js';
 import { GitOperation } from '../../types/git/git-operation.js';
 import { PREVIOUS_REF } from '../../types/git-context.js';
@@ -118,6 +124,13 @@ export class SdkGeneratePrompts {
       `${languageLabel(language)} isn't available yet.\n` +
         `Available now: ${names(AVAILABLE_LANGUAGES)}\n` +
         `Coming soon: ${names(UPCOMING_LANGUAGES)}`
+    );
+  }
+
+  public testsNotAvailable(language: Language) {
+    log.warn(
+      `Tests aren't available for ${languageLabel(language)} yet, so only the SDK is generated.\n` +
+        `Available now: ${names(LANGUAGES_WITH_TESTS)}`
     );
   }
 
