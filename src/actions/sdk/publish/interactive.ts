@@ -5,7 +5,7 @@ import { DirectoryPath } from '../../../types/file/directoryPath.js';
 import { PublishType } from '../../../types/publish-api/publishing-profile-item.js';
 import { PublishingProfile } from '../../../types/publish/publishing-profile.js';
 import { PublishingProfiles } from '../../../types/publish/publishing-profiles.js';
-import { AVAILABLE_LANGUAGES, stabilityLevelsFor } from '../../../types/sdk/generate.js';
+import { AVAILABLE_LANGUAGES, LANGUAGES_WITH_TESTS, stabilityLevelsFor } from '../../../types/sdk/generate.js';
 import { formatPublishingDetails } from '../../../prompts/sdk/publish.js';
 import { ActionResult } from '../../action-result.js';
 import { RecordPublishedSdkAction } from '../record-published-sdk.js';
@@ -97,6 +97,12 @@ export class SdkPublishInteractiveAction {
       return ActionResult.cancelled();
     }
 
+    const includeTests = LANGUAGES_WITH_TESTS.includes(language) ? await this.prompts.includeTests() : false;
+    if (includeTests === undefined) {
+      this.prompts.noTestsChoiceMade();
+      return ActionResult.cancelled();
+    }
+
     const version = await this.prompts.inputVersion();
     if (!version) {
       this.prompts.noVersionSpecified();
@@ -110,7 +116,8 @@ export class SdkPublishInteractiveAction {
       language,
       version,
       publishType: publishTypes,
-      stability: levels.length === 1 ? undefined : stability
+      stability: levels.length === 1 ? undefined : stability,
+      includeTests
     });
 
     this.prompts.publishingSummary(publishingSummary);
@@ -131,6 +138,7 @@ export class SdkPublishInteractiveAction {
       sdkDirectory,
       language,
       stability,
+      includeTests,
       publishTypes,
       false,
       true,

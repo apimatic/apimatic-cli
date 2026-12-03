@@ -34,6 +34,7 @@ const COMMAND_METADATA: CommandMetadata = { commandName: 'sdk publish', shell: '
 describe('SdkPublishAction', () => {
   let root: string;
   let generates: (files: Files) => Promise<void>;
+  let generateSdk: sinon.SinonStub;
   let onPublishSdkError: sinon.SinonStub;
   let restoreConfig: () => void;
 
@@ -43,12 +44,16 @@ describe('SdkPublishAction', () => {
 
   const sdk = () => new DirectoryPath(path.join(root, 'sdk', 'python'));
 
-  const execute = (dryRun = false, { force = true, canAsk = false, gitInit = true } = {}) =>
+  const execute = (
+    dryRun = false,
+    { force = true, canAsk = false, gitInit = true, language = Language.PYTHON, includeTests = false } = {}
+  ) =>
     new SdkPublishAction(new DirectoryPath(root), COMMAND_METADATA).execute(
       ProjectContext.in(new DirectoryPath(root)),
       sdk(),
-      Language.PYTHON,
+      language,
       Stability.STABLE,
+      includeTests,
       [PublishType.PackagePublishing],
       force,
       canAsk,
@@ -63,7 +68,7 @@ describe('SdkPublishAction', () => {
 
   beforeEach(async () => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'sdk-publish-'));
-    ({ generates } = stubSdkGeneration(root));
+    ({ generates, generateSdk } = stubSdkGeneration(root));
     await generates({ 'README.md': '# sdk' });
     onPublishSdkError = sinon.stub();
     restoreConfig = emptyGlobalGitConfig(root);
@@ -129,6 +134,16 @@ describe('SdkPublishAction', () => {
     expect(publishSdkPackage.called).to.be.false;
   });
 
+  it('asks the generation for the tests project when the run includes it', async () => {
+    quietGeneration();
+    sinon.stub(SdkPublishPrompts.prototype, 'dryRunNotice');
+    sinon.stub(LauncherService.prototype, 'openDirectoryInEditorOrFileExplorer').resolves();
+
+    expect((await execute(true, { language: Language.CSHARP, includeTests: true })).isSuccess()).to.be.true;
+
+    expect(generateSdk.firstCall.args[3]).to.be.true;
+  });
+
   it('runs a dry run on the SDK directory the project names, not a throwaway one', async () => {
     const profile = {
       id: 'c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6',
@@ -166,6 +181,7 @@ describe('SdkPublishAction', () => {
       true,
       true,
       StabilityChoice.for(Language.PYTHON, undefined),
+      false,
       onPublishSdkError,
       profile.id,
       '1.0.0'

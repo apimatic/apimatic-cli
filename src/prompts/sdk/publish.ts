@@ -6,7 +6,7 @@ import { PublishLogItem } from '../../types/publish-api/publish-log.js';
 import { PublishingInfo } from '../../types/publish-api/publishing-info.js';
 import { PublishType } from '../../types/publish-api/publishing-profile-item.js';
 import { SemVersion } from '../../types/publish/version.js';
-import { Language, Stability } from '../../types/sdk/generate.js';
+import { Language, LANGUAGES_WITH_TESTS, Stability } from '../../types/sdk/generate.js';
 import { noteWrapped, withSpinner } from '../prompt.js';
 import { format as f } from '../format.js';
 import { PublishingProfile } from '../../types/publish/publishing-profile.js';
@@ -116,6 +116,7 @@ export interface PublishingDetails {
   version: SemVersion;
   publishType: PublishType[];
   stability?: Stability;
+  includeTests?: boolean;
 }
 
 export function formatPublishingDetails({
@@ -123,12 +124,14 @@ export function formatPublishingDetails({
   language,
   version,
   publishType,
-  stability
+  stability,
+  includeTests
 }: PublishingDetails): string {
   const targets = [...publishType]
     .map((t) => (t === PublishType.PackagePublishing ? 'Package' : 'Source Code'))
     .join(' + ');
 
   const level = stability ? `\n  Stability: ${stability}` : '';
-  return `\n\n  Profile:   ${profile}\n  Language:  ${language}\n  Version:   ${version}\n  Targets:   ${targets}${level}`;
+  const tests = includeTests && LANGUAGES_WITH_TESTS.includes(language) ? '\n  Tests:     included' : '';
+  return `\n\n  Profile:   ${profile}\n  Language:  ${language}\n  Version:   ${version}\n  Targets:   ${targets}${level}${tests}`;
 }

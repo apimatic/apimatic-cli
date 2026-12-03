@@ -28,6 +28,7 @@ export class SdkPublishNonInteractiveAction {
     force: boolean,
     dryRun: boolean,
     stability: StabilityChoice,
+    includeTests: boolean,
     onPublishSdkError: (errorMessage: string) => void,
     profileId?: string,
     version?: string
@@ -105,7 +106,8 @@ export class SdkPublishNonInteractiveAction {
       version: semVersion,
       publishType: publishTypes,
       // Named only when the user chose it, so a run that took the default reads as the doc does.
-      stability: stability.chosenLevel()
+      stability: stability.chosenLevel(),
+      includeTests
     });
     // A run with flags is the CI flow: it never waits on a question, whether a terminal is attached or not, and always keeps the SDK's edits.
     const publishResult = await new SdkPublishAction(this.configDir, this.commandMetadata).execute(
@@ -113,6 +115,7 @@ export class SdkPublishNonInteractiveAction {
       sdkDirectory,
       language,
       stability.stabilityLevel(),
+      includeTests,
       publishTypes,
       force,
       false,
