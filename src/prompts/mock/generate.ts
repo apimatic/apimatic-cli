@@ -80,15 +80,16 @@ export class MockGeneratePrompts {
     log.error(`The stubs could not be written to ${f.relativePath(stubsDirectory)}: ${reason}`);
   }
 
-  // Double quotes, not `f.path`: single quotes are not quoting to `cmd.exe`.
   public stubsGenerated(stubsDirectory: DirectoryPath, stubCount: number) {
+    log.info(`The stubs directory ${f.relativePath(stubsDirectory)} now holds ${plural(stubCount, 'stub')}.`);
+  }
+
+  // Double quotes, not `f.path`: single quotes are not quoting to `cmd.exe`.
+  public serveCommand(stubsDirectory: DirectoryPath) {
     const quotedPath = `"${stubsDirectory.relativeTo(DirectoryPath.workingDirectory())}"`;
     const command = f.cmdAlt('apimatic', 'mock', 'serve', '--stubs', quotedPath);
 
-    log.info(
-      `The stubs directory ${f.relativePath(stubsDirectory)} now holds ${plural(stubCount, 'stub')}.\n` +
-        `Run '${command}' to serve them.`
-    );
+    log.message(`Run '${command}' to serve them.`);
   }
 }
 

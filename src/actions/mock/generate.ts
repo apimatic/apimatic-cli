@@ -26,10 +26,12 @@ export class MockGenerateAction {
     this.authKey = authKey;
   }
 
+  /** `suggestServe` is whether the run ends by naming the command that serves the stubs; `mock serve` itself has no use for it. */
   public readonly execute = async (
     project: ProjectContext,
     stubsDirectory: DirectoryPath,
-    force: boolean
+    force: boolean,
+    suggestServe: boolean
   ): Promise<ActionResult> => {
     const sourceDirectory = project.sourceDirectory();
     // The stubs directory is emptied before the stub files are written, so one holding the source would delete it.
@@ -89,6 +91,9 @@ export class MockGenerateAction {
         return ActionResult.failed();
       }
       this.prompts.stubsGenerated(stubsDirectory, stubCount);
+      if (suggestServe) {
+        this.prompts.serveCommand(stubsDirectory);
+      }
       return ActionResult.success();
     });
   };

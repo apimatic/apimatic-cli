@@ -49,7 +49,8 @@ The stub files are checked as 'mock serve' checks them before any is written, so
 
     intro('Generate Stubs');
     const action = new MockGenerateAction(this.getConfigDir(), commandMetadata, authKey);
-    const result = await action.execute(project, project.stubsDirectory(destination), force);
+    const suggestServe = true;
+    const result = await action.execute(project, project.stubsDirectory(destination), force, suggestServe);
     outro(result);
   }
 

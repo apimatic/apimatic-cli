@@ -75,12 +75,17 @@ describe('MockGenerateAction', () => {
       return ok(Readable.from([download]));
     });
 
-  const execute = (force = false, destination = stubsDirectory) =>
+  const execute = (force = false, destination = stubsDirectory, suggestServe = true) =>
     new MockGenerateAction(
       new DirectoryPath(root),
       { commandName: 'mock:generate', shell: 'test' },
       'auth-key'
-    ).execute(ProjectContext.in(new DirectoryPath(projectDirectory)), new DirectoryPath(destination), force);
+    ).execute(
+      ProjectContext.in(new DirectoryPath(projectDirectory)),
+      new DirectoryPath(destination),
+      force,
+      suggestServe
+    );
 
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'apimatic-mock-generate-'));
@@ -190,12 +195,31 @@ describe('MockGenerateAction', () => {
       expect(written).to.deep.equal(NEW_SET);
     });
 
-    it('says where the stubs are and how many, for the line that serves them', async () => {
+    it('says where the stubs are and how many', async () => {
       await execute();
 
       const [directory, stubCount] = prompts.stubsGenerated.firstCall.args;
 
       expect([directory.toString(), stubCount]).to.deep.equal([stubsDirectory, 2]);
+    });
+
+    it('then names the command that serves that directory', async () => {
+      await execute();
+
+      const [directory] = prompts.serveCommand.firstCall.args;
+
+      sinon.assert.callOrder(prompts.stubsGenerated, prompts.serveCommand);
+      expect(directory.toString()).to.equal(stubsDirectory);
+    });
+
+    it('names no command when the caller serves the stubs itself', async () => {
+      const result = await execute(false, stubsDirectory, false);
+
+      expect([result.isSuccess(), prompts.stubsGenerated.calledOnce, prompts.serveCommand.called]).to.deep.equal([
+        true,
+        true,
+        false
+      ]);
     });
 
     it('reads no apimatic.json and writes none', async () => {

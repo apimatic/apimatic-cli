@@ -27,21 +27,24 @@ describe('MockGeneratePrompts', () => {
   const source = new DirectoryPath('src');
 
   describe('once the stub files are written', () => {
-    it('says how many stubs the directory holds, then the command that serves them', () => {
+    it('says how many stubs the directory holds, and no more', () => {
       const lines = written(() => prompts.stubsGenerated(stubs, 84));
 
-      expect(lines).to.deep.equal([
-        "The stubs directory './stubs' now holds 84 stubs.",
-        `Run 'apimatic mock serve --stubs "./stubs"' to serve them.`
-      ]);
+      expect(lines).to.deep.equal(["The stubs directory './stubs' now holds 84 stubs."]);
+    });
+
+    it('names the command that serves them', () => {
+      const lines = written(() => prompts.serveCommand(stubs));
+
+      expect(lines).to.deep.equal([`Run 'apimatic mock serve --stubs "./stubs"' to serve them.`]);
     });
 
     it('names a stubs directory outside the working directory by its full path, quoted for any shell', () => {
       const elsewhere = new DirectoryPath(path.resolve('..', 'acme sdk', 'mock', 'stubs'));
 
-      const lines = written(() => prompts.stubsGenerated(elsewhere, 1));
+      const lines = written(() => prompts.serveCommand(elsewhere));
 
-      expect(lines[1]).to.equal(`Run 'apimatic mock serve --stubs "${elsewhere}"' to serve them.`);
+      expect(lines).to.deep.equal([`Run 'apimatic mock serve --stubs "${elsewhere}"' to serve them.`]);
     });
   });
 
