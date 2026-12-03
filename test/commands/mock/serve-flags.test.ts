@@ -23,7 +23,11 @@ describe('mock serve flags', () => {
       '--stubs',
       './my-stubs',
       '--port',
-      '4010'
+      '4010',
+      '--auth-key',
+      'key',
+      '--input',
+      './api'
     ]);
 
     expect(flags).to.deep.equal({
@@ -31,8 +35,16 @@ describe('mock serve flags', () => {
       host: '0.0.0.0',
       stubs: './my-stubs',
       'token-ttl': 5,
-      verbose: true
+      verbose: true,
+      input: './api',
+      'auth-key': 'key'
     });
+  });
+
+  it('reads the short forms mock generate has for the project and the login', async () => {
+    const flags = await flagsOf(['-i', './api', '-k', 'key']);
+
+    expect([flags.input, flags['auth-key']]).to.deep.equal(['./api', 'key']);
   });
 
   for (const port of ['0', '1', '65535']) {
@@ -56,6 +68,7 @@ describe('mock serve flags', () => {
     ['a negative port', ['--port', '-1'], 'port'],
     ['a port written with a sign', ['--port', '+4010'], 'port'],
     ['a stubs flag without a value', ['--stubs'], 'stubs'],
+    ['an input flag without a value', ['--input'], 'input'],
     ['an empty stubs directory', ['--stubs', ''], 'stubs'],
     ['a blank stubs directory', ['--stubs', ' '], 'stubs'],
     ['an empty host', ['--host', ''], 'host'],

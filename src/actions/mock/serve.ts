@@ -1,15 +1,18 @@
 import { Listen } from '../../infrastructure/mock/listen.js';
 import { MockHost } from '../../infrastructure/mock/mock-host.js';
 import { MockServePrompts } from '../../prompts/mock/serve.js';
+import { CommandMetadata } from '../../types/common/command-metadata.js';
 import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { TokenLifetime } from '../../types/mock/routing/token-lifetime.js';
-import { STUBS_DIRECTORY_NAME } from '../../types/project-layout.js';
+import { ProjectContext } from '../../types/project-context.js';
+import { StubsContext } from '../../types/stubs-context.js';
 import { ActionResult } from '../action-result.js';
+import { MockGenerateAction } from './generate.js';
 
 export const DEFAULT_MOCK_PORT = 4010;
-export const DEFAULT_STUBS_DIRECTORY = `./${STUBS_DIRECTORY_NAME}`;
 
 export interface MockServeOptions {
+  readonly project: ProjectContext;
   readonly stubs: DirectoryPath;
   readonly listen: Listen;
   readonly tokenLifetime: TokenLifetime;
@@ -18,9 +21,32 @@ export interface MockServeOptions {
 
 export class MockServeAction {
   private readonly prompts: MockServePrompts = new MockServePrompts();
+  private readonly configDir: DirectoryPath;
+  private readonly commandMetadata: CommandMetadata;
+  private readonly authKey: string | null;
+
+  constructor(configDir: DirectoryPath, commandMetadata: CommandMetadata, authKey: string | null = null) {
+    this.configDir = configDir;
+    this.commandMetadata = commandMetadata;
+    this.authKey = authKey;
+  }
 
   public readonly execute = async (options: MockServeOptions): Promise<ActionResult> => {
-    const { stubs, listen, tokenLifetime, verbose } = options;
+    const { project, stubs, listen, tokenLifetime, verbose } = options;
+
+    // Only where an API specification is: an SDK repository has a `src` of its own, which is no source of stubs.
+    if (!(await new StubsContext(stubs).exists()) && (await project.specsExist())) {
+      this.prompts.stubsMissing(stubs, project.sourceDirectory());
+      // An empty directory has nothing to ask about, and the mock serves the stubs without being told to.
+      const force = false;
+      const suggestServe = false;
+      const generate = new MockGenerateAction(this.configDir, this.commandMetadata, this.authKey);
+      const generated = await generate.execute(project, stubs, force, suggestServe);
+      if (!generated.isSuccess()) {
+        return generated;
+      }
+    }
+
     const onRequest = verbose ? this.prompts.requestServed : undefined;
     const started = await MockHost.start({ stubs, listen, tokenLifetime, onRequest });
 

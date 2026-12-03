@@ -1,13 +1,21 @@
+import { Buffer } from 'node:buffer';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { Readable } from 'node:stream';
+import AdmZip from 'adm-zip';
 import { expect } from 'chai';
+import { err, ok } from 'neverthrow';
 import sinon from 'sinon';
 import { MockServeAction, MockServeOptions } from '../../../src/actions/mock/serve.js';
 import { fixedPlace, FREE_PORT } from '../../../src/infrastructure/mock/listen.js';
+import { ServiceError } from '../../../src/infrastructure/service-error.js';
+import { StubGenerationService } from '../../../src/infrastructure/services/stub-generation-service.js';
+import { MockGeneratePrompts } from '../../../src/prompts/mock/generate.js';
 import { MockServePrompts } from '../../../src/prompts/mock/serve.js';
 import { DirectoryPath } from '../../../src/types/file/directoryPath.js';
 import { LIFETIME_FROM_STUB } from '../../../src/types/mock/routing/token-lifetime.js';
+import { ProjectContext } from '../../../src/types/project-context.js';
 import { occupied, portOf, released, send } from '../../helpers/mock-http.js';
 import { TestRequest } from '../../helpers/mock-requests.js';
 import { successStub } from '../../helpers/mock-stubs.js';
@@ -18,12 +26,18 @@ describe('MockServeAction', () => {
   let interrupt: () => void;
 
   const optionsWith = (overrides: Partial<MockServeOptions> = {}): MockServeOptions => ({
+    project: ProjectContext.in(new DirectoryPath(root)),
     stubs: new DirectoryPath(root),
     listen: FREE_PORT,
     tokenLifetime: LIFETIME_FROM_STUB,
     verbose: false,
     ...overrides
   });
+
+  const serve = (overrides: Partial<MockServeOptions> = {}) =>
+    new MockServeAction(new DirectoryPath(root), { commandName: 'mock:serve', shell: 'test' }, 'auth-key').execute(
+      optionsWith(overrides)
+    );
 
   /** The origin the action announced, once it has; the action runs until `interrupt` is called. */
   const served = (): Promise<string> =>
@@ -50,7 +64,7 @@ describe('MockServeAction', () => {
 
   it('serves the stubs at the origin it announces until it is interrupted', async () => {
     const announced = served();
-    const running = new MockServeAction().execute(optionsWith());
+    const running = serve();
 
     const response = await send(await announced, TestRequest.get('/v1/x'));
 
@@ -61,7 +75,7 @@ describe('MockServeAction', () => {
 
   it('announces the origin, the stubs directory and how many stubs it loaded', async () => {
     const announced = served();
-    const running = new MockServeAction().execute(optionsWith());
+    const running = serve();
 
     const url = await announced;
 
@@ -72,7 +86,7 @@ describe('MockServeAction', () => {
 
   it('takes the stop signals over before it announces the origin, which a harness may act on at once', async () => {
     const announced = served();
-    const running = new MockServeAction().execute(optionsWith());
+    const running = serve();
 
     await announced;
 
@@ -83,7 +97,7 @@ describe('MockServeAction', () => {
 
   it('stops listening and ends as stopped once it is interrupted', async () => {
     const announced = served();
-    const running = new MockServeAction().execute(optionsWith());
+    const running = serve();
     const url = await announced;
     interrupt();
 
@@ -103,7 +117,7 @@ describe('MockServeAction', () => {
 
   it('reports every request on stderr when asked to be verbose', async () => {
     const announced = served();
-    const running = new MockServeAction().execute(optionsWith({ verbose: true }));
+    const running = serve({ verbose: true });
     const url = await announced;
 
     await send(url, TestRequest.get('/v1/x').query('q', '1'));
@@ -116,7 +130,7 @@ describe('MockServeAction', () => {
 
   it('reports no request unless asked to', async () => {
     const announced = served();
-    const running = new MockServeAction().execute(optionsWith());
+    const running = serve();
 
     await send(await announced, TestRequest.get('/v1/x'));
 
@@ -128,7 +142,7 @@ describe('MockServeAction', () => {
   it('lists the problems of the stubs and fails without serving', async () => {
     fs.writeFileSync(path.join(root, 'b.json'), 'nope');
 
-    const result = await new MockServeAction().execute(optionsWith());
+    const result = await serve();
 
     const [problems, directory] = prompts.stubProblems.firstCall.args;
     expect([
@@ -144,7 +158,7 @@ describe('MockServeAction', () => {
     const holder = await occupied('127.0.0.1');
     const where = fixedPlace('localhost', portOf(holder));
 
-    const result = await new MockServeAction().execute(optionsWith({ listen: where })).finally(() => released(holder));
+    const result = await serve({ listen: where }).finally(() => released(holder));
 
     const [refusedAt, reason] = prompts.notListening.firstCall.args;
     expect([result.isFailed(), refusedAt, reason.includes('already in use'), prompts.mockServed.called]).to.deep.equal([
@@ -153,5 +167,163 @@ describe('MockServeAction', () => {
       true,
       false
     ]);
+  });
+
+  describe('a stubs directory that holds no stub files', () => {
+    let projectDirectory: string;
+    let stubsDirectory: string;
+    let generatePrompts: sinon.SinonStubbedInstance<MockGeneratePrompts>;
+    let generateStubs: sinon.SinonStub;
+
+    const inProject = (...parts: string[]) => path.join(projectDirectory, ...parts);
+
+    const write = (file: string, content = '') => {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, content);
+    };
+
+    const serveProject = () =>
+      serve({
+        project: ProjectContext.in(new DirectoryPath(projectDirectory)),
+        stubs: new DirectoryPath(stubsDirectory)
+      });
+
+    beforeEach(() => {
+      projectDirectory = path.join(root, 'payments');
+      stubsDirectory = inProject('stubs');
+      write(inProject('src', 'spec', 'openapi.json'), '{ "openapi": "3.1.0" }');
+      generatePrompts = sinon.stub(MockGeneratePrompts.prototype);
+      generatePrompts.generateStubs.callsFake((run) => run);
+      const download = new AdmZip();
+      download.addFile('01-getX.json', Buffer.from(successStub()));
+      generateStubs = sinon
+        .stub(StubGenerationService.prototype, 'generateStubs')
+        .callsFake(async () => ok(Readable.from([download.toBuffer()])));
+    });
+
+    for (const [what, arrange] of [
+      ['is not there', () => undefined],
+      ['is empty', () => fs.mkdirSync(stubsDirectory)],
+      ['holds only its repository', () => fs.mkdirSync(path.join(stubsDirectory, '.git'), { recursive: true })]
+    ] as const) {
+      it(`is filled from the API specification of the project and served, when it ${what}`, async () => {
+        arrange();
+        const announced = served();
+        const running = serveProject();
+
+        const response = await send(await announced, TestRequest.get('/v1/x'));
+
+        expect([response.status, fs.existsSync(path.join(stubsDirectory, '01-getX.json'))]).to.deep.equal([200, true]);
+        interrupt();
+        await running;
+      });
+    }
+
+    it('says so before it generates, naming the stubs directory and the source', async () => {
+      const announced = served();
+      const running = serveProject();
+
+      await announced;
+
+      sinon.assert.callOrder(prompts.stubsMissing, generateStubs, prompts.mockServed);
+      expect(prompts.stubsMissing.firstCall.args).to.deep.equal([
+        new DirectoryPath(stubsDirectory),
+        new DirectoryPath(inProject('src'))
+      ]);
+      interrupt();
+      await running;
+    });
+
+    it('generates with the login and under the name of mock serve, asking nothing', async () => {
+      const announced = served();
+      const running = serveProject();
+
+      await announced;
+
+      const [, configDir, commandMetadata, authKey] = generateStubs.firstCall.args;
+      expect([configDir, commandMetadata, authKey, generatePrompts.overwriteStubs.called]).to.deep.equal([
+        new DirectoryPath(root),
+        { commandName: 'mock:serve', shell: 'test' },
+        'auth-key',
+        false
+      ]);
+      interrupt();
+      await running;
+    });
+
+    it('does not name the command that serves the stubs, which is the one running', async () => {
+      const announced = served();
+      const running = serveProject();
+
+      await announced;
+
+      expect([generatePrompts.stubsGenerated.calledOnce, generatePrompts.serveCommand.called]).to.deep.equal([
+        true,
+        false
+      ]);
+      interrupt();
+      await running;
+    });
+
+    it('fails without serving when the stubs could not be generated, saying why', async () => {
+      const refused = ServiceError.badRequest('The specification has no paths.');
+      generateStubs.resolves(err(refused));
+
+      const result = await serveProject();
+
+      expect([
+        result.isFailed(),
+        result.getExitCode(),
+        generatePrompts.stubsNotGenerated.firstCall.args,
+        prompts.stubProblems.called,
+        prompts.mockServed.called
+      ]).to.deep.equal([true, 1, [refused], false, false]);
+    });
+
+    it('is left alone when stub files are there already', async () => {
+      write(path.join(stubsDirectory, 'a.json'), successStub());
+      const announced = served();
+      const running = serveProject();
+
+      await announced;
+
+      expect([prompts.stubsMissing.called, generateStubs.called]).to.deep.equal([false, false]);
+      interrupt();
+      await running;
+    });
+
+    describe('where there is no API specification to generate from', () => {
+      // An SDK repository: a `src` of its own, and the stubs directory its test harness names.
+      beforeEach(() => {
+        fs.rmSync(inProject('src'), { recursive: true });
+        write(inProject('src', 'index.ts'), 'export {};');
+      });
+
+      it('fails as it did when the directory is not there, uploading nothing', async () => {
+        const result = await serveProject();
+
+        const [problems] = prompts.stubProblems.firstCall.args;
+        expect([
+          result.isFailed(),
+          problems.map((problem) => problem.message),
+          prompts.stubsMissing.called,
+          generateStubs.called
+        ]).to.deep.equal([true, ['The stubs directory does not exist.'], false, false]);
+      });
+
+      it('serves no stub as it did when the directory is empty, uploading nothing', async () => {
+        fs.mkdirSync(stubsDirectory);
+        const announced = served();
+        const running = serveProject();
+
+        await announced;
+
+        expect([prompts.mockServed.firstCall.args[2], prompts.stubsMissing.called, generateStubs.called]).to.deep.equal(
+          [0, false, false]
+        );
+        interrupt();
+        await running;
+      });
+    });
   });
 });

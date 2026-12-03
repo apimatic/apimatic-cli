@@ -1,10 +1,13 @@
 import { Command, Flags } from '@oclif/core';
-import { DEFAULT_MOCK_PORT, DEFAULT_STUBS_DIRECTORY, MockServeAction } from '../../actions/mock/serve.js';
+import { DEFAULT_MOCK_PORT, MockServeAction } from '../../actions/mock/serve.js';
 import { listenAt, LOCALHOST } from '../../infrastructure/mock/listen.js';
 import { format, intro, outro } from '../../prompts/format.js';
+import { CommandMetadata } from '../../types/common/command-metadata.js';
 import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { FlagsProvider } from '../../types/flags-provider.js';
 import { LIFETIME_FROM_STUB, lifetimeOfSeconds } from '../../types/mock/routing/token-lifetime.js';
+import { ProjectContext } from '../../types/project-context.js';
+import { STUBS_DIRECTORY_NAME } from '../../types/project-layout.js';
 
 const defaultPortText = String(DEFAULT_MOCK_PORT);
 
@@ -15,13 +18,16 @@ export default class MockServe extends Command {
 
 A line holding 'MOCKSERVER_URL=<origin>' is printed once the mock listens; a test harness reads the origin from it. The requests the mock received are listed at '<origin>/__admin/requests', where DELETE clears them.
 
-A busy port is an error, never replaced by another one. Use only the fixed test credentials of the stubs with the mock: it echoes what a request presented.`;
+A busy port is an error, never replaced by another one. Use only the fixed test credentials of the stubs with the mock: it echoes what a request presented.
+
+A stubs directory that holds no stub files is filled first, from the API specification in the 'src' directory of the input directory, which needs you to be logged in. Without an API specification there, nothing is generated.`;
 
   static readonly cmdTxt = format.cmd('apimatic', 'mock', 'serve');
 
   static readonly examples = [
     MockServe.cmdTxt,
     `${MockServe.cmdTxt} ${format.flag('stubs', './stubs')} ${format.flag('port', '0')}`,
+    `${MockServe.cmdTxt} ${format.flag('input', '"./"')}`,
     `${MockServe.cmdTxt} ${format.flag('host', '0.0.0.0')} ${format.flag('port', defaultPortText)} ${format.flag(
       'token-ttl',
       '5'
@@ -44,7 +50,7 @@ A busy port is an error, never replaced by another one. Use only the fixed test 
     }),
     stubs: Flags.string({
       char: 's',
-      description: `[default: ${DEFAULT_STUBS_DIRECTORY}] path to the directory containing the stub files.`,
+      description: `[default: <input>/${STUBS_DIRECTORY_NAME}] path to the directory containing the stub files.`,
       parse: FlagsProvider.nonEmpty
     }),
     'token-ttl': Flags.integer({
@@ -54,12 +60,14 @@ A busy port is an error, never replaced by another one. Use only the fixed test 
     verbose: Flags.boolean({
       description: 'log every request to stderr.',
       default: false
-    })
+    }),
+    ...FlagsProvider.input,
+    ...FlagsProvider.authKey
   };
 
   public async run() {
     const {
-      flags: { port, host, stubs, 'token-ttl': tokenTtl, verbose }
+      flags: { port, host, stubs, 'token-ttl': tokenTtl, verbose, input, 'auth-key': authKey }
     } = await this.parse(MockServe);
 
     const listen = listenAt(host.trim(), port);
@@ -67,13 +75,25 @@ A busy port is an error, never replaced by another one. Use only the fixed test 
       this.error(listen.error, { exit: 2 });
     }
 
+    const project = ProjectContext.at(input);
+    const commandMetadata: CommandMetadata = {
+      commandName: MockServe.id,
+      shell: this.config.shell
+    };
+
     intro('Mock Serve');
-    const result = await new MockServeAction().execute({
-      stubs: DirectoryPath.fromUserInput(stubs ?? DEFAULT_STUBS_DIRECTORY),
+    const action = new MockServeAction(this.getConfigDir(), commandMetadata, authKey);
+    const result = await action.execute({
+      project,
+      stubs: stubs === undefined ? project.stubsDirectory() : DirectoryPath.fromUserInput(stubs),
       listen: listen.value,
       tokenLifetime: tokenTtl === undefined ? LIFETIME_FROM_STUB : lifetimeOfSeconds(tokenTtl),
       verbose
     });
     outro(result);
   }
+
+  private readonly getConfigDir = () => {
+    return new DirectoryPath(this.config.configDir);
+  };
 }

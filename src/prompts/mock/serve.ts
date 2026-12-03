@@ -11,6 +11,14 @@ import { format as f } from '../format.js';
 export const URL_MARKER = 'MOCKSERVER_URL=';
 
 export class MockServePrompts {
+  /** Shown before the stubs are generated for a project that has none yet, which is what its developer would do next. */
+  public stubsMissing(stubsDirectory: DirectoryPath, sourceDirectory: DirectoryPath) {
+    const message =
+      `The stubs directory ${f.relativePath(stubsDirectory)} holds no stub files, ` +
+      `so they are generated from ${f.relativePath(sourceDirectory)} before the mock starts.`;
+    log.warn(message);
+  }
+
   /** The marker line is plain text, no colour and nothing after the origin, because a harness in any language reads it. */
   public mockServed(url: string, stubsDirectory: DirectoryPath, stubCount: number) {
     log.message(`${URL_MARKER}${url}`);

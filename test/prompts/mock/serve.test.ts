@@ -44,6 +44,16 @@ describe('MockServePrompts', () => {
     });
   });
 
+  describe('a stubs directory that holds no stub files', () => {
+    it('warns that they are generated from the source before the mock starts', () => {
+      const lines = written(process.stdout, () => prompts.stubsMissing(stubs, new DirectoryPath('src')));
+
+      expect(lines).to.deep.equal([
+        "The stubs directory './stubs' holds no stub files, so they are generated from './src' before the mock starts."
+      ]);
+    });
+  });
+
   describe('stub problems', () => {
     it('lists them by file, each with its stub and pointer, under their count', () => {
       const lines = written(process.stdout, () =>
