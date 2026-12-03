@@ -3,6 +3,7 @@ import {
   AVAILABLE_LANGUAGES,
   defaultStability,
   Language,
+  languageChoiceLabel,
   Stability,
   stabilityLevelsFor
 } from '../../../src/types/sdk/generate';
@@ -40,5 +41,18 @@ describe('the stability a language offers', () => {
   // level the service knows rather than the right one.
   it('falls back to stable for a language with no table entry', () => {
     expect(defaultStability(Language.RUBY)).to.equal(Stability.STABLE);
+  });
+});
+
+// A portal or plugin build sends no level, so a language with no stable generator is built at beta
+// whatever the caller does, and the checklist says so.
+describe('a language checklist', () => {
+  it('names a beta-only language as beta, and the rest by their names alone', () => {
+    expect(languageChoiceLabel(Language.JAVA)).to.equal('Java (beta)');
+    expect([Language.CSHARP, Language.TYPESCRIPT, Language.PYTHON].map(languageChoiceLabel)).to.deep.equal([
+      'C#',
+      'TypeScript',
+      'Python'
+    ]);
   });
 });

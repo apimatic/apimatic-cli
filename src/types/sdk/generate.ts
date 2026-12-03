@@ -131,3 +131,10 @@ export function defaultStability(language: Language): Stability {
 export function languageLabel(language: string): string {
   return LANGUAGE_NAMES[language as Language] ?? language;
 }
+
+/** A language as a checklist offers it: one with no stable generator says so, which its name alone does not. */
+export function languageChoiceLabel(language: Language): string {
+  const levels = stabilityLevelsFor(language);
+  const betaOnly = levels.length > 0 && levels.every((level) => level === Stability.BETA);
+  return betaOnly ? `${languageLabel(language)} (${Stability.BETA})` : languageLabel(language);
+}
