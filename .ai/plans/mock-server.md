@@ -29,7 +29,7 @@ writes TypeScript.
 | Topic | Decision |
 |---|---|
 | Command | `apimatic mock serve`, a new `mock` topic beside `portal serve` |
-| Defaults | `--port 4010`; a busy port fails and is never swapped for another. `--port 0` picks a free loopback port. `--stubs` defaults to `./stubs` in the working directory |
+| Defaults | `--port 4010`; a busy port fails and is never swapped for another. `--port 0` picks a free loopback port. `--stubs` defaults to `<input>/stubs`, which is `./stubs` in the working directory without `--input` (phase 9) |
 | Stub files | Rendered by codegen-v2 and fetched by `apimatic mock generate` (phase 8), which writes `<input>/stubs`: with no flags, the directory `mock serve` reads |
 | Stub checking | `ajv` (draft 2020-12) against `mock-stubs.schema.json`, then the typed parser. Problem wording is the mock's own |
 | Admin API | A bounded request log of its own: `GET` and `DELETE /__admin/requests`. No WireMock shape |
@@ -123,6 +123,7 @@ array with its comparer stated.
 | 6 | Command, action, prompts | `Program.cs` | `CommandLineTests`, `ExitCodeTests` (as a gated e2e test) | Done |
 | 7 | Acceptance: the C# SDK's contract suite on :4010; docs; the command shown | n/a | n/a | 103 contract tests pass |
 | 8 | `mock generate`: the stub files fetched from codegen-v2 | n/a | n/a | Built and hidden; shown once the endpoint is live |
+| 9 | `mock serve` generates the stub files a project has none of | n/a | n/a | Done; it reaches the endpoint of phase 8 |
 
 ## 6. Findings
 
@@ -418,11 +419,52 @@ Phase 8:
   Reference proposal of phase 7 (its four flags are `FlagsProvider`'s, as `plugin generate` has
   them); and say in section 6 of the handoff that the endpoint is live behind the gateway.
 
+Phase 9:
+
+- `apimatic mock serve` fills a stubs directory that holds no stub files before it starts. The
+  action asks `StubsContext.exists()`, the question `mock generate` asks before it overwrites: a
+  directory that is not there, is empty or holds only `.git`. It then warns (`stubsMissing` in
+  `prompts/mock/serve.ts`), runs `MockGenerateAction` and serves what that wrote. A generation that
+  fails ends the command with exit code 1 and no mock.
+- **It generates only where `src/spec` holds an API specification** (`ProjectContext.specsExist()`,
+  as `quickstart` tells a project from any other directory), not wherever `src` exists.
+  `mock generate` uploads the whole of `src`, and an SDK repository has a `src` of its own, so the
+  weaker check would upload an SDK's source when its test harness finds no stubs. Without a
+  specification nothing changes: a directory that is not there is the stub problem it was, and an
+  empty one is served as no stubs.
+- New flags, both optional and both `FlagsProvider`'s: `--input` (`-i`) and `--auth-key` (`-k`).
+  `--stubs` now defaults to `<input>/stubs` through `ProjectContext.stubsDirectory()`, the default
+  of `mock generate`; `DEFAULT_STUBS_DIRECTORY` is gone. With no flags it is still `./stubs`.
+- `MockGenerateAction.execute` takes `suggestServe`. `mock generate` passes true and still ends
+  with the `mock serve --stubs` command; `mock serve` passes false, since it is the command
+  running. The count and the command are two messages now, with an empty gutter line between.
+- The call from `mock serve` carries the `origin` `APIMATIC CLI mock:serve`.
+- The warning and the count name the directories as `mock generate` does, relative to the working
+  directory (`'./stubs'`); the line that says the mock is running still gives the full path.
+- **The built CLI was run against the stand-in for the endpoint** (2026-12-03, Windows), with the
+  sample set as the download. In a project without a stubs directory, and in one with an empty
+  one, `apimatic mock serve` warned, generated 20 stubs and printed the marker line, without the
+  `mock serve --stubs` command. With stub files already there it warned of nothing and called
+  nothing. In a directory with a `src` but no specification it ended as before, with "The stubs
+  directory does not exist." and exit code 1. With `--input` it wrote to and served from
+  `<input>/stubs`.
+- The whole suite ran once (4054 passing). Two portal tests failed in that run and pass when their
+  files are run alone: "writes nothing, and says so, when the block makes the same site" of
+  `PortalProjectService`, which compares modification times, and "imports only packages the temp
+  project installs" of the portal template packaging.
+- The README section was written by hand from what `oclif readme` printed. Run without a terminal,
+  as here, the script puts `$ ` before the examples of every command, which the committed README
+  does not have.
+
 ## 7. Risks
 
 - `mock generate` has been run against codegen-v2's endpoint only on a local function app, not
   through the gateway. A difference the gateway makes in a route, the status answer or the zip is a
   change to `stub-generation-service.ts`; a difference in how a run is started or finished is more.
+- `mock serve` is shown and `mock generate` is not, yet since phase 9 the first calls the endpoint
+  of the second, for a project with an API specification and no stub files. Until the gateway route
+  exists that case ends with a failed call where it used to end with "The stubs directory does not
+  exist."; it also needs a login, which `mock serve` never needed before.
 - Every SDK's CI needs Node and this CLI to run the mock, including SDKs in other languages. The
   core imports nothing from the CLI so that a package or binary of its own stays possible.
 - The 4010 default follows what generated SDK settings assume; `--port 0` is the hermetic choice.

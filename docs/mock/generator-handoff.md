@@ -7,16 +7,20 @@ What codegen-v2 has to do so that every generated SDK's tests run against the mo
 `apimatic mock serve` is the mock. It is part of `@apimatic/cli` (Node 22.14 or later). An SDK repository holds only its stub files, by convention in `mock/stubs/` beside the tests, and whatever runs its tests has the CLI installed. A fix to the mock therefore reaches every SDK with the next CLI release, with nothing to regenerate. The price is that an SDK in any language needs Node and the CLI to run its mock-mode tests.
 
 ```
-apimatic mock serve [--port 4010] [--host localhost] [--stubs ./stubs] [--token-ttl <seconds>] [--verbose]
+apimatic mock serve [--port 4010] [--host localhost] [--stubs ./stubs] [--token-ttl <seconds>] [--verbose] [--input ./] [--auth-key <key>]
 ```
 
 | Flag | Meaning |
 |---|---|
 | `--port`, `-p` | the port to listen on, 4010 unless given. `0` picks a free port on localhost, which is what a test run wants. A busy port is an error; the mock never moves to another one |
 | `--host` | `localhost` (the default: 127.0.0.1 and ::1) or an IP address, which needs a port other than 0. `0.0.0.0` in a container |
-| `--stubs`, `-s` | the directory of stub files, `./stubs` in the working directory unless given |
+| `--stubs`, `-s` | the directory of stub files, `stubs` in the input directory unless given: `./stubs` in the working directory when `--input` is not given either |
 | `--token-ttl` | `expires_in` for the tokens every OAuth2 server issues, 1 or more; each `oauth2` stub's own `expiresIn` unless given. Set it low to exercise refresh |
 | `--verbose` | one line per request on stderr: the request, the status, and the stub that answered or the summary of the miss |
+| `--input`, `-i` | the project directory, whose `src` holds the API specification; the working directory unless given |
+| `--auth-key`, `-k` | an authentication key in place of the saved login, for the one case that calls the API |
+
+The last two serve an API project, not an SDK. Where the stubs directory holds no stub files and `src/spec` of the input directory holds an API specification, the command says so, generates the stub files as `apimatic mock generate` does ([section 6](#6-the-endpoint-apimatic-mock-generate-calls)) and then serves them. An SDK repository has no API specification there, so its tests never reach this: the mock serves what `--stubs` names and calls nothing.
 
 The stub format is the contract between the generator and the mock: [stub-format.md](stub-format.md), enforced by [`mock-stubs.schema.json`](../../mock-stubs.schema.json) and the loader's rules.
 
@@ -126,6 +130,7 @@ The TesterPoc set was rendered by hand from five specs and run against the C# SD
 
 1. **Start the mock** on a free port, `apimatic mock serve --port 0 --stubs mock/stubs`, and read stdout until a line holds `MOCKSERVER_URL=`; the origin is the rest of that line. The line is not the first one and does not start with the marker: the CLI prints its own heading before it and its gutter in front of it, so search for the marker rather than taking a line by position. A few lines of description follow it on stdout. The `--verbose` request log goes to stderr, which the harness inherits or keeps reading, because a pipe nobody reads fills up and stalls the mock.
    - Exit code 1 means a stub file is wrong, the stubs directory cannot be read (every problem is listed, by file) or the port could not be opened (the origin and the reason are named). 2 means a bad flag, named on stderr. 130 means the mock was stopped by SIGINT or SIGTERM.
+   - Stub files that are missing from an SDK repository are not generated, since it holds no API specification ([section 1](#1-the-mock-ships-in-the-cli)): a `mock/stubs` that is not there is exit code 1, and an empty one is served as no stubs, so a request to any operation is answered 418.
    - The free port is on the loopback (127.0.0.1 and ::1): nothing outside the machine, and no firewall prompt, sees it.
    - Stop the mock when the run ends, from an exit hook, so that a run that throws stops it too (`terminate()` in Python, `kill()` in Node). A harness that leaves it running leaves it listening, and the next run starts another on a new port without noticing.
    - On Windows a process cannot be sent SIGTERM: stopping the mock there ends it at once, with no exit code of 130. A harness that starts the CLI through its `apimatic.cmd` shim stops the shim, not the Node process behind it, unless it stops the whole process tree; starting Node on the CLI's entry point avoids that.
@@ -207,9 +212,11 @@ For anything built against `mock-server-poc-v4`. The stub format, the 418 report
 
 `apimatic mock generate` fetches the stub files of a project: it sends the project's build, waits for the run, downloads the stub files and replaces the stubs directory with them, where `apimatic mock serve` reads them. The command is built and hidden, and is shown once this endpoint is live behind the gateway. codegen-v2 has built the contract below (its ADR-0050, on its branch `feat/mock-endpoint`), which has the shape of `/plugin`, and the CLI has been run against it on a local function app. Everything the contract fixes is in one file of the CLI, `src/infrastructure/services/stub-generation-service.ts`.
 
+`apimatic mock serve` makes the same calls before it starts, for a project whose stubs directory holds no stub files ([section 1](#1-the-mock-ships-in-the-cli)). Until the endpoint is live behind the gateway, that one case ends with a failed call and no mock.
+
 | Call | The CLI sends | The CLI expects |
 |---|---|---|
-| `POST /mock-stubs` | the query parameter `origin` (`APIMATIC CLI mock:generate`, the command's id, as `plugin generate` sends `APIMATIC CLI plugin:generate`) and a `multipart/form-data` body with one field, `file`: a zip of the project's `src` directory without `static/`, as `sdk generate` uploads it. No language and no `plugin` block, since one stub set serves every SDK | 202 with a JSON body whose `id` names the run |
+| `POST /mock-stubs` | the query parameter `origin` (`APIMATIC CLI mock:generate`, the command's id, as `plugin generate` sends `APIMATIC CLI plugin:generate`; `APIMATIC CLI mock:serve` when `mock serve` makes the call) and a `multipart/form-data` body with one field, `file`: a zip of the project's `src` directory without `static/`, as `sdk generate` uploads it. No language and no `plugin` block, since one stub set serves every SDK | 202 with a JSON body whose `id` names the run |
 | `GET /mock-stubs/{id}/status` | `Accept: application/json`; a redirect is not followed | 200 with a status body while the run is under way. Once it has finished, either 200 with the status `Completed`, as codegen-v2's function answers, or 302, as the gateway answers for `/plugin` |
 | `GET /mock-stubs/{id}/download` | | 200 with a zip that holds the stub files at its root |
 

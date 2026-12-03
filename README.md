@@ -241,11 +241,15 @@ Serve a mock of your API from stub files, for SDK tests to run against.
 
 ```
 USAGE
-  $ apimatic mock serve [-p 4010] [--host <value>] [-s <value>] [--token-ttl <value>] [--verbose]
+  $ apimatic mock serve [-p 4010] [--host <value>] [-s <value>] [--token-ttl <value>] [--verbose] [-i <value>]
+    [-k <value>]
 
 FLAGS
+  -i, --input=<value>      [default: ./] path to the parent directory containing the 'src' directory, which includes API
+                           specifications and configuration files.
+  -k, --auth-key=<value>   override current authentication state with an authentication key.
   -p, --port=4010          [default: 4010] port to serve the mock on; 0 picks a free port on localhost.
-  -s, --stubs=<value>      [default: ./stubs] path to the directory containing the stub files.
+  -s, --stubs=<value>      [default: <input>/stubs] path to the directory containing the stub files.
       --host=<value>       [default: localhost] localhost or an IP address to listen on, which needs a port other than
                            0; 0.0.0.0 in a container.
       --token-ttl=<value>  seconds the OAuth2 tokens live for, sent as expires_in; an oauth2 stub's own expiresIn by
@@ -265,10 +269,15 @@ DESCRIPTION
   A busy port is an error, never replaced by another one. Use only the fixed test credentials of the stubs with the
   mock: it echoes what a request presented.
 
+  A stubs directory that holds no stub files is filled first, from the API specification in the 'src' directory of the
+  input directory, which needs you to be logged in. Without an API specification there, nothing is generated.
+
 EXAMPLES
   apimatic mock serve
 
   apimatic mock serve --stubs=./stubs --port=0
+
+  apimatic mock serve --input="./"
 
   apimatic mock serve --host=0.0.0.0 --port=4010 --token-ttl=5 --verbose
 ```
