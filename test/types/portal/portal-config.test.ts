@@ -271,7 +271,7 @@ describe('PortalConfig', () => {
 
       it('takes a file at the top of src, an extension in any case, and a folder that only starts like a taken one', () => {
         for (const header of ['header.html', 'components/Header.HTML', 'statics/header.html']) {
-          expect(headerFile(header)?.resolveIn(source).relativeTo(source), header).to.equal(header);
+          expect(headerFile(header)?.resolveIn(source).relativeTo(source)).to.equal(header);
         }
       });
 
