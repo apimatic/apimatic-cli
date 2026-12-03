@@ -452,9 +452,10 @@ Phase 9:
   files are run alone: "writes nothing, and says so, when the block makes the same site" of
   `PortalProjectService`, which compares modification times, and "imports only packages the temp
   project installs" of the portal template packaging.
-- The README section was written by hand from what `oclif readme` printed. Run without a terminal,
-  as here, the script puts `$ ` before the examples of every command, which the committed README
-  does not have.
+- The README section is what `pnpm readme` writes. A shell with `NO_COLOR` set, as the first run
+  here had, makes the script put `$ ` before the examples of every command, which the committed
+  README does not have; with `FORCE_COLOR=1` and `NO_COLOR` unset it changed the `mock serve`
+  section alone.
 
 ## 7. Risks
 
