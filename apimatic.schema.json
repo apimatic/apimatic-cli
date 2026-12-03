@@ -362,7 +362,7 @@
       "type": "object",
       "description": "The project's SDK languages, which 'apimatic sdk publish' adds to. An entry without 'publishing' is a language that is wanted but not yet published.",
       "propertyNames": {
-        "enum": ["csharp", "typescript", "python"]
+        "enum": ["csharp", "typescript", "python", "java"]
       },
       "properties": {
         "csharp": {
@@ -373,6 +373,9 @@
         },
         "python": {
           "$ref": "#/definitions/pythonEntry"
+        },
+        "java": {
+          "$ref": "#/definitions/javaEntry"
         }
       },
       "additionalProperties": false
@@ -473,6 +476,32 @@
             },
             "packageConfiguration": {
               "$ref": "#/definitions/typescriptPackageConfiguration"
+            }
+          }
+        }
+      }
+    },
+    "javaEntry": {
+      "type": "object",
+      "description": "An SDK language. Without 'publishing', the language is wanted but not published yet.",
+      "additionalProperties": false,
+      "properties": {
+        "publishing": {
+          "type": "object",
+          "description": "Where the SDK is published.",
+          "additionalProperties": false,
+          "dependencies": {
+            "package": ["packageConfiguration"]
+          },
+          "properties": {
+            "source": {
+              "$ref": "#/definitions/source"
+            },
+            "package": {
+              "$ref": "#/definitions/release"
+            },
+            "packageConfiguration": {
+              "$ref": "#/definitions/javaPackageConfiguration"
             }
           }
         }
@@ -662,6 +691,91 @@
             },
             "directory": {
               "type": ["string", "null"]
+            }
+          }
+        }
+      }
+    },
+    "javaPackageConfiguration": {
+      "type": "object",
+      "description": "How the Maven package is set up. Written by 'apimatic sdk publish' from the publishing profile.",
+      "additionalProperties": false,
+      "required": ["groupId", "artifactId"],
+      "properties": {
+        "groupId": {
+          "type": "string",
+          "description": "The Maven group id, which the SDK card's dependency names."
+        },
+        "artifactId": {
+          "type": "string",
+          "description": "The Maven artifact id, which the SDK card's dependency names."
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "copyright": {
+          "type": ["string", "null"]
+        },
+        "developers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string"
+              },
+              "organization": {
+                "type": ["string", "null"]
+              },
+              "organizationUrl": {
+                "type": ["string", "null"]
+              }
+            }
+          }
+        },
+        "distributionManagement": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "snapShotRepository": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": ["string", "null"]
+                },
+                "url": {
+                  "type": ["string", "null"]
+                }
+              }
+            }
+          }
+        },
+        "scm": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection": {
+              "type": "string"
+            },
+            "developerConnection": {
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
             }
           }
         }

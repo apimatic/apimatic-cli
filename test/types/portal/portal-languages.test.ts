@@ -68,17 +68,17 @@ describe('PortalLanguages', () => {
     expect(csharp.publishedPackage()).to.be.null;
   });
 
-  // Only three languages can be generated for today; the rest are named as coming, not as typos.
+  // Only four languages can be generated for today; the rest are named as coming, not as typos.
   it('refuses a language that is not available yet, naming the ones that are', () => {
-    expect(read({ languages: { typescript: {}, java: {}, go: {} } })._unsafeUnwrapErr()).to.deep.equal([
-      "'languages.java' is not available yet; the portal supports 'csharp', 'typescript' and 'python' today.",
-      "'languages.go' is not available yet; the portal supports 'csharp', 'typescript' and 'python' today."
+    expect(read({ languages: { typescript: {}, ruby: {}, go: {} } })._unsafeUnwrapErr()).to.deep.equal([
+      "'languages.ruby' is not available yet; the portal supports 'csharp', 'typescript', 'python' and 'java' today.",
+      "'languages.go' is not available yet; the portal supports 'csharp', 'typescript', 'python' and 'java' today."
     ]);
   });
 
   it('refuses a key that is no SDK language, naming the ones it could be', () => {
     expect(read({ languages: { typescipt: {} } })._unsafeUnwrapErr()).to.deep.equal([
-      "'languages.typescipt' is not an SDK language; name one of 'csharp', 'typescript' or 'python'."
+      "'languages.typescipt' is not an SDK language; name one of 'csharp', 'typescript', 'python' or 'java'."
     ]);
   });
 

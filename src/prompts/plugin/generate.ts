@@ -10,7 +10,7 @@ import { APIMATIC_CONFIG_FILE_NAME } from '../../types/apimatic-config/document.
 import { PluginConfig } from '../../types/plugin-config-context.js';
 import { PluginGenerationProblem } from '../../types/plugin/generation-problem.js';
 import { LANGUAGES_EXAMPLE } from '../../types/apimatic-config/languages-block.js';
-import { AVAILABLE_LANGUAGES, Language, languageLabel } from '../../types/sdk/generate.js';
+import { AVAILABLE_LANGUAGES, Language, languageChoiceLabel, languageLabel } from '../../types/sdk/generate.js';
 import { listedInProse } from '../../utils/string-utils.js';
 
 function describeGenerationProblem(problem: PluginGenerationProblem, sourceDirectory: DirectoryPath): string {
@@ -115,7 +115,7 @@ export class PluginGeneratePrompts {
   public async selectLanguages(): Promise<Language[] | undefined> {
     const selected = await multiselect<Language>({
       message: 'Which languages should your plugin include?',
-      options: AVAILABLE_LANGUAGES.map((language) => ({ value: language, label: languageLabel(language) })),
+      options: AVAILABLE_LANGUAGES.map((language) => ({ value: language, label: languageChoiceLabel(language) })),
       initialValues: [...AVAILABLE_LANGUAGES],
       required: false
     });

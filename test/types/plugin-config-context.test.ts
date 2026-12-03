@@ -528,12 +528,12 @@ describe('PluginConfigContext', () => {
       expect(writtenDocument().languages).to.deep.equal({ csharp: CSHARP_ENTRY, python: {} });
     });
 
-    // java, php, ruby and go were never the selection's to decide.
+    // php, ruby and go were never the selection's to decide.
     it('leaves a language a plugin cannot carry alone', async () => {
-      withConfig({ languages: { java: CSHARP_ENTRY, go: {}, python: {} } });
+      withConfig({ languages: { ruby: CSHARP_ENTRY, go: {}, python: {} } });
 
       expect((await context.recordLanguages([Language.CSHARP])).isOk()).to.be.true;
-      expect(writtenDocument().languages).to.deep.equal({ java: CSHARP_ENTRY, go: {}, csharp: {} });
+      expect(writtenDocument().languages).to.deep.equal({ ruby: CSHARP_ENTRY, go: {}, csharp: {} });
     });
 
     it('reports a dropped language as no longer named', async () => {
@@ -565,16 +565,16 @@ describe('PluginConfigContext', () => {
       expect(state.recordedLanguages()).to.deep.equal([Language.CSHARP, Language.TYPESCRIPT, Language.PYTHON]);
     });
 
-    // java, php, ruby and go have no v4 renderer, so a plugin cannot carry them whatever the file
+    // php, ruby and go have no v4 renderer, so a plugin cannot carry them whatever the file
     // says. They are named rather than silently counted in.
     it('separates the languages a plugin cannot carry from the ones it can', async () => {
-      withConfig({ languages: { csharp: CSHARP_ENTRY, java: CSHARP_ENTRY, go: {} } });
+      withConfig({ languages: { csharp: CSHARP_ENTRY, ruby: CSHARP_ENTRY, go: {} } });
 
       const state = await present();
 
       expect(state.recordedLanguages()).to.deep.equal([Language.CSHARP]);
       expect(state.publishedLanguages()).to.deep.equal([Language.CSHARP]);
-      expect(state.unsupportedLanguages()).to.deep.equal(['java', 'go']);
+      expect(state.unsupportedLanguages()).to.deep.equal(['ruby', 'go']);
     });
 
     it('names nothing unsupported when the config carries only plugin languages', async () => {
@@ -585,7 +585,7 @@ describe('PluginConfigContext', () => {
 
     // What `plugin generate` takes without asking: no default fills an empty block.
     it('records only the languages the config names that a plugin can carry', async () => {
-      withConfig({ languages: { python: UNPUBLISHED_ENTRY, java: CSHARP_ENTRY, csharp: {} } });
+      withConfig({ languages: { python: UNPUBLISHED_ENTRY, ruby: CSHARP_ENTRY, csharp: {} } });
       expect((await present()).recordedLanguages()).to.deep.equal([Language.PYTHON, Language.CSHARP]);
 
       withConfig({ languages: {} });
@@ -614,7 +614,7 @@ describe('PluginConfigContext', () => {
     });
 
     it('counts no languages when the config names only ones a plugin cannot carry', async () => {
-      withConfig({ plugin, languages: { java: {} } });
+      withConfig({ plugin, languages: { ruby: {} } });
       expect((await present()).hasRecordedLanguages()).to.be.false;
     });
 
