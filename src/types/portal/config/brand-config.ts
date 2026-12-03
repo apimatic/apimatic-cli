@@ -1,13 +1,14 @@
 import { err, ok, Result } from 'neverthrow';
 import { Color } from './color.js';
 import { allOf, LightDark, lightDark, namespace, oneOf, optional, Parsed, unknownKeys } from './fields.js';
+import { HtmlFile } from './html-file.js';
 import { StaticAsset } from './static-asset.js';
 
 export const COLOR_MODES = ['light', 'dark', 'both'] as const;
 
 export type ColorMode = (typeof COLOR_MODES)[number];
 
-const KNOWN = ['logo', 'favicon', 'colors', 'colorMode'];
+const KNOWN = ['logo', 'favicon', 'colors', 'colorMode', 'header'];
 
 const KNOWN_COLORS = ['primary'];
 
@@ -78,10 +79,11 @@ export class BrandConfig {
     private readonly logo: Logo | null,
     private readonly favicon: StaticAsset | null,
     private readonly colors: BrandColors,
-    private readonly colorMode: ColorMode
+    private readonly colorMode: ColorMode,
+    private readonly header: HtmlFile | null
   ) {}
 
-  public static readonly defaults = new BrandConfig(null, null, BrandColors.defaults, 'both');
+  public static readonly defaults = new BrandConfig(null, null, BrandColors.defaults, 'both', null);
 
   public static parse(value: unknown, path: string): Parsed<BrandConfig> {
     return namespace(value, path).andThen((data) =>
@@ -91,11 +93,12 @@ export class BrandConfig {
           optional(data.logo, (logo) => Logo.parse(logo, `${path}.logo`)),
           optional(data.favicon, (favicon) => StaticAsset.parse(favicon, `${path}.favicon`)),
           BrandColors.parse(data.colors, `${path}.colors`),
-          optional(data.colorMode, (colorMode) => oneOf(colorMode, `${path}.colorMode`, COLOR_MODES))
+          optional(data.colorMode, (colorMode) => oneOf(colorMode, `${path}.colorMode`, COLOR_MODES)),
+          optional(data.header, (header) => HtmlFile.parse(header, `${path}.header`))
         ])
       ).map(
-        ([logo, favicon, colors, colorMode]) =>
-          new BrandConfig(logo, favicon, colors, colorMode ?? BrandConfig.defaults.colorMode)
+        ([logo, favicon, colors, colorMode, header]) =>
+          new BrandConfig(logo, favicon, colors, colorMode ?? BrandConfig.defaults.colorMode, header)
       )
     );
   }
@@ -114,6 +117,10 @@ export class BrandConfig {
 
   public mode(): ColorMode {
     return this.colorMode;
+  }
+
+  public headerFile(): HtmlFile | null {
+    return this.header;
   }
 
   public files(): StaticAsset[] {

@@ -21,7 +21,7 @@ import { GENERATED_DIRECTORY_NAME, GeneratedPages } from '../../src/types/portal
 import { PortalConfig, PortalIdentity } from '../../src/types/portal/portal-config';
 import { PortalArtifacts } from '../../src/types/portal/portal-artifacts';
 import { PortalLanguages } from '../../src/types/portal/portal-languages';
-import { PortalSource } from '../../src/types/portal/portal-source';
+import { PortalFrame, PortalSource } from '../../src/types/portal/portal-source';
 import { PortalStylesheet } from '../../src/types/portal/portal-stylesheet';
 import { Language } from '../../src/types/sdk/generate';
 
@@ -38,7 +38,11 @@ describe('PortalProjectService', () => {
     GeneratedPages.of(PortalLanguages.fromBlock(languages, [])._unsafeUnwrap(), plugin ? { kind: 'bundled' } : null);
 
   /** What `portal serve` passes on an edit: the block, and the pages the default source generates. */
-  const settingsFor = (config: PortalConfig, generatedPages = pagesFor()) => ({ config, generatedPages });
+  const settingsFor = (config: PortalConfig, generatedPages = pagesFor(), frame: PortalFrame = { header: null }) => ({
+    config,
+    generatedPages,
+    frame
+  });
 
   /** Every file in the generated directory, relative to it. */
   const generatedFiles = () => {
@@ -53,6 +57,7 @@ describe('PortalProjectService', () => {
   const sourceFor = (overrides: Partial<PortalSource> = {}): PortalSource => ({
     config: configFor({ site: { name: 'My API' } }),
     generatedPages: pagesFor(),
+    frame: { header: null },
     suggestedSite: null,
     specs: [
       {
@@ -80,6 +85,8 @@ describe('PortalProjectService', () => {
   const readConfig = () => JSON.parse(fs.readFileSync(path.join(project.toString(), 'portal.config.json'), 'utf8'));
   const readIdentity = () =>
     JSON.parse(fs.readFileSync(path.join(project.toString(), 'portal.identity.json'), 'utf8')) as PortalIdentity;
+  const frameFile = () => path.join(project.toString(), 'portal.frame.json');
+  const readFrame = () => JSON.parse(fs.readFileSync(frameFile(), 'utf8')) as PortalFrame;
 
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'portal-project-'));
@@ -255,6 +262,23 @@ describe('PortalProjectService', () => {
       const styles = path.join(project.toString(), 'src/styles');
       expect(fs.readFileSync(path.join(styles, 'theme.css'), 'utf8')).to.equal(PortalStylesheet.of(config).toString());
       expect(fs.readFileSync(path.join(styles, 'app.css'), 'utf8')).to.contain("@import './theme.css';");
+    });
+
+    it('writes the header for the root route to import', async () => {
+      const header = '<style>a { color: red; }</style>\n<nav><a href="/">Acme</a></nav>\n';
+
+      (await service.prepare(project, sourceFor({ frame: { header } }), NO_ARTIFACTS))._unsafeUnwrap();
+
+      expect(readFrame()).to.deep.equal({ header });
+      const route = fs.readFileSync(path.join(project.toString(), 'src/routes/__root.tsx'), 'utf8');
+      expect(route).to.contain("from '../../portal.frame.json'");
+    });
+
+    // The root route imports the file whether or not there is a header, and a build fails on an import it cannot find.
+    it('writes the frame file with no header, too', async () => {
+      (await service.prepare(project, sourceFor(), NO_ARTIFACTS))._unsafeUnwrap();
+
+      expect(readFrame()).to.deep.equal({ header: null });
     });
 
     it('leaves no identity placeholder in the module the browser receives', async () => {
@@ -647,16 +671,36 @@ describe('PortalProjectService', () => {
       expect(fs.statSync(themeFile()).mtimeMs).to.equal(before);
     });
 
-    // The dev server is watching both files, and could read one truncated before it is written.
+    it('rewrites the frame file for a header that changed, and leaves it alone for one that did not', async () => {
+      const { config } = sourceFor();
+      const applying = (header: string | null) =>
+        service.applyConfig(project, settingsFor(config, pagesFor(), { header }));
+      (
+        await service.prepare(project, sourceFor({ frame: { header: '<nav>Acme</nav>' } }), NO_ARTIFACTS)
+      )._unsafeUnwrap();
+      const before = fs.statSync(frameFile()).mtimeMs;
+
+      expect((await applying('<nav>Acme</nav>'))._unsafeUnwrap()).to.be.false;
+      expect(fs.statSync(frameFile()).mtimeMs).to.equal(before);
+
+      expect((await applying('<nav>Acme Inc.</nav>'))._unsafeUnwrap()).to.be.true;
+      expect(readFrame()).to.deep.equal({ header: '<nav>Acme Inc.</nav>' });
+
+      expect((await applying(null))._unsafeUnwrap()).to.be.true;
+      expect(readFrame()).to.deep.equal({ header: null });
+    });
+
+    // The dev server is watching the three files, and could read one truncated before it is written.
     it('replaces each file whole rather than writing it in place', async () => {
       (await service.prepare(project, sourceFor(), NO_ARTIFACTS))._unsafeUnwrap();
       const replace = sinon.spy(FileService.prototype, 'replaceContents');
       const write = sinon.spy(FileService.prototype, 'writeContents');
 
       const config = configFor({ site: { name: 'Renamed API' }, brand: { colors: { primary: '#1d4ed8' } } });
-      expect((await service.applyConfig(project, settingsFor(config)))._unsafeUnwrap()).to.be.true;
+      const settings = settingsFor(config, pagesFor(), { header: '<nav>Acme</nav>' });
+      expect((await service.applyConfig(project, settings))._unsafeUnwrap()).to.be.true;
 
-      expect(replace.args.map(([file]) => file.toString())).to.deep.equal([identityFile(), themeFile()]);
+      expect(replace.args.map(([file]) => file.toString())).to.deep.equal([identityFile(), themeFile(), frameFile()]);
       expect(write.called).to.be.false;
     });
 

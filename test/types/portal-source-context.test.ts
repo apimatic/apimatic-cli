@@ -357,6 +357,50 @@ describe('PortalSourceContext', () => {
     });
   });
 
+  describe('the header file', () => {
+    beforeEach(() => write('spec/api.json', OPENAPI));
+
+    it('is read whole, as written', async () => {
+      const html = '<style>a { color: red; }</style>\n<nav><a href="/">Acme</a></nav>\n';
+      writeConfig({ brand: { header: '.\\components\\header.html' } });
+      write('components/header.html', html);
+
+      expect((await resolve())._unsafeUnwrap().frame).to.deep.equal({ header: html });
+    });
+
+    it('is none when the block names none', async () => {
+      writeConfig({});
+
+      expect((await resolve())._unsafeUnwrap().frame).to.deep.equal({ header: null });
+    });
+
+    // A mark left in would be a character before the first tag, which the page lays out as a line of text.
+    it('is read past a byte-order mark', async () => {
+      writeConfig({ brand: { header: 'components/header.html' } });
+      write('components/header.html', '\uFEFF<nav>Acme</nav>');
+
+      expect((await resolve())._unsafeUnwrap().frame.header).to.equal('<nav>Acme</nav>');
+    });
+
+    it('is reported by its setting when it is not on disk, after the static files that are not', async () => {
+      writeConfig({ brand: { logo: 'static/logo.svg', header: 'components/header.html' } });
+
+      expect(missingFiles(await resolve())).to.deep.equal([
+        ['portal.brand.logo', 'static/logo.svg', null],
+        ['portal.brand.header', 'components/header.html', null]
+      ]);
+    });
+
+    it('is reported with its spelling on disk when only the case differs', async () => {
+      writeConfig({ brand: { header: 'components/header.html' } });
+      write('Components/Header.html', '<nav>Acme</nav>');
+
+      expect(missingFiles(await resolve())).to.deep.equal([
+        ['portal.brand.header', 'components/header.html', 'Components/Header.html']
+      ]);
+    });
+  });
+
   // What `portal serve` runs on each save of `apimatic.json`.
   describe('resolveSettings', () => {
     const context = () => new PortalSourceContext(new DirectoryPath(root));
@@ -459,6 +503,21 @@ describe('PortalSourceContext', () => {
           ['portal.scripts[0].src', 'static/js/counter.js', null]
         ]);
       }
+    });
+
+    it('reads the header file again, and reports it once it is gone', async () => {
+      writeConfig({ site: { name: 'Calc' }, brand: { header: 'components/header.html' } });
+      write('components/header.html', '<nav>Acme</nav>');
+      (await resolve())._unsafeUnwrap();
+
+      write('components/header.html', '<nav>Acme Inc.</nav>');
+      const reloaded = (await context().resolveSettings(null, { analytics: false }))._unsafeUnwrap();
+      fs.rmSync(path.join(root, 'components/header.html'));
+
+      expect(reloaded.frame).to.deep.equal({ header: '<nav>Acme Inc.</nav>' });
+      expect(missingFiles(await context().resolveSettings(null, { analytics: true }))).to.deep.equal([
+        ['portal.brand.header', 'components/header.html', null]
+      ]);
     });
 
     it('reports a file removed while the preview runs', async () => {

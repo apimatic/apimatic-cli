@@ -3,6 +3,7 @@ import { err, ok, Result } from 'neverthrow';
 import { FileService } from '../infrastructure/file-service.js';
 import { errorMessage } from '../utils/error-utils.js';
 import { isJsonObject } from '../utils/json-utils.js';
+import { stripByteOrderMark } from '../utils/string-utils.js';
 import { ApimaticConfigContext } from './apimatic-config-context.js';
 import { APIMATIC_CONFIG_FILE_NAME, ApimaticConfigDocument, findingSentences } from './apimatic-config/document.js';
 import { Directory } from './file/directory.js';
@@ -302,13 +303,23 @@ export class PortalSourceContext {
     }
     // The block checks the shape of each path, not that the file is there -- and a missing
     // logo renders as a broken image on every page of a build that otherwise reports success.
-    const missingFiles = await this.missingStaticFiles(settings.value.config);
+    const { config, generatedPages } = settings.value;
+    const missingFiles = await this.missingStaticFiles(config);
     if (missingFiles.length > 0) {
       return err({ kind: 'missingStaticFiles', files: missingFiles });
     }
-    return ok(
-      build.analytics ? settings.value : { ...settings.value, config: settings.value.config.withoutAnalytics() }
-    );
+    const header = config.brandSettings().headerFile();
+    return ok({
+      config: build.analytics ? config : config.withoutAnalytics(),
+      generatedPages,
+      frame: {
+        // Left in, the mark a Windows editor writes is a character before the header's first tag.
+        header:
+          header === null
+            ? null
+            : stripByteOrderMark(await this.fileService.getContents(header.resolveIn(this.sourceDirectory)))
+      }
+    });
   }
 
   private async readConfigDocument(): Promise<Result<ApimaticConfigDocument, PortalSourceProblem>> {
@@ -331,7 +342,7 @@ export class PortalSourceContext {
   private static parseSettings(
     document: ApimaticConfigDocument,
     suggested: SuggestedSite | null
-  ): Result<PortalSettings, PortalSourceProblem> {
+  ): Result<Pick<PortalSettings, 'config' | 'generatedPages'>, PortalSourceProblem> {
     const block = document.portal();
     const config = PortalConfig.fromBlock(block, suggested);
     const languages = PortalLanguages.fromBlock(document.languages(), document.findingsFor('languages'));
@@ -360,10 +371,10 @@ export class PortalSourceContext {
 
   private async missingStaticFiles(config: PortalConfig): Promise<MissingStaticFile[]> {
     const missing: MissingStaticFile[] = [];
-    for (const asset of config.staticFiles()) {
-      const missingFile = await this.missingFile(asset.resolveIn(this.sourceDirectory));
+    for (const named of config.namedFiles()) {
+      const missingFile = await this.missingFile(named.resolveIn(this.sourceDirectory));
       if (missingFile !== null) {
-        missing.push({ setting: asset.settingPath(), ...missingFile });
+        missing.push({ setting: named.settingPath(), ...missingFile });
       }
     }
     return missing;

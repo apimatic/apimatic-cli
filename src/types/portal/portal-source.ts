@@ -21,10 +21,17 @@ export interface PortalSpec {
 /** A part of the source directory that `portal serve` watches, and checks on each save. */
 export type WatchedSource = 'config' | 'content' | 'spec';
 
+/** The customer's HTML around every page, written to `portal.frame.json`; a test holds the template's `Frame` equal. */
+export interface PortalFrame {
+  /** What the file `brand.header` names holds, or null without one. */
+  header: string | null;
+}
+
 /** What `apimatic.json` decides about a portal, which `portal serve` reads again on every edit. */
 export interface PortalSettings {
   config: PortalConfig;
   generatedPages: GeneratedPages;
+  frame: PortalFrame;
 }
 
 /** A validated portal source directory, ready to be built. */

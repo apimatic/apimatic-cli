@@ -155,6 +155,11 @@
               "enum": ["light", "dark", "both"],
               "default": "both",
               "description": "A forced mode hides the switch."
+            },
+            "header": {
+              "type": "string",
+              "description": "A file of HTML shown above the portal's bar on every page: a path relative to 'src' ending in '.html', outside 'static', 'spec' and 'content', for example 'components/header.html'.",
+              "pattern": "^\\s*(?!\\s)(?:\\.[\\\\/])?(?!(?:static|spec|content)[\\\\/])(?:(?!\\.{1,2}[\\\\/])[^\\\\/:]*[^\\\\/:\\s][^\\\\/:]*[\\\\/])*[^\\\\/:]*\\.[hH][tT][mM][lL]\\s*$"
             }
           }
         },

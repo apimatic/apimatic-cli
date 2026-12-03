@@ -60,6 +60,12 @@ export interface PortalScript {
   src: string;
 }
 
+/** The customer's own HTML shown around every page, as the CLI writes it to `portal.frame.json`. */
+export interface Frame {
+  /** What the file `brand.header` names holds, or null without one. */
+  header: string | null;
+}
+
 export interface Portal {
   name: string;
   description: string | null;

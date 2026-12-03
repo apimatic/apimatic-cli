@@ -5,10 +5,16 @@ import { staticFunctionMiddleware } from '@tanstack/start-static-server-function
 import { source } from '@/lib/source.server';
 import appCss from '@/styles/app.css?url';
 import { RootProvider } from 'fumadocs-ui/provider/tanstack';
+import written from '../../portal.frame.json';
 import SearchDialog from '@/components/search';
+import { ShadowHtml } from '@/components/shadow-html';
 import { withBasePath } from '@/lib/base-path';
 import { portal } from '@/lib/portal';
 import { analytics } from '@/lib/portal-analytics';
+import type { Frame } from '@/lib/portal-types';
+
+// The CLI writes `portal.frame.json` when it prepares the build, as it does `portal.identity.json`.
+const frame = written as Frame;
 
 // The sidebar tree is the same on every page. Loaded here, once, it is written to a single
 // cache file instead of being repeated in every page's own loader payload.
@@ -65,6 +71,7 @@ function RootComponent() {
       </head>
       <body className="flex flex-col min-h-screen">
         <RootProvider search={{ SearchDialog }} theme={theme}>
+          {frame.header === null ? null : <ShadowHtml id="portal-header" html={frame.header} />}
           <Outlet />
         </RootProvider>
         <Scripts />
