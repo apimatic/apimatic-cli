@@ -9,7 +9,7 @@ const KNOWN_LANGUAGES: readonly string[] = Object.values(Language);
 
 const SUPPORTED_LANGUAGES: readonly string[] = PORTAL_LANGUAGES;
 
-const NAMES_NONE = `'languages' names no SDK language. ${addLanguagesOrRemove(`'languages'`)}`;
+const NAMES_NONE = `'languages' names no SDK language. ${addLanguagesOrRemove("'languages'")}`;
 
 /**
  * Read from the top-level `languages` block the plugin commands share; a portal without the block
