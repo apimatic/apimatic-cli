@@ -498,6 +498,18 @@ describe('apimatic.schema.json', () => {
       });
     }
 
+    // Codegen reads it from the Maven settings; no publish writes it, as the profile has no such field.
+    it('accepts a copyright in the Java package settings, written by hand', () => {
+      const java = { groupId: 'io.acme', artifactId: 'calc' };
+
+      for (const copyright of ['Acme Inc.', null]) {
+        const languages = { java: { publishing: { packageConfiguration: { ...java, copyright } } } };
+
+        const verdict = schemaVerdict({ languages });
+        expect(verdict.valid, verdict.errors).to.be.true;
+      }
+    });
+
     // The editor asks for what the portal build requires, as it does for the plugin's identity;
     // the parser stays lenient, so a file another APIMatic tool wrote is still read.
     const unknownKey: [string, object][] = [
