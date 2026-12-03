@@ -76,6 +76,10 @@ export class MockGeneratePrompts {
     );
   }
 
+  public stubsNotWritten(stubsDirectory: DirectoryPath, reason: string) {
+    log.error(`The stubs could not be written to ${f.relativePath(stubsDirectory)}: ${reason}`);
+  }
+
   // Double quotes, not `f.path`: single quotes are not quoting to `cmd.exe`.
   public stubsGenerated(stubsDirectory: DirectoryPath, stubCount: number) {
     const quotedPath = `"${stubsDirectory.relativeTo(DirectoryPath.workingDirectory())}"`;

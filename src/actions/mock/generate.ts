@@ -83,7 +83,11 @@ export class MockGenerateAction {
         return ActionResult.failed();
       }
 
-      await stubsContext.replaceWith(stubFiles);
+      const replaced = await stubsContext.replaceWith(stubFiles);
+      if (replaced.isErr()) {
+        this.prompts.stubsNotWritten(stubsDirectory, replaced.error);
+        return ActionResult.failed();
+      }
       this.prompts.stubsGenerated(stubsDirectory, stubCount);
       return ActionResult.success();
     });

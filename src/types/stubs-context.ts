@@ -1,4 +1,6 @@
+import { err, ok, Result } from 'neverthrow';
 import { FileService } from '../infrastructure/file-service.js';
+import { errorMessage } from '../utils/error-utils.js';
 import { DirectoryPath } from './file/directoryPath.js';
 import { FileName } from './file/fileName.js';
 
@@ -15,8 +17,13 @@ export class StubsContext {
   }
 
   /** Never a merge: `mock serve` loads every file here, so one left from the last set would repeat a stub name. */
-  public async replaceWith(stubFiles: DirectoryPath): Promise<void> {
-    await this.fileService.cleanDirectoryExcluding(this.stubsDirectory, KEPT);
-    await this.fileService.copyDirectoryContents(stubFiles, this.stubsDirectory);
+  public async replaceWith(stubFiles: DirectoryPath): Promise<Result<void, string>> {
+    try {
+      await this.fileService.cleanDirectoryExcluding(this.stubsDirectory, KEPT);
+      await this.fileService.copyDirectoryContents(stubFiles, this.stubsDirectory);
+      return ok(undefined);
+    } catch (error) {
+      return err(errorMessage(error));
+    }
   }
 }

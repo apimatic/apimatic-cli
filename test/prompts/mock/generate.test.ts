@@ -125,6 +125,14 @@ describe('MockGeneratePrompts', () => {
       ]);
     });
 
+    it('names the stubs directory it could not write, and why', () => {
+      const lines = written(() => prompts.stubsNotWritten(stubs, "EEXIST: file already exists, mkdir 'stubs'"));
+
+      expect(lines).to.deep.equal([
+        "The stubs could not be written to './stubs': EEXIST: file already exists, mkdir 'stubs'"
+      ]);
+    });
+
     it('passes on what the service said, as plugin generate does', () => {
       const lines = written(() =>
         prompts.stubsNotGenerated(ServiceError.timeout('Stub generation timed out after 30 minutes.'))

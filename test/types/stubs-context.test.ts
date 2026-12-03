@@ -127,5 +127,13 @@ describe('StubsContext', () => {
 
       expect(held()).to.deep.equal(['01-listAccounts.json', 'nested/extra.json', 'oauth2.json']);
     });
+
+    it('answers why it could not, rather than throwing, when the stubs directory is a file', async () => {
+      fs.writeFileSync(stubsDirectory, 'notes');
+
+      const replaced = await replace();
+
+      expect([replaced.isErr(), fs.readFileSync(stubsDirectory, 'utf8')]).to.deep.equal([true, 'notes']);
+    });
   });
 });

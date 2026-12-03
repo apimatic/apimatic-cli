@@ -254,6 +254,17 @@ describe('MockGenerateAction', () => {
     });
   });
 
+  it('fails, saying why, when the destination is a file it cannot replace', async () => {
+    const notes = inProject('notes.txt');
+    write(notes, 'kept by hand');
+
+    const result = await execute(true, notes);
+
+    const [directory, reason] = prompts.stubsNotWritten.firstCall.args;
+    expect([result.isFailed(), directory.toString(), reason.length > 0]).to.deep.equal([true, notes, true]);
+    expect(fs.readFileSync(notes, 'utf8')).to.equal('kept by hand');
+  });
+
   describe('against the endpoint, then served', () => {
     let endpoint: StubGenerationEndpoint;
     let host: MockHost | undefined;
