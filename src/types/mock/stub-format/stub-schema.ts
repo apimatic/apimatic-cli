@@ -79,7 +79,8 @@ export class StubSchema {
 
   /** The shape problems of one file, one per location. */
   public problems(root: JsonValue, file: string): StubProblem[] {
-    if (this.validate(plain(root)) === true) {
+    // ajv reads a number as a double, which can round a fraction away; the walk reads the text.
+    if (this.validate(plain(root)) === true && !holdsNumberWholeOnlyAsDouble(root)) {
       return [];
     }
     const explained = faultsOf(this.document, this.document, root, '');
@@ -319,6 +320,19 @@ function plain(value: JsonValue): unknown {
       return value.items.map(plain);
     case 'object':
       return Object.fromEntries([...value.members].map(([name, member]) => [name, plain(member)]));
+  }
+}
+
+function holdsNumberWholeOnlyAsDouble(value: JsonValue): boolean {
+  switch (value.kind) {
+    case 'number':
+      return wholeNumberText(value.text) === undefined && Number.isInteger(Number(value.text));
+    case 'array':
+      return value.items.some(holdsNumberWholeOnlyAsDouble);
+    case 'object':
+      return [...value.members.values()].some(holdsNumberWholeOnlyAsDouble);
+    default:
+      return false;
   }
 }
 

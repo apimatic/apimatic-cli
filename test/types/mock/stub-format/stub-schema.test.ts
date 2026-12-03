@@ -201,6 +201,16 @@ describe('StubSchema', () => {
       'x.json [x] /0/response/status: Expected a whole number, found the number 200.5.'
     ],
     [
+      'a status with a fraction too small for a double to hold',
+      stub('', '{ "status": 200.0000000000000000000000000001 }'),
+      'x.json [x] /0/response/status: Expected a whole number, found the number 200.0000000000000000000000000001.'
+    ],
+    [
+      'a chunk delay with a fraction too small for a double to hold',
+      stub('', '{ "status": 200, "body": { "ndjson": [ {} ] }, "chunkDelayMs": 5.0000000000000000001 }'),
+      'x.json [x] /0/response/chunkDelayMs: Expected a whole number, found the number 5.0000000000000000001.'
+    ],
+    [
       'a status in quotes',
       stub('', '{ "status": "200" }'),
       'x.json [x] /0/response/status: Expected a whole number, found a string.'
@@ -315,6 +325,14 @@ describe('StubSchema', () => {
     const files = [stub(), successStub({ extraStub: '"kind": "error"' }), oauth2Stub()];
 
     const reported = files.flatMap(lines);
+
+    expect(reported).to.deep.equal([]);
+  });
+
+  it('finds nothing wrong with a fraction too small for a double where any number will do', () => {
+    const json = stub('"body": { "json": { "value": { "amount": 1.0000000000000000000001 } } }');
+
+    const reported = lines(json);
 
     expect(reported).to.deep.equal([]);
   });
