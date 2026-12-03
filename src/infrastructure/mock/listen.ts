@@ -42,24 +42,27 @@ export function listenAt(host: string, port: number): Result<Listen, string> {
     return ok(port === 0 ? FREE_PORT : fixedPlace(LOCALHOST, port));
   }
   const address = canonicalAddress(host);
-  if (address === undefined) {
-    return err(`'${host}' is neither localhost nor an IP address.`);
+  if (address.isErr()) {
+    return err(address.error);
   }
   return port === 0
-    ? err(`The host ${address} needs a port other than 0: a free port is found on localhost alone.`)
-    : ok(fixedPlace(address, port));
+    ? err(`The host ${address.value} needs a port other than 0: a free port is found on localhost alone.`)
+    : ok(fixedPlace(address.value, port));
 }
 
 /** A bracketed IPv6 literal must end at its bracket: `[::1]:80` would otherwise lose its port without a word. */
-function canonicalAddress(host: string): string | undefined {
+function canonicalAddress(host: string): Result<string, string> {
   const address = host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host;
   switch (isIP(address)) {
     case 4:
-      return new URL(`http://${address}`).hostname;
+      return ok(new URL(`http://${address}`).hostname);
     case 6:
-      return new URL(`http://[${address}]`).hostname.slice(1, -1);
+      // The WHATWG URL parser refuses a zone index, so the origin printed for a harness could not name the address.
+      return address.includes('%')
+        ? err(`'${host}' has a zone index, which the mock's URL could not carry; give an IPv6 address without one.`)
+        : ok(new URL(`http://[${address}]`).hostname.slice(1, -1));
     default:
-      return undefined;
+      return err(`'${host}' is neither localhost nor an IP address.`);
   }
 }
 

@@ -88,6 +88,16 @@ describe('listenAt', () => {
     });
   }
 
+  for (const host of ['fe80::1%eth0', '[fe80::1%1]']) {
+    it(`refuses the IPv6 address ${host}, whose zone index no URL can carry`, () => {
+      const listen = listenAt(host, 4010);
+
+      expect(listen._unsafeUnwrapErr()).to.equal(
+        `'${host}' has a zone index, which the mock's URL could not carry; give an IPv6 address without one.`
+      );
+    });
+  }
+
   for (const [host, shown] of [
     ['0.0.0.0', '0.0.0.0'],
     ['[::1]', '::1']
