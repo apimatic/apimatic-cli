@@ -293,6 +293,30 @@ describe('MockHost', () => {
       ]);
     });
 
+    it('closes the connection, rather than write its refusal into an answer already under way', async () => {
+      const mock = await temp.start({
+        's.json': successStub({
+          response:
+            '{ "status": 200, "chunkDelayMs": 20000, "body": { "sse": [ { "data": "one" }, { "data": "two" } ] } }'
+        })
+      });
+      const socket = net.connect({ host: IPV4, port: portIn(mock.url) });
+      let received = '';
+      const closed = new Promise((resolve) => socket.once('close', resolve));
+      const streaming = new Promise((resolve) => socket.once('data', resolve));
+      socket.on('data', (chunk) => (received += String(chunk)));
+      socket.write('GET /v1/x HTTP/1.1\r\nHost: localhost\r\n\r\n');
+      await streaming;
+
+      socket.write('get /v1/x HTTP/1.1\r\nHost: localhost\r\n\r\n');
+      await closed;
+
+      expect([received.startsWith('HTTP/1.1 200 OK\r\n'), received.includes('HTTP/1.1 400')]).to.deep.equal([
+        true,
+        false
+      ]);
+    });
+
     it('answers 431 to headers past the limit', async () => {
       const mock = await temp.start();
 

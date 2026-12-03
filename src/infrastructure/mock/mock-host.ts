@@ -218,7 +218,9 @@ async function send(response: ServerResponse, wire: WireResponse, stopping: Abor
  * past its limit) never reaches the router, so it gets the parser's reason instead of a 418.
  */
 function refuseUnreadable(error: NodeJS.ErrnoException, socket: Duplex): void {
-  if (!socket.writable || error.code === 'ECONNRESET') {
+  // As Node's own default does: a refusal written after an answer has begun would land inside that answer's body.
+  const answering = (socket as Duplex & { _httpMessage?: ServerResponse })._httpMessage;
+  if (!socket.writable || error.code === 'ECONNRESET' || answering?.headersSent === true) {
     socket.destroy();
     return;
   }
