@@ -64,6 +64,7 @@ describe('GenerateAction (sdk) — the destination', () => {
       options.destination ?? sdk(),
       Language.PYTHON,
       options.stability ?? Stability.STABLE,
+      false,
       options.force ?? true,
       options.canAsk ?? false,
       options.gitInit ?? false

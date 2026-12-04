@@ -11,7 +11,8 @@ import { GitService } from '../../../src/infrastructure/git-service.js';
 import { LauncherService } from '../../../src/infrastructure/launcher-service.js';
 import { PublishingApiService } from '../../../src/infrastructure/services/publishing-api-service.js';
 import { SdkGeneratePrompts } from '../../../src/prompts/sdk/generate.js';
-import { SdkPublishPrompts } from '../../../src/prompts/sdk/publish.js';
+import { PublishingOutcome, SdkPublishPrompts } from '../../../src/prompts/sdk/publish.js';
+import { RecordPublishedSdkPrompts } from '../../../src/prompts/sdk/record-published-sdk.js';
 import { SdkPublishNonInteractivePrompts } from '../../../src/prompts/sdk/publish/non-interactive.js';
 import { CommandMetadata } from '../../../src/types/common/command-metadata.js';
 import { DirectoryPath } from '../../../src/types/file/directoryPath.js';
@@ -34,22 +35,37 @@ const COMMAND_METADATA: CommandMetadata = { commandName: 'sdk publish', shell: '
 describe('SdkPublishAction', () => {
   let root: string;
   let generates: (files: Files) => Promise<void>;
+  let generateSdk: sinon.SinonStub;
   let onPublishSdkError: sinon.SinonStub;
   let restoreConfig: () => void;
 
+  // A publish that succeeds also records itself, so the fake answers what the record reads too.
   const withoutPackageSettings = {
-    getPackageConfigurationDataForLanguage: () => undefined
+    getPackageConfigurationDataForLanguage: () => undefined,
+    getGitConfigurationForLanguage: () => undefined,
+    getPackageSettingsStateForLanguage: () => 'absent'
   } as unknown as PublishingProfile;
 
   const sdk = () => new DirectoryPath(path.join(root, 'sdk', 'python'));
 
-  const execute = (dryRun = false, { force = true, canAsk = false, gitInit = true } = {}) =>
+  const execute = (
+    dryRun = false,
+    {
+      force = true,
+      canAsk = false,
+      gitInit = true,
+      language = Language.PYTHON,
+      includeTests = false,
+      publishTypes = [PublishType.PackagePublishing]
+    } = {}
+  ) =>
     new SdkPublishAction(new DirectoryPath(root), COMMAND_METADATA).execute(
       ProjectContext.in(new DirectoryPath(root)),
       sdk(),
-      Language.PYTHON,
+      language,
       Stability.STABLE,
-      [PublishType.PackagePublishing],
+      includeTests,
+      publishTypes,
       force,
       canAsk,
       gitInit,
@@ -63,7 +79,7 @@ describe('SdkPublishAction', () => {
 
   beforeEach(async () => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'sdk-publish-'));
-    ({ generates } = stubSdkGeneration(root));
+    ({ generates, generateSdk } = stubSdkGeneration(root));
     await generates({ 'README.md': '# sdk' });
     onPublishSdkError = sinon.stub();
     restoreConfig = emptyGlobalGitConfig(root);
@@ -89,12 +105,17 @@ describe('SdkPublishAction', () => {
     sinon.stub(SdkGeneratePrompts.prototype, 'shareHook');
   };
 
-  const stubPublishing = () => {
+  const stubPublishing = (outcome: PublishingOutcome = 'succeeded') => {
     sinon.stub(SdkPublishPrompts.prototype, 'publishSdk').callsFake((fn) => fn);
     sinon.stub(SdkPublishPrompts.prototype, 'publishingRunningNotice');
     sinon.stub(SdkPublishPrompts.prototype, 'publishingLogsMessage');
-    sinon.stub(SdkPublishPrompts.prototype, 'pollPublishingStatus').resolves('succeeded');
+    sinon.stub(SdkPublishPrompts.prototype, 'pollPublishingStatus').resolves(outcome);
+    sinon.stub(RecordPublishedSdkPrompts.prototype, 'sdkRecorded');
+    sinon.stub(RecordPublishedSdkPrompts.prototype, 'noSourceRepository');
   };
+
+  /** Where a publish that succeeded records the SDK. */
+  const recordedConfig = () => path.join(root, 'src', 'apimatic.json');
 
   it('uploads the SDK without the CLI’s record, the repository or what its ignore rules keep out', async () => {
     await generates({
@@ -115,6 +136,60 @@ describe('SdkPublishAction', () => {
     expect(fs.existsSync(path.join(sdk().toString(), 'node_modules', 'dep.js'))).to.be.true;
   });
 
+  it('records the published SDK in apimatic.json once the publishing succeeded', async () => {
+    quietGeneration();
+    stubPublishing();
+    uploads([]);
+
+    expect((await execute()).isSuccess()).to.be.true;
+
+    expect(JSON.parse(fs.readFileSync(recordedConfig(), 'utf8')).languages).to.have.property(Language.PYTHON);
+  });
+
+  it('records nothing when the publishing does not succeed', async () => {
+    quietGeneration();
+    stubPublishing('failed');
+    uploads([]);
+
+    expect((await execute()).isFailed()).to.be.true;
+
+    expect(fs.existsSync(recordedConfig())).to.be.false;
+  });
+
+  it('records nothing on a dry run, and says so', async () => {
+    quietGeneration();
+    sinon.stub(SdkPublishPrompts.prototype, 'dryRunNotice');
+    sinon.stub(LauncherService.prototype, 'openDirectoryInEditorOrFileExplorer').resolves();
+    const nothingRecorded = sinon.stub(SdkPublishPrompts.prototype, 'dryRunPluginConfigNotice');
+
+    expect((await execute(true)).isSuccess()).to.be.true;
+
+    expect(nothingRecorded.calledOnce).to.be.true;
+    expect(fs.existsSync(recordedConfig())).to.be.false;
+  });
+
+  it('says no version tags are made when the run publishes source code alone', async () => {
+    quietGeneration();
+    stubPublishing();
+    uploads([]);
+    const sourceCodeOnly = sinon.stub(SdkPublishPrompts.prototype, 'sourceCodeOnlyPublishingNotice');
+
+    expect((await execute(false, { publishTypes: [PublishType.SourceCodePublishing] })).isSuccess()).to.be.true;
+
+    expect(sourceCodeOnly.calledOnce).to.be.true;
+  });
+
+  it('says nothing about version tags when the run publishes the package', async () => {
+    quietGeneration();
+    stubPublishing();
+    uploads([]);
+    const sourceCodeOnly = sinon.stub(SdkPublishPrompts.prototype, 'sourceCodeOnlyPublishingNotice');
+
+    expect((await execute()).isSuccess()).to.be.true;
+
+    expect(sourceCodeOnly.called).to.be.false;
+  });
+
   it('generates into the SDK directory on a dry run and opens it, uploading nothing', async () => {
     quietGeneration();
     const dryRunNotice = sinon.stub(SdkPublishPrompts.prototype, 'dryRunNotice');
@@ -127,6 +202,16 @@ describe('SdkPublishAction', () => {
     expect(opened.firstCall.args[0].isEqual(sdk())).to.be.true;
     expect(dryRunNotice.firstCall.args[0].isEqual(sdk())).to.be.true;
     expect(publishSdkPackage.called).to.be.false;
+  });
+
+  it('asks the generation for the tests project when the run includes it', async () => {
+    quietGeneration();
+    sinon.stub(SdkPublishPrompts.prototype, 'dryRunNotice');
+    sinon.stub(LauncherService.prototype, 'openDirectoryInEditorOrFileExplorer').resolves();
+
+    expect((await execute(true, { language: Language.CSHARP, includeTests: true })).isSuccess()).to.be.true;
+
+    expect(generateSdk.firstCall.args[3]).to.be.true;
   });
 
   it('runs a dry run on the SDK directory the project names, not a throwaway one', async () => {
@@ -152,8 +237,8 @@ describe('SdkPublishAction', () => {
     } satisfies PublishingProfileItem;
     sinon.stub(PublishingApiService.prototype, 'getPublishingProfiles').resolves(ok([profile]));
     sinon.stub(SdkPublishNonInteractivePrompts.prototype, 'getPublishingProfiles').callsFake((fn) => fn);
-    sinon.stub(SdkPublishNonInteractivePrompts.prototype, 'sourceCodeOnlyPublishingNotice');
-    sinon.stub(SdkPublishNonInteractivePrompts.prototype, 'dryRunPluginConfigNotice');
+    sinon.stub(SdkPublishPrompts.prototype, 'sourceCodeOnlyPublishingNotice');
+    sinon.stub(SdkPublishPrompts.prototype, 'dryRunPluginConfigNotice');
     quietGeneration();
     sinon.stub(SdkPublishPrompts.prototype, 'dryRunNotice');
     const opened = sinon.stub(LauncherService.prototype, 'openDirectoryInEditorOrFileExplorer').resolves();
@@ -166,6 +251,7 @@ describe('SdkPublishAction', () => {
       true,
       true,
       StabilityChoice.for(Language.PYTHON, undefined),
+      false,
       onPublishSdkError,
       profile.id,
       '1.0.0'

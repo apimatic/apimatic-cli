@@ -5,7 +5,7 @@ import { withDirPath } from '../../infrastructure/tmp-extensions.js';
 import { ConflictChoice, SdkGeneratePrompts, UnresolvedChoice } from '../../prompts/sdk/generate.js';
 import { CommandMetadata } from '../../types/common/command-metadata.js';
 import { TempContext } from '../../types/temp-context.js';
-import { isAvailableLanguage, Language, Stability } from '../../types/sdk/generate.js';
+import { isAvailableLanguage, Language, LANGUAGES_WITH_TESTS, Stability } from '../../types/sdk/generate.js';
 import { ProjectContext } from '../../types/project-context.js';
 import { GitContext } from '../../types/git-context.js';
 import { GitVersion } from '../../types/git/git-version.js';
@@ -35,6 +35,7 @@ export class GenerateAction {
     sdk: DirectoryPath,
     language: Language,
     stability: Stability,
+    includeTests: boolean,
     force: boolean,
     canAsk: boolean,
     gitInit: boolean,
@@ -43,6 +44,10 @@ export class GenerateAction {
     if (!isAvailableLanguage(language)) {
       this.prompts.languageNotAvailable(language);
       return ActionResult.failed();
+    }
+    const hasTests = LANGUAGES_WITH_TESTS.includes(language);
+    if (includeTests && !hasTests) {
+      this.prompts.testsNotAvailable(language);
     }
     const sourceDirectory = project.sourceDirectory();
     // The SDK directory is emptied before the SDK is written, so one holding the source would delete it.
@@ -162,6 +167,7 @@ export class GenerateAction {
           build.value,
           language,
           stability,
+          includeTests && hasTests,
           this.configDir,
           this.commandMetadata,
           this.authKey

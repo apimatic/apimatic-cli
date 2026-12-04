@@ -2,13 +2,12 @@ import { PublishingApiService } from '../../../infrastructure/services/publishin
 import { SdkPublishInteractivePrompts } from '../../../prompts/sdk/publish/interactive.js';
 import { CommandMetadata } from '../../../types/common/command-metadata.js';
 import { DirectoryPath } from '../../../types/file/directoryPath.js';
-import { PublishType } from '../../../types/publish-api/publishing-profile-item.js';
 import { PublishingProfile } from '../../../types/publish/publishing-profile.js';
 import { PublishingProfiles } from '../../../types/publish/publishing-profiles.js';
-import { AVAILABLE_LANGUAGES, stabilityLevelsFor } from '../../../types/sdk/generate.js';
+import { AVAILABLE_LANGUAGES, LANGUAGES_WITH_TESTS, stabilityLevelsFor } from '../../../types/sdk/generate.js';
+import { StabilityChoice } from '../../../types/sdk/stability-choice.js';
 import { formatPublishingDetails } from '../../../prompts/sdk/publish.js';
 import { ActionResult } from '../../action-result.js';
-import { RecordPublishedSdkAction } from '../record-published-sdk.js';
 import { SdkPublishAction } from '../publish.js';
 import { ProjectContext } from '../../../types/project-context.js';
 import { ProfileId } from '../../../types/publish/profile-id.js';
@@ -78,22 +77,26 @@ export class SdkPublishInteractiveAction {
       return ActionResult.cancelled();
     }
 
-    const sdkDirectory = await this.prompts.inputSdkDirectory(project.sdkDirectory(language), (value) => {
-      if (!value) return;
-      const directory = DirectoryPath.fromUserInput(value);
-      if (project.isSourceWithin(directory)) {
-        return this.prompts.destinationContainsSource(project.sourceDirectory(), directory);
-      }
-    });
+    const sdkDirectory = await this.prompts.inputSdkDirectory(
+      project.sdkDirectory(language),
+      SdkPublishInteractiveAction.sdkDirectoryValidator(project, this.prompts)
+    );
     if (!sdkDirectory) {
       await this.prompts.noSdkDirectoryProvided();
       return ActionResult.cancelled();
     }
 
     const levels = stabilityLevelsFor(language);
-    const stability = levels.length === 1 ? levels[0] : await this.prompts.selectStability(levels);
-    if (!stability) {
+    const level = levels.length === 1 ? levels[0] : await this.prompts.selectStability(levels);
+    if (!level) {
       this.prompts.noStabilitySelected();
+      return ActionResult.cancelled();
+    }
+    const stability = StabilityChoice.fromAnswer(language, level);
+
+    const includeTests = LANGUAGES_WITH_TESTS.includes(language) ? await this.prompts.includeTests() : false;
+    if (includeTests === undefined) {
+      this.prompts.noTestsChoiceMade();
       return ActionResult.cancelled();
     }
 
@@ -110,7 +113,8 @@ export class SdkPublishInteractiveAction {
       language,
       version,
       publishType: publishTypes,
-      stability: levels.length === 1 ? undefined : stability
+      stability: stability.chosenLevel(),
+      includeTests
     });
 
     this.prompts.publishingSummary(publishingSummary);
@@ -121,16 +125,13 @@ export class SdkPublishInteractiveAction {
       return ActionResult.cancelled();
     }
 
-    if (!publishTypes.includes(PublishType.PackagePublishing)) {
-      this.prompts.sourceCodeOnlyPublishingNotice();
-    }
-
     const publishingProfileId = ProfileId.createFromPublishingProfileItem(publishingProfileItem);
-    const publishResult = await new SdkPublishAction(this.configDir, this.commandMetadata).execute(
+    return await new SdkPublishAction(this.configDir, this.commandMetadata).execute(
       project,
       sdkDirectory,
       language,
-      stability,
+      stability.stabilityLevel(),
+      includeTests,
       publishTypes,
       false,
       true,
@@ -142,13 +143,6 @@ export class SdkPublishInteractiveAction {
       publishingSummary,
       onPublishSdkError
     );
-    if (!publishResult.isSuccess()) {
-      return publishResult.discardValue();
-    }
-
-    await new RecordPublishedSdkAction().execute(project, language, publishingProfile, publishTypes, version);
-
-    return ActionResult.success();
   };
 
   public static workingDirectoryValidator(
@@ -158,6 +152,20 @@ export class SdkPublishInteractiveAction {
       const projectDirectory = value ? DirectoryPath.fromUserInput(value) : defaultProjectDirectory;
       if (!ProjectContext.in(projectDirectory).sourceExistsSync())
         return "The 'src' directory does not exist at the provided location. Please check the path and try again.";
+    };
+  }
+
+  // The SDK directory is emptied before the SDK is written, so one holding the source would delete it.
+  private static sdkDirectoryValidator(
+    project: ProjectContext,
+    prompts: SdkPublishInteractivePrompts
+  ): (value: string | undefined) => string | undefined {
+    return (value) => {
+      if (!value) return;
+      const directory = DirectoryPath.fromUserInput(value);
+      if (project.isSourceWithin(directory)) {
+        return prompts.destinationContainsSource(project.sourceDirectory(), directory);
+      }
     };
   }
 }

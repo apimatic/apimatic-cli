@@ -180,6 +180,23 @@ export class SdkPublishInteractivePrompts {
     log.error('No stability level was selected.');
   }
 
+  public async includeTests(): Promise<boolean | undefined> {
+    const includeTests = await confirm({
+      message: "Also generate the SDK's tests project? Without it, tests generated earlier are removed.",
+      initialValue: false
+    });
+
+    if (isCancel(includeTests)) {
+      return undefined;
+    }
+
+    return includeTests;
+  }
+
+  public noTestsChoiceMade() {
+    log.error('No choice was made about the tests project.');
+  }
+
   public async inputVersion(): Promise<SemVersion | undefined> {
     const version = await text({
       message: 'Enter version to publish (e.g. 1.0.0):',
@@ -216,11 +233,5 @@ export class SdkPublishInteractivePrompts {
 
   public publishingCancelled() {
     log.error('Publishing cancelled.');
-  }
-
-  public sourceCodeOnlyPublishingNotice() {
-    log.info(
-      'Version tags will not be created in your Git repository because you have opted to publish Source Code only.'
-    );
   }
 }

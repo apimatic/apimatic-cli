@@ -24,6 +24,7 @@ describe('SdkGenerationService generation status polling', () => {
   let configDir: DirectoryPath;
   let service: SdkGenerationService;
   let respondToStatus: (res: http.ServerResponse, attempt: number) => void;
+  let generationRequest: string;
   const statusRequests: { url: string; headers: http.IncomingHttpHeaders }[] = [];
 
   const json = (res: http.ServerResponse, statusCode: number, body: unknown) => {
@@ -51,16 +52,18 @@ describe('SdkGenerationService generation status polling', () => {
       const url = req.url ?? '';
 
       if (req.method === 'POST') {
-        req.resume();
-        req.on('end', () =>
+        const chunks: Buffer[] = [];
+        req.on('data', (chunk: Buffer) => chunks.push(chunk));
+        req.on('end', () => {
+          generationRequest = Buffer.concat(chunks).toString();
           json(res, 202, {
             id: GENERATION_ID,
             links: {
               status: `${url}/${GENERATION_ID}/status`,
               download: `${url}/${GENERATION_ID}/download`
             }
-          })
-        );
+          });
+        });
         return;
       }
 
@@ -108,8 +111,18 @@ describe('SdkGenerationService generation status polling', () => {
   const errorFrom = (result: { _unsafeUnwrapErr(): unknown }) => result._unsafeUnwrapErr() as ServiceError;
 
   describe('generateSdk', () => {
-    const generateSdk = () =>
-      service.generateSdk(buildPath, Language.TYPESCRIPT, Stability.BETA, configDir, metadata, AUTH_KEY);
+    const generateSdk = (includeTests = false) =>
+      service.generateSdk(buildPath, Language.TYPESCRIPT, Stability.BETA, includeTests, configDir, metadata, AUTH_KEY);
+
+    for (const includeTests of [true, false]) {
+      it(`sends includeTests=${includeTests} as a form field`, async () => {
+        respondToStatus = (res) => redirectToDownload(res);
+
+        await drain((await generateSdk(includeTests))._unsafeUnwrap());
+
+        expect(generationRequest).to.contain(`name="includeTests"\r\n\r\n${includeTests}\r\n`);
+      });
+    }
 
     it('polls the v4 status path and downloads once complete', async () => {
       respondToStatus = (res) => redirectToDownload(res);
@@ -154,6 +167,7 @@ describe('SdkGenerationService generation status polling', () => {
         buildPath,
         Language.TYPESCRIPT,
         Stability.BETA,
+        false,
         configDir,
         metadata,
         AUTH_KEY
@@ -174,6 +188,7 @@ describe('SdkGenerationService generation status polling', () => {
         buildPath,
         Language.TYPESCRIPT,
         Stability.BETA,
+        false,
         configDir,
         metadata,
         AUTH_KEY
