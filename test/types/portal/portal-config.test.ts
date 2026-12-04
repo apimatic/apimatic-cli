@@ -255,6 +255,96 @@ describe('PortalConfig', () => {
       });
     });
 
+    for (const part of ['header', 'footer'] as const) {
+      describe(part, () => {
+        const partFile = (value: unknown) => {
+          const brand = config({ brand: { [part]: value } }).brandSettings();
+          return part === 'header' ? brand.headerFile() : brand.footerFile();
+        };
+
+        it('names no file unless the block does', () => {
+          expect(partFile(undefined)).to.be.null;
+        });
+
+        it('takes a path inside src, with the backslashes, leading ./ and spaces of a hand-written one', () => {
+          const written = [`components/${part}.html`, `.\\components\\${part}.html`, ` ./components/${part}.html `];
+
+          for (const value of written) {
+            expect(partFile(value)?.resolveIn(source).relativeTo(source), value).to.equal(`components/${part}.html`);
+            expect(partFile(value)?.settingPath(), value).to.equal(`portal.brand.${part}`);
+          }
+        });
+
+        it('takes a file at the top of src, an extension in any case, and a folder that only starts like a taken one', () => {
+          for (const value of ['part.html', 'components/Part.HTML', 'statics/part.html']) {
+            expect(partFile(value)?.resolveIn(source).relativeTo(source)).to.equal(value);
+          }
+        });
+
+        it('refuses anything but a non-empty string', () => {
+          for (const value of [7, null, {}, '', '   ']) {
+            expect(errorsOf({ brand: { [part]: value } }), JSON.stringify(value)).to.deep.equal([
+              `'portal.brand.${part}' must be a non-empty string.`
+            ]);
+          }
+        });
+
+        // `static/` is published as it is, and `spec/` and `content/` are read as specifications and pages.
+        it('refuses a folder the build reads in its own way, a path that leaves src, and a file that is not .html', () => {
+          const refused = [
+            'static/part.html',
+            'Static/part.html',
+            'SPEC\\x.html',
+            'spec/x.html',
+            'content/x.html',
+            './static/part.html',
+            '../part.html',
+            'components/../static/part.html',
+            '/components/part.html',
+            'C:\\site\\part.html',
+            'C:part.html',
+            'part.htm',
+            'components//part.html',
+            'components/ /part.html',
+            'components/'
+          ];
+
+          for (const value of refused) {
+            expect(errorsOf({ brand: { [part]: value } }), value).to.deep.equal([
+              `'portal.brand.${part}' must be a path relative to 'src' ending in '.html', outside 'static', 'spec' ` +
+                `and 'content', for example 'components/${part}.html'.`
+            ]);
+          }
+        });
+      });
+    }
+
+    describe('the header and the footer', () => {
+      const named = (brand: object) =>
+        config({ brand })
+          .namedFiles()
+          .map((file) => [file.settingPath(), file.resolveIn(source).relativeTo(source)]);
+
+      it('are listed after the static files, among the files a build needs on disk', () => {
+        expect(
+          named({ logo: 'static/logo.svg', header: 'components/header.html', footer: 'components/footer.html' })
+        ).to.deep.equal([
+          ['portal.brand.logo', 'static/logo.svg'],
+          ['portal.brand.header', 'components/header.html'],
+          ['portal.brand.footer', 'components/footer.html']
+        ]);
+        expect(named({ logo: 'static/logo.svg' })).to.have.lengthOf(1);
+      });
+
+      // A file that is missing is then reported once, as one image named for both colour modes is.
+      it('may be one file, which is then listed once, by the header', () => {
+        const brand = { header: 'components/part.html', footer: './components\\part.html' };
+
+        expect(named(brand)).to.deep.equal([['portal.brand.header', 'components/part.html']]);
+        expect(config({ brand }).brandSettings().footerFile()?.settingPath()).to.equal('portal.brand.footer');
+      });
+    });
+
     it('lists every file it names once, each with the setting that names it', () => {
       const files = (brand: object) =>
         config({ brand })
@@ -383,6 +473,27 @@ describe('PortalConfig', () => {
       expect(errorsOf({ navigation: { links: {} } })).to.deep.equal([
         "'portal.navigation.links' must be a list of links."
       ]);
+    });
+
+    describe('showLogoAndName', () => {
+      it('shows the logo and the name in the bar unless the block turns them off, and tells the browser', () => {
+        expect(config({}).identity().showLogoAndName).to.be.true;
+        expect(config({ navigation: { showLogoAndName: true } }).identity().showLogoAndName).to.be.true;
+        expect(config({ navigation: { showLogoAndName: false } }).identity().showLogoAndName).to.be.false;
+      });
+
+      it('refuses anything but true or false', () => {
+        for (const showLogoAndName of ['false', 0, null, {}]) {
+          expect(errorsOf({ navigation: { showLogoAndName } }), JSON.stringify(showLogoAndName)).to.deep.equal([
+            "'portal.navigation.showLogoAndName' must be true or false."
+          ]);
+        }
+      });
+
+      // Quickstart writes `toJSON()`, and the block it writes stays as it was (decision 24).
+      it('is left out of the block quickstart writes', () => {
+        expect(config({ navigation: { showLogoAndName: false } }).toJSON().navigation).to.deep.equal({ links: [] });
+      });
     });
   });
 
@@ -903,6 +1014,7 @@ describe('PortalConfig', () => {
           { label: 'Status', url: 'https://status.example.com', external: true },
           { label: 'Changelog', url: '/changelog', external: false }
         ],
+        showLogoAndName: true,
         pageActions: false,
         analytics: {
           googleTagManager: null,
@@ -925,6 +1037,7 @@ describe('PortalConfig', () => {
         favicon: null,
         colorMode: 'both',
         links: [],
+        showLogoAndName: true,
         pageActions: true,
         analytics: {
           googleTagManager: null,

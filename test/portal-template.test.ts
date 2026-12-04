@@ -14,10 +14,11 @@ import { CodeSample, CodeSamplesFile } from '../src/types/portal/code-samples';
 import { GENERATED_DIRECTORY_NAME, PAGE_TEMPLATES } from '../src/types/portal/generated-pages';
 import { GENERATED_INCLUDES_DIRECTORY_NAME } from '../src/types/portal/page-fragments';
 import { PortalIdentity } from '../src/types/portal/portal-config';
+import { PortalFrame } from '../src/types/portal/portal-source';
 import type { BuildPaths } from '../portal-template/portal-config';
 import type { CodeSamplesFile as TemplateCodeSamplesFile } from '../portal-template/src/lib/code-samples.server';
 import { languageAliases } from '../portal-template/src/lib/languages';
-import type { Portal } from '../portal-template/src/lib/portal-types';
+import type { Frame, Portal } from '../portal-template/src/lib/portal-types';
 
 /** True only when the two types are identical, every nested field and union member included. */
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
@@ -149,6 +150,16 @@ describe('portal template packaging', () => {
     }
   });
 
+  // Without it the footer sits straight under the header on the 404 page, then jumps down when its scripts run.
+  it('keeps the footer at the foot of a page that has nothing above it yet', () => {
+    const stylesheet = fs.readFileSync(path.join(templateRoot, 'src/styles/app.css'), 'utf8');
+    const route = fs.readFileSync(path.join(templateRoot, 'src/routes/__root.tsx'), 'utf8');
+
+    // The margin pushes the footer down only inside a column as tall as the screen, which the body is.
+    expect(stylesheet).to.match(/#portal-footer \{\s*margin-top: auto;\s*\}/);
+    expect(route).to.match(/<body className="flex flex-col min-h-screen">/);
+  });
+
   // Tailwind reads only the folders `app.css` names, so each must be one the CLI writes pages into.
   it('has Tailwind scan the directories the CLI writes pages into', () => {
     const stylesheet = fs.readFileSync(path.join(templateRoot, 'src/styles/app.css'), 'utf8');
@@ -206,10 +217,12 @@ describe('portal template packaging', () => {
   // missing it. The compiler checks this when `pretest` runs; the assertion only reports it.
   it('declares exactly what the CLI writes for it', () => {
     const identity: Equal<Portal, PortalIdentity> = true;
+    const frame: Equal<Frame, PortalFrame> = true;
     const paths: Equal<BuildPaths, PortalBuildPaths> = true;
     const codeSamples: Equal<TemplateCodeSamplesFile<CodeSample>, CodeSamplesFile> = true;
 
     expect(identity).to.equal(true);
+    expect(frame).to.equal(true);
     expect(paths).to.equal(true);
     expect(codeSamples).to.equal(true);
   });
@@ -217,7 +230,7 @@ describe('portal template packaging', () => {
   // The CLI writes these into the prepared project; a copy in the template would be a second
   // set of defaults that nothing but a stray local build ever read, and it would ship.
   it('ships none of the files the CLI generates', () => {
-    const generated = ['portal.config.json', 'portal.identity.json', 'src/styles/theme.css'];
+    const generated = ['portal.config.json', 'portal.identity.json', 'portal.frame.json', 'src/styles/theme.css'];
 
     expect(templateFiles().filter((file) => generated.includes(file))).to.be.empty;
     expect(templateFiles().filter((file) => file.startsWith(`${GENERATED_DIRECTORY_NAME}/`))).to.be.empty;

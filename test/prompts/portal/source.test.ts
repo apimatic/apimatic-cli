@@ -4,6 +4,7 @@ import sinon from 'sinon';
 import { log } from '@clack/prompts';
 import { PortalServePrompts } from '../../../src/prompts/portal/serve.js';
 import {
+  reportHtmlNotices,
   reportLeftOutSpecs,
   reportNoTabsListed,
   reportShadowedFiles,
@@ -53,6 +54,132 @@ describe('reportSourceProblem', () => {
     );
 
     expect(printed()).to.not.contain('quickstart');
+  });
+
+  it('says why each header or footer file cannot be shown, one line each, and what to do', () => {
+    const components = source.join('components');
+    const footer = new FilePath(components, new FileName('footer.html'));
+    const header = new FilePath(components, new FileName('header.html'));
+    reportSourceProblem(
+      {
+        kind: 'invalidHtml',
+        findings: [
+          { kind: 'empty', file: footer, setting: 'portal.brand.footer' },
+          { kind: 'notUtf8', file: header, setting: 'portal.brand.header' },
+          { kind: 'unreadable', file: footer, setting: 'portal.brand.footer', reason: "EBUSY: resource busy, open 'x'" }
+        ]
+      },
+      source
+    );
+
+    expect(error.callCount).to.equal(3);
+    expect(printed().split('\n')).to.deep.equal([
+      "'components/footer.html' is empty. Give it content, or remove 'portal.brand.footer'.",
+      "'components/header.html' is not UTF-8 text, so every page would show it garbled. Save it as UTF-8: " +
+        `Notepad's "Unicode" and the '>' of Windows PowerShell 5 write UTF-16.`,
+      "'components/footer.html', named by 'portal.brand.footer', could not be read: EBUSY: resource busy, open 'x'."
+    ]);
+  });
+
+  it('says where each refused tag or attribute is written, one line each, and what to do instead', () => {
+    const header = new FilePath(source.join('components'), new FileName('header.html'));
+    const setting = 'portal.brand.header';
+    reportSourceProblem(
+      {
+        kind: 'invalidHtml',
+        findings: [
+          { kind: 'pageTag', line: 1, tag: 'html', file: header, setting },
+          { kind: 'eventAttribute', line: 7, attribute: 'onclick', file: header, setting },
+          { kind: 'javascriptAddress', line: 9, attribute: 'href', file: header, setting },
+          { kind: 'script', line: 12, file: header, setting },
+          { kind: 'plaintext', line: 14, file: header, setting }
+        ]
+      },
+      source
+    );
+
+    expect(error.callCount).to.equal(5);
+    expect(printed().split('\n')).to.deep.equal([
+      "'components/header.html', line 1: '<html>' is not allowed, as the file is a piece of a page, not a whole " +
+        'page. Remove the tag.',
+      "'components/header.html', line 7: the 'onclick' attribute is not allowed. Attach the behaviour from a " +
+        "script in 'portal.scripts'.",
+      "'components/header.html', line 9: 'href' holds a 'javascript:' address, which is not allowed. Attach the " +
+        "behaviour from a script in 'portal.scripts'.",
+      "'components/header.html', line 12: '<script>' is not allowed in a header or footer file. List the script in " +
+        "'portal.scripts' instead.",
+      "'components/header.html', line 14: '<plaintext>' is not allowed, as everything after it on the page would " +
+        "show as text. Use '<pre>' instead."
+    ]);
+  });
+
+  it("says where CSS that cannot be read is written, with postcss's reason", () => {
+    const footer = new FilePath(source.join('components'), new FileName('footer.html'));
+    reportSourceProblem(
+      {
+        kind: 'invalidHtml',
+        findings: [
+          { kind: 'unreadableCss', line: 6, reason: 'Missed semicolon', file: footer, setting: 'portal.brand.footer' }
+        ]
+      },
+      source
+    );
+
+    expect(printed()).to.equal(
+      "'components/footer.html', line 6: the CSS in this '<style>' block cannot be read (Missed semicolon). " +
+        'Correct the CSS on this line.'
+    );
+  });
+
+  it('says which address has no leading slash, why that matters, and the two ways to write it', () => {
+    const header = new FilePath(source.join('components'), new FileName('header.html'));
+    reportSourceProblem(
+      {
+        kind: 'invalidHtml',
+        findings: [
+          { kind: 'relativeAddress', line: 9, address: 'pricing.html', file: header, setting: 'portal.brand.header' }
+        ]
+      },
+      source
+    );
+
+    expect(printed()).to.equal(
+      "'components/header.html', line 9: 'pricing.html' has no leading slash, so it would point somewhere else on " +
+        "every page. Start it with '/', or write the full 'https://' address."
+    );
+  });
+
+  // The source lists a file both settings name for each: what it holds is said once, and an empty one for each setting.
+  it('says what a file shown as the header and the footer holds once, and offers to remove either setting', () => {
+    const part = new FilePath(source.join('components'), new FileName('part.html'));
+    const [header, footer] = ['portal.brand.header', 'portal.brand.footer'];
+    reportSourceProblem(
+      {
+        kind: 'invalidHtml',
+        findings: [
+          { kind: 'script', line: 2, file: part, setting: header },
+          { kind: 'script', line: 2, file: part, setting: footer }
+        ]
+      },
+      source
+    );
+    reportSourceProblem(
+      {
+        kind: 'invalidHtml',
+        findings: [
+          { kind: 'empty', file: part, setting: header },
+          { kind: 'empty', file: part, setting: footer }
+        ]
+      },
+      source
+    );
+
+    expect(printed().split('\n')).to.deep.equal([
+      "'components/part.html', line 2: '<script>' is not allowed in a header or footer file. List the script in " +
+        "'portal.scripts' instead.",
+      "'components/part.html' is empty. Give it content, or remove 'portal.brand.header'.",
+      "'components/part.html' is empty. Give it content, or remove 'portal.brand.footer'."
+    ]);
   });
 
   it('names a file spelt in another case on disk, and why that matters', () => {
@@ -552,6 +679,80 @@ describe('reportSourceProblem', () => {
     expect(headings[0]).to.match(/^The front matter of pages in .+ would fail the build:$/);
     expect(headings[1]).to.match(/^The page order in .+ could not be applied:$/);
     expect(printed()).to.contain("  • content/nav.json: 'missing' is not a page or folder in this directory.");
+  });
+});
+
+describe('reportHtmlNotices', () => {
+  const source = new DirectoryPath('project').join('src');
+  const header = new FilePath(source.join('components'), new FileName('header.html'));
+  let warn: sinon.SinonStub;
+
+  beforeEach(() => {
+    warn = sinon.stub(log, 'warn');
+  });
+
+  afterEach(() => {
+    sinon.restore();
+  });
+
+  const printed = () => warn.getCalls().map((call) => stripVTControlCharacters(String(call.args[0])));
+
+  it('says where each <link> left out was, what is missing, and where a web font is explained', () => {
+    reportHtmlNotices(
+      [
+        { kind: 'linkDropped', line: 3, file: header },
+        { kind: 'linkDropped', line: 4, file: header }
+      ],
+      source
+    );
+
+    expect(printed()).to.deep.equal([
+      "'components/header.html', line 3: '<link>' was left out, so what it loads is missing. Put CSS in a '<style>' " +
+        'block in this file. For a web font, see ' +
+        'https://docs.apimatic.io/v4/generate-developer-portals/custom-header-and-footer/#use-a-web-font.',
+      "'components/header.html', line 4: '<link>' was left out, so what it loads is missing. Put CSS in a '<style>' " +
+        'block in this file. For a web font, see ' +
+        'https://docs.apimatic.io/v4/generate-developer-portals/custom-header-and-footer/#use-a-web-font.'
+    ]);
+  });
+
+  it('says where each @import left out was, what is missing, and where a web font is explained', () => {
+    reportHtmlNotices([{ kind: 'importDropped', line: 2, file: header }], source);
+
+    expect(printed()).to.deep.equal([
+      "'components/header.html', line 2: '@import' was left out, so what it loads is missing. Copy the CSS it " +
+        "loads into this '<style>' block. For a web font, see " +
+        'https://docs.apimatic.io/v4/generate-developer-portals/custom-header-and-footer/#use-a-web-font.'
+    ]);
+  });
+
+  it('says which rule on the page was applied to the part, what still works there, and what to write instead', () => {
+    reportHtmlNotices([{ kind: 'pageSelectorReplaced', line: 3, selector: 'html, body', file: header }], source);
+
+    expect(printed()).to.deep.equal([
+      "'components/header.html', line 3: 'html, body' now applies to the whole of this header or footer: its " +
+        "variables, font and colour reach every element in it, and page layout such as 'height' or 'overflow' does " +
+        "nothing. To remove this warning, move what you need to ':host'."
+    ]);
+  });
+
+  // Both settings name it, so the source lists its notices for each.
+  it('says each thing once for a file shown as the header and the footer', () => {
+    reportHtmlNotices(
+      [
+        { kind: 'linkDropped', line: 3, file: header },
+        { kind: 'linkDropped', line: 3, file: header }
+      ],
+      source
+    );
+
+    expect(printed()).to.have.length(1);
+  });
+
+  it('says nothing without a notice', () => {
+    reportHtmlNotices([], source);
+
+    expect(warn.called).to.be.false;
   });
 });
 

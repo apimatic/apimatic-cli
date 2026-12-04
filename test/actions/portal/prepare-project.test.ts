@@ -117,6 +117,41 @@ describe('PreparePortalProjectAction', () => {
       });
     });
 
+    describe('with a header file holding a <link>', () => {
+      let root: string;
+      const project = () => {
+        const copy = fixtureWithConfig(FIXTURE, new DirectoryPath(root), (config) => {
+          config.portal.brand = { ...config.portal.brand, header: 'components/header.html' };
+        });
+        fs.mkdirSync(path.join(root, 'src', 'components'));
+        fs.writeFileSync(
+          path.join(root, 'src', 'components', 'header.html'),
+          '<nav>Acme</nav>\n<link rel="stylesheet" href="https://fonts.example/inter.css">\n'
+        );
+        return copy;
+      };
+
+      beforeEach(() => {
+        root = fs.mkdtempSync(path.join(os.tmpdir(), 'portal-prepare-'));
+      });
+
+      afterEach(() => {
+        fs.rmSync(root, { recursive: true, force: true });
+      });
+
+      it('warns that it was left out, before the artifacts are asked for', async () => {
+        await execute(true, project());
+
+        expect(shared.prompts.htmlNotices.calledOnce).to.be.true;
+        const [notices, sourceDirectory] = shared.prompts.htmlNotices.firstCall.args;
+        expect(notices.map(({ kind, line, file }) => [kind, line, file.relativeTo(sourceDirectory)])).to.deep.equal([
+          ['linkDropped', 2, 'components/header.html']
+        ]);
+        expect(sourceDirectory.isEqual(new DirectoryPath(root).join('src'))).to.be.true;
+        expect(shared.prompts.htmlNotices.calledBefore(shared.artifacts)).to.be.true;
+      });
+    });
+
     describe('with no SDK languages', () => {
       let root: string;
       const project = () =>

@@ -4,6 +4,7 @@ import { FilePath } from '../file/filePath.js';
 import { Endpoint } from './endpoint.js';
 import { SuggestedSite } from './config/site-config.js';
 import { ContentNotices } from './content-notices.js';
+import { HtmlChange, HtmlProblem } from './custom-html.js';
 import { GeneratedPages } from './generated-pages.js';
 import { ParseFailure } from './openapi-document.js';
 import { PortalConfig } from './portal-config.js';
@@ -27,10 +28,34 @@ export type PluginSettings = 'none' | SomePluginSettings;
 /** The plugin settings of a file that holds at least one. */
 export type SomePluginSettings = 'plugin' | 'portal.pluginUrl' | 'both';
 
+/** Why a header or footer file cannot be shown, in the file `setting` names; each kind maps to its own message. */
+export type HtmlFinding = { file: FilePath; setting: string } & (
+  | { kind: 'empty' }
+  // A UTF-16 file, as Notepad's "Unicode" and Windows PowerShell 5's `>` write, is one.
+  | { kind: 'notUtf8' }
+  // `reason` is the message of whatever the file service raised, which nothing here can narrow.
+  | { kind: 'unreadable'; reason: string }
+  | HtmlProblem
+);
+
+/** What the build left out of, or changed in, what a header or footer file shows, which it accepts with a warning. */
+export type HtmlNotice = { file: FilePath } & HtmlChange;
+
+/** The customer's HTML around every page, written to `portal.frame.json`; a test holds the template's `Frame` equal. */
+export interface PortalFrame {
+  /** What the file `brand.header` names holds, or null without one. */
+  header: string | null;
+  /** What the file `brand.footer` names holds, or null without one. */
+  footer: string | null;
+}
+
 /** What `apimatic.json` decides about a portal, which `portal serve` reads again on every edit. */
 export interface PortalSettings {
   config: PortalConfig;
   generatedPages: GeneratedPages;
+  frame: PortalFrame;
+  /** Both files', header first; a file both settings name is listed for each. */
+  htmlNotices: HtmlNotice[];
 }
 
 /** A validated portal source directory, ready to be built. */
@@ -155,4 +180,6 @@ export type PortalSourceProblem =
   // Every file at the top of `folder` that names an API format; the platform builds the folder from one of them.
   | { kind: 'severalSpecsInFolder'; folder: DirectoryPath; files: FilePath[] }
   | { kind: 'noOpenApiSpec'; conversion: SpecConversion }
-  | { kind: 'missingStaticFiles'; files: MissingStaticFile[] };
+  | { kind: 'missingStaticFiles'; files: MissingStaticFile[] }
+  // Every finding in both files, so one run lists all that a build would refuse.
+  | { kind: 'invalidHtml'; findings: HtmlFinding[] };

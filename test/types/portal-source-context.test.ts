@@ -364,6 +364,233 @@ describe('PortalSourceContext', () => {
     });
   });
 
+  describe('the header and footer files', () => {
+    beforeEach(() => write('spec/api.json', OPENAPI));
+
+    it('are read whole, as written', async () => {
+      const header = '<style>a { color: red; }</style>\n<nav><a href="/">Acme</a></nav>\n';
+      const footer = '<p>(c) Acme</p>\n';
+      writeConfig({ brand: { header: '.\\components\\header.html', footer: 'components/footer.html' } });
+      write('components/header.html', header);
+      write('components/footer.html', footer);
+
+      expect((await resolve())._unsafeUnwrap().frame).to.deep.equal({ header, footer });
+    });
+
+    it('are none when the block names none, and one is there without the other', async () => {
+      write('components/part.html', '<p>Acme</p>');
+
+      writeConfig({});
+      expect((await resolve())._unsafeUnwrap().frame).to.deep.equal({ header: null, footer: null });
+      writeConfig({ brand: { footer: 'components/part.html' } });
+      expect((await resolve())._unsafeUnwrap().frame).to.deep.equal({ header: null, footer: '<p>Acme</p>' });
+    });
+
+    // An open `<style>` in the footer would otherwise swallow the page's scripts after it.
+    it('are shown with every tag left open closed', async () => {
+      writeConfig({ brand: { header: 'components/header.html', footer: 'components/footer.html' } });
+      write('components/header.html', '<nav><ul><li>Guides');
+      write('components/footer.html', '<p>Acme</p><style>p { color: red }');
+
+      expect((await resolve())._unsafeUnwrap().frame).to.deep.equal({
+        header: '<nav><ul><li>Guides</li></ul></nav>',
+        footer: '<p>Acme</p><style>p { color: red }</style>'
+      });
+    });
+
+    it('are shown without a <link>, with a notice for each, header first', async () => {
+      writeConfig({ brand: { header: 'components/header.html', footer: 'components/footer.html' } });
+      write(
+        'components/header.html',
+        '<nav>Acme</nav>\n<link rel="stylesheet" href="https://fonts.example/inter.css">'
+      );
+      write('components/footer.html', '<link rel="stylesheet" href="/site.css"><p>(c) Acme</p>');
+
+      const settings = (await resolve())._unsafeUnwrap();
+
+      expect(settings.frame).to.deep.equal({ header: '<nav>Acme</nav>\n', footer: '<p>(c) Acme</p>' });
+      expect(
+        settings.htmlNotices.map(({ kind, line, file }) => [kind, line, file.relativeTo(new DirectoryPath(root))])
+      ).to.deep.equal([
+        ['linkDropped', 2, 'components/header.html'],
+        ['linkDropped', 1, 'components/footer.html']
+      ]);
+    });
+
+    it('have a link into the portal put under the path site.url names', async () => {
+      writeConfig({
+        site: { url: 'https://example.com/docs' },
+        brand: { header: 'components/header.html', footer: 'components/footer.html' }
+      });
+      write('components/header.html', '<a href="/guides/intro">Intro</a>');
+      write('components/footer.html', '<form action="/search"></form>');
+
+      expect((await resolve())._unsafeUnwrap().frame).to.deep.equal({
+        header: '<a href="/docs/guides/intro">Intro</a>',
+        footer: '<form action="/docs/search"></form>'
+      });
+    });
+
+    it('have no notice when nothing was left out of them', async () => {
+      writeConfig({ brand: { header: 'components/header.html' } });
+      write('components/header.html', '<nav>Acme</nav>');
+
+      expect((await resolve())._unsafeUnwrap().htmlNotices).to.be.empty;
+    });
+
+    it('may be one file, which is then shown in both places', async () => {
+      writeConfig({ brand: { header: 'components/part.html', footer: 'components/part.html' } });
+      write('components/part.html', '<p>Acme</p>');
+
+      expect((await resolve())._unsafeUnwrap().frame).to.deep.equal({ header: '<p>Acme</p>', footer: '<p>Acme</p>' });
+    });
+
+    // A mark left in would be a character before the first tag, which the page lays out as a line of text.
+    it('are read past a byte-order mark', async () => {
+      writeConfig({ brand: { header: 'components/header.html', footer: 'components/footer.html' } });
+      write('components/header.html', '\uFEFF<nav>Acme</nav>');
+      write('components/footer.html', '\uFEFF<p>Acme</p>');
+
+      expect((await resolve())._unsafeUnwrap().frame).to.deep.equal({
+        header: '<nav>Acme</nav>',
+        footer: '<p>Acme</p>'
+      });
+    });
+
+    it('are reported by their settings when they are not on disk, after the static files that are not', async () => {
+      writeConfig({
+        brand: { logo: 'static/logo.svg', header: 'components/header.html', footer: 'components/footer.html' }
+      });
+
+      expect(missingFiles(await resolve())).to.deep.equal([
+        ['portal.brand.logo', 'static/logo.svg', null],
+        ['portal.brand.header', 'components/header.html', null],
+        ['portal.brand.footer', 'components/footer.html', null]
+      ]);
+    });
+
+    it('are reported once when both settings name one file that is not on disk', async () => {
+      writeConfig({ brand: { header: 'components/part.html', footer: 'components/part.html' } });
+
+      expect(missingFiles(await resolve())).to.deep.equal([['portal.brand.header', 'components/part.html', null]]);
+    });
+
+    it('are reported with their spelling on disk when only the case differs', async () => {
+      writeConfig({ brand: { header: 'components/header.html', footer: 'components/footer.html' } });
+      write('Components/Header.html', '<nav>Acme</nav>');
+      write('Components/footer.html', '<p>Acme</p>');
+
+      expect(missingFiles(await resolve())).to.deep.equal([
+        ['portal.brand.header', 'components/header.html', 'Components/Header.html'],
+        ['portal.brand.footer', 'components/footer.html', 'Components/footer.html']
+      ]);
+    });
+
+    describe('that cannot be shown', () => {
+      const BOTH = { header: 'components/header.html', footer: 'components/footer.html' };
+
+      afterEach(() => sinon.restore());
+
+      /** Each finding that refused the source: its kind, the setting that names the file, and the file. */
+      const findings = (result: Result<unknown, PortalSourceProblem>): [string, string, string][] => {
+        const problem = result._unsafeUnwrapErr();
+        if (problem.kind !== 'invalidHtml') {
+          throw new Error(`expected header or footer findings, got ${JSON.stringify(problem)}`);
+        }
+        return problem.findings.map(({ kind, setting, file }) => [
+          kind,
+          setting,
+          file.relativeTo(new DirectoryPath(root))
+        ]);
+      };
+
+      const writeBytes = (relative: string, bytes: Buffer) => {
+        fs.mkdirSync(path.dirname(path.join(root, relative)), { recursive: true });
+        fs.writeFileSync(path.join(root, relative), bytes);
+      };
+
+      it('refuses a file that is empty, or holds only white space and a byte-order mark', async () => {
+        writeConfig({ brand: BOTH });
+        write('components/header.html', '');
+        write('components/footer.html', `${String.fromCharCode(0xfeff)} \n\t\n`);
+
+        expect(findings(await resolve())).to.deep.equal([
+          ['empty', 'portal.brand.header', 'components/header.html'],
+          ['empty', 'portal.brand.footer', 'components/footer.html']
+        ]);
+      });
+
+      it('refuses one and keeps nothing of the other, which is fine on its own', async () => {
+        writeConfig({ brand: BOTH });
+        write('components/header.html', '<nav>Acme</nav>');
+        write('components/footer.html', ' ');
+
+        expect(findings(await resolve())).to.deep.equal([['empty', 'portal.brand.footer', 'components/footer.html']]);
+      });
+
+      // Notepad's "Unicode" and Windows PowerShell 5's `>` write UTF-16, which every page would show garbled.
+      it('refuses a file saved as UTF-16, with its mark or without, and one with a byte that is not UTF-8', async () => {
+        writeConfig({ brand: BOTH });
+        writeBytes(
+          'components/header.html',
+          Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('<nav>Acme</nav>', 'utf16le')])
+        );
+        writeBytes('components/footer.html', Buffer.from('<p>Acme</p>', 'utf16le'));
+
+        expect(findings(await resolve())).to.deep.equal([
+          ['notUtf8', 'portal.brand.header', 'components/header.html'],
+          ['notUtf8', 'portal.brand.footer', 'components/footer.html']
+        ]);
+
+        writeConfig({ brand: { header: BOTH.header } });
+        writeBytes(
+          'components/header.html',
+          Buffer.from([0x3c, 0x70, 0x3e, 0x43, 0x61, 0x66, 0xe9, 0x3c, 0x2f, 0x70, 0x3e])
+        );
+        expect(findings(await resolve())).to.deep.equal([['notUtf8', 'portal.brand.header', 'components/header.html']]);
+      });
+
+      // A dangling link, or a file another program holds open, is listed and then cannot be opened.
+      it('reports a file it lists and cannot open, rather than throwing', async () => {
+        writeConfig({ brand: BOTH });
+        write('components/header.html', '<nav>Acme</nav>');
+        write('components/footer.html', '<p>Acme</p>');
+        const read = FileService.prototype.getContents;
+        sinon.stub(FileService.prototype, 'getContents').callsFake(function (this: FileService, file: FilePath) {
+          return file.name().toString() === 'footer.html'
+            ? Promise.reject(new Error("EBUSY: resource busy or locked, open 'footer.html'"))
+            : read.call(this, file);
+        });
+
+        const result = await resolve();
+
+        expect(findings(result)).to.deep.equal([['unreadable', 'portal.brand.footer', 'components/footer.html']]);
+        const problem = result._unsafeUnwrapErr();
+        expect(problem.kind === 'invalidHtml' ? problem.findings[0] : null).to.deep.include({
+          reason: "EBUSY: resource busy or locked, open 'footer.html'"
+        });
+      });
+
+      it('lists what both files hold that a build refuses, each with its line', async () => {
+        writeConfig({ brand: BOTH });
+        write('components/header.html', '<nav>\n<script>menu()</script>\n</nav>');
+        write('components/footer.html', '<body>\n<p onclick="top()">(c) Acme</p>');
+
+        const result = await resolve();
+
+        expect(findings(result)).to.deep.equal([
+          ['script', 'portal.brand.header', 'components/header.html'],
+          ['pageTag', 'portal.brand.footer', 'components/footer.html'],
+          ['eventAttribute', 'portal.brand.footer', 'components/footer.html']
+        ]);
+        const problem = result._unsafeUnwrapErr();
+        const lines =
+          problem.kind === 'invalidHtml' ? problem.findings.map((found) => ('line' in found ? found.line : 0)) : [];
+        expect(lines).to.deep.equal([2, 1, 2]);
+      });
+    });
+  });
+
   // What `portal serve` runs on each save of `apimatic.json`.
   describe('resolveSettings', () => {
     const context = () => new PortalSourceContext(new DirectoryPath(root));
@@ -466,6 +693,21 @@ describe('PortalSourceContext', () => {
           ['portal.scripts[0].src', 'static/js/counter.js', null]
         ]);
       }
+    });
+
+    it('reads the header file again, and reports it once it is gone', async () => {
+      writeConfig({ site: { name: 'Calc' }, brand: { header: 'components/header.html' } });
+      write('components/header.html', '<nav>Acme</nav>');
+      (await resolve())._unsafeUnwrap();
+
+      write('components/header.html', '<nav>Acme Inc.</nav>');
+      const reloaded = (await context().resolveSettings(null, { analytics: false }))._unsafeUnwrap();
+      fs.rmSync(path.join(root, 'components/header.html'));
+
+      expect(reloaded.frame).to.deep.equal({ header: '<nav>Acme Inc.</nav>', footer: null });
+      expect(missingFiles(await context().resolveSettings(null, { analytics: true }))).to.deep.equal([
+        ['portal.brand.header', 'components/header.html', null]
+      ]);
     });
 
     it('reports a file removed while the preview runs', async () => {

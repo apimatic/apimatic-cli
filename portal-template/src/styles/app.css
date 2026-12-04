@@ -17,6 +17,18 @@
     'Courier New', monospace;
 }
 
+/* The names a header or footer file may use, promised to customers; set on the root, they follow the colour mode. */
+:root {
+  --portal-background: var(--color-fd-background);
+  --portal-foreground: var(--color-fd-foreground);
+  --portal-muted-foreground: var(--color-fd-muted-foreground);
+  --portal-border: var(--color-fd-border);
+  --portal-surface: var(--color-fd-card);
+  --portal-primary: var(--color-fd-primary);
+  --portal-primary-foreground: var(--color-fd-primary-foreground);
+  --portal-font: var(--font-sans);
+}
+
 /* Named, not detected: detection reads node_modules too wherever git ignores the temp directory. */
 @source '../';
 @source '../../content';
@@ -30,4 +42,33 @@ html {
 html > body[data-scroll-locked] {
   margin-right: 0px !important;
   --removed-body-scroll-bar-size: 0px !important;
+}
+
+/* A part wider than the screen is cut at its edge, not made to scroll every page sideways; a menu that opens down still shows. */
+#portal-header,
+#portal-footer {
+  overflow-x: clip;
+  /* A layer of its own, whatever its menus' z-index: over the bars and sidebar (10 to 25), under the dialogs (40 up). */
+  position: relative;
+  z-index: 30;
+}
+
+/* The docs bar is drawn over the sidebar, which rises by the footer's height at the end of a page. */
+#nd-subnav {
+  z-index: 25;
+}
+
+/* The 404 page's bar (40 in Fumadocs) goes under a header's menu. */
+#nd-nav {
+  z-index: 20;
+}
+
+/* The 404 page has nothing between the header and the footer until its scripts have run. */
+#portal-footer {
+  margin-top: auto;
+}
+
+/* A jump to the page's content stops below the sticky bars, which would otherwise cover its title. */
+#nd-page {
+  scroll-margin-top: var(--fd-docs-row-3, 3.5rem);
 }

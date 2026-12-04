@@ -5,6 +5,7 @@ import { AiConfig } from './config/ai-config.js';
 import { AnalyticsConfig, PortalAnalytics } from './config/analytics-config.js';
 import { BrandConfig, ColorMode } from './config/brand-config.js';
 import { allOf, httpsAddress, optional, unknownKeys } from './config/fields.js';
+import { HtmlFile } from './config/html-file.js';
 import { Link } from './config/link.js';
 import { NavigationConfig } from './config/navigation-config.js';
 import { PortalScript, Script } from './config/script.js';
@@ -36,6 +37,8 @@ export interface PortalIdentity {
   favicon: { url: string; type: string | null } | null;
   colorMode: ColorMode;
   links: PortalLink[];
+  /** Whether the portal's bar shows the logo and the site name. */
+  showLogoAndName: boolean;
   /** Whether each page offers to open itself in an external AI assistant. */
   pageActions: boolean;
   analytics: PortalAnalytics;
@@ -49,6 +52,9 @@ const BLOCK = 'portal';
 const NAMESPACES = ['site', 'brand', 'navigation', 'ai', 'analytics', 'seo'];
 
 const SCRIPTS = 'scripts';
+
+/** Where a script for the portal is listed, which messages point to. */
+export const SCRIPTS_SETTING = `${BLOCK}.${SCRIPTS}`;
 
 /** The one setting outside the namespaces, named as the portal artifacts endpoint reads it. */
 const PLUGIN_URL = 'pluginUrl';
@@ -103,7 +109,7 @@ export class PortalConfig {
         AiConfig.parse(block.ai, `${BLOCK}.ai`),
         AnalyticsConfig.parse(block.analytics, `${BLOCK}.analytics`),
         SeoConfig.parse(block.seo, `${BLOCK}.seo`),
-        Script.parseList(block.scripts, `${BLOCK}.${SCRIPTS}`),
+        Script.parseList(block.scripts, SCRIPTS_SETTING),
         optional(block.pluginUrl, (value) => httpsAddress(value, `${BLOCK}.${PLUGIN_URL}`, PLUGIN_URL_EXAMPLE))
       ])
     ).map((settings) => new PortalConfig(...settings));
@@ -131,6 +137,11 @@ export class PortalConfig {
     return [...this.brand.files(), ...this.scripts.flatMap((script) => script.staticFiles())];
   }
 
+  /** Every file the block names, each of which a build needs on disk. */
+  public namedFiles(): (StaticAsset | HtmlFile)[] {
+    return [...this.staticFiles(), ...this.brand.htmlFiles()];
+  }
+
   /** `portal generate` and `portal serve` warn when this is true: the customer has a GA4 stream setting to turn off. */
   public usesGoogleAnalytics(): boolean {
     return this.analytics.usesGoogleAnalytics();
@@ -148,6 +159,7 @@ export class PortalConfig {
       favicon: favicon === null ? null : { url: favicon.portalPath(), type: favicon.imageType() },
       colorMode: this.brand.mode(),
       links: this.navigation.headerLinks().map(portalLink),
+      showLogoAndName: this.navigation.showsLogoAndName(),
       pageActions: this.ai.offersPageActions(),
       analytics: this.analytics.identity(),
       seo: this.seo.identity(),

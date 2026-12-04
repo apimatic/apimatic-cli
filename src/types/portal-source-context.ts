@@ -3,6 +3,7 @@ import { err, ok, Result } from 'neverthrow';
 import { FileService } from '../infrastructure/file-service.js';
 import { errorMessage } from '../utils/error-utils.js';
 import { isJsonObject } from '../utils/json-utils.js';
+import { stripByteOrderMark } from '../utils/string-utils.js';
 import { ApimaticConfigContext } from './apimatic-config-context.js';
 import { APIMATIC_CONFIG_FILE_NAME, ApimaticConfigDocument, findingSentences } from './apimatic-config/document.js';
 import { Directory } from './file/directory.js';
@@ -17,8 +18,10 @@ import {
   SPEC_EXTENSIONS,
   STATIC_DIRECTORY_NAME
 } from './project-layout.js';
+import { SiteAddress } from './portal/config/site-address.js';
 import { PLACEHOLDER_SITE, SiteConfig, SuggestedSite } from './portal/config/site-config.js';
 import { AcceptedContent, ContentFile, ContentTree, ReadPage } from './portal/content-tree.js';
+import { CustomHtml } from './portal/custom-html.js';
 import { GeneratedPages, PluginSource } from './portal/generated-pages.js';
 import { OpenApiDocument } from './portal/openapi-document.js';
 import { parsePage } from './portal/page.js';
@@ -27,6 +30,8 @@ import { addLanguagesOrRemove, PortalLanguages } from './portal/portal-languages
 import { NAVIGATION_FILE_NAME, TOKENS } from './portal/portal-navigation.js';
 import {
   ContentProblem,
+  HtmlFinding,
+  HtmlNotice,
   MissingFile,
   MissingImage,
   MissingStaticFile,
@@ -95,6 +100,15 @@ interface OtherFormat {
 interface ReadSpecs {
   specs: PortalSpec[];
   suggested: SuggestedSite;
+}
+
+/** A header or footer file as read: its contents, or what the file service said when it could not open it. */
+type ReadPart = { file: FilePath; setting: string } & ({ contents: string } | { reason: string });
+
+/** A header or footer file the portal can show: the HTML it shows, and what the build left out of it. */
+interface ShownPart {
+  html: string;
+  notices: HtmlNotice[];
 }
 
 /** The folders `APIMATIC-META.json` merges, in the order the platform merges them. */
@@ -316,13 +330,60 @@ export class PortalSourceContext {
     }
     // The block checks the shape of each path, not that the file is there -- and a missing
     // logo renders as a broken image on every page of a build that otherwise reports success.
-    const missingFiles = await this.missingStaticFiles(settings.value.config);
+    const { config, generatedPages } = settings.value;
+    const missingFiles = await this.missingStaticFiles(config);
     if (missingFiles.length > 0) {
       return err({ kind: 'missingStaticFiles', files: missingFiles });
     }
-    return ok(
-      build.analytics ? settings.value : { ...settings.value, config: settings.value.config.withoutAnalytics() }
+    const brand = config.brandSettings();
+    // Not swallowed and not thrown: a file listed but not opened, as a dangling link is, is a finding like any other.
+    const read = await Promise.all(
+      [brand.headerFile(), brand.footerFile()].map(async (named): Promise<ReadPart | null> => {
+        if (named === null) {
+          return null;
+        }
+        const part = { file: named.resolveIn(this.sourceDirectory), setting: named.settingPath() };
+        try {
+          return { ...part, contents: await this.fileService.getContents(part.file) };
+        } catch (error) {
+          return { ...part, reason: errorMessage(error) };
+        }
+      })
     );
+    const site = config.siteAddress();
+    const parts = Result.combineWithAllErrors(
+      read.map((part) => (part === null ? ok(null) : PortalSourceContext.partHtml(part, site)))
+    );
+    if (parts.isErr()) {
+      return err({ kind: 'invalidHtml', findings: parts.error.flat() });
+    }
+    const [header, footer] = parts.value;
+    return ok({
+      config: build.analytics ? config : config.withoutAnalytics(),
+      generatedPages,
+      frame: { header: header?.html ?? null, footer: footer?.html ?? null },
+      htmlNotices: [...(header?.notices ?? []), ...(footer?.notices ?? [])]
+    });
+  }
+
+  /** The HTML a part shows and what was changed in it, or every reason it cannot show it. */
+  private static partHtml(part: ReadPart, site: SiteAddress | null): Result<ShownPart, HtmlFinding[]> {
+    const { file, setting } = part;
+    if ('reason' in part) {
+      return err([{ kind: 'unreadable', file, setting, reason: part.reason }]);
+    }
+    // Left in, the mark a Windows editor writes is a character before the part's first tag.
+    const html = stripByteOrderMark(part.contents);
+    // Bytes that are not UTF-8 are read as replacement characters, and UTF-16's zero bytes as NULs.
+    if (html.includes('\uFFFD') || html.includes('\u0000')) {
+      return err([{ kind: 'notUtf8', file, setting }]);
+    }
+    if (html.trim() === '') {
+      return err([{ kind: 'empty', file, setting }]);
+    }
+    return CustomHtml.parse(html, site)
+      .map((custom) => ({ html: custom.toString(), notices: custom.changes().map((change) => ({ ...change, file })) }))
+      .mapErr((problems) => problems.map((problem) => ({ ...problem, file, setting })));
   }
 
   private async readConfigDocument(): Promise<Result<ApimaticConfigDocument, PortalSourceProblem>> {
@@ -346,7 +407,7 @@ export class PortalSourceContext {
   private static parseSettings(
     document: ApimaticConfigDocument,
     suggested: SuggestedSite | null
-  ): Result<PortalSettings, PortalSourceProblem> {
+  ): Result<Pick<PortalSettings, 'config' | 'generatedPages'>, PortalSourceProblem> {
     const block = document.portal();
     const config = PortalConfig.fromBlock(block, suggested);
     const languages = PortalLanguages.fromBlock(document.languages(), document.findingsFor('languages'));
@@ -397,10 +458,10 @@ export class PortalSourceContext {
 
   private async missingStaticFiles(config: PortalConfig): Promise<MissingStaticFile[]> {
     const missing: MissingStaticFile[] = [];
-    for (const asset of config.staticFiles()) {
-      const missingFile = await this.missingFile(asset.resolveIn(this.sourceDirectory));
+    for (const named of config.namedFiles()) {
+      const missingFile = await this.missingFile(named.resolveIn(this.sourceDirectory));
       if (missingFile !== null) {
-        missing.push({ setting: asset.settingPath(), ...missingFile });
+        missing.push({ setting: named.settingPath(), ...missingFile });
       }
     }
     return missing;

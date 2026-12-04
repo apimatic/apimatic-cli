@@ -60,6 +60,14 @@ export interface PortalScript {
   src: string;
 }
 
+/** The customer's own HTML shown around every page, as the CLI writes it to `portal.frame.json`. */
+export interface Frame {
+  /** What the file `brand.header` names holds, or null without one. */
+  header: string | null;
+  /** What the file `brand.footer` names holds, or null without one. */
+  footer: string | null;
+}
+
 export interface Portal {
   name: string;
   description: string | null;
@@ -69,6 +77,8 @@ export interface Portal {
   favicon: PortalFavicon | null;
   colorMode: PortalColorMode;
   links: PortalLink[];
+  /** Whether the portal's bar shows the logo and the site name. */
+  showLogoAndName: boolean;
   /** Whether each page offers to open itself in an external AI assistant. */
   pageActions: boolean;
   analytics: PortalAnalytics;

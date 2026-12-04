@@ -20,7 +20,9 @@ export function baseOptions(): BaseLayoutProps {
       external: link.external
     })),
     // A portal fixed to one mode has nothing to switch to.
-    themeSwitch: { enabled: portal.colorMode === 'both' }
+    themeSwitch: { enabled: portal.colorMode === 'both' },
+    // Without a title Fumadocs still draws an empty link to the home page, a tab stop with no name, so the slot is emptied.
+    ...(portal.showLogoAndName ? {} : { slots: { navTitle: () => null } })
   };
 }
 

@@ -3,9 +3,12 @@ import { APIMATIC_CONFIG_FILE_NAME } from '../../types/apimatic-config/document.
 import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { listedInProse } from '../../utils/string-utils.js';
 import { ContentNotices, NoTabsListed } from '../../types/portal/content-notices.js';
+import { SCRIPTS_SETTING } from '../../types/portal/portal-config.js';
 import { API_REFERENCE_TOKEN, NAVIGATION_FILE_NAME, TabEntry } from '../../types/portal/portal-navigation.js';
 import {
   ContentProblem,
+  HtmlFinding,
+  HtmlNotice,
   MissingFile,
   MissingImage,
   PortalSourceProblem,
@@ -28,6 +31,7 @@ import {
   STATIC_DIRECTORY_NAME
 } from '../../types/project-layout.js';
 import { format as f } from '../format.js';
+import { WEB_FONT_RECIPE_URL } from './links.js';
 
 const TITLE_EXAMPLE = ['---', 'title: Getting started', '---'].join('\n');
 
@@ -115,6 +119,81 @@ function unreadableBecause(reason: UnreadableSpecReason): string {
       return reason.message;
   }
 }
+
+function htmlFindingSentence(finding: HtmlFinding, sourceDirectory: DirectoryPath): string {
+  const file = relative(finding.file, sourceDirectory);
+  switch (finding.kind) {
+    case 'empty':
+      return `${file} is empty. Give it content, or remove ${f.var(finding.setting)}.`;
+    case 'notUtf8':
+      return (
+        `${file} is not UTF-8 text, so every page would show it garbled. Save it as UTF-8: Notepad's "Unicode" and ` +
+        `the ${f.var('>')} of Windows PowerShell 5 write UTF-16.`
+      );
+    case 'unreadable':
+      return `${file}, named by ${f.var(finding.setting)}, could not be read: ${finding.reason}.`;
+    case 'script':
+      return (
+        `${file}, line ${finding.line}: ${f.var('<script>')} is not allowed in a header or footer file. List the ` +
+        `script in ${f.var(SCRIPTS_SETTING)} instead.`
+      );
+    case 'eventAttribute':
+      return (
+        `${file}, line ${finding.line}: the ${f.var(finding.attribute)} attribute is not allowed. Attach the ` +
+        `behaviour from a script in ${f.var(SCRIPTS_SETTING)}.`
+      );
+    case 'javascriptAddress':
+      return (
+        `${file}, line ${finding.line}: ${f.var(finding.attribute)} holds a ${f.var('javascript:')} address, which ` +
+        `is not allowed. Attach the behaviour from a script in ${f.var(SCRIPTS_SETTING)}.`
+      );
+    case 'pageTag':
+      return (
+        `${file}, line ${finding.line}: ${f.var(`<${finding.tag}>`)} is not allowed, as the file is a piece of a ` +
+        `page, not a whole page. Remove the tag.`
+      );
+    case 'plaintext':
+      return (
+        `${file}, line ${finding.line}: ${f.var('<plaintext>')} is not allowed, as everything after it on the page ` +
+        `would show as text. Use ${f.var('<pre>')} instead.`
+      );
+    case 'unreadableCss':
+      return (
+        `${file}, line ${finding.line}: the CSS in this ${f.var('<style>')} block cannot be read ` +
+        `(${finding.reason}). Correct the CSS on this line.`
+      );
+    case 'relativeAddress':
+      return (
+        `${file}, line ${finding.line}: ${f.var(finding.address)} has no leading slash, so it would point somewhere ` +
+        `else on every page. Start it with ${f.var('/')}, or write the full ${f.var('https://')} address.`
+      );
+  }
+}
+
+function htmlNoticeSentence(notice: HtmlNotice, sourceDirectory: DirectoryPath): string {
+  const file = relative(notice.file, sourceDirectory);
+  switch (notice.kind) {
+    case 'linkDropped':
+      return (
+        `${file}, line ${notice.line}: ${f.var('<link>')} was left out, so what it loads is missing. Put CSS in a ` +
+        `${f.var('<style>')} block in this file. For a web font, see ${f.link(WEB_FONT_RECIPE_URL)}.`
+      );
+    case 'importDropped':
+      return (
+        `${file}, line ${notice.line}: ${f.var('@import')} was left out, so what it loads is missing. Copy the CSS ` +
+        `it loads into this ${f.var('<style>')} block. For a web font, see ${f.link(WEB_FONT_RECIPE_URL)}.`
+      );
+    case 'pageSelectorReplaced':
+      return (
+        `${file}, line ${notice.line}: ${f.var(notice.selector)} now applies to the whole of this header or footer: ` +
+        `its variables, font and colour reach every element in it, and page layout such as ${f.var('height')} or ` +
+        `${f.var('overflow')} does nothing. To remove this warning, move what you need to ${f.var(':host')}.`
+      );
+  }
+}
+
+/** One line for each sentence: a file both settings name is listed for each, and says the same thing twice. */
+const onceEach = (sentences: string[]): string[] => [...new Set(sentences)];
 
 const folderNames = (folders: DirectoryPath[], sourceDirectory: DirectoryPath): string =>
   listedInProse(folders.map((folder) => f.var(folder.relativeTo(sourceDirectory))));
@@ -220,6 +299,14 @@ export function reportSourceProblem(problem: PortalSourceProblem, sourceDirector
           : 'Add each file there, or remove the setting that names it.'
       );
       reportSpellings(problem.files);
+      return;
+    }
+    case 'invalidHtml': {
+      for (const sentence of onceEach(
+        problem.findings.map((finding) => htmlFindingSentence(finding, sourceDirectory))
+      )) {
+        log.error(sentence);
+      }
       return;
     }
     case 'emptySpecDirectory': {
@@ -381,6 +468,12 @@ function reportSharedAddresses(addresses: SharedAddress[], sourceDirectory: Dire
       '(group)'
     )} folder is served as if the folder were not there, and an ${f.var('index')} page at its folder's address.`
   );
+}
+
+export function reportHtmlNotices(notices: HtmlNotice[], sourceDirectory: DirectoryPath): void {
+  for (const sentence of onceEach(notices.map((notice) => htmlNoticeSentence(notice, sourceDirectory)))) {
+    log.warn(sentence);
+  }
 }
 
 export function reportShadowedFiles(shadowed: FileName[]): void {
