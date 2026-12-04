@@ -1,4 +1,4 @@
-import { createRootRoute, HeadContent, Outlet, Scripts, useRouter } from '@tanstack/react-router';
+import { createRootRoute, HeadContent, Outlet, Scripts, useMatch, useRouter } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { useEffect } from 'react';
 import { staticFunctionMiddleware } from '@tanstack/start-static-server-functions';
@@ -59,6 +59,8 @@ export const Route = createRootRoute({
 
 function RootComponent() {
   const router = useRouter();
+  // The page a sign-in returns to only sends the reader back where they were, so it carries neither part.
+  const framed = useMatch({ from: '/oauth/callback', shouldThrow: false }) === undefined;
   useEffect(() => {
     // A prerendered page mounts idle with no `onRendered` to come; `portal serve` mounts pending, and one follows.
     if (router.state.status === 'idle') analytics.reportPageView();
@@ -71,9 +73,9 @@ function RootComponent() {
       </head>
       <body className="flex flex-col min-h-screen">
         <RootProvider search={{ SearchDialog }} theme={theme}>
-          {frame.header === null ? null : <ShadowHtml id="portal-header" html={frame.header} />}
+          {framed && frame.header !== null ? <ShadowHtml id="portal-header" html={frame.header} /> : null}
           <Outlet />
-          {frame.footer === null ? null : <ShadowHtml id="portal-footer" html={frame.footer} />}
+          {framed && frame.footer !== null ? <ShadowHtml id="portal-footer" html={frame.footer} /> : null}
         </RootProvider>
         <Scripts />
       </body>
