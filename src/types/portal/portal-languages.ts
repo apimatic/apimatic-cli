@@ -1,6 +1,6 @@
 import { err, ok, Result } from 'neverthrow';
 import { ConfigFinding, findingSentences } from '../apimatic-config/document.js';
-import { addLanguagesOrRemove, namesNone } from '../apimatic-config/languages-block.js';
+import { LANGUAGES_EXAMPLE, namesNone } from '../apimatic-config/languages-block.js';
 import { Language, PORTAL_LANGUAGES } from '../sdk/generate.js';
 import { quotedList } from './config/fields.js';
 import { PortalSdk } from './portal-sdk.js';
@@ -8,6 +8,10 @@ import { PortalSdk } from './portal-sdk.js';
 const KNOWN_LANGUAGES: readonly string[] = Object.values(Language);
 
 const SUPPORTED_LANGUAGES: readonly string[] = PORTAL_LANGUAGES;
+
+/** The two ways past a refusal for want of SDK languages: name one, or remove what wants them. */
+export const addLanguagesOrRemove = (removed: string): string =>
+  `Add one, for example ${LANGUAGES_EXAMPLE}, or remove ${removed} to build a portal without SDKs.`;
 
 const NAMES_NONE = `'languages' names no SDK language. ${addLanguagesOrRemove("'languages'")}`;
 

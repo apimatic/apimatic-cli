@@ -5,7 +5,6 @@ import { errorMessage } from '../utils/error-utils.js';
 import { isJsonObject } from '../utils/json-utils.js';
 import { ApimaticConfigContext } from './apimatic-config-context.js';
 import { APIMATIC_CONFIG_FILE_NAME, ApimaticConfigDocument, findingSentences } from './apimatic-config/document.js';
-import { addLanguagesOrRemove } from './apimatic-config/languages-block.js';
 import { Directory } from './file/directory.js';
 import { DirectoryPath } from './file/directoryPath.js';
 import { FileName } from './file/fileName.js';
@@ -24,7 +23,7 @@ import { GeneratedPages, PluginSource } from './portal/generated-pages.js';
 import { OpenApiDocument } from './portal/openapi-document.js';
 import { parsePage } from './portal/page.js';
 import { PortalConfig } from './portal/portal-config.js';
-import { PortalLanguages } from './portal/portal-languages.js';
+import { addLanguagesOrRemove, PortalLanguages } from './portal/portal-languages.js';
 import { NAVIGATION_FILE_NAME, TOKENS } from './portal/portal-navigation.js';
 import {
   ContentProblem,
