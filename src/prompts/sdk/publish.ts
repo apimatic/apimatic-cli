@@ -132,6 +132,6 @@ export function formatPublishingDetails({
     .join(' + ');
 
   const level = stability ? `\n  Stability: ${stability}` : '';
-  const tests = includeTests && LANGUAGES_WITH_TESTS.includes(language) ? '\n  Tests:     included' : '';
+  const tests = includeTests && LANGUAGES_WITH_TESTS.includes(language) ? '\n  Tests:     generated with the SDK' : '';
   return `\n\n  Profile:   ${profile}\n  Language:  ${language}\n  Version:   ${version}\n  Targets:   ${targets}${level}${tests}`;
 }

@@ -33,13 +33,13 @@ describe('formatPublishingDetails', () => {
     expect(output).to.contain('Targets:   Source Code + Package');
   });
 
-  it('names the tests project when it is included', () => {
+  it('names the tests project when it is generated', () => {
     const output = details([PublishType.PackagePublishing], { includeTests: true });
 
-    expect(output).to.contain('Tests:     included');
+    expect(output).to.contain('Tests:     generated with the SDK');
   });
 
-  it('says nothing about tests when they are not included', () => {
+  it('says nothing about tests when they are not generated', () => {
     const output = details([PublishType.PackagePublishing]);
 
     expect(output).to.not.contain('Tests:');

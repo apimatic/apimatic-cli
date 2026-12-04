@@ -182,7 +182,7 @@ export class SdkPublishInteractivePrompts {
 
   public async includeTests(): Promise<boolean | undefined> {
     const includeTests = await confirm({
-      message: 'Include the tests project? Without it, tests generated earlier are removed.',
+      message: "Also generate the SDK's tests project? Without it, tests generated earlier are removed.",
       initialValue: false
     });
 

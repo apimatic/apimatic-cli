@@ -97,14 +97,14 @@ describe('SdkPublishInteractiveAction — the tests project', () => {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
-  it('asks a C# run whether to include the tests project, and generates it on yes', async () => {
+  it('asks a C# run whether to generate the tests project, and generates it on yes', async () => {
     includeTests.resolves(true);
 
     expect((await publish(Language.CSHARP)).isSuccess()).to.be.true;
 
     expect(includeTests.calledOnce).to.be.true;
     expect(generateSdk.firstCall.args[3]).to.be.true;
-    expect(publishingSummary.firstCall.args[0]).to.contain('Tests:     included');
+    expect(publishingSummary.firstCall.args[0]).to.contain('Tests:     generated with the SDK');
   });
 
   it('generates the C# SDK alone when the answer is no', async () => {
