@@ -162,6 +162,11 @@ function htmlFindingSentence(finding: HtmlFinding, sourceDirectory: DirectoryPat
         `${file}, line ${finding.line}: the CSS in this ${f.var('<style>')} block cannot be read ` +
         `(${finding.reason}). Correct the CSS on this line.`
       );
+    case 'relativeAddress':
+      return (
+        `${file}, line ${finding.line}: ${f.var(finding.address)} has no leading slash, so it would point somewhere ` +
+        `else on every page. Start it with ${f.var('/')}, or write the full ${f.var('https://')} address.`
+      );
   }
 }
 

@@ -18,6 +18,7 @@ import {
   SPEC_EXTENSIONS,
   STATIC_DIRECTORY_NAME
 } from './project-layout.js';
+import { SiteAddress } from './portal/config/site-address.js';
 import { PLACEHOLDER_SITE, SiteConfig, SuggestedSite } from './portal/config/site-config.js';
 import { AcceptedContent, ContentFile, ContentTree, ReadPage } from './portal/content-tree.js';
 import { CustomHtml } from './portal/custom-html.js';
@@ -349,8 +350,9 @@ export class PortalSourceContext {
         }
       })
     );
+    const site = config.siteAddress();
     const parts = Result.combineWithAllErrors(
-      read.map((part) => (part === null ? ok(null) : PortalSourceContext.partHtml(part)))
+      read.map((part) => (part === null ? ok(null) : PortalSourceContext.partHtml(part, site)))
     );
     if (parts.isErr()) {
       return err({ kind: 'invalidHtml', findings: parts.error.flat() });
@@ -364,8 +366,8 @@ export class PortalSourceContext {
     });
   }
 
-  /** The HTML a part shows and what was left out of it, or every reason it cannot show it. */
-  private static partHtml(part: ReadPart): Result<ShownPart, HtmlFinding[]> {
+  /** The HTML a part shows and what was changed in it, or every reason it cannot show it. */
+  private static partHtml(part: ReadPart, site: SiteAddress | null): Result<ShownPart, HtmlFinding[]> {
     const { file, setting } = part;
     if ('reason' in part) {
       return err([{ kind: 'unreadable', file, setting, reason: part.reason }]);
@@ -379,7 +381,7 @@ export class PortalSourceContext {
     if (html.trim() === '') {
       return err([{ kind: 'empty', file, setting }]);
     }
-    return CustomHtml.parse(html)
+    return CustomHtml.parse(html, site)
       .map((custom) => ({ html: custom.toString(), notices: custom.changes().map((change) => ({ ...change, file })) }))
       .mapErr((problems) => problems.map((problem) => ({ ...problem, file, setting })));
   }

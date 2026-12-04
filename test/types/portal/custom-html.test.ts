@@ -1,14 +1,18 @@
 import { expect } from 'chai';
+import { SiteAddress } from '../../../src/types/portal/config/site-address';
 import { CustomHtml, HtmlProblem } from '../../../src/types/portal/custom-html';
 
 describe('CustomHtml', () => {
+  // A portal with no `site.url`, served at the root of its host.
+  const parse = (contents: string) => CustomHtml.parse(contents, null);
+
   const shown = (contents: string): string => {
-    const parsed = CustomHtml.parse(contents);
+    const parsed = parse(contents);
     expect(parsed.isOk(), `refused: ${contents}`).to.be.true;
     return parsed._unsafeUnwrap().toString();
   };
 
-  const refused = (contents: string): HtmlProblem[] => CustomHtml.parse(contents)._unsafeUnwrapErr();
+  const refused = (contents: string): HtmlProblem[] => parse(contents)._unsafeUnwrapErr();
 
   describe('the HTML it shows', () => {
     it('is the HTML as written, a <style> block and character references included', () => {
@@ -46,7 +50,7 @@ describe('CustomHtml', () => {
 
   describe('what it leaves out', () => {
     it("leaves out every <link>, a font service's and a site stylesheet alike, each with its line", () => {
-      const parsed = CustomHtml.parse(
+      const parsed = parse(
         [
           '<link rel="preconnect" href="https://fonts.googleapis.com">',
           '<link href="https://fonts.googleapis.com/css2?family=Inter&display=swap" rel="stylesheet">',
@@ -69,7 +73,7 @@ describe('CustomHtml', () => {
     });
 
     it('leaves out every @import, in any case, each with its line in the file, and the rest of the block as it was', () => {
-      const parsed = CustomHtml.parse(
+      const parsed = parse(
         [
           '<link rel="stylesheet" href="/css/site.css"><nav class="bar">Acme</nav>',
           '<p>(c)</p><style>@import url(https://fonts.googleapis.com/css2?family=Inter);',
@@ -103,7 +107,7 @@ describe('CustomHtml', () => {
 
     // One that goes on to an element inside works as on the customer's site, so it is not spoken of.
     it('applies the rules on :root, html and body to the mode wrapper, with a notice for each on the page itself', () => {
-      const parsed = CustomHtml.parse(
+      const parsed = parse(
         [
           '<style>',
           ':root { --brand: blue }',
@@ -141,7 +145,7 @@ describe('CustomHtml', () => {
     });
 
     it('names only the selectors on the page itself, of a list that holds others', () => {
-      const parsed = CustomHtml.parse('<style>html, body, div, html body .x, h1 { margin: 0 }</style>')._unsafeUnwrap();
+      const parsed = parse('<style>html, body, div, html body .x, h1 { margin: 0 }</style>')._unsafeUnwrap();
 
       expect(parsed.toString()).to.equal(
         '<style>:host > [data-theme], :host > [data-theme], div, :host > [data-theme] .x, h1 { margin: 0 }</style>'
@@ -153,15 +157,14 @@ describe('CustomHtml', () => {
       const html =
         '<style>.html-card, [data-x="body"], :host, #body, .a\\:html, .x body { color: red }\n' +
         '@keyframes spin { from { opacity: 0 } 50% { opacity: 1 } }</style>';
-      const parsed = CustomHtml.parse(html)._unsafeUnwrap();
+      const parsed = parse(html)._unsafeUnwrap();
 
       expect(parsed.toString()).to.equal(html);
       expect(parsed.changes()).to.be.empty;
     });
 
     it('leaves out nothing from a file without a <link> or an @import', () => {
-      expect(CustomHtml.parse('<style>.bar { color: red }</style><nav>Acme</nav>')._unsafeUnwrap().changes()).to.be
-        .empty;
+      expect(parse('<style>.bar { color: red }</style><nav>Acme</nav>')._unsafeUnwrap().changes()).to.be.empty;
     });
 
     // Fixed first: what is refused is reported alone, and the file is not shown.
@@ -296,6 +299,83 @@ describe('CustomHtml', () => {
       ].join('\n');
 
       expect(shown(html)).to.contain('<a href="/guides/javascript:basics">Guide</a>');
+    });
+
+    // Each would be read from the address of the page it is on.
+    it('refuses a link or a form whose address has neither a scheme nor a leading slash, as a browser reads one', () => {
+      expect(
+        refused(
+          [
+            '<a href="pricing.html">Pricing</a>',
+            '<a href=" ../guides/ ">Guides</a> <a href="./">Here</a>',
+            '<form action="search"><button formaction="send">Send</button></form>',
+            '<a href="www.example.com">Acme</a>',
+            '<svg><a xlink:href="icons/home"><text>Home</text></a></svg>'
+          ].join('\n')
+        )
+      ).to.deep.equal([
+        { kind: 'relativeAddress', line: 1, address: 'pricing.html' },
+        { kind: 'relativeAddress', line: 2, address: '../guides/' },
+        { kind: 'relativeAddress', line: 2, address: './' },
+        { kind: 'relativeAddress', line: 3, address: 'search' },
+        { kind: 'relativeAddress', line: 3, address: 'send' },
+        { kind: 'relativeAddress', line: 4, address: 'www.example.com' },
+        { kind: 'relativeAddress', line: 5, address: 'icons/home' }
+      ]);
+    });
+
+    it('refuses no address that reads the same from every page, nor one of a <link> it leaves out', () => {
+      const html = [
+        '<a href="">Reload</a><a href="#top">Top</a><a href="?tab=sdk">SDK</a>',
+        '<a href="https://example.com/pricing">Pricing</a><a href="//cdn.example.com/x">CDN</a>',
+        '<a href="mailto:hi@example.com">Mail</a><a href="tel:+15550100">Call</a><a href="data:text/plain,x">Data</a>',
+        '<a href="/guides/intro">Intro</a><form action="/search"></form>',
+        '<link rel="stylesheet" href="css/site.css">'
+      ].join('\n');
+
+      expect(parse(html).isOk()).to.be.true;
+    });
+  });
+
+  describe('the links it puts under the path the portal is served at', () => {
+    const under = (site: string, contents: string): string =>
+      CustomHtml.parse(contents, SiteAddress.parse(site, 'portal.site.url')._unsafeUnwrap())._unsafeUnwrap().toString();
+
+    it('puts a link or a form into the portal under the path, in a <template> and an inline SVG as well', () => {
+      expect(
+        under(
+          'https://example.com/docs',
+          [
+            '<a href="/guides/intro">Intro</a><a href="/">Home</a><a href=" /pricing ">Pricing</a>',
+            '<form action="/search"><button formaction="/send">Send</button></form>',
+            '<template><a href="/later">Later</a></template>',
+            '<svg><a xlink:href="/icons"><text>Icons</text></a><a href="/svg2">x</a></svg>'
+          ].join('\n')
+        )
+      ).to.equal(
+        [
+          '<a href="/docs/guides/intro">Intro</a><a href="/docs/">Home</a><a href="/docs/pricing">Pricing</a>',
+          '<form action="/docs/search"><button formaction="/docs/send">Send</button></form>',
+          '<template><a href="/docs/later">Later</a></template>',
+          '<svg><a xlink:href="/docs/icons"><text>Icons</text></a><a href="/docs/svg2">x</a></svg>'
+        ].join('\n')
+      );
+    });
+
+    it('leaves every other address as written', () => {
+      const html =
+        '<a href="">Reload</a><a href="#top">Top</a><a href="?tab=sdk">SDK</a>' +
+        '<a href="https://example.com/pricing">Pricing</a><a href="//cdn.example.com/x">CDN</a>' +
+        '<a href="mailto:hi@example.com">Mail</a><img src="/logo.svg" alt="Acme"><p data-href="/x">x</p>';
+
+      expect(under('https://example.com/docs', html)).to.equal(html);
+    });
+
+    it('leaves a link into a portal at the root of its host as written', () => {
+      const html = '<a href="/guides/intro">Intro</a><form action="/search"></form>';
+
+      expect(under('https://docs.example.com', html)).to.equal(html);
+      expect(shown(html)).to.equal(html);
     });
   });
 });

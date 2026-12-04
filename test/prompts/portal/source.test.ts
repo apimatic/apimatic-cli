@@ -131,6 +131,24 @@ describe('reportSourceProblem', () => {
     );
   });
 
+  it('says which address has no leading slash, why that matters, and the two ways to write it', () => {
+    const header = new FilePath(source.join('components'), new FileName('header.html'));
+    reportSourceProblem(
+      {
+        kind: 'invalidHtml',
+        findings: [
+          { kind: 'relativeAddress', line: 9, address: 'pricing.html', file: header, setting: 'portal.brand.header' }
+        ]
+      },
+      source
+    );
+
+    expect(printed()).to.equal(
+      "'components/header.html', line 9: 'pricing.html' has no leading slash, so it would point somewhere else on " +
+        "every page. Start it with '/', or write the full 'https://' address."
+    );
+  });
+
   // The source lists a file both settings name for each: what it holds is said once, and an empty one for each setting.
   it('says what a file shown as the header and the footer holds once, and offers to remove either setting', () => {
     const part = new FilePath(source.join('components'), new FileName('part.html'));

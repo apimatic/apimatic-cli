@@ -417,6 +417,20 @@ describe('PortalSourceContext', () => {
       ]);
     });
 
+    it('have a link into the portal put under the path site.url names', async () => {
+      writeConfig({
+        site: { url: 'https://example.com/docs' },
+        brand: { header: 'components/header.html', footer: 'components/footer.html' }
+      });
+      write('components/header.html', '<a href="/guides/intro">Intro</a>');
+      write('components/footer.html', '<form action="/search"></form>');
+
+      expect((await resolve())._unsafeUnwrap().frame).to.deep.equal({
+        header: '<a href="/docs/guides/intro">Intro</a>',
+        footer: '<form action="/docs/search"></form>'
+      });
+    });
+
     it('have no notice when nothing was left out of them', async () => {
       writeConfig({ brand: { header: 'components/header.html' } });
       write('components/header.html', '<nav>Acme</nav>');
