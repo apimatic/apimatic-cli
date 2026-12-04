@@ -28,6 +28,7 @@ describe('MockServeAction', () => {
   const optionsWith = (overrides: Partial<MockServeOptions> = {}): MockServeOptions => ({
     project: ProjectContext.in(new DirectoryPath(root)),
     stubs: new DirectoryPath(root),
+    canAsk: false,
     listen: FREE_PORT,
     tokenLifetime: LIFETIME_FROM_STUB,
     verbose: false,
@@ -241,10 +242,17 @@ describe('MockServeAction', () => {
       await announced;
 
       const [, configDir, commandMetadata, authKey] = generateStubs.firstCall.args;
-      expect([configDir, commandMetadata, authKey, generatePrompts.overwriteStubs.called]).to.deep.equal([
+      expect([
+        configDir,
+        commandMetadata,
+        authKey,
+        generatePrompts.overwriteStubs.called,
+        generatePrompts.cannotAskToOverwrite.called
+      ]).to.deep.equal([
         new DirectoryPath(root),
         { commandName: 'mock:serve', shell: 'test' },
         'auth-key',
+        false,
         false
       ]);
       interrupt();

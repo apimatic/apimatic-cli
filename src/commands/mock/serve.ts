@@ -1,6 +1,7 @@
 import { Command, Flags } from '@oclif/core';
 import { DEFAULT_MOCK_PORT, MockServeAction } from '../../actions/mock/serve.js';
 import { listenAt, LOCALHOST } from '../../infrastructure/mock/listen.js';
+import { terminal } from '../../infrastructure/terminal.js';
 import { format, intro, outro } from '../../prompts/format.js';
 import { CommandMetadata } from '../../types/common/command-metadata.js';
 import { DirectoryPath } from '../../types/file/directoryPath.js';
@@ -86,6 +87,7 @@ A stubs directory that holds no stub files is filled first, from the API specifi
     const result = await action.execute({
       project,
       stubs: stubs === undefined ? project.stubsDirectory() : DirectoryPath.fromUserInput(stubs),
+      canAsk: terminal.isInteractive(),
       listen: listen.value,
       tokenLifetime: tokenTtl === undefined ? LIFETIME_FROM_STUB : lifetimeOfSeconds(tokenTtl),
       verbose

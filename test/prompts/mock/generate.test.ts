@@ -108,6 +108,15 @@ describe('MockGeneratePrompts', () => {
       );
     });
 
+    it('says an overwrite it cannot ask about needs a terminal or --force', () => {
+      const lines = written(() => prompts.cannotAskToOverwrite(stubs));
+
+      expect(lines.join(' ')).to.equal(
+        `The destination '${stubs}' is not empty, and this run cannot ask whether to overwrite it. ` +
+          'Rerun in a terminal to be asked, or with --force to overwrite.'
+      );
+    });
+
     it('says an API specification without a stub leaves nothing to serve', () => {
       const lines = written(() => prompts.noStubsGenerated(stubs));
 

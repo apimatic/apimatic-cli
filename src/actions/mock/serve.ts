@@ -14,6 +14,7 @@ export const DEFAULT_MOCK_PORT = 4010;
 export interface MockServeOptions {
   readonly project: ProjectContext;
   readonly stubs: DirectoryPath;
+  readonly canAsk: boolean;
   readonly listen: Listen;
   readonly tokenLifetime: TokenLifetime;
   readonly verbose: boolean;
@@ -32,7 +33,7 @@ export class MockServeAction {
   }
 
   public readonly execute = async (options: MockServeOptions): Promise<ActionResult> => {
-    const { project, stubs, listen, tokenLifetime, verbose } = options;
+    const { project, stubs, canAsk, listen, tokenLifetime, verbose } = options;
 
     // Only where an API specification is: an SDK repository has a `src` of its own, which is no source of stubs.
     if (!(await new StubsContext(stubs).exists()) && (await project.specsExist())) {
@@ -41,7 +42,7 @@ export class MockServeAction {
       const force = false;
       const suggestServe = false;
       const generate = new MockGenerateAction(this.configDir, this.commandMetadata, this.authKey);
-      const generated = await generate.execute(project, stubs, force, suggestServe);
+      const generated = await generate.execute(project, stubs, force, canAsk, suggestServe);
       if (!generated.isSuccess()) {
         return generated;
       }

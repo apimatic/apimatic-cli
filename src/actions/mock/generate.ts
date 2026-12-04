@@ -31,6 +31,7 @@ export class MockGenerateAction {
     project: ProjectContext,
     stubsDirectory: DirectoryPath,
     force: boolean,
+    canAsk: boolean,
     suggestServe: boolean
   ): Promise<ActionResult> => {
     const sourceDirectory = project.sourceDirectory();
@@ -45,9 +46,15 @@ export class MockGenerateAction {
     }
 
     const stubsContext = new StubsContext(stubsDirectory);
-    if (!force && (await stubsContext.exists()) && !(await this.prompts.overwriteStubs(stubsDirectory))) {
-      this.prompts.stubsDirectoryNotEmpty();
-      return ActionResult.cancelled();
+    if (!force && (await stubsContext.exists())) {
+      if (!canAsk) {
+        this.prompts.cannotAskToOverwrite(stubsDirectory);
+        return ActionResult.failed();
+      }
+      if (!(await this.prompts.overwriteStubs(stubsDirectory))) {
+        this.prompts.stubsDirectoryNotEmpty();
+        return ActionResult.cancelled();
+      }
     }
 
     return await withDirPath(async (tempDirectory) => {

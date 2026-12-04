@@ -75,7 +75,7 @@ describe('MockGenerateAction', () => {
       return ok(Readable.from([download]));
     });
 
-  const execute = (force = false, destination = stubsDirectory, suggestServe = true) =>
+  const execute = (force = false, destination = stubsDirectory, suggestServe = true, canAsk = true) =>
     new MockGenerateAction(
       new DirectoryPath(root),
       { commandName: 'mock:generate', shell: 'test' },
@@ -84,6 +84,7 @@ describe('MockGenerateAction', () => {
       ProjectContext.in(new DirectoryPath(projectDirectory)),
       new DirectoryPath(destination),
       force,
+      canAsk,
       suggestServe
     );
 
@@ -155,11 +156,29 @@ describe('MockGenerateAction', () => {
       expect(held()).to.deep.equal(Object.keys(NEW_SET));
     });
 
+    it('is not asked where nobody can answer it: the run fails, naming --force', async () => {
+      const result = await execute(false, stubsDirectory, true, false);
+
+      expect(result.isFailed()).to.be.true;
+      expect(prompts.overwriteStubs.called).to.be.false;
+      expect(prompts.cannotAskToOverwrite.firstCall.args[0].toString()).to.equal(stubsDirectory);
+      expect(generateStubs.called).to.be.false;
+      expect(held()).to.deep.equal(Object.keys(OLD_SET));
+    });
+
     it('is replaced without a question under --force', async () => {
       const result = await execute(true);
 
       expect(result.isSuccess()).to.be.true;
       expect(prompts.overwriteStubs.called).to.be.false;
+    });
+
+    it('is replaced under --force where nobody can answer a question', async () => {
+      const result = await execute(true, stubsDirectory, true, false);
+
+      expect(result.isSuccess()).to.be.true;
+      expect(prompts.cannotAskToOverwrite.called).to.be.false;
+      expect(held()).to.deep.equal(Object.keys(NEW_SET));
     });
 
     it('keeps no file of the last set, so no stub is served twice', async () => {
@@ -177,6 +196,13 @@ describe('MockGenerateAction', () => {
 
       expect(result.isSuccess()).to.be.true;
       expect(prompts.overwriteStubs.called).to.be.false;
+    });
+
+    it('needs nobody to answer for a stubs directory that is not there yet', async () => {
+      const result = await execute(false, stubsDirectory, true, false);
+
+      expect(result.isSuccess()).to.be.true;
+      expect(prompts.cannotAskToOverwrite.called).to.be.false;
     });
 
     it('uploads the src directory of the project', async () => {

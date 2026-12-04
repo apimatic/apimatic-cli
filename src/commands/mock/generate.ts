@@ -1,5 +1,6 @@
 import { Command } from '@oclif/core';
 import { MockGenerateAction } from '../../actions/mock/generate.js';
+import { terminal } from '../../infrastructure/terminal.js';
 import { format, intro, outro } from '../../prompts/format.js';
 import { CommandMetadata } from '../../types/common/command-metadata.js';
 import { DirectoryPath } from '../../types/file/directoryPath.js';
@@ -50,7 +51,13 @@ The stub files are checked as 'mock serve' checks them before any is written, so
     intro('Generate Stubs');
     const action = new MockGenerateAction(this.getConfigDir(), commandMetadata, authKey);
     const suggestServe = true;
-    const result = await action.execute(project, project.stubsDirectory(destination), force, suggestServe);
+    const result = await action.execute(
+      project,
+      project.stubsDirectory(destination),
+      force,
+      terminal.isInteractive(),
+      suggestServe
+    );
     outro(result);
   }
 

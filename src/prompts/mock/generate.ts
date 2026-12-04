@@ -26,6 +26,14 @@ export class MockGeneratePrompts {
     return overwrite;
   }
 
+  /** The overwrite question with no one to answer it. */
+  public cannotAskToOverwrite(directory: DirectoryPath) {
+    log.error(
+      `The destination ${f.path(directory)} is not empty, and this run cannot ask whether to overwrite it. ` +
+        `Rerun in a terminal to be asked, or with ${f.flag('force')} to overwrite.`
+    );
+  }
+
   public stubsDirectoryNotEmpty() {
     log.error('Please enter a different destination folder or remove the existing files and try again.');
   }
