@@ -28,7 +28,7 @@ describe('the variables a header or footer file may use', () => {
   });
 
   it('include every one the starting styles read', () => {
-    const component = fs.readFileSync(path.join(templateRoot, 'components', 'shadow-html.tsx'), 'utf8');
+    const component = fs.readFileSync(path.join(templateRoot, 'lib', 'shadow-content.ts'), 'utf8');
     const names = declared().map((declaration) => declaration.split(':')[0]);
     const read = [...component.matchAll(/var\((--portal-[\w-]+)\)/g)].map(([, name]) => name);
 
