@@ -525,6 +525,54 @@ describe('parseStub', () => {
       'no request could ask for this example'
     ],
     [
+      'an example name outside ASCII',
+      successStub({ extraStub: '"example": "exemple-é"' }),
+      '/0/example',
+      'percent-encode each character outside printable ASCII'
+    ],
+    [
+      'an operation name with a comma',
+      successStub({ operation: 'list, all' }),
+      '/0/operation',
+      'no request could ask for this operation'
+    ],
+    [
+      'an operation name with a semicolon',
+      successStub({ operation: 'a;b' }),
+      '/0/operation',
+      'no request could ask for this operation'
+    ],
+    [
+      'an operation name with a double quote',
+      successStub({ operation: 'q\\"uote' }),
+      '/0/operation',
+      'no request could ask for this operation'
+    ],
+    [
+      "an error stub's operation name with a comma",
+      errorStub({ operation: 'x,y' }),
+      '/0/operation',
+      'no request could ask for this operation'
+    ],
+    [
+      'an operation name outside ASCII',
+      successStub({ operation: 'créerCompte' }),
+      '/0/operation',
+      'percent-encode each character outside printable ASCII'
+    ],
+    [
+      'an operation name with a control character',
+      successStub({ operation: 'a\\tb' }),
+      '/0/operation',
+      'percent-encode each character outside printable ASCII'
+    ],
+    [
+      "an error stub's operation name outside ASCII",
+      errorStub({ operation: 'créer' }),
+      '/0/operation',
+      'percent-encode each character outside printable ASCII'
+    ],
+    [
       'a request header value outside ASCII',
       successStub({ headers: '"X-Who": "Zoë"' }),
       '/0/request/headers/X-Who',

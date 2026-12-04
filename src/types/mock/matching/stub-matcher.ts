@@ -46,12 +46,16 @@ function routeDifferences(route: Route, request: RequestModel): Difference[] {
  * A stub answers only the request that asks for it. An error stub needs its own code asked for; a
  * success stub tolerates its own, so a test can always send the status it expects. Without an
  * example preference every stub answers and file order decides; with one, only the stub of that
- * name does.
+ * name does. With an operation preference only a stub of that operation answers, its name compared
+ * as written.
  */
 function preferenceDifferences(stub: EndpointStub, request: RequestModel): Difference[] {
   const asked = parsePreference(request.header('Prefer'));
   const status = stub.response.status;
   const differences: Difference[] = [];
+  if (asked.operation !== undefined && asked.operation !== stub.operation) {
+    differences.push(new Difference('header', 'Prefer', `operation=${stub.operation}`, `operation=${asked.operation}`));
+  }
   if (stub.kind === 'success' && asked.code !== undefined && asked.code !== status) {
     differences.push(
       new Difference('header', 'Prefer', `no code= preference, or code=${status}`, `code=${asked.code}`)
