@@ -2,13 +2,11 @@ import { PublishingApiService } from '../../../infrastructure/services/publishin
 import { SdkPublishInteractivePrompts } from '../../../prompts/sdk/publish/interactive.js';
 import { CommandMetadata } from '../../../types/common/command-metadata.js';
 import { DirectoryPath } from '../../../types/file/directoryPath.js';
-import { PublishType } from '../../../types/publish-api/publishing-profile-item.js';
 import { PublishingProfile } from '../../../types/publish/publishing-profile.js';
 import { PublishingProfiles } from '../../../types/publish/publishing-profiles.js';
 import { AVAILABLE_LANGUAGES, LANGUAGES_WITH_TESTS, stabilityLevelsFor } from '../../../types/sdk/generate.js';
 import { formatPublishingDetails } from '../../../prompts/sdk/publish.js';
 import { ActionResult } from '../../action-result.js';
-import { RecordPublishedSdkAction } from '../record-published-sdk.js';
 import { SdkPublishAction } from '../publish.js';
 import { ProjectContext } from '../../../types/project-context.js';
 import { ProfileId } from '../../../types/publish/profile-id.js';
@@ -128,12 +126,8 @@ export class SdkPublishInteractiveAction {
       return ActionResult.cancelled();
     }
 
-    if (!publishTypes.includes(PublishType.PackagePublishing)) {
-      this.prompts.sourceCodeOnlyPublishingNotice();
-    }
-
     const publishingProfileId = ProfileId.createFromPublishingProfileItem(publishingProfileItem);
-    const publishResult = await new SdkPublishAction(this.configDir, this.commandMetadata).execute(
+    return await new SdkPublishAction(this.configDir, this.commandMetadata).execute(
       project,
       sdkDirectory,
       language,
@@ -150,13 +144,6 @@ export class SdkPublishInteractiveAction {
       publishingSummary,
       onPublishSdkError
     );
-    if (!publishResult.isSuccess()) {
-      return publishResult.discardValue();
-    }
-
-    await new RecordPublishedSdkAction().execute(project, language, publishingProfile, publishTypes, version);
-
-    return ActionResult.success();
   };
 
   public static workingDirectoryValidator(

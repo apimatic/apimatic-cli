@@ -234,10 +234,4 @@ export class SdkPublishInteractivePrompts {
   public publishingCancelled() {
     log.error('Publishing cancelled.');
   }
-
-  public sourceCodeOnlyPublishingNotice() {
-    log.info(
-      'Version tags will not be created in your Git repository because you have opted to publish Source Code only.'
-    );
-  }
 }

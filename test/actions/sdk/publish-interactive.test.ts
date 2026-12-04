@@ -79,7 +79,7 @@ describe('SdkPublishInteractiveAction — the tests project', () => {
     sinon.stub(prompts, 'selectStability').resolves(Stability.STABLE);
     sinon.stub(prompts, 'inputVersion').resolves(SemVersion.tryCreate('1.0.0')._unsafeUnwrap());
     sinon.stub(prompts, 'confirmPublishing').resolves(true);
-    sinon.stub(prompts, 'sourceCodeOnlyPublishingNotice');
+    sinon.stub(SdkPublishPrompts.prototype, 'sourceCodeOnlyPublishingNotice');
     publishingSummary = sinon.stub(prompts, 'publishingSummary');
     includeTests = sinon.stub(prompts, 'includeTests');
 

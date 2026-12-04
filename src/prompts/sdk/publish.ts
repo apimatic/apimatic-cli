@@ -11,6 +11,7 @@ import { noteWrapped, withSpinner } from '../prompt.js';
 import { format as f } from '../format.js';
 import { PublishingProfile } from '../../types/publish/publishing-profile.js';
 import { DirectoryPath } from '../../types/file/directoryPath.js';
+import { APIMATIC_CONFIG_FILE_NAME } from '../../types/apimatic-config/document.js';
 
 export type PublishingOutcome = 'succeeded' | 'failed' | 'cancelled';
 
@@ -40,6 +41,20 @@ export class SdkPublishPrompts {
         `You can publish it by removing the flag. It will be published for the following:` +
         publishingSummary
     );
+  }
+
+  public sourceCodeOnlyPublishingNotice() {
+    log.info(
+      'Version tags will not be created in your Git repository because you have opted to publish Source Code only.'
+    );
+  }
+
+  /** A publish records itself, and a dry run is the one publish that has nothing to record. */
+  public dryRunPluginConfigNotice() {
+    const message =
+      `Nothing was recorded in ${f.var(APIMATIC_CONFIG_FILE_NAME)} because ${f.flag('dry-run')} does not ` +
+      `publish the SDK. Re-run without ${f.flag('dry-run')} to record it.`;
+    log.info(message);
   }
 
   public publishingRunningNotice(publishingSummary: string): void {
