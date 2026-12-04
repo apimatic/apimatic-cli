@@ -432,7 +432,9 @@ Phase 9:
   `mock generate` uploads the whole of `src`, and an SDK repository has a `src` of its own, so the
   weaker check would upload an SDK's source when its test harness finds no stubs. Without a
   specification nothing changes: a directory that is not there is the stub problem it was, and an
-  empty one is served as no stubs.
+  empty one is served as no stubs. Each says one line more: a problem of the directory itself is
+  followed by the flags to pass (`--stubs`, or `--input` of a project with a specification), and a
+  mock that starts with no stub warns, before the marker line, that every request is answered 418.
 - New flags, both optional and both `FlagsProvider`'s: `--input` (`-i`) and `--auth-key` (`-k`).
   `--stubs` now defaults to `<input>/stubs` through `ProjectContext.stubsDirectory()`, the default
   of `mock generate`; `DEFAULT_STUBS_DIRECTORY` is gone. With no flags it is still `./stubs`.

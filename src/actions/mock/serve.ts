@@ -62,6 +62,9 @@ export class MockServeAction {
         const { host } = started;
         // Before the origin is printed: a harness may stop the mock the moment it reads that line.
         const interrupted = this.prompts.blockExecution();
+        if (host.stubs.all.length === 0) {
+          this.prompts.noStubsServed(stubs);
+        }
         this.prompts.mockServed(host.url, stubs, host.stubs.all.length);
         await interrupted;
         this.prompts.stopping();

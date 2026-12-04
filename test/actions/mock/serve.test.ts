@@ -81,6 +81,7 @@ describe('MockServeAction', () => {
     const url = await announced;
 
     expect(prompts.mockServed.firstCall.args).to.deep.equal([url, new DirectoryPath(root), 1]);
+    expect(prompts.noStubsServed.called).to.be.false;
     interrupt();
     await running;
   });
@@ -330,6 +331,19 @@ describe('MockServeAction', () => {
         expect([prompts.mockServed.firstCall.args[2], prompts.stubsMissing.called, generateStubs.called]).to.deep.equal(
           [0, false, false]
         );
+        interrupt();
+        await running;
+      });
+
+      it('warns that it serves no stub before it announces the origin, which a harness may act on at once', async () => {
+        fs.mkdirSync(stubsDirectory);
+        const announced = served();
+        const running = serveProject();
+
+        await announced;
+
+        sinon.assert.callOrder(prompts.noStubsServed, prompts.mockServed);
+        expect(prompts.noStubsServed.firstCall.args).to.deep.equal([new DirectoryPath(stubsDirectory)]);
         interrupt();
         await running;
       });

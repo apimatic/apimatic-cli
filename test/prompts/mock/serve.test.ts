@@ -77,7 +77,7 @@ describe('MockServePrompts', () => {
       ]);
     });
 
-    it('does not repeat the directory for a problem of the directory itself', () => {
+    it('does not repeat the directory for a problem of the directory itself, and names the flags to pass', () => {
       const lines = written(process.stdout, () =>
         prompts.stubProblems(
           [{ file: stubs.toString(), path: '', message: 'The stubs directory does not exist.' }],
@@ -87,7 +87,27 @@ describe('MockServePrompts', () => {
 
       expect(lines).to.deep.equal([
         `1 problem(s) in the stubs of '${stubs}'; the mock was not started.`,
-        'The stubs directory does not exist.'
+        'The stubs directory does not exist.',
+        'Pass the directory that holds your stub files as --stubs, ' +
+          'or a project with an API specification as --input to have them generated.'
+      ]);
+    });
+
+    it('names no flag for the problems of stub files, which another directory would not mend', () => {
+      const lines = written(process.stdout, () =>
+        prompts.stubProblems([{ file: 'a.json', path: '', message: 'Not valid JSON.' }], stubs)
+      );
+
+      expect(lines.some((line) => line.includes('--stubs'))).to.be.false;
+    });
+  });
+
+  describe('a mock that starts with no stub', () => {
+    it('warns that every request is answered 418', () => {
+      const lines = written(process.stdout, () => prompts.noStubsServed(stubs));
+
+      expect(lines).to.deep.equal([
+        "The stubs directory './stubs' holds no stub files, so every request is answered 418."
       ]);
     });
   });

@@ -41,6 +41,19 @@ export class MockServePrompts {
       const heading = file === stubsDirectory.toString() ? [] : [f.var(file)];
       log.message([...heading, ...lines.map((line) => (heading.length === 0 ? line : `  ${line}`))].join('\n'));
     }
+    if (problems.some((problem) => problem.file === stubsDirectory.toString())) {
+      const message =
+        `Pass the directory that holds your stub files as ${f.flag('stubs')}, ` +
+        `or a project with an API specification as ${f.flag('input')} to have them generated.`;
+      log.message(message);
+    }
+  }
+
+  public noStubsServed(stubsDirectory: DirectoryPath) {
+    const message =
+      `The stubs directory ${f.relativePath(stubsDirectory)} holds no stub files, ` +
+      `so every request is answered 418.`;
+    log.warn(message);
   }
 
   public notListening(where: Listen, reason: string) {
