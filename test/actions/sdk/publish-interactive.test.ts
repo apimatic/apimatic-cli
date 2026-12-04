@@ -133,3 +133,46 @@ describe('SdkPublishInteractiveAction — the tests project', () => {
     expect(generateSdk.called).to.be.false;
   });
 });
+
+describe('SdkPublishInteractiveAction — the SDK directory', () => {
+  let root: string;
+
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'sdk-publish-guided-'));
+    sinon.stub(PublishingApiService.prototype, 'getPublishingProfiles').resolves(ok([PROFILE]));
+
+    const prompts = SdkPublishInteractivePrompts.prototype;
+    sinon.stub(prompts, 'inputWorkingDirectory').resolves(new DirectoryPath(root));
+    sinon.stub(prompts, 'getPublishingProfiles').callsFake((fn) => fn);
+    sinon.stub(prompts, 'selectPublishingProfile').resolves(PROFILE);
+    sinon.stub(prompts, 'selectLanguage').resolves(Language.PYTHON);
+    sinon.stub(prompts, 'noSdkDirectoryProvided').resolves();
+  });
+
+  afterEach(() => {
+    sinon.restore();
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  /** The check the question runs on each value typed, taken from a run that stops at the question. */
+  const sdkDirectoryCheck = async () => {
+    const inputSdkDirectory = sinon
+      .stub(SdkPublishInteractivePrompts.prototype, 'inputSdkDirectory')
+      .resolves(undefined);
+    await new SdkPublishInteractiveAction(new DirectoryPath(root), COMMAND_METADATA).execute(
+      new DirectoryPath(root),
+      false,
+      sinon.stub()
+    );
+    return inputSdkDirectory.firstCall.args[1];
+  };
+
+  // The SDK directory is emptied before the SDK is written, so one holding the source would delete it.
+  it('refuses a directory that holds the source while it is typed', async () => {
+    const check = await sdkDirectoryCheck();
+
+    expect(check(root)).to.contain('contains your source directory');
+    expect(check(path.join(root, 'sdk'))).to.be.undefined;
+    expect(check('')).to.be.undefined;
+  });
+});

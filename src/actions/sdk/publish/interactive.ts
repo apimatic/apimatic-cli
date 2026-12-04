@@ -77,13 +77,10 @@ export class SdkPublishInteractiveAction {
       return ActionResult.cancelled();
     }
 
-    const sdkDirectory = await this.prompts.inputSdkDirectory(project.sdkDirectory(language), (value) => {
-      if (!value) return;
-      const directory = DirectoryPath.fromUserInput(value);
-      if (project.isSourceWithin(directory)) {
-        return this.prompts.destinationContainsSource(project.sourceDirectory(), directory);
-      }
-    });
+    const sdkDirectory = await this.prompts.inputSdkDirectory(
+      project.sdkDirectory(language),
+      SdkPublishInteractiveAction.sdkDirectoryValidator(project, this.prompts)
+    );
     if (!sdkDirectory) {
       await this.prompts.noSdkDirectoryProvided();
       return ActionResult.cancelled();
@@ -155,6 +152,20 @@ export class SdkPublishInteractiveAction {
       const projectDirectory = value ? DirectoryPath.fromUserInput(value) : defaultProjectDirectory;
       if (!ProjectContext.in(projectDirectory).sourceExistsSync())
         return "The 'src' directory does not exist at the provided location. Please check the path and try again.";
+    };
+  }
+
+  // The SDK directory is emptied before the SDK is written, so one holding the source would delete it.
+  private static sdkDirectoryValidator(
+    project: ProjectContext,
+    prompts: SdkPublishInteractivePrompts
+  ): (value: string | undefined) => string | undefined {
+    return (value) => {
+      if (!value) return;
+      const directory = DirectoryPath.fromUserInput(value);
+      if (project.isSourceWithin(directory)) {
+        return prompts.destinationContainsSource(project.sourceDirectory(), directory);
+      }
     };
   }
 }
