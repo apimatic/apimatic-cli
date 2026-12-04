@@ -53,6 +53,9 @@ const NAMESPACES = ['site', 'brand', 'navigation', 'ai', 'analytics', 'seo'];
 
 const SCRIPTS = 'scripts';
 
+/** Where a script for the portal is listed, which messages point to. */
+export const SCRIPTS_SETTING = `${BLOCK}.${SCRIPTS}`;
+
 /** The one setting outside the namespaces, named as the portal artifacts endpoint reads it. */
 const PLUGIN_URL = 'pluginUrl';
 
@@ -106,7 +109,7 @@ export class PortalConfig {
         AiConfig.parse(block.ai, `${BLOCK}.ai`),
         AnalyticsConfig.parse(block.analytics, `${BLOCK}.analytics`),
         SeoConfig.parse(block.seo, `${BLOCK}.seo`),
-        Script.parseList(block.scripts, `${BLOCK}.${SCRIPTS}`),
+        Script.parseList(block.scripts, SCRIPTS_SETTING),
         optional(block.pluginUrl, (value) => httpsAddress(value, `${BLOCK}.${PLUGIN_URL}`, PLUGIN_URL_EXAMPLE))
       ])
     ).map((settings) => new PortalConfig(...settings));

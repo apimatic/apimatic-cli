@@ -4,6 +4,7 @@ import { FilePath } from '../file/filePath.js';
 import { Endpoint } from './endpoint.js';
 import { SuggestedSite } from './config/site-config.js';
 import { ContentNotices } from './content-notices.js';
+import { HtmlProblem } from './custom-html.js';
 import { GeneratedPages } from './generated-pages.js';
 import { ParseFailure } from './openapi-document.js';
 import { PortalConfig } from './portal-config.js';
@@ -27,13 +28,15 @@ export type PluginSettings = 'none' | SomePluginSettings;
 /** The plugin settings of a file that holds at least one. */
 export type SomePluginSettings = 'plugin' | 'portal.pluginUrl' | 'both';
 
-/** Why a header or footer file cannot be shown; each kind maps to its own message, which offers to remove `setting`. */
-export type HtmlFinding =
-  | { kind: 'empty'; file: FilePath; setting: string }
+/** Why a header or footer file cannot be shown, in the file `setting` names; each kind maps to its own message. */
+export type HtmlFinding = { file: FilePath; setting: string } & (
+  | { kind: 'empty' }
   // A UTF-16 file, as Notepad's "Unicode" and Windows PowerShell 5's `>` write, is one.
-  | { kind: 'notUtf8'; file: FilePath; setting: string }
+  | { kind: 'notUtf8' }
   // `reason` is the message of whatever the file service raised, which nothing here can narrow.
-  | { kind: 'unreadable'; file: FilePath; setting: string; reason: string };
+  | { kind: 'unreadable'; reason: string }
+  | HtmlProblem
+);
 
 /** The customer's HTML around every page, written to `portal.frame.json`; a test holds the template's `Frame` equal. */
 export interface PortalFrame {

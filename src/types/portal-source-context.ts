@@ -20,6 +20,7 @@ import {
 } from './project-layout.js';
 import { PLACEHOLDER_SITE, SiteConfig, SuggestedSite } from './portal/config/site-config.js';
 import { AcceptedContent, ContentFile, ContentTree, ReadPage } from './portal/content-tree.js';
+import { CustomHtml } from './portal/custom-html.js';
 import { GeneratedPages, PluginSource } from './portal/generated-pages.js';
 import { OpenApiDocument } from './portal/openapi-document.js';
 import { parsePage } from './portal/page.js';
@@ -345,7 +346,7 @@ export class PortalSourceContext {
       read.map((part) => (part === null ? ok(null) : PortalSourceContext.partHtml(part)))
     );
     if (parts.isErr()) {
-      return err({ kind: 'invalidHtml', findings: parts.error });
+      return err({ kind: 'invalidHtml', findings: parts.error.flat() });
     }
     const [header, footer] = parts.value;
     return ok({
@@ -355,19 +356,24 @@ export class PortalSourceContext {
     });
   }
 
-  /** The HTML a part shows, or why it cannot show it. */
-  private static partHtml(part: ReadPart): Result<string, HtmlFinding> {
+  /** The HTML a part shows, or every reason it cannot show it. */
+  private static partHtml(part: ReadPart): Result<string, HtmlFinding[]> {
     const { file, setting } = part;
     if ('reason' in part) {
-      return err({ kind: 'unreadable', file, setting, reason: part.reason });
+      return err([{ kind: 'unreadable', file, setting, reason: part.reason }]);
     }
     // Left in, the mark a Windows editor writes is a character before the part's first tag.
     const html = stripByteOrderMark(part.contents);
     // Bytes that are not UTF-8 are read as replacement characters, and UTF-16's zero bytes as NULs.
     if (html.includes('\uFFFD') || html.includes('\u0000')) {
-      return err({ kind: 'notUtf8', file, setting });
+      return err([{ kind: 'notUtf8', file, setting }]);
     }
-    return html.trim() === '' ? err({ kind: 'empty', file, setting }) : ok(html);
+    if (html.trim() === '') {
+      return err([{ kind: 'empty', file, setting }]);
+    }
+    return CustomHtml.parse(html)
+      .map((custom) => custom.toString())
+      .mapErr((problems) => problems.map((problem) => ({ ...problem, file, setting })));
   }
 
   private async readConfigDocument(): Promise<Result<ApimaticConfigDocument, PortalSourceProblem>> {

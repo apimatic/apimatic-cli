@@ -386,6 +386,18 @@ describe('PortalSourceContext', () => {
       expect((await resolve())._unsafeUnwrap().frame).to.deep.equal({ header: null, footer: '<p>Acme</p>' });
     });
 
+    // An open `<style>` in the footer would otherwise swallow the page's scripts after it.
+    it('are shown with every tag left open closed', async () => {
+      writeConfig({ brand: { header: 'components/header.html', footer: 'components/footer.html' } });
+      write('components/header.html', '<nav><ul><li>Guides');
+      write('components/footer.html', '<p>Acme</p><style>p { color: red }');
+
+      expect((await resolve())._unsafeUnwrap().frame).to.deep.equal({
+        header: '<nav><ul><li>Guides</li></ul></nav>',
+        footer: '<p>Acme</p><style>p { color: red }</style>'
+      });
+    });
+
     it('may be one file, which is then shown in both places', async () => {
       writeConfig({ brand: { header: 'components/part.html', footer: 'components/part.html' } });
       write('components/part.html', '<p>Acme</p>');
@@ -517,6 +529,24 @@ describe('PortalSourceContext', () => {
         expect(problem.kind === 'invalidHtml' ? problem.findings[0] : null).to.deep.include({
           reason: "EBUSY: resource busy or locked, open 'footer.html'"
         });
+      });
+
+      it('lists what both files hold that a build refuses, each with its line', async () => {
+        writeConfig({ brand: BOTH });
+        write('components/header.html', '<nav>\n<script>menu()</script>\n</nav>');
+        write('components/footer.html', '<body>\n<p onclick="top()">(c) Acme</p>');
+
+        const result = await resolve();
+
+        expect(findings(result)).to.deep.equal([
+          ['script', 'portal.brand.header', 'components/header.html'],
+          ['pageTag', 'portal.brand.footer', 'components/footer.html'],
+          ['eventAttribute', 'portal.brand.footer', 'components/footer.html']
+        ]);
+        const problem = result._unsafeUnwrapErr();
+        const lines =
+          problem.kind === 'invalidHtml' ? problem.findings.map((found) => ('line' in found ? found.line : 0)) : [];
+        expect(lines).to.deep.equal([2, 1, 2]);
       });
     });
   });

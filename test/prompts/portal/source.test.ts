@@ -80,6 +80,38 @@ describe('reportSourceProblem', () => {
     ]);
   });
 
+  it('says where each refused tag or attribute is written, one line each, and what to do instead', () => {
+    const header = new FilePath(source.join('components'), new FileName('header.html'));
+    const setting = 'portal.brand.header';
+    reportSourceProblem(
+      {
+        kind: 'invalidHtml',
+        findings: [
+          { kind: 'pageTag', line: 1, tag: 'html', file: header, setting },
+          { kind: 'eventAttribute', line: 7, attribute: 'onclick', file: header, setting },
+          { kind: 'javascriptAddress', line: 9, attribute: 'href', file: header, setting },
+          { kind: 'script', line: 12, file: header, setting },
+          { kind: 'plaintext', line: 14, file: header, setting }
+        ]
+      },
+      source
+    );
+
+    expect(error.callCount).to.equal(5);
+    expect(printed().split('\n')).to.deep.equal([
+      "'components/header.html', line 1: '<html>' is not allowed, as the file is a piece of a page, not a whole " +
+        'page. Remove the tag.',
+      "'components/header.html', line 7: the 'onclick' attribute is not allowed. Attach the behaviour from a " +
+        "script in 'portal.scripts'.",
+      "'components/header.html', line 9: 'href' holds a 'javascript:' address, which is not allowed. Attach the " +
+        "behaviour from a script in 'portal.scripts'.",
+      "'components/header.html', line 12: '<script>' is not allowed in a header or footer file. List the script in " +
+        "'portal.scripts' instead.",
+      "'components/header.html', line 14: '<plaintext>' is not allowed, as everything after it on the page would " +
+        "show as text. Use '<pre>' instead."
+    ]);
+  });
+
   it('names a file spelt in another case on disk, and why that matters', () => {
     const images = source.join('static').join('images');
     reportSourceProblem(

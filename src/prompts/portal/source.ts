@@ -3,6 +3,7 @@ import { APIMATIC_CONFIG_FILE_NAME } from '../../types/apimatic-config/document.
 import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { listedInProse } from '../../utils/string-utils.js';
 import { ContentNotices, NoTabsListed } from '../../types/portal/content-notices.js';
+import { SCRIPTS_SETTING } from '../../types/portal/portal-config.js';
 import { API_REFERENCE_TOKEN, NAVIGATION_FILE_NAME, TabEntry } from '../../types/portal/portal-navigation.js';
 import {
   ContentProblem,
@@ -129,6 +130,31 @@ function htmlFindingSentence(finding: HtmlFinding, sourceDirectory: DirectoryPat
       );
     case 'unreadable':
       return `${file}, named by ${f.var(finding.setting)}, could not be read: ${finding.reason}.`;
+    case 'script':
+      return (
+        `${file}, line ${finding.line}: ${f.var('<script>')} is not allowed in a header or footer file. List the ` +
+        `script in ${f.var(SCRIPTS_SETTING)} instead.`
+      );
+    case 'eventAttribute':
+      return (
+        `${file}, line ${finding.line}: the ${f.var(finding.attribute)} attribute is not allowed. Attach the ` +
+        `behaviour from a script in ${f.var(SCRIPTS_SETTING)}.`
+      );
+    case 'javascriptAddress':
+      return (
+        `${file}, line ${finding.line}: ${f.var(finding.attribute)} holds a ${f.var('javascript:')} address, which ` +
+        `is not allowed. Attach the behaviour from a script in ${f.var(SCRIPTS_SETTING)}.`
+      );
+    case 'pageTag':
+      return (
+        `${file}, line ${finding.line}: ${f.var(`<${finding.tag}>`)} is not allowed, as the file is a piece of a ` +
+        `page, not a whole page. Remove the tag.`
+      );
+    case 'plaintext':
+      return (
+        `${file}, line ${finding.line}: ${f.var('<plaintext>')} is not allowed, as everything after it on the page ` +
+        `would show as text. Use ${f.var('<pre>')} instead.`
+      );
   }
 }
 
