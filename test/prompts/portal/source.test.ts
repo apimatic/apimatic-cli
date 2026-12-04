@@ -708,6 +708,16 @@ describe('reportHtmlNotices', () => {
     ]);
   });
 
+  it('says which rule on the page was applied to the part, what still works there, and what to write instead', () => {
+    reportHtmlNotices([{ kind: 'pageSelectorReplaced', line: 3, selector: 'html, body', file: header }], source);
+
+    expect(printed()).to.deep.equal([
+      "'components/header.html', line 3: 'html, body' now applies to the whole of this header or footer: its " +
+        "variables, font and colour reach every element in it, and page layout such as 'height' or 'overflow' does " +
+        "nothing. To remove this warning, move what you need to ':host'."
+    ]);
+  });
+
   // Both settings name it, so the source lists its notices for each.
   it('says each thing once for a file shown as the header and the footer', () => {
     reportHtmlNotices(

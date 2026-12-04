@@ -38,7 +38,7 @@ export type HtmlFinding = { file: FilePath; setting: string } & (
   | HtmlProblem
 );
 
-/** What the build left out of what a header or footer file shows, which it accepts with a warning. */
+/** What the build left out of, or changed in, what a header or footer file shows, which it accepts with a warning. */
 export type HtmlNotice = { file: FilePath } & HtmlChange;
 
 /** The customer's HTML around every page, written to `portal.frame.json`; a test holds the template's `Frame` equal. */

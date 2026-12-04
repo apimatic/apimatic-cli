@@ -178,6 +178,12 @@ function htmlNoticeSentence(notice: HtmlNotice, sourceDirectory: DirectoryPath):
         `${file}, line ${notice.line}: ${f.var('@import')} was left out, so what it loads is missing. Copy the CSS ` +
         `it loads into this ${f.var('<style>')} block. For a web font, see ${f.link(WEB_FONT_RECIPE_URL)}.`
       );
+    case 'pageSelectorReplaced':
+      return (
+        `${file}, line ${notice.line}: ${f.var(notice.selector)} now applies to the whole of this header or footer: ` +
+        `its variables, font and colour reach every element in it, and page layout such as ${f.var('height')} or ` +
+        `${f.var('overflow')} does nothing. To remove this warning, move what you need to ${f.var(':host')}.`
+      );
   }
 }
 

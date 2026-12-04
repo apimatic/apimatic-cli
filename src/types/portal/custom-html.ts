@@ -10,6 +10,7 @@ import {
   TreeAdapter
 } from 'parse5';
 import { CssSyntaxError, parse as parseCss } from 'postcss';
+import selectorParser from 'postcss-selector-parser';
 
 const PAGE_TAGS = ['html', 'head', 'body', 'meta', 'title', 'base'] as const;
 
@@ -30,13 +31,17 @@ export type HtmlProblem =
   // declaration or a rule without a word.
   | { kind: 'unreadableCss'; line: number; reason: string };
 
-/** Something the build left out of what a header or footer file shows, with the line it is written on. */
+/** Something the build left out of, or changed in, what a header or footer file shows, with the line it is written on. */
 export type HtmlChange =
   // Every one, not only a font service's, so there is no list of hosts to keep: a site stylesheet dropped leaves the
   // part unstyled, which is seen at once.
   | { kind: 'linkDropped'; line: number }
   // As a `<link>` is, being the same thing written in CSS.
-  | { kind: 'importDropped'; line: number };
+  | { kind: 'importDropped'; line: number }
+  // A rule on the page itself, `:root`, `html` or `body`, applied to the mode wrapper. `selector` is those of the rule's
+  // selectors, as written: a pasted reset lists dozens of others beside them. One that goes on to an element inside,
+  // such as `html.dark .x`, works as on the customer's site and is rewritten without a word.
+  | { kind: 'pageSelectorReplaced'; line: number; selector: string };
 
 // Writes the tree out as if it held no `<link>`, in a `<template>` as well.
 const WITHOUT_LINKS: TreeAdapter<DefaultTreeAdapterMap> = {
@@ -103,13 +108,13 @@ export class CustomHtml {
 
   /**
    * The HTML written back out, with every tag left open closed, as an open `<style>` or comment in the footer would
-   * otherwise swallow the page's scripts after it, and without what `changes()` lists.
+   * otherwise swallow the page's scripts after it, and with what `changes()` lists left out or changed.
    */
   public toString(): string {
     return this.markup;
   }
 
-  /** What the build left out of what the file shows, in the order written, for the warnings. */
+  /** What the build left out of, or changed in, what the file shows, in the order written, for the warnings. */
   public changes(): HtmlChange[] {
     return this.changed;
   }
@@ -190,8 +195,74 @@ function readStyle(text: DefaultTreeAdapterTypes.TextNode): Result<ShownStyle, H
         changes.push({ kind: 'importDropped', line: lineInFile(rule.source?.start?.line) });
         rule.remove();
       });
+      root.walkRules((rule) => {
+        const { selectors, onThePage } = onTheWrapper(rule.selector);
+        if (selectors !== rule.selector) {
+          rule.selector = selectors;
+        }
+        if (onThePage.length > 0) {
+          changes.push({
+            kind: 'pageSelectorReplaced',
+            line: lineInFile(rule.source?.start?.line),
+            selector: onThePage.join(', ')
+          });
+        }
+      });
       return { text, css: root.toString(), changes };
     });
+}
+
+// The mode wrapper `shadowContent()` in the portal template puts the customer's HTML in. It has no box, so page layout
+// such as `height: 100%` or `overflow-x: hidden` does nothing on it, where on `:host` it would stretch the part or cut
+// its menus; it passes variables, the font and the colour down, and carries `.dark` and `data-theme`.
+const WRAPPER = ':host > [data-theme]';
+
+const isPageNode = (node: selectorParser.Node): boolean =>
+  (node.type === 'tag' && /^(html|body)$/i.test(node.value)) || (node.type === 'pseudo' && /^:root$/i.test(node.value));
+
+// A selector list it cannot read is left as written.
+const parseSelectors = Result.fromThrowable((selectors: string) =>
+  selectorParser().astSync(selectors, { lossless: true })
+);
+
+/**
+ * A selector list with each selector that starts at the page aimed at the wrapper instead: the compounds that name
+ * `:root`, `html` or `body` become one, keeping what else they say, such as `.dark`. `onThePage` is those of them that
+ * style the page itself, as written.
+ */
+function onTheWrapper(selectors: string): { selectors: string; onThePage: string[] } {
+  const parsed = parseSelectors(selectors);
+  if (parsed.isErr()) {
+    return { selectors, onThePage: [] };
+  }
+  const onThePage: string[] = [];
+  const shown = parsed.value.nodes.map((selector) => {
+    const { nodes } = selector;
+    // Where the leading compounds that name the page end: at the combinator after them, or at the selector's end.
+    let end = 0;
+    for (let start = 0; start < nodes.length; ) {
+      const combinator = nodes.findIndex((node, at) => at >= start && node.type === 'combinator');
+      const stop = combinator === -1 ? nodes.length : combinator;
+      if (!nodes.slice(start, stop).some(isPageNode)) {
+        break;
+      }
+      end = stop;
+      start = stop + 1;
+    }
+    if (end === 0) {
+      return String(selector);
+    }
+    if (end === nodes.length) {
+      onThePage.push(String(selector).trim());
+    }
+    const kept = nodes
+      .slice(0, end)
+      .filter((node) => node.type !== 'combinator' && node.type !== 'universal' && !isPageNode(node))
+      .map((node) => String(node).trim())
+      .join('');
+    return `${nodes[0].spaces.before}${WRAPPER}${kept}${nodes.slice(end).map(String).join('')}`;
+  });
+  return { selectors: shown.join(','), onThePage };
 }
 
 /** As a browser reads an address: tabs and line breaks dropped, then spaces and control characters before it. */

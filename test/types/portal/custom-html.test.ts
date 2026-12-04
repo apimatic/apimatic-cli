@@ -14,7 +14,7 @@ describe('CustomHtml', () => {
     it('is the HTML as written, a <style> block and character references included', () => {
       const html = [
         '<style>',
-        '  :root{--brand:#0b1f3a;--empty:;}',
+        '  :host{--brand:#0b1f3a;--empty:;}',
         '  .menu > li::after { content: "</div> & <b>"; }',
         '  @media (min-width: 40rem) { .menu { display: flex } }',
         '  .card { &:hover { color: var(--brand)!important } }  /* nested */',
@@ -99,6 +99,64 @@ describe('CustomHtml', () => {
         { kind: 'importDropped', line: 7 },
         { kind: 'importDropped', line: 8 }
       ]);
+    });
+
+    // One that goes on to an element inside works as on the customer's site, so it is not spoken of.
+    it('applies the rules on :root, html and body to the mode wrapper, with a notice for each on the page itself', () => {
+      const parsed = CustomHtml.parse(
+        [
+          '<style>',
+          ':root { --brand: blue }',
+          'body { font-family: Inter, sans-serif }',
+          'html, body { height: 100%; overflow-x: hidden }',
+          'html.dark .bar, .bar:hover { color: white }',
+          'body > .bar { padding: 8px }',
+          'HTML BODY .menu { display: none }',
+          '@media (prefers-color-scheme: dark) { :root[data-theme="dark"] { --brand: navy } }',
+          '</style>',
+          '<nav class="bar">Acme</nav>'
+        ].join('\n')
+      )._unsafeUnwrap();
+
+      expect(parsed.toString()).to.equal(
+        [
+          '<style>',
+          ':host > [data-theme] { --brand: blue }',
+          ':host > [data-theme] { font-family: Inter, sans-serif }',
+          ':host > [data-theme], :host > [data-theme] { height: 100%; overflow-x: hidden }',
+          ':host > [data-theme].dark .bar, .bar:hover { color: white }',
+          ':host > [data-theme] > .bar { padding: 8px }',
+          ':host > [data-theme] .menu { display: none }',
+          '@media (prefers-color-scheme: dark) { :host > [data-theme][data-theme="dark"] { --brand: navy } }',
+          '</style>',
+          '<nav class="bar">Acme</nav>'
+        ].join('\n')
+      );
+      expect(parsed.changes()).to.deep.equal([
+        { kind: 'pageSelectorReplaced', line: 2, selector: ':root' },
+        { kind: 'pageSelectorReplaced', line: 3, selector: 'body' },
+        { kind: 'pageSelectorReplaced', line: 4, selector: 'html, body' },
+        { kind: 'pageSelectorReplaced', line: 8, selector: ':root[data-theme="dark"]' }
+      ]);
+    });
+
+    it('names only the selectors on the page itself, of a list that holds others', () => {
+      const parsed = CustomHtml.parse('<style>html, body, div, html body .x, h1 { margin: 0 }</style>')._unsafeUnwrap();
+
+      expect(parsed.toString()).to.equal(
+        '<style>:host > [data-theme], :host > [data-theme], div, :host > [data-theme] .x, h1 { margin: 0 }</style>'
+      );
+      expect(parsed.changes()).to.deep.equal([{ kind: 'pageSelectorReplaced', line: 1, selector: 'html, body' }]);
+    });
+
+    it('leaves a selector that does not start at the page as written, and keyframes', () => {
+      const html =
+        '<style>.html-card, [data-x="body"], :host, #body, .a\\:html, .x body { color: red }\n' +
+        '@keyframes spin { from { opacity: 0 } 50% { opacity: 1 } }</style>';
+      const parsed = CustomHtml.parse(html)._unsafeUnwrap();
+
+      expect(parsed.toString()).to.equal(html);
+      expect(parsed.changes()).to.be.empty;
     });
 
     it('leaves out nothing from a file without a <link> or an @import', () => {
