@@ -73,6 +73,15 @@ function RootComponent() {
       </head>
       <body className="flex flex-col min-h-screen">
         <RootProvider search={{ SearchDialog }} theme={theme}>
+          {/* Fumadocs' own skip link cannot be seen when it has focus, and with a header it comes after it. */}
+          {framed ? (
+            <a
+              href="#nd-page"
+              className="fixed -top-24 left-2 z-60 rounded-md border bg-fd-background px-3 py-2 text-sm font-medium text-fd-foreground shadow-lg outline-none focus:top-2 focus-visible:ring-2 focus-visible:ring-fd-ring"
+            >
+              Skip to content
+            </a>
+          ) : null}
           {framed && frame.header !== null ? <ShadowHtml id="portal-header" html={frame.header} /> : null}
           <Outlet />
           {framed && frame.footer !== null ? <ShadowHtml id="portal-footer" html={frame.footer} /> : null}

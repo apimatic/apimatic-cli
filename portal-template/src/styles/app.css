@@ -36,3 +36,8 @@ html > body[data-scroll-locked] {
 #portal-footer {
   margin-top: auto;
 }
+
+/* A jump to the page's content stops below the sticky bars, which would otherwise cover its title. */
+#nd-page {
+  scroll-margin-top: var(--fd-docs-row-3, 3.5rem);
+}
