@@ -10,18 +10,15 @@ describe('PortalLanguages', () => {
     return PortalLanguages.fromBlock(document.languages(), document.findingsFor('languages'));
   };
 
-  const REQUIRED =
-    /^'languages' must name at least one SDK language, for example "languages": \{ "typescript": \{\} \}\./;
-
-  it('is required, and says how to write it', () => {
-    const errors = read({ portal: {} })._unsafeUnwrapErr();
-
-    expect(errors).to.have.lengthOf(1);
-    expect(errors[0]).to.match(REQUIRED);
+  it('names no SDK when the block is left out, which builds a portal without SDKs', () => {
+    expect(read({ portal: {} })._unsafeUnwrap().listed()).to.be.empty;
   });
 
-  it('needs at least one entry', () => {
-    expect(read({ languages: {} })._unsafeUnwrapErr()[0]).to.match(REQUIRED);
+  it('refuses an empty block, and says how to fill it or leave it out', () => {
+    expect(read({ languages: {} })._unsafeUnwrapErr()).to.deep.equal([
+      `'languages' names no SDK language. Add one, for example "languages": { "typescript": {} }, ` +
+        `or remove 'languages' to build a portal without SDKs.`
+    ]);
   });
 
   it('counts a language that is wanted but not yet published', () => {

@@ -2,6 +2,7 @@ import { log } from '@clack/prompts';
 import { Result } from 'neverthrow';
 import { ServiceError } from '../../infrastructure/service-error.js';
 import { PortalAuthorizationFailure } from '../../infrastructure/services/portal-authorization-service.js';
+import { APIMATIC_CONFIG_FILE_NAME } from '../../types/apimatic-config/document.js';
 import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { FileName } from '../../types/file/fileName.js';
 import { FileProblem } from '../../types/file/file-problem.js';
@@ -49,6 +50,10 @@ export class PreparePortalProjectPrompts {
       `measurement → Page views → advanced settings), or every page change counts twice. ` +
       `See the analytics page on ${f.link('https://docs.apimatic.io/v4/')}.`;
     log.warn(message);
+  }
+
+  public buildingWithoutSdks() {
+    log.info(`No SDK languages in ${f.var(APIMATIC_CONFIG_FILE_NAME)}: building a portal without SDKs.`);
   }
 
   public sourceNotZipped(problem: FileProblem, sourceDirectory: DirectoryPath) {

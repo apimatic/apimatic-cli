@@ -535,10 +535,12 @@ describe('apimatic.schema.json', () => {
       });
     }
 
-    // A file `sdk publish` alone wrote is valid; needing a language is the portal command's rule.
-    it('leaves the one-language minimum to the portal command', () => {
+    // A file `sdk publish` alone wrote is valid; refusing an empty block is the portal command's rule.
+    it('leaves refusing an empty block to the portal command, which builds without SDKs from none', () => {
       expect(schemaVerdict({ languages: {} }).valid).to.be.true;
       expect(languagesAccepted({})).to.be.false;
+      expect(schemaVerdict({}).valid).to.be.true;
+      expect(languagesAccepted(undefined)).to.be.true;
     });
 
     // Nothing generates these yet, so nothing writes them: `sdk generate` refuses a language

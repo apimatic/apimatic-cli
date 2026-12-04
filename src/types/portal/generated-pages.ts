@@ -75,8 +75,9 @@ export interface GeneratedNavigation {
 }
 
 /**
- * The pages `apimatic.json` calls for: the SDKs page and one page per language, in the order
- * the `languages` block lists them, and the context plugin page when there is a plugin to install.
+ * The pages `apimatic.json` calls for: when it names SDK languages, the SDKs page and one page per
+ * language, in the order the `languages` block lists them; and the context plugin page when there
+ * is a plugin to install.
  */
 export class GeneratedPages {
   private constructor(private readonly sdks: readonly PortalSdk[], private readonly plugin: PluginSource | null) {}
@@ -86,7 +87,9 @@ export class GeneratedPages {
   }
 
   public sections(): GeneratedSection[] {
-    return this.plugin === null ? [SDK_SECTION] : [SDK_SECTION, PLUGIN_SECTION];
+    const sdks = this.sdks.length === 0 ? [] : [SDK_SECTION];
+    const plugin = this.plugin === null ? [] : [PLUGIN_SECTION];
+    return [...sdks, ...plugin];
   }
 
   /** Whatever pages the sections hold, which the languages decide. */
@@ -97,6 +100,10 @@ export class GeneratedPages {
   }
 
   public pages(): GeneratedPage[] {
+    const index: GeneratedPage[] =
+      this.sdks.length === 0
+        ? []
+        : [{ section: SDK_SECTION, fileName: INDEX_PAGE, template: 'sdks', data: { sdks: this.sdks.map(card) } }];
     const languagePages = this.sdks.map(
       (sdk): GeneratedPage => ({
         section: SDK_SECTION,
@@ -105,11 +112,13 @@ export class GeneratedPages {
         data: { ...card(sdk), docs: posix.relative(SDK_PAGES_DIRECTORY, sdkDocsPath(sdk.language)) }
       })
     );
-    return [
-      { section: SDK_SECTION, fileName: INDEX_PAGE, template: 'sdks', data: { sdks: this.sdks.map(card) } },
-      ...languagePages,
-      ...(this.plugin === null ? [] : [this.pluginPage(this.plugin)])
-    ];
+    const plugin = this.plugin === null ? [] : [this.pluginPage(this.plugin)];
+    return [...index, ...languagePages, ...plugin];
+  }
+
+  /** The server builds everything from the languages; a plugin without any is refused before this is asked. */
+  public needsArtifacts(): boolean {
+    return this.sdks.length > 0;
   }
 
   // The index page is the folder's own link rather than one of its pages, so no file names it.
