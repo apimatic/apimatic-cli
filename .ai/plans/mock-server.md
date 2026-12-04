@@ -427,6 +427,9 @@ Phase 9:
   `PluginContext.exists()` has it. It then warns (`stubsMissing` in
   `prompts/mock/serve.ts`), runs `MockGenerateAction` and serves what that wrote. A generation that
   fails ends the command with exit code 1 and no mock.
+- The spinner of that generation leaves stdin in raw mode on Windows, where CTRL+C is then a key
+  and no signal, so the mock could not be stopped. The action releases stdin before it waits for the
+  signal (`clearStandardInput`, as `portal serve` has it).
 - **It generates only where `src/spec` holds an API specification** (`ProjectContext.specsExist()`,
   as `quickstart` tells a project from any other directory), not wherever `src` exists.
   `mock generate` uploads the whole of `src`, and an SDK repository has a `src` of its own, so the

@@ -11,6 +11,7 @@ import { MockServeAction, MockServeOptions } from '../../../src/actions/mock/ser
 import { fixedPlace, FREE_PORT } from '../../../src/infrastructure/mock/listen.js';
 import { ServiceError } from '../../../src/infrastructure/service-error.js';
 import { StubGenerationService } from '../../../src/infrastructure/services/stub-generation-service.js';
+import { terminal } from '../../../src/infrastructure/terminal.js';
 import { MockGeneratePrompts } from '../../../src/prompts/mock/generate.js';
 import { MockServePrompts } from '../../../src/prompts/mock/serve.js';
 import { DirectoryPath } from '../../../src/types/file/directoryPath.js';
@@ -93,6 +94,23 @@ describe('MockServeAction', () => {
     await announced;
 
     sinon.assert.callOrder(prompts.blockExecution, prompts.mockServed);
+    interrupt();
+    await running;
+  });
+
+  it('releases the keyboard before it waits to be stopped, since a spinner leaves it swallowing CTRL+C', async function () {
+    if (process.platform !== 'win32') this.skip();
+    const setRawMode = sinon.stub();
+    Object.defineProperty(process.stdin, 'setRawMode', { value: setRawMode, configurable: true });
+    sinon.stub(process.stdin, 'pause');
+    sinon.stub(terminal, 'isInteractive').returns(true);
+    const announced = served();
+    const running = serve();
+
+    await announced.finally(() => Reflect.deleteProperty(process.stdin, 'setRawMode'));
+
+    sinon.assert.callOrder(setRawMode, prompts.blockExecution);
+    expect(setRawMode.firstCall.args).to.deep.equal([false]);
     interrupt();
     await running;
   });

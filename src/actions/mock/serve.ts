@@ -1,5 +1,6 @@
 import { Listen } from '../../infrastructure/mock/listen.js';
 import { MockHost } from '../../infrastructure/mock/mock-host.js';
+import { terminal } from '../../infrastructure/terminal.js';
 import { MockServePrompts } from '../../prompts/mock/serve.js';
 import { CommandMetadata } from '../../types/common/command-metadata.js';
 import { DirectoryPath } from '../../types/file/directoryPath.js';
@@ -60,6 +61,7 @@ export class MockServeAction {
         return ActionResult.failed();
       case 'running': {
         const { host } = started;
+        clearStandardInput();
         // Before the origin is printed: a harness may stop the mock the moment it reads that line.
         const interrupted = this.prompts.blockExecution();
         if (host.stubs.all.length === 0) {
@@ -73,4 +75,12 @@ export class MockServeAction {
       }
     }
   };
+}
+
+// Clack leaves stdin in raw mode, which swallows CTRL+C until it is released.
+function clearStandardInput() {
+  if (process.platform !== 'darwin' && terminal.isInteractive()) {
+    process.stdin.setRawMode(false);
+    process.stdin.pause();
+  }
 }
