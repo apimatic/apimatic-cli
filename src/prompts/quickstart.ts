@@ -9,7 +9,7 @@ import { createFileOrUrlFromInput } from '../types/file/resource-input.js';
 import { PortalAuthorizationFailure } from '../infrastructure/services/portal-authorization-service.js';
 import { APIMATIC_CONFIG_FILE_NAME, ConfigFinding, findingClause } from '../types/apimatic-config/document.js';
 import { PluginConfigWriteFailure } from '../types/plugin-config-context.js';
-import { PortalScaffoldProblem, PortalSourceProblem } from '../types/portal/portal-source.js';
+import { PortalScaffoldProblem, PortalSourceProblem, SomePluginSettings } from '../types/portal/portal-source.js';
 import { GENERATED, GITIGNORE, GitignoreFailure } from '../types/project-context.js';
 import { DownloadProblem, FileReadProblem, ResourceKind } from '../types/resource-context.js';
 import { AVAILABLE_LANGUAGES, Language, languageLabel, UPCOMING_LANGUAGES } from '../types/sdk/generate.js';
@@ -237,26 +237,47 @@ Let's get started!`);
     log.info(heading + message);
   }
 
-  // Everything is checked: a first portal covering every language it can is the answer one Enter gives.
-  public async selectLanguages(): Promise<Language[] | undefined> {
-    const selected = await multiselect<Language>({
-      message: 'Which languages should your portal include?',
-      options: AVAILABLE_LANGUAGES.map((language) => ({ value: language, label: languageLabel(language) })),
-      initialValues: [...AVAILABLE_LANGUAGES],
-      required: false
-    });
-
-    if (isCancel(selected)) {
-      return undefined;
-    }
-
-    log.message(f.hint(`${UPCOMING_LANGUAGES.map(languageLabel).join(', ')} are coming soon`));
-
-    return selected;
+  public pluginNeedsLanguages(settings: SomePluginSettings) {
+    const file = f.var(APIMATIC_CONFIG_FILE_NAME);
+    const plugin = f.var('plugin');
+    const pluginUrl = f.var('portal.pluginUrl');
+    const reasons: Record<SomePluginSettings, [why: string, removed: string]> = {
+      plugin: [`${file} has a ${plugin} block, and a context plugin is built from SDK languages`, plugin],
+      'portal.pluginUrl': [
+        `${file} sets ${pluginUrl}, which links a context plugin for the project's SDK languages`,
+        pluginUrl
+      ],
+      both: [
+        `${file} has a ${plugin} block and sets ${pluginUrl}, and a context plugin needs the project's SDK languages`,
+        'both'
+      ]
+    };
+    const [why, removed] = reasons[settings];
+    log.info(
+      `${why}, so pick at least one. To build a portal without SDKs, remove ${removed} and run the quickstart again.`
+    );
   }
 
-  public noLanguagesSelected() {
-    log.warn('No languages selected. Exiting without building a portal.');
+  // Everything is checked: a first portal covering every language it can is the answer one Enter gives.
+  public async selectLanguages(withoutSdksOffered: boolean): Promise<Language[] | undefined> {
+    log.message(f.hint(`${UPCOMING_LANGUAGES.map(languageLabel).join(', ')} are coming soon`));
+
+    const question = 'Which SDK languages should your portal include?';
+    const selected = await multiselect<Language>({
+      message: withoutSdksOffered ? `${question} Untick them all for a portal without SDKs.` : question,
+      options: AVAILABLE_LANGUAGES.map((language) => ({ value: language, label: languageLabel(language) })),
+      initialValues: [...AVAILABLE_LANGUAGES],
+      required: !withoutSdksOffered
+    });
+    return isCancel(selected) ? undefined : selected;
+  }
+
+  // Names the project: `src` is written by then, and the quickstart run inside it resumes at the language question.
+  public languageSelectionCancelled(projectDirectory: DirectoryPath) {
+    log.info(
+      `Quickstart cancelled. To choose the SDK languages and build the portal later, run ` +
+        `${f.cmdAlt('apimatic', 'quickstart')} from inside ${f.path(projectDirectory)}.`
+    );
   }
 
   public configNotWritten(failure: PluginConfigWriteFailure, sourceDirectory: DirectoryPath) {

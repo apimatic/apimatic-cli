@@ -322,13 +322,13 @@
               "$ref": "#/definitions/httpsAddress"
             }
           ],
-          "description": "Where the context plugin is hosted, starting with 'https://' and with no spaces. The Context Plugin page installs it from here, and the portal carries no copy of its own."
+          "description": "Where the context plugin is hosted, starting with 'https://' and with no spaces. The Context Plugin page installs it from here, and the portal carries no copy of its own. The portal commands refuse it without a 'languages' block."
         }
       }
     },
     "plugin": {
       "type": "object",
-      "description": "The context plugin's identity, which 'apimatic plugin generate' records. Its ID, name and version are required to generate the plugin.",
+      "description": "The context plugin's identity, which 'apimatic plugin generate' records. Its ID, name and version are required to generate the plugin. The portal commands refuse it without a 'languages' block.",
       "additionalProperties": true,
       "required": ["pluginId", "pluginName", "pluginVersion"],
       "properties": {
@@ -381,7 +381,7 @@
     },
     "languages": {
       "type": "object",
-      "description": "The project's SDK languages, which 'apimatic sdk publish' adds to. An entry without 'publishing' is a language that is wanted but not yet published.",
+      "description": "The project's SDK languages, which 'apimatic sdk publish' adds to. An entry without 'publishing' is a language that is wanted but not yet published. Leave the block out to build a portal without SDKs; the portal commands refuse an empty one.",
       "propertyNames": {
         "enum": ["csharp", "typescript", "python"]
       },

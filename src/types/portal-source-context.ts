@@ -24,19 +24,21 @@ import { GeneratedPages, PluginSource } from './portal/generated-pages.js';
 import { OpenApiDocument } from './portal/openapi-document.js';
 import { parsePage } from './portal/page.js';
 import { PortalConfig } from './portal/portal-config.js';
-import { PortalLanguages } from './portal/portal-languages.js';
+import { addLanguagesOrRemove, PortalLanguages } from './portal/portal-languages.js';
 import { NAVIGATION_FILE_NAME, TOKENS } from './portal/portal-navigation.js';
 import {
   ContentProblem,
   MissingFile,
   MissingImage,
   MissingStaticFile,
+  PluginSettings,
   PortalBuildOptions,
   PortalScaffoldProblem,
   PortalSettings,
   PortalSource,
   PortalSourceProblem,
   PortalSpec,
+  SomePluginSettings,
   SpecConversion,
   UnreadableSpecReason
 } from './portal/portal-source.js';
@@ -46,6 +48,18 @@ import { SpecContext } from './spec-context.js';
 import { TRANSFORMATIONS_DIRECTORY_NAME, transformedFileName } from './transform-context.js';
 
 const METADATA_FILE = new FileName(METADATA_FILE_NAME);
+
+const pluginWithoutLanguages = (does: string, removed: string): string =>
+  `${does}, and ${APIMATIC_CONFIG_FILE_NAME} has no 'languages' block. ${addLanguagesOrRemove(removed)}`;
+
+const HOSTED_PLUGIN = `'portal.pluginUrl' links a context plugin for the project's SDK languages`;
+
+// Removing the pluginUrl alone would leave a bundled plugin, so with both the message names both.
+const PLUGIN_WITHOUT_LANGUAGES: Record<SomePluginSettings, string> = {
+  plugin: pluginWithoutLanguages(`'plugin' builds a context plugin from the project's SDK languages`, `'plugin'`),
+  'portal.pluginUrl': pluginWithoutLanguages(HOSTED_PLUGIN, `'portal.pluginUrl'`),
+  both: pluginWithoutLanguages(HOSTED_PLUGIN, `'portal.pluginUrl' and 'plugin'`)
+};
 
 const definitionNames = (fileNames: FileName[]): FileName[] =>
   fileNames.filter((name) => !name.isEqual(METADATA_FILE) && !name.isHidden());
@@ -337,9 +351,10 @@ export class PortalSourceContext {
 
   /**
    * The root and the `languages` block are this command's to judge as well, since the portal
-   * documents the project's SDK languages. The `plugin` block is the plugin commands' to judge,
-   * so it never fails a build and nothing in it is read: an object gets the context plugin page
-   * whatever it holds, and anything else counts as no block.
+   * documents the project's SDK languages. What the `plugin` block holds is the plugin commands'
+   * to judge, so nothing in it is read: an object gets the context plugin page, and anything else
+   * counts as no block. A plugin of either kind with no languages fails the build, as a context
+   * plugin works from the SDKs.
    */
   private static parseSettings(
     document: ApimaticConfigDocument,
@@ -348,27 +363,49 @@ export class PortalSourceContext {
     const block = document.portal();
     const config = PortalConfig.fromBlock(block, suggested);
     const languages = PortalLanguages.fromBlock(document.languages(), document.findingsFor('languages'));
+    const pluginSettings = PortalSourceContext.pluginSettingsIn(document);
+    // A block that is there and refused has its own error already.
+    const pluginWithoutSdks = pluginSettings !== 'none' && !document.has('languages');
     const errors = [
       ...findingSentences(document.findingsFor('root')),
       ...(config.isErr() ? config.error : []),
-      ...(languages.isErr() ? languages.error : [])
+      ...(languages.isErr() ? languages.error : []),
+      ...(pluginWithoutSdks ? [PLUGIN_WITHOUT_LANGUAGES[pluginSettings]] : [])
     ];
     if (config.isErr() || languages.isErr() || errors.length > 0) {
       return err({ kind: 'invalidConfig', errors, missingPortal: block === undefined });
     }
-    return ok({
-      config: config.value,
-      generatedPages: GeneratedPages.of(languages.value, PortalSourceContext.pluginSource(config.value, document))
-    });
+    const plugin = PortalSourceContext.pluginSource(config.value, pluginSettings);
+    return ok({ config: config.value, generatedPages: GeneratedPages.of(languages.value, plugin) });
+  }
+
+  /** The plugin settings `apimatic.json` holds, each of which needs SDK languages; none for a file it cannot read. */
+  public async pluginSettings(): Promise<PluginSettings> {
+    const document = await this.readConfigDocument();
+    return document.isOk() ? PortalSourceContext.pluginSettingsIn(document.value) : 'none';
+  }
+
+  // Read as written, so a `pluginUrl` of any value counts, even in a `portal` block with errors.
+  private static pluginSettingsIn(document: ApimaticConfigDocument): PluginSettings {
+    const portal = document.portal();
+    const block = document.plugin() !== undefined;
+    const url = isJsonObject(portal) && portal.pluginUrl !== undefined;
+    if (block && url) {
+      return 'both';
+    }
+    if (url) {
+      return 'portal.pluginUrl';
+    }
+    return block ? 'plugin' : 'none';
   }
 
   /** A hosted plugin is installed from its address, whatever the block says; otherwise the block's is bundled. */
-  private static pluginSource(config: PortalConfig, document: ApimaticConfigDocument): PluginSource | null {
+  private static pluginSource(config: PortalConfig, settings: PluginSettings): PluginSource | null {
     const url = config.pluginUrl();
     if (url !== null) {
       return { kind: 'hosted', url };
     }
-    return document.plugin() === undefined ? null : { kind: 'bundled' };
+    return settings === 'plugin' ? { kind: 'bundled' } : null;
   }
 
   private async missingStaticFiles(config: PortalConfig): Promise<MissingStaticFile[]> {
@@ -389,8 +426,8 @@ export class PortalSourceContext {
   }
 
   /**
-   * Writes everything `portal generate` and `portal serve` need but the `languages` block,
-   * which the user adds by hand until the wizard asks for it. Every fault is reported rather
+   * Writes everything `portal generate` and `portal serve` need; the SDK languages are the
+   * wizard's to record, since a portal builds without them. Every fault is reported rather
    * than thrown, the file service's included: the caller is a wizard that has asked its
    * questions already. Answers with the `apimatic.json` it wrote.
    */

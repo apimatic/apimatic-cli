@@ -21,6 +21,12 @@ export interface PortalSpec {
 /** A part of the source directory that `portal serve` watches, and checks on each save. */
 export type WatchedSource = 'config' | 'content' | 'spec';
 
+/** Which settings in `apimatic.json` give the portal a context plugin, named as the file names them. */
+export type PluginSettings = 'none' | SomePluginSettings;
+
+/** The plugin settings of a file that holds at least one. */
+export type SomePluginSettings = 'plugin' | 'portal.pluginUrl' | 'both';
+
 /** The customer's HTML around every page, written to `portal.frame.json`; a test holds the template's `Frame` equal. */
 export interface PortalFrame {
   /** What the file `brand.header` names holds, or null without one. */
