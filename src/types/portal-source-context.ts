@@ -308,17 +308,19 @@ export class PortalSourceContext {
     if (missingFiles.length > 0) {
       return err({ kind: 'missingStaticFiles', files: missingFiles });
     }
-    const header = config.brandSettings().headerFile();
+    const brand = config.brandSettings();
+    // Left in, the mark a Windows editor writes is a character before the part's first tag.
+    const [header, footer] = await Promise.all(
+      [brand.headerFile(), brand.footerFile()].map(async (file) =>
+        file === null
+          ? null
+          : stripByteOrderMark(await this.fileService.getContents(file.resolveIn(this.sourceDirectory)))
+      )
+    );
     return ok({
       config: build.analytics ? config : config.withoutAnalytics(),
       generatedPages,
-      frame: {
-        // Left in, the mark a Windows editor writes is a character before the header's first tag.
-        header:
-          header === null
-            ? null
-            : stripByteOrderMark(await this.fileService.getContents(header.resolveIn(this.sourceDirectory)))
-      }
+      frame: { header, footer }
     });
   }
 

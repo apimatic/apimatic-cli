@@ -64,6 +64,8 @@ export interface PortalScript {
 export interface Frame {
   /** What the file `brand.header` names holds, or null without one. */
   header: string | null;
+  /** What the file `brand.footer` names holds, or null without one. */
+  footer: string | null;
 }
 
 export interface Portal {

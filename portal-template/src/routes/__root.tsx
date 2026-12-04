@@ -73,6 +73,7 @@ function RootComponent() {
         <RootProvider search={{ SearchDialog }} theme={theme}>
           {frame.header === null ? null : <ShadowHtml id="portal-header" html={frame.header} />}
           <Outlet />
+          {frame.footer === null ? null : <ShadowHtml id="portal-footer" html={frame.footer} />}
         </RootProvider>
         <Scripts />
       </body>

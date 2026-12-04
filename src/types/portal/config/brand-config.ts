@@ -8,7 +8,7 @@ export const COLOR_MODES = ['light', 'dark', 'both'] as const;
 
 export type ColorMode = (typeof COLOR_MODES)[number];
 
-const KNOWN = ['logo', 'favicon', 'colors', 'colorMode', 'header'];
+const KNOWN = ['logo', 'favicon', 'colors', 'colorMode', 'header', 'footer'];
 
 const KNOWN_COLORS = ['primary'];
 
@@ -80,10 +80,11 @@ export class BrandConfig {
     private readonly favicon: StaticAsset | null,
     private readonly colors: BrandColors,
     private readonly colorMode: ColorMode,
-    private readonly header: HtmlFile | null
+    private readonly header: HtmlFile | null,
+    private readonly footer: HtmlFile | null
   ) {}
 
-  public static readonly defaults = new BrandConfig(null, null, BrandColors.defaults, 'both', null);
+  public static readonly defaults = new BrandConfig(null, null, BrandColors.defaults, 'both', null, null);
 
   public static parse(value: unknown, path: string): Parsed<BrandConfig> {
     return namespace(value, path).andThen((data) =>
@@ -94,11 +95,12 @@ export class BrandConfig {
           optional(data.favicon, (favicon) => StaticAsset.parse(favicon, `${path}.favicon`)),
           BrandColors.parse(data.colors, `${path}.colors`),
           optional(data.colorMode, (colorMode) => oneOf(colorMode, `${path}.colorMode`, COLOR_MODES)),
-          optional(data.header, (header) => HtmlFile.parse(header, `${path}.header`))
+          optional(data.header, (header) => HtmlFile.parse(header, `${path}.header`, 'components/header.html')),
+          optional(data.footer, (footer) => HtmlFile.parse(footer, `${path}.footer`, 'components/footer.html'))
         ])
       ).map(
-        ([logo, favicon, colors, colorMode, header]) =>
-          new BrandConfig(logo, favicon, colors, colorMode ?? BrandConfig.defaults.colorMode, header)
+        ([logo, favicon, colors, colorMode, header, footer]) =>
+          new BrandConfig(logo, favicon, colors, colorMode ?? BrandConfig.defaults.colorMode, header, footer)
       )
     );
   }
@@ -121,6 +123,16 @@ export class BrandConfig {
 
   public headerFile(): HtmlFile | null {
     return this.header;
+  }
+
+  public footerFile(): HtmlFile | null {
+    return this.footer;
+  }
+
+  /** The header and footer files, with one that both settings name listed once, as `files()` lists an image. */
+  public htmlFiles(): HtmlFile[] {
+    const named = [this.header, this.footer].filter((file) => file !== null);
+    return named.length === 2 && named[0].isEqual(named[1]) ? [named[0]] : named;
   }
 
   public files(): StaticAsset[] {

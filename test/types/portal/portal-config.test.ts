@@ -255,65 +255,93 @@ describe('PortalConfig', () => {
       });
     });
 
-    describe('header', () => {
-      const headerFile = (header: unknown) => config({ brand: { header } }).brandSettings().headerFile();
+    for (const part of ['header', 'footer'] as const) {
+      describe(part, () => {
+        const partFile = (value: unknown) => {
+          const brand = config({ brand: { [part]: value } }).brandSettings();
+          return part === 'header' ? brand.headerFile() : brand.footerFile();
+        };
 
-      it('names no file unless the block does', () => {
-        expect(config({}).brandSettings().headerFile()).to.be.null;
+        it('names no file unless the block does', () => {
+          expect(partFile(undefined)).to.be.null;
+        });
+
+        it('takes a path inside src, with the backslashes, leading ./ and spaces of a hand-written one', () => {
+          const written = [`components/${part}.html`, `.\\components\\${part}.html`, ` ./components/${part}.html `];
+
+          for (const value of written) {
+            expect(partFile(value)?.resolveIn(source).relativeTo(source), value).to.equal(`components/${part}.html`);
+            expect(partFile(value)?.settingPath(), value).to.equal(`portal.brand.${part}`);
+          }
+        });
+
+        it('takes a file at the top of src, an extension in any case, and a folder that only starts like a taken one', () => {
+          for (const value of ['part.html', 'components/Part.HTML', 'statics/part.html']) {
+            expect(partFile(value)?.resolveIn(source).relativeTo(source)).to.equal(value);
+          }
+        });
+
+        it('refuses anything but a non-empty string', () => {
+          for (const value of [7, null, {}, '', '   ']) {
+            expect(errorsOf({ brand: { [part]: value } }), JSON.stringify(value)).to.deep.equal([
+              `'portal.brand.${part}' must be a non-empty string.`
+            ]);
+          }
+        });
+
+        // `static/` is published as it is, and `spec/` and `content/` are read as specifications and pages.
+        it('refuses a folder the build reads in its own way, a path that leaves src, and a file that is not .html', () => {
+          const refused = [
+            'static/part.html',
+            'Static/part.html',
+            'SPEC\\x.html',
+            'spec/x.html',
+            'content/x.html',
+            './static/part.html',
+            '../part.html',
+            'components/../static/part.html',
+            '/components/part.html',
+            'C:\\site\\part.html',
+            'C:part.html',
+            'part.htm',
+            'components//part.html',
+            'components/ /part.html',
+            'components/'
+          ];
+
+          for (const value of refused) {
+            expect(errorsOf({ brand: { [part]: value } }), value).to.deep.equal([
+              `'portal.brand.${part}' must be a path relative to 'src' ending in '.html', outside 'static', 'spec' ` +
+                `and 'content', for example 'components/${part}.html'.`
+            ]);
+          }
+        });
+      });
+    }
+
+    describe('the header and the footer', () => {
+      const named = (brand: object) =>
+        config({ brand })
+          .namedFiles()
+          .map((file) => [file.settingPath(), file.resolveIn(source).relativeTo(source)]);
+
+      it('are listed after the static files, among the files a build needs on disk', () => {
+        expect(
+          named({ logo: 'static/logo.svg', header: 'components/header.html', footer: 'components/footer.html' })
+        ).to.deep.equal([
+          ['portal.brand.logo', 'static/logo.svg'],
+          ['portal.brand.header', 'components/header.html'],
+          ['portal.brand.footer', 'components/footer.html']
+        ]);
+        expect(named({ logo: 'static/logo.svg' })).to.have.lengthOf(1);
       });
 
-      it('takes a path inside src, with the backslashes, leading ./ and spaces of a hand-written one', () => {
-        for (const header of ['components/header.html', '.\\components\\header.html', ' ./components/header.html ']) {
-          expect(headerFile(header)?.resolveIn(source).relativeTo(source), header).to.equal('components/header.html');
-          expect(headerFile(header)?.settingPath(), header).to.equal('portal.brand.header');
-        }
-      });
+      // A file that is missing is then reported once, as one image named for both colour modes is.
+      it('may be one file, which is then listed once, by the header', () => {
+        const brand = { header: 'components/part.html', footer: './components\\part.html' };
 
-      it('takes a file at the top of src, an extension in any case, and a folder that only starts like a taken one', () => {
-        for (const header of ['header.html', 'components/Header.HTML', 'statics/header.html']) {
-          expect(headerFile(header)?.resolveIn(source).relativeTo(source)).to.equal(header);
-        }
-      });
-
-      it('is listed after the static files, among the files a build needs on disk', () => {
-        const named = config({ brand: { logo: 'static/logo.svg', header: 'components/header.html' } }).namedFiles();
-
-        expect(named.map((file) => file.settingPath())).to.deep.equal(['portal.brand.logo', 'portal.brand.header']);
-        expect(config({ brand: { logo: 'static/logo.svg' } }).namedFiles()).to.have.lengthOf(1);
-      });
-
-      it('refuses anything but a non-empty string', () => {
-        for (const header of [7, null, {}, '', '   ']) {
-          expect(errorsOf({ brand: { header } }), JSON.stringify(header)).to.deep.equal([
-            "'portal.brand.header' must be a non-empty string."
-          ]);
-        }
-      });
-
-      // `static/` is published as it is, and `spec/` and `content/` are read as specifications and pages.
-      it('refuses a folder the build reads in its own way, a path that leaves src, and a file that is not .html', () => {
-        const refused = [
-          'static/header.html',
-          'spec/x.html',
-          'content/x.html',
-          './static/header.html',
-          '../header.html',
-          'components/../static/header.html',
-          '/components/header.html',
-          'C:\\site\\header.html',
-          'C:header.html',
-          'header.htm',
-          'components//header.html',
-          'components/ /header.html',
-          'components/'
-        ];
-
-        for (const header of refused) {
-          expect(errorsOf({ brand: { header } }), header).to.deep.equal([
-            "'portal.brand.header' must be a path relative to 'src' ending in '.html', outside 'static', 'spec' and " +
-              "'content', for example 'components/header.html'."
-          ]);
-        }
+        expect(named(brand)).to.deep.equal([['portal.brand.header', 'components/part.html']]);
+        expect(config({ brand }).brandSettings().footerFile()?.settingPath()).to.equal('portal.brand.footer');
       });
     });
 

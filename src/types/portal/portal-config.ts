@@ -134,8 +134,7 @@ export class PortalConfig {
 
   /** Every file the block names, each of which a build needs on disk. */
   public namedFiles(): (StaticAsset | HtmlFile)[] {
-    const header = this.brand.headerFile();
-    return header === null ? this.staticFiles() : [...this.staticFiles(), header];
+    return [...this.staticFiles(), ...this.brand.htmlFiles()];
   }
 
   /** `portal generate` and `portal serve` warn when this is true: the customer has a GA4 stream setting to turn off. */

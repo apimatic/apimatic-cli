@@ -25,6 +25,8 @@ export type WatchedSource = 'config' | 'content' | 'spec';
 export interface PortalFrame {
   /** What the file `brand.header` names holds, or null without one. */
   header: string | null;
+  /** What the file `brand.footer` names holds, or null without one. */
+  footer: string | null;
 }
 
 /** What `apimatic.json` decides about a portal, which `portal serve` reads again on every edit. */

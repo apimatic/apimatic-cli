@@ -31,3 +31,8 @@ html > body[data-scroll-locked] {
   margin-right: 0px !important;
   --removed-body-scroll-bar-size: 0px !important;
 }
+
+/* The 404 page has nothing between the header and the footer until its scripts have run. */
+#portal-footer {
+  margin-top: auto;
+}

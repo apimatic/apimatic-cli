@@ -357,46 +357,73 @@ describe('PortalSourceContext', () => {
     });
   });
 
-  describe('the header file', () => {
+  describe('the header and footer files', () => {
     beforeEach(() => write('spec/api.json', OPENAPI));
 
-    it('is read whole, as written', async () => {
-      const html = '<style>a { color: red; }</style>\n<nav><a href="/">Acme</a></nav>\n';
-      writeConfig({ brand: { header: '.\\components\\header.html' } });
-      write('components/header.html', html);
+    it('are read whole, as written', async () => {
+      const header = '<style>a { color: red; }</style>\n<nav><a href="/">Acme</a></nav>\n';
+      const footer = '<p>(c) Acme</p>\n';
+      writeConfig({ brand: { header: '.\\components\\header.html', footer: 'components/footer.html' } });
+      write('components/header.html', header);
+      write('components/footer.html', footer);
 
-      expect((await resolve())._unsafeUnwrap().frame).to.deep.equal({ header: html });
+      expect((await resolve())._unsafeUnwrap().frame).to.deep.equal({ header, footer });
     });
 
-    it('is none when the block names none', async () => {
-      writeConfig({});
+    it('are none when the block names none, and one is there without the other', async () => {
+      write('components/part.html', '<p>Acme</p>');
 
-      expect((await resolve())._unsafeUnwrap().frame).to.deep.equal({ header: null });
+      writeConfig({});
+      expect((await resolve())._unsafeUnwrap().frame).to.deep.equal({ header: null, footer: null });
+      writeConfig({ brand: { footer: 'components/part.html' } });
+      expect((await resolve())._unsafeUnwrap().frame).to.deep.equal({ header: null, footer: '<p>Acme</p>' });
+    });
+
+    it('may be one file, which is then shown in both places', async () => {
+      writeConfig({ brand: { header: 'components/part.html', footer: 'components/part.html' } });
+      write('components/part.html', '<p>Acme</p>');
+
+      expect((await resolve())._unsafeUnwrap().frame).to.deep.equal({ header: '<p>Acme</p>', footer: '<p>Acme</p>' });
     });
 
     // A mark left in would be a character before the first tag, which the page lays out as a line of text.
-    it('is read past a byte-order mark', async () => {
-      writeConfig({ brand: { header: 'components/header.html' } });
+    it('are read past a byte-order mark', async () => {
+      writeConfig({ brand: { header: 'components/header.html', footer: 'components/footer.html' } });
       write('components/header.html', '\uFEFF<nav>Acme</nav>');
+      write('components/footer.html', '\uFEFF<p>Acme</p>');
 
-      expect((await resolve())._unsafeUnwrap().frame.header).to.equal('<nav>Acme</nav>');
+      expect((await resolve())._unsafeUnwrap().frame).to.deep.equal({
+        header: '<nav>Acme</nav>',
+        footer: '<p>Acme</p>'
+      });
     });
 
-    it('is reported by its setting when it is not on disk, after the static files that are not', async () => {
-      writeConfig({ brand: { logo: 'static/logo.svg', header: 'components/header.html' } });
+    it('are reported by their settings when they are not on disk, after the static files that are not', async () => {
+      writeConfig({
+        brand: { logo: 'static/logo.svg', header: 'components/header.html', footer: 'components/footer.html' }
+      });
 
       expect(missingFiles(await resolve())).to.deep.equal([
         ['portal.brand.logo', 'static/logo.svg', null],
-        ['portal.brand.header', 'components/header.html', null]
+        ['portal.brand.header', 'components/header.html', null],
+        ['portal.brand.footer', 'components/footer.html', null]
       ]);
     });
 
-    it('is reported with its spelling on disk when only the case differs', async () => {
-      writeConfig({ brand: { header: 'components/header.html' } });
+    it('are reported once when both settings name one file that is not on disk', async () => {
+      writeConfig({ brand: { header: 'components/part.html', footer: 'components/part.html' } });
+
+      expect(missingFiles(await resolve())).to.deep.equal([['portal.brand.header', 'components/part.html', null]]);
+    });
+
+    it('are reported with their spelling on disk when only the case differs', async () => {
+      writeConfig({ brand: { header: 'components/header.html', footer: 'components/footer.html' } });
       write('Components/Header.html', '<nav>Acme</nav>');
+      write('Components/footer.html', '<p>Acme</p>');
 
       expect(missingFiles(await resolve())).to.deep.equal([
-        ['portal.brand.header', 'components/header.html', 'Components/Header.html']
+        ['portal.brand.header', 'components/header.html', 'Components/Header.html'],
+        ['portal.brand.footer', 'components/footer.html', 'Components/footer.html']
       ]);
     });
   });
@@ -514,7 +541,7 @@ describe('PortalSourceContext', () => {
       const reloaded = (await context().resolveSettings(null, { analytics: false }))._unsafeUnwrap();
       fs.rmSync(path.join(root, 'components/header.html'));
 
-      expect(reloaded.frame).to.deep.equal({ header: '<nav>Acme Inc.</nav>' });
+      expect(reloaded.frame).to.deep.equal({ header: '<nav>Acme Inc.</nav>', footer: null });
       expect(missingFiles(await context().resolveSettings(null, { analytics: true }))).to.deep.equal([
         ['portal.brand.header', 'components/header.html', null]
       ]);

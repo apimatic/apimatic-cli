@@ -94,7 +94,8 @@ describe('apimatic.schema.json', () => {
             favicon: './static/favicon.ico',
             colors: { primary: { light: '#1d4ed8', dark: '#93c5fd' } },
             colorMode: 'dark',
-            header: 'components/header.html'
+            header: 'components/header.html',
+            footer: 'components/footer.html'
           },
           navigation: {
             links: [
@@ -126,15 +127,21 @@ describe('apimatic.schema.json', () => {
       ['one logo for both modes', { brand: { logo: 'static/images/logo.png' } }],
       ['a logo path with its dots inside a name', { brand: { logo: 'static/..hidden/logo.png' } }],
       ['a three-digit hex primary', { brand: { colors: { primary: ' #FFF ' } } }],
-      ['a header file in a folder of src', { brand: { header: 'components/header.html' } }],
-      ['a header file at the top of src', { brand: { header: 'header.html' } }],
+      ...['header', 'footer'].flatMap((part): [string, object][] => [
+        [`a ${part} file in a folder of src`, { brand: { [part]: `components/${part}.html` } }],
+        [`a ${part} file at the top of src`, { brand: { [part]: `${part}.html` } }],
+        [
+          `a ${part} path written with backslashes, a leading dot and spaces around it`,
+          { brand: { [part]: ` .\\components\\${part}.html ` } }
+        ],
+        [`a ${part} file whose extension is in capitals`, { brand: { [part]: 'components/Part.HTML' } }],
+        [`a ${part} in a folder that only starts like static`, { brand: { [part]: 'statics/part.html' } }],
+        [`a ${part} in a folder with a space in its name`, { brand: { [part]: 'my parts/part.html' } }]
+      ]),
       [
-        'a header path written with backslashes, a leading dot and spaces around it',
-        { brand: { header: ' .\\components\\header.html ' } }
+        'a header and a footer in one file',
+        { brand: { header: 'components/part.html', footer: 'components/part.html' } }
       ],
-      ['a header file whose extension is in capitals', { brand: { header: 'components/Header.HTML' } }],
-      ['a header in a folder that only starts like static', { brand: { header: 'statics/header.html' } }],
-      ['a header in a folder with a space in its name', { brand: { header: 'my parts/header.html' } }],
       ['a link with an http address', { navigation: { links: [{ label: 'Old', url: 'http://old.test/docs' }] } }],
       ['a link with a query and a fragment', { navigation: { links: [{ label: 'Tab', url: '/start?tab=1#top' }] } }],
       ['a link through a parent segment', { navigation: { links: [{ label: 'Start', url: '/guides/../start' }] } }],
@@ -245,28 +252,37 @@ describe('apimatic.schema.json', () => {
       ['an hsl colour', { brand: { colors: { primary: 'hsl(221, 83%, 53%)' } } }],
       ['an unknown colour key', { brand: { colors: { accent: '#fff' } } }],
       ['an unknown colour mode', { brand: { colorMode: 'auto' } }],
-      ['a header that is a number', { brand: { header: 7 } }],
-      ['an empty header', { brand: { header: '' } }],
-      ['a blank header', { brand: { header: '   ' } }],
-      ['a header inside static', { brand: { header: 'static/header.html' } }],
-      ['a header inside static, past a leading dot', { brand: { header: './static/header.html' } }],
-      // The parser trims before it looks, so the pattern must not take a leading space for part of a folder's name.
-      ['a header inside static, past a leading space', { brand: { header: ' static/header.html' } }],
-      ['a header inside static, past a leading space and dot', { brand: { header: ' ./static/header.html' } }],
-      ['a header inside content, past a leading tab', { brand: { header: '\tcontent\\x.html' } }],
-      ['a header that leaves src, past a leading space', { brand: { header: ' ../header.html' } }],
-      ['a header inside spec', { brand: { header: 'spec\\x.html' } }],
-      ['a header inside content', { brand: { header: 'content/x.html' } }],
-      ['a header that leaves src', { brand: { header: '../header.html' } }],
-      ['a header that reaches static through a parent segment', { brand: { header: 'components/../static/x.html' } }],
-      ['a header path through the directory it names', { brand: { header: 'components/./header.html' } }],
-      ['a header path from the root of the disk', { brand: { header: '/components/header.html' } }],
-      ['a header path with a drive', { brand: { header: 'C:\\site\\header.html' } }],
-      ['a header path with a drive and no folder', { brand: { header: 'C:header.html' } }],
-      ['a header that is not an .html file', { brand: { header: 'components/header.htm' } }],
-      ['a header path with a name missing', { brand: { header: 'components//header.html' } }],
-      ['a header path with a blank name in it', { brand: { header: 'components/ /header.html' } }],
-      ['a header path to a directory', { brand: { header: 'components/' } }],
+      ...['header', 'footer'].flatMap((part): [string, object][] => [
+        [`a ${part} that is a number`, { brand: { [part]: 7 } }],
+        [`an empty ${part}`, { brand: { [part]: '' } }],
+        [`a blank ${part}`, { brand: { [part]: '   ' } }],
+        [`a ${part} inside static`, { brand: { [part]: 'static/part.html' } }],
+        // Windows and macOS open `Static/` as `static/`, so the folders are refused in any case.
+        [`a ${part} inside static, written with a capital`, { brand: { [part]: 'Static/part.html' } }],
+        [`a ${part} inside spec, written in capitals`, { brand: { [part]: 'SPEC\\x.html' } }],
+        [`a ${part} inside content, written with a capital`, { brand: { [part]: './Content/x.html' } }],
+        [`a ${part} inside static, past a leading dot`, { brand: { [part]: './static/part.html' } }],
+        // The parser trims before it looks, so the pattern must not take a leading space for part of a folder's name.
+        [`a ${part} inside static, past a leading space`, { brand: { [part]: ' static/part.html' } }],
+        [`a ${part} inside static, past a leading space and dot`, { brand: { [part]: ' ./static/part.html' } }],
+        [`a ${part} inside content, past a leading tab`, { brand: { [part]: '\tcontent\\x.html' } }],
+        [`a ${part} that leaves src, past a leading space`, { brand: { [part]: ' ../part.html' } }],
+        [`a ${part} inside spec`, { brand: { [part]: 'spec\\x.html' } }],
+        [`a ${part} inside content`, { brand: { [part]: 'content/x.html' } }],
+        [`a ${part} that leaves src`, { brand: { [part]: '../part.html' } }],
+        [
+          `a ${part} that reaches static through a parent segment`,
+          { brand: { [part]: 'components/../static/x.html' } }
+        ],
+        [`a ${part} path through the directory it names`, { brand: { [part]: 'components/./part.html' } }],
+        [`a ${part} path from the root of the disk`, { brand: { [part]: '/components/part.html' } }],
+        [`a ${part} path with a drive`, { brand: { [part]: 'C:\\site\\part.html' } }],
+        [`a ${part} path with a drive and no folder`, { brand: { [part]: 'C:part.html' } }],
+        [`a ${part} that is not an .html file`, { brand: { [part]: 'components/part.htm' } }],
+        [`a ${part} path with a name missing`, { brand: { [part]: 'components//part.html' } }],
+        [`a ${part} path with a blank name in it`, { brand: { [part]: 'components/ /part.html' } }],
+        [`a ${part} path to a directory`, { brand: { [part]: 'components/' } }]
+      ]),
       ['links that are not a list', { navigation: { links: {} } }],
       ['a link that is a string', { navigation: { links: ['Status'] } }],
       ['a link without an address', { navigation: { links: [{ label: 'x' }] } }],

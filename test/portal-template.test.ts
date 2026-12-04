@@ -150,6 +150,16 @@ describe('portal template packaging', () => {
     }
   });
 
+  // Without it the footer sits straight under the header on the 404 page, then jumps down when its scripts run.
+  it('keeps the footer at the foot of a page that has nothing above it yet', () => {
+    const stylesheet = fs.readFileSync(path.join(templateRoot, 'src/styles/app.css'), 'utf8');
+    const route = fs.readFileSync(path.join(templateRoot, 'src/routes/__root.tsx'), 'utf8');
+
+    // The margin pushes the footer down only inside a column as tall as the screen, which the body is.
+    expect(stylesheet).to.match(/#portal-footer \{\s*margin-top: auto;\s*\}/);
+    expect(route).to.match(/<body className="flex flex-col min-h-screen">/);
+  });
+
   // Tailwind reads only the folders `app.css` names, so each must be one the CLI writes pages into.
   it('has Tailwind scan the directories the CLI writes pages into', () => {
     const stylesheet = fs.readFileSync(path.join(templateRoot, 'src/styles/app.css'), 'utf8');
