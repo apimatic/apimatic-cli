@@ -389,8 +389,8 @@ Phase 8:
   `mock serve --stubs` command that serves them.
 - A new set replaces the directory's contents and is never merged into them, because the loader
   reads every file there and an operation's number moves when the specification changes. Only a
-  `.git` folder is kept. A directory that holds anything else is asked about first, and `--force`
-  skips the question.
+  `.git` folder is kept. A directory that holds anything but hidden files is asked about first, and
+  `--force` skips the question.
 - **The download is loaded before it is written**, with the `StubDirectoryService` that `mock
   serve` uses. A set it refuses is listed problem by problem, the command exits 1, and the stubs
   directory keeps the last set; a download without a stub ends the same way. This is the first
@@ -423,7 +423,8 @@ Phase 9:
 
 - `apimatic mock serve` fills a stubs directory that holds no stub files before it starts. The
   action asks `StubsContext.exists()`, the question `mock generate` asks before it overwrites: a
-  directory that is not there, is empty or holds only `.git`. It then warns (`stubsMissing` in
+  directory that is not there, is empty or holds only hidden files such as `.git` and `.gitkeep`, as
+  `PluginContext.exists()` has it. It then warns (`stubsMissing` in
   `prompts/mock/serve.ts`), runs `MockGenerateAction` and serves what that wrote. A generation that
   fails ends the command with exit code 1 and no mock.
 - **It generates only where `src/spec` holds an API specification** (`ProjectContext.specsExist()`,

@@ -66,8 +66,16 @@ describe('StubsContext', () => {
       expect(exists).to.be.true;
     });
 
-    it('is true for a directory that holds only a hidden file, since a new set removes it', async () => {
+    it('is false for a directory that holds only a hidden file, as it is for a plugin directory', async () => {
       write(stubsDirectory, '.gitkeep', '');
+
+      const exists = await context.exists();
+
+      expect(exists).to.be.false;
+    });
+
+    it('is true for a directory that holds a file that is no stub file, since a new set removes it', async () => {
+      write(stubsDirectory, 'README.txt', 'kept by hand');
 
       const exists = await context.exists();
 

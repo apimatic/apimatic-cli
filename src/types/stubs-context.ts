@@ -13,7 +13,7 @@ export class StubsContext {
   constructor(private readonly stubsDirectory: DirectoryPath) {}
 
   public async exists(): Promise<boolean> {
-    return await this.fileService.hasEntriesExcluding(this.stubsDirectory, KEPT);
+    return !(await this.fileService.directoryEmpty(this.stubsDirectory));
   }
 
   /** Never a merge: `mock serve` loads every file here, so one left from the last set would repeat a stub name. */

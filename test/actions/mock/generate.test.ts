@@ -198,6 +198,16 @@ describe('MockGenerateAction', () => {
       expect(prompts.overwriteStubs.called).to.be.false;
     });
 
+    it('asks nothing about a stubs directory that holds only a hidden file', async () => {
+      holding({ '.gitkeep': '' });
+
+      const result = await execute();
+
+      expect(result.isSuccess()).to.be.true;
+      expect(prompts.overwriteStubs.called).to.be.false;
+      expect(held()).to.deep.equal(Object.keys(NEW_SET));
+    });
+
     it('needs nobody to answer for a stubs directory that is not there yet', async () => {
       const result = await execute(false, stubsDirectory, true, false);
 

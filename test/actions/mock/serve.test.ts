@@ -205,7 +205,8 @@ describe('MockServeAction', () => {
     for (const [what, arrange] of [
       ['is not there', () => undefined],
       ['is empty', () => fs.mkdirSync(stubsDirectory)],
-      ['holds only its repository', () => fs.mkdirSync(path.join(stubsDirectory, '.git'), { recursive: true })]
+      ['holds only its repository', () => fs.mkdirSync(path.join(stubsDirectory, '.git'), { recursive: true })],
+      ['holds only a hidden file', () => write(path.join(stubsDirectory, '.gitkeep'))]
     ] as const) {
       it(`is filled from the API specification of the project and served, when it ${what}`, async () => {
         arrange();
