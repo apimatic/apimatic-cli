@@ -55,6 +55,31 @@ describe('reportSourceProblem', () => {
     expect(printed()).to.not.contain('quickstart');
   });
 
+  it('says why each header or footer file cannot be shown, one line each, and what to do', () => {
+    const components = source.join('components');
+    const footer = new FilePath(components, new FileName('footer.html'));
+    const header = new FilePath(components, new FileName('header.html'));
+    reportSourceProblem(
+      {
+        kind: 'invalidHtml',
+        findings: [
+          { kind: 'empty', file: footer, setting: 'portal.brand.footer' },
+          { kind: 'notUtf8', file: header, setting: 'portal.brand.header' },
+          { kind: 'unreadable', file: footer, setting: 'portal.brand.footer', reason: "EBUSY: resource busy, open 'x'" }
+        ]
+      },
+      source
+    );
+
+    expect(error.callCount).to.equal(3);
+    expect(printed().split('\n')).to.deep.equal([
+      "'components/footer.html' is empty. Give it content, or remove 'portal.brand.footer'.",
+      "'components/header.html' is not UTF-8 text, so every page would show it garbled. Save it as UTF-8: " +
+        `Notepad's "Unicode" and the '>' of Windows PowerShell 5 write UTF-16.`,
+      "'components/footer.html', named by 'portal.brand.footer', could not be read: EBUSY: resource busy, open 'x'."
+    ]);
+  });
+
   it('names a file spelt in another case on disk, and why that matters', () => {
     const images = source.join('static').join('images');
     reportSourceProblem(

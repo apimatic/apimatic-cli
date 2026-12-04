@@ -27,6 +27,14 @@ export type PluginSettings = 'none' | SomePluginSettings;
 /** The plugin settings of a file that holds at least one. */
 export type SomePluginSettings = 'plugin' | 'portal.pluginUrl' | 'both';
 
+/** Why a header or footer file cannot be shown; each kind maps to its own message, which offers to remove `setting`. */
+export type HtmlFinding =
+  | { kind: 'empty'; file: FilePath; setting: string }
+  // A UTF-16 file, as Notepad's "Unicode" and Windows PowerShell 5's `>` write, is one.
+  | { kind: 'notUtf8'; file: FilePath; setting: string }
+  // `reason` is the message of whatever the file service raised, which nothing here can narrow.
+  | { kind: 'unreadable'; file: FilePath; setting: string; reason: string };
+
 /** The customer's HTML around every page, written to `portal.frame.json`; a test holds the template's `Frame` equal. */
 export interface PortalFrame {
   /** What the file `brand.header` names holds, or null without one. */
@@ -164,4 +172,6 @@ export type PortalSourceProblem =
   // Every file at the top of `folder` that names an API format; the platform builds the folder from one of them.
   | { kind: 'severalSpecsInFolder'; folder: DirectoryPath; files: FilePath[] }
   | { kind: 'noOpenApiSpec'; conversion: SpecConversion }
-  | { kind: 'missingStaticFiles'; files: MissingStaticFile[] };
+  | { kind: 'missingStaticFiles'; files: MissingStaticFile[] }
+  // Every finding in both files, so one run lists all that a build would refuse.
+  | { kind: 'invalidHtml'; findings: HtmlFinding[] };

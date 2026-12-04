@@ -6,6 +6,7 @@ import { ContentNotices, NoTabsListed } from '../../types/portal/content-notices
 import { API_REFERENCE_TOKEN, NAVIGATION_FILE_NAME, TabEntry } from '../../types/portal/portal-navigation.js';
 import {
   ContentProblem,
+  HtmlFinding,
   MissingFile,
   MissingImage,
   PortalSourceProblem,
@@ -116,6 +117,21 @@ function unreadableBecause(reason: UnreadableSpecReason): string {
   }
 }
 
+function htmlFindingSentence(finding: HtmlFinding, sourceDirectory: DirectoryPath): string {
+  const file = relative(finding.file, sourceDirectory);
+  switch (finding.kind) {
+    case 'empty':
+      return `${file} is empty. Give it content, or remove ${f.var(finding.setting)}.`;
+    case 'notUtf8':
+      return (
+        `${file} is not UTF-8 text, so every page would show it garbled. Save it as UTF-8: Notepad's "Unicode" and ` +
+        `the ${f.var('>')} of Windows PowerShell 5 write UTF-16.`
+      );
+    case 'unreadable':
+      return `${file}, named by ${f.var(finding.setting)}, could not be read: ${finding.reason}.`;
+  }
+}
+
 const folderNames = (folders: DirectoryPath[], sourceDirectory: DirectoryPath): string =>
   listedInProse(folders.map((folder) => f.var(folder.relativeTo(sourceDirectory))));
 
@@ -220,6 +236,12 @@ export function reportSourceProblem(problem: PortalSourceProblem, sourceDirector
           : 'Add each file there, or remove the setting that names it.'
       );
       reportSpellings(problem.files);
+      return;
+    }
+    case 'invalidHtml': {
+      for (const finding of problem.findings) {
+        log.error(htmlFindingSentence(finding, sourceDirectory));
+      }
       return;
     }
     case 'emptySpecDirectory': {

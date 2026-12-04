@@ -433,6 +433,92 @@ describe('PortalSourceContext', () => {
         ['portal.brand.footer', 'components/footer.html', 'Components/footer.html']
       ]);
     });
+
+    describe('that cannot be shown', () => {
+      const BOTH = { header: 'components/header.html', footer: 'components/footer.html' };
+
+      afterEach(() => sinon.restore());
+
+      /** Each finding that refused the source: its kind, the setting that names the file, and the file. */
+      const findings = (result: Result<unknown, PortalSourceProblem>): [string, string, string][] => {
+        const problem = result._unsafeUnwrapErr();
+        if (problem.kind !== 'invalidHtml') {
+          throw new Error(`expected header or footer findings, got ${JSON.stringify(problem)}`);
+        }
+        return problem.findings.map(({ kind, setting, file }) => [
+          kind,
+          setting,
+          file.relativeTo(new DirectoryPath(root))
+        ]);
+      };
+
+      const writeBytes = (relative: string, bytes: Buffer) => {
+        fs.mkdirSync(path.dirname(path.join(root, relative)), { recursive: true });
+        fs.writeFileSync(path.join(root, relative), bytes);
+      };
+
+      it('refuses a file that is empty, or holds only white space and a byte-order mark', async () => {
+        writeConfig({ brand: BOTH });
+        write('components/header.html', '');
+        write('components/footer.html', `${String.fromCharCode(0xfeff)} \n\t\n`);
+
+        expect(findings(await resolve())).to.deep.equal([
+          ['empty', 'portal.brand.header', 'components/header.html'],
+          ['empty', 'portal.brand.footer', 'components/footer.html']
+        ]);
+      });
+
+      it('refuses one and keeps nothing of the other, which is fine on its own', async () => {
+        writeConfig({ brand: BOTH });
+        write('components/header.html', '<nav>Acme</nav>');
+        write('components/footer.html', ' ');
+
+        expect(findings(await resolve())).to.deep.equal([['empty', 'portal.brand.footer', 'components/footer.html']]);
+      });
+
+      // Notepad's "Unicode" and Windows PowerShell 5's `>` write UTF-16, which every page would show garbled.
+      it('refuses a file saved as UTF-16, with its mark or without, and one with a byte that is not UTF-8', async () => {
+        writeConfig({ brand: BOTH });
+        writeBytes(
+          'components/header.html',
+          Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('<nav>Acme</nav>', 'utf16le')])
+        );
+        writeBytes('components/footer.html', Buffer.from('<p>Acme</p>', 'utf16le'));
+
+        expect(findings(await resolve())).to.deep.equal([
+          ['notUtf8', 'portal.brand.header', 'components/header.html'],
+          ['notUtf8', 'portal.brand.footer', 'components/footer.html']
+        ]);
+
+        writeConfig({ brand: { header: BOTH.header } });
+        writeBytes(
+          'components/header.html',
+          Buffer.from([0x3c, 0x70, 0x3e, 0x43, 0x61, 0x66, 0xe9, 0x3c, 0x2f, 0x70, 0x3e])
+        );
+        expect(findings(await resolve())).to.deep.equal([['notUtf8', 'portal.brand.header', 'components/header.html']]);
+      });
+
+      // A dangling link, or a file another program holds open, is listed and then cannot be opened.
+      it('reports a file it lists and cannot open, rather than throwing', async () => {
+        writeConfig({ brand: BOTH });
+        write('components/header.html', '<nav>Acme</nav>');
+        write('components/footer.html', '<p>Acme</p>');
+        const read = FileService.prototype.getContents;
+        sinon.stub(FileService.prototype, 'getContents').callsFake(function (this: FileService, file: FilePath) {
+          return file.name().toString() === 'footer.html'
+            ? Promise.reject(new Error("EBUSY: resource busy or locked, open 'footer.html'"))
+            : read.call(this, file);
+        });
+
+        const result = await resolve();
+
+        expect(findings(result)).to.deep.equal([['unreadable', 'portal.brand.footer', 'components/footer.html']]);
+        const problem = result._unsafeUnwrapErr();
+        expect(problem.kind === 'invalidHtml' ? problem.findings[0] : null).to.deep.include({
+          reason: "EBUSY: resource busy or locked, open 'footer.html'"
+        });
+      });
+    });
   });
 
   // What `portal serve` runs on each save of `apimatic.json`.

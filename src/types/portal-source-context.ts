@@ -28,6 +28,7 @@ import { addLanguagesOrRemove, PortalLanguages } from './portal/portal-languages
 import { NAVIGATION_FILE_NAME, TOKENS } from './portal/portal-navigation.js';
 import {
   ContentProblem,
+  HtmlFinding,
   MissingFile,
   MissingImage,
   MissingStaticFile,
@@ -97,6 +98,9 @@ interface ReadSpecs {
   specs: PortalSpec[];
   suggested: SuggestedSite;
 }
+
+/** A header or footer file as read: its contents, or what the file service said when it could not open it. */
+type ReadPart = { file: FilePath; setting: string } & ({ contents: string } | { reason: string });
 
 /** The folders `APIMATIC-META.json` merges, in the order the platform merges them. */
 interface MergedFolders {
@@ -323,19 +327,47 @@ export class PortalSourceContext {
       return err({ kind: 'missingStaticFiles', files: missingFiles });
     }
     const brand = config.brandSettings();
-    // Left in, the mark a Windows editor writes is a character before the part's first tag.
-    const [header, footer] = await Promise.all(
-      [brand.headerFile(), brand.footerFile()].map(async (file) =>
-        file === null
-          ? null
-          : stripByteOrderMark(await this.fileService.getContents(file.resolveIn(this.sourceDirectory)))
-      )
+    // Not swallowed and not thrown: a file listed but not opened, as a dangling link is, is a finding like any other.
+    const read = await Promise.all(
+      [brand.headerFile(), brand.footerFile()].map(async (named): Promise<ReadPart | null> => {
+        if (named === null) {
+          return null;
+        }
+        const part = { file: named.resolveIn(this.sourceDirectory), setting: named.settingPath() };
+        try {
+          return { ...part, contents: await this.fileService.getContents(part.file) };
+        } catch (error) {
+          return { ...part, reason: errorMessage(error) };
+        }
+      })
     );
+    const parts = Result.combineWithAllErrors(
+      read.map((part) => (part === null ? ok(null) : PortalSourceContext.partHtml(part)))
+    );
+    if (parts.isErr()) {
+      return err({ kind: 'invalidHtml', findings: parts.error });
+    }
+    const [header, footer] = parts.value;
     return ok({
       config: build.analytics ? config : config.withoutAnalytics(),
       generatedPages,
       frame: { header, footer }
     });
+  }
+
+  /** The HTML a part shows, or why it cannot show it. */
+  private static partHtml(part: ReadPart): Result<string, HtmlFinding> {
+    const { file, setting } = part;
+    if ('reason' in part) {
+      return err({ kind: 'unreadable', file, setting, reason: part.reason });
+    }
+    // Left in, the mark a Windows editor writes is a character before the part's first tag.
+    const html = stripByteOrderMark(part.contents);
+    // Bytes that are not UTF-8 are read as replacement characters, and UTF-16's zero bytes as NULs.
+    if (html.includes('\uFFFD') || html.includes('\u0000')) {
+      return err({ kind: 'notUtf8', file, setting });
+    }
+    return html.trim() === '' ? err({ kind: 'empty', file, setting }) : ok(html);
   }
 
   private async readConfigDocument(): Promise<Result<ApimaticConfigDocument, PortalSourceProblem>> {
