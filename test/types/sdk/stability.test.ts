@@ -6,6 +6,7 @@ import {
   Stability,
   stabilityLevelsFor
 } from '../../../src/types/sdk/generate';
+import { StabilityChoice } from '../../../src/types/sdk/stability-choice';
 
 // The flag's own default is one string for every language. What a language actually offers is
 // what an unasked run has to send, or the service refuses a request the caller did nothing to
@@ -27,5 +28,22 @@ describe('the stability a language offers', () => {
   // level the service knows rather than the right one.
   it('falls back to stable for a language with no table entry', () => {
     expect(defaultStability(Language.JAVA)).to.equal(Stability.STABLE);
+  });
+});
+
+// The publishing summary names the level only when the run had a choice to make.
+describe('the stability a guided run chose', () => {
+  it('counts an answered level as chosen when the language offers more than one', () => {
+    const choice = StabilityChoice.fromAnswer(Language.CSHARP, Stability.BETA);
+
+    expect(choice.chosenLevel()).to.equal(Stability.BETA);
+    expect(choice.stabilityLevel()).to.equal(Stability.BETA);
+  });
+
+  it('does not count the level of a language with no choice to make', () => {
+    const choice = StabilityChoice.fromAnswer(Language.JAVA, Stability.STABLE);
+
+    expect(choice.chosenLevel()).to.be.undefined;
+    expect(choice.stabilityLevel()).to.equal(Stability.STABLE);
   });
 });

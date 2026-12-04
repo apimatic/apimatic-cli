@@ -5,6 +5,7 @@ import { DirectoryPath } from '../../../types/file/directoryPath.js';
 import { PublishingProfile } from '../../../types/publish/publishing-profile.js';
 import { PublishingProfiles } from '../../../types/publish/publishing-profiles.js';
 import { AVAILABLE_LANGUAGES, LANGUAGES_WITH_TESTS, stabilityLevelsFor } from '../../../types/sdk/generate.js';
+import { StabilityChoice } from '../../../types/sdk/stability-choice.js';
 import { formatPublishingDetails } from '../../../prompts/sdk/publish.js';
 import { ActionResult } from '../../action-result.js';
 import { SdkPublishAction } from '../publish.js';
@@ -89,11 +90,12 @@ export class SdkPublishInteractiveAction {
     }
 
     const levels = stabilityLevelsFor(language);
-    const stability = levels.length === 1 ? levels[0] : await this.prompts.selectStability(levels);
-    if (!stability) {
+    const level = levels.length === 1 ? levels[0] : await this.prompts.selectStability(levels);
+    if (!level) {
       this.prompts.noStabilitySelected();
       return ActionResult.cancelled();
     }
+    const stability = StabilityChoice.fromAnswer(language, level);
 
     const includeTests = LANGUAGES_WITH_TESTS.includes(language) ? await this.prompts.includeTests() : false;
     if (includeTests === undefined) {
@@ -114,7 +116,7 @@ export class SdkPublishInteractiveAction {
       language,
       version,
       publishType: publishTypes,
-      stability: levels.length === 1 ? undefined : stability,
+      stability: stability.chosenLevel(),
       includeTests
     });
 
@@ -131,7 +133,7 @@ export class SdkPublishInteractiveAction {
       project,
       sdkDirectory,
       language,
-      stability,
+      stability.stabilityLevel(),
       includeTests,
       publishTypes,
       false,
