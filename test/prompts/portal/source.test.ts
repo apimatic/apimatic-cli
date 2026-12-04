@@ -113,6 +113,24 @@ describe('reportSourceProblem', () => {
     ]);
   });
 
+  it("says where CSS that cannot be read is written, with postcss's reason", () => {
+    const footer = new FilePath(source.join('components'), new FileName('footer.html'));
+    reportSourceProblem(
+      {
+        kind: 'invalidHtml',
+        findings: [
+          { kind: 'unreadableCss', line: 6, reason: 'Missed semicolon', file: footer, setting: 'portal.brand.footer' }
+        ]
+      },
+      source
+    );
+
+    expect(printed()).to.equal(
+      "'components/footer.html', line 6: the CSS in this '<style>' block cannot be read (Missed semicolon). " +
+        'Correct the CSS on this line.'
+    );
+  });
+
   // The source lists a file both settings name for each: what it holds is said once, and an empty one for each setting.
   it('says what a file shown as the header and the footer holds once, and offers to remove either setting', () => {
     const part = new FilePath(source.join('components'), new FileName('part.html'));
@@ -676,6 +694,16 @@ describe('reportHtmlNotices', () => {
         'https://docs.apimatic.io/v4/generate-developer-portals/custom-header-and-footer/#use-a-web-font.',
       "'components/header.html', line 4: '<link>' was left out, so what it loads is missing. Put CSS in a '<style>' " +
         'block in this file. For a web font, see ' +
+        'https://docs.apimatic.io/v4/generate-developer-portals/custom-header-and-footer/#use-a-web-font.'
+    ]);
+  });
+
+  it('says where each @import left out was, what is missing, and where a web font is explained', () => {
+    reportHtmlNotices([{ kind: 'importDropped', line: 2, file: header }], source);
+
+    expect(printed()).to.deep.equal([
+      "'components/header.html', line 2: '@import' was left out, so what it loads is missing. Copy the CSS it " +
+        "loads into this '<style>' block. For a web font, see " +
         'https://docs.apimatic.io/v4/generate-developer-portals/custom-header-and-footer/#use-a-web-font.'
     ]);
   });

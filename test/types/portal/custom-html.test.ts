@@ -14,8 +14,10 @@ describe('CustomHtml', () => {
     it('is the HTML as written, a <style> block and character references included', () => {
       const html = [
         '<style>',
+        '  :root{--brand:#0b1f3a;--empty:;}',
         '  .menu > li::after { content: "</div> & <b>"; }',
         '  @media (min-width: 40rem) { .menu { display: flex } }',
+        '  .card { &:hover { color: var(--brand)!important } }  /* nested */',
         '</style>',
         '<nav class="menu" data-label="a &quot;b&quot;">x &amp; y &lt;b&gt; z&nbsp;</nav>',
         ''
@@ -66,15 +68,49 @@ describe('CustomHtml', () => {
       ]);
     });
 
-    it('leaves out nothing from a file without a <link>', () => {
-      expect(CustomHtml.parse('<nav>Acme</nav>')._unsafeUnwrap().changes()).to.be.empty;
+    it('leaves out every @import, in any case, each with its line in the file, and the rest of the block as it was', () => {
+      const parsed = CustomHtml.parse(
+        [
+          '<link rel="stylesheet" href="/css/site.css"><nav class="bar">Acme</nav>',
+          '<p>(c)</p><style>@import url(https://fonts.googleapis.com/css2?family=Inter);',
+          '@IMPORT "/css/site.css" screen;',
+          '/* @import "kept.css"; */',
+          '.bar { font-family: Inter, sans-serif; } .bar::before { content: "@import" }',
+          '</style>',
+          '<template><style>@import "/css/menu.css";</style></template>',
+          '<svg><style>.icon { fill: currentColor } @import "/icons.css"; a > b {}</style></svg>'
+        ].join('\n')
+      )._unsafeUnwrap();
+
+      expect(parsed.toString()).to.equal(
+        [
+          '<nav class="bar">Acme</nav>',
+          '<p>(c)</p><style>/* @import "kept.css"; */',
+          '.bar { font-family: Inter, sans-serif; } .bar::before { content: "@import" }',
+          '</style>',
+          '<template><style></style></template>',
+          '<svg><style>.icon { fill: currentColor } a &gt; b {}</style></svg>'
+        ].join('\n')
+      );
+      expect(parsed.changes()).to.deep.equal([
+        { kind: 'linkDropped', line: 1 },
+        { kind: 'importDropped', line: 2 },
+        { kind: 'importDropped', line: 3 },
+        { kind: 'importDropped', line: 7 },
+        { kind: 'importDropped', line: 8 }
+      ]);
+    });
+
+    it('leaves out nothing from a file without a <link> or an @import', () => {
+      expect(CustomHtml.parse('<style>.bar { color: red }</style><nav>Acme</nav>')._unsafeUnwrap().changes()).to.be
+        .empty;
     });
 
     // Fixed first: what is refused is reported alone, and the file is not shown.
-    it('answers what it refuses alone, with a <link> beside it', () => {
-      expect(refused('<link rel="stylesheet" href="/site.css">\n<script>menu()</script>')).to.deep.equal([
-        { kind: 'script', line: 2 }
-      ]);
+    it('answers what it refuses alone, with a <link> or an @import beside it', () => {
+      expect(
+        refused('<link rel="stylesheet" href="/site.css">\n<style>@import "/x.css";</style>\n<script>menu()</script>')
+      ).to.deep.equal([{ kind: 'script', line: 3 }]);
     });
   });
 
@@ -154,11 +190,42 @@ describe('CustomHtml', () => {
       expect(refused('<p>(c) Acme</p>\n<plaintext>Terms')).to.deep.equal([{ kind: 'plaintext', line: 2 }]);
     });
 
+    it("refuses CSS it cannot read, with postcss's reason, on its line in the file", () => {
+      expect(
+        refused(['<nav>Acme</nav>', '<style>', '.bar {', '  color: red', '  background: blue }', '</style>'].join('\n'))
+      ).to.deep.equal([{ kind: 'unreadableCss', line: 4, reason: 'Missed semicolon' }]);
+      expect(refused('<p>(c)</p>\n<p>Acme</p><style>.a { color: red } }\n.b { color: blue }</style>')).to.deep.equal([
+        { kind: 'unreadableCss', line: 2, reason: 'Unexpected }' }
+      ]);
+    });
+
+    it('refuses CSS it cannot read in a <template> and an inline SVG as well, one answer for each block', () => {
+      expect(
+        refused(
+          [
+            '<style>.a { color: red; // note',
+            '}</style><style>.b { color: blue }</style>',
+            '<template><style>.c { content: "x }</style></template>',
+            '<svg><style>.d { fill: red</style></svg>'
+          ].join('\n')
+        )
+      ).to.deep.equal([
+        { kind: 'unreadableCss', line: 1, reason: 'Unknown word //' },
+        { kind: 'unreadableCss', line: 3, reason: 'Unclosed string' },
+        { kind: 'unreadableCss', line: 4, reason: 'Unclosed block' }
+      ]);
+    });
+
     it('refuses everything in one answer, in the order written', () => {
-      expect(refused('<body>\n<button onclick="open()">Menu</button>\n<script>menu()</script>')).to.deep.equal([
+      expect(
+        refused(
+          '<body>\n<button onclick="open()">Menu</button>\n<style>.a { color red }</style>\n<script>menu()</script>'
+        )
+      ).to.deep.equal([
         { kind: 'pageTag', line: 1, tag: 'body' },
         { kind: 'eventAttribute', line: 2, attribute: 'onclick' },
-        { kind: 'script', line: 3 }
+        { kind: 'unreadableCss', line: 3, reason: 'Unknown word color' },
+        { kind: 'script', line: 4 }
       ]);
     });
 

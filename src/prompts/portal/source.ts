@@ -157,6 +157,11 @@ function htmlFindingSentence(finding: HtmlFinding, sourceDirectory: DirectoryPat
         `${file}, line ${finding.line}: ${f.var('<plaintext>')} is not allowed, as everything after it on the page ` +
         `would show as text. Use ${f.var('<pre>')} instead.`
       );
+    case 'unreadableCss':
+      return (
+        `${file}, line ${finding.line}: the CSS in this ${f.var('<style>')} block cannot be read ` +
+        `(${finding.reason}). Correct the CSS on this line.`
+      );
   }
 }
 
@@ -167,6 +172,11 @@ function htmlNoticeSentence(notice: HtmlNotice, sourceDirectory: DirectoryPath):
       return (
         `${file}, line ${notice.line}: ${f.var('<link>')} was left out, so what it loads is missing. Put CSS in a ` +
         `${f.var('<style>')} block in this file. For a web font, see ${f.link(WEB_FONT_RECIPE_URL)}.`
+      );
+    case 'importDropped':
+      return (
+        `${file}, line ${notice.line}: ${f.var('@import')} was left out, so what it loads is missing. Copy the CSS ` +
+        `it loads into this ${f.var('<style>')} block. For a web font, see ${f.link(WEB_FONT_RECIPE_URL)}.`
       );
   }
 }
