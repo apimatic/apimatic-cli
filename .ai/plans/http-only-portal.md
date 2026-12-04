@@ -66,7 +66,7 @@ Narrow the check at `:33` to a block that is present and empty, and replace the 
 
 > 'languages' names no SDK language. Add one, for example "languages": { "typescript": {} }, or remove 'languages' to build a portal without SDKs.
 
-The checks for an unsupported or unknown key stay. `LANGUAGES_EXAMPLE` stays, because this message, the plugin commands and the D4 message use it. *(Amended 2026-12-03, PR review: the "Add one … or remove …" clause this message shares with the plugin refusals (3.2) is written once, by `addLanguagesOrRemove()` beside `LANGUAGES_EXAMPLE`. The advice is unchanged: with a plugin set, removing 'languages' leads to the plugin refusal, which then names what else to remove.)*
+The checks for an unsupported or unknown key stay. `LANGUAGES_EXAMPLE` stays, because this message, the plugin commands and the D4 message use it. *(Amended 2026-12-03, PR review: the "Add one … or remove …" clause this message shares with the plugin refusals (3.2) is written once, by `addLanguagesOrRemove()`, now in `portal-languages.ts` (section 12). The advice is unchanged: with a plugin set, removing 'languages' leads to the plugin refusal, which then names what else to remove.)*
 
 ### 3.2 Refuse a bundled plugin with no languages: [`src/types/portal-source-context.ts` `parseSettings`](https://github.com/apimatic/apimatic-cli/blob/bab883c9/src/types/portal-source-context.ts#L325-L359)
 
@@ -312,3 +312,5 @@ The review is [this one](https://github.com/apimatic/apimatic-cli/pull/498#pullr
 | O5 | Trim the comment in `PortalLanguages.fromBlock` | Code only |
 | O6 | Name `Exclude<PluginSettings, 'none'>` | `SomePluginSettings`, beside `PluginSettings` |
 | Docs | Open an apimatic-docs PR for `apimatic-json-reference.mdx` | Section 5 |
+
+The [approving review](https://github.com/apimatic/apimatic-cli/pull/498#pullrequestreview-6170336505) at `5894ee9d` made one optional point ([thread](https://github.com/apimatic/apimatic-cli/pull/498#discussion_r4785070219)): `addLanguagesOrRemove()` writes portal-only wording for portal-only callers, so it moved from the shared `languages-block.ts` to `portal-languages.ts` (3.1). The messages are unchanged.
