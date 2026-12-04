@@ -17,6 +17,12 @@
     'Courier New', monospace;
 }
 
+/* A header or footer file starts from these, and may name them; on the root, they follow the colour mode. */
+:root {
+  --portal-font: var(--font-sans);
+  --portal-foreground: var(--color-fd-foreground);
+}
+
 /* Named, not detected: detection reads node_modules too wherever git ignores the temp directory. */
 @source '../';
 @source '../../content';
