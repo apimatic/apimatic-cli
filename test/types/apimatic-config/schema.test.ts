@@ -101,7 +101,8 @@ describe('apimatic.schema.json', () => {
             links: [
               { label: 'Status', url: 'https://status.test' },
               { label: 'Home', url: '/' }
-            ]
+            ],
+            showLogoAndName: false
           },
           ai: { pageActions: false },
           analytics: {
@@ -145,6 +146,8 @@ describe('apimatic.schema.json', () => {
       ['a link with an http address', { navigation: { links: [{ label: 'Old', url: 'http://old.test/docs' }] } }],
       ['a link with a query and a fragment', { navigation: { links: [{ label: 'Tab', url: '/start?tab=1#top' }] } }],
       ['a link through a parent segment', { navigation: { links: [{ label: 'Start', url: '/guides/../start' }] } }],
+      ['the bar without its logo and name', { navigation: { showLogoAndName: false } }],
+      ['the bar with its logo and name, said outright', { navigation: { showLogoAndName: true } }],
       ['a link with two slashes in its query', { navigation: { links: [{ label: 'Next', url: '/start?next=//x' }] } }],
       ['a context plugin hosted elsewhere', { pluginUrl: 'https://plugins.acme.test/calc.zip?v=2' }],
       ['a plugin address with several query parameters', { pluginUrl: 'https://s3.test/calc.zip?a=1&b=2' }],
@@ -325,6 +328,8 @@ describe('apimatic.schema.json', () => {
       ['a blank link label', { navigation: { links: [{ label: ' ', url: '/' }] } }],
       ['a link with an unknown key', { navigation: { links: [{ label: 'x', url: '/', icon: 'x' }] } }],
       ['page actions that are not a boolean', { ai: { pageActions: 'no' } }],
+      ['a logo-and-name switch written as a string', { navigation: { showLogoAndName: 'false' } }],
+      ['a logo-and-name switch written as a number', { navigation: { showLogoAndName: 0 } }],
       ['a plugin address over http', { pluginUrl: 'http://plugins.acme.test/calc.zip' }],
       ['a plugin address on the portal itself', { pluginUrl: '/__downloads/plugin.zip' }],
       ['a plugin address without a host', { pluginUrl: 'https://' }],

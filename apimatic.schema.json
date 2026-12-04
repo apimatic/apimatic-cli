@@ -189,6 +189,10 @@
               "items": {
                 "$ref": "#/definitions/link"
               }
+            },
+            "showLogoAndName": {
+              "type": "boolean",
+              "description": "Whether the portal's bar shows the logo and the site name. Defaults to true; set it to false when a header file carries them."
             }
           }
         },

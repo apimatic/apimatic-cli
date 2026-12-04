@@ -474,6 +474,27 @@ describe('PortalConfig', () => {
         "'portal.navigation.links' must be a list of links."
       ]);
     });
+
+    describe('showLogoAndName', () => {
+      it('shows the logo and the name in the bar unless the block turns them off, and tells the browser', () => {
+        expect(config({}).identity().showLogoAndName).to.be.true;
+        expect(config({ navigation: { showLogoAndName: true } }).identity().showLogoAndName).to.be.true;
+        expect(config({ navigation: { showLogoAndName: false } }).identity().showLogoAndName).to.be.false;
+      });
+
+      it('refuses anything but true or false', () => {
+        for (const showLogoAndName of ['false', 0, null, {}]) {
+          expect(errorsOf({ navigation: { showLogoAndName } }), JSON.stringify(showLogoAndName)).to.deep.equal([
+            "'portal.navigation.showLogoAndName' must be true or false."
+          ]);
+        }
+      });
+
+      // Quickstart writes `toJSON()`, and the block it writes stays as it was (decision 24).
+      it('is left out of the block quickstart writes', () => {
+        expect(config({ navigation: { showLogoAndName: false } }).toJSON().navigation).to.deep.equal({ links: [] });
+      });
+    });
   });
 
   describe('ai', () => {
@@ -993,6 +1014,7 @@ describe('PortalConfig', () => {
           { label: 'Status', url: 'https://status.example.com', external: true },
           { label: 'Changelog', url: '/changelog', external: false }
         ],
+        showLogoAndName: true,
         pageActions: false,
         analytics: {
           googleTagManager: null,
@@ -1015,6 +1037,7 @@ describe('PortalConfig', () => {
         favicon: null,
         colorMode: 'both',
         links: [],
+        showLogoAndName: true,
         pageActions: true,
         analytics: {
           googleTagManager: null,

@@ -37,6 +37,8 @@ export interface PortalIdentity {
   favicon: { url: string; type: string | null } | null;
   colorMode: ColorMode;
   links: PortalLink[];
+  /** Whether the portal's bar shows the logo and the site name. */
+  showLogoAndName: boolean;
   /** Whether each page offers to open itself in an external AI assistant. */
   pageActions: boolean;
   analytics: PortalAnalytics;
@@ -154,6 +156,7 @@ export class PortalConfig {
       favicon: favicon === null ? null : { url: favicon.portalPath(), type: favicon.imageType() },
       colorMode: this.brand.mode(),
       links: this.navigation.headerLinks().map(portalLink),
+      showLogoAndName: this.navigation.showsLogoAndName(),
       pageActions: this.ai.offersPageActions(),
       analytics: this.analytics.identity(),
       seo: this.seo.identity(),

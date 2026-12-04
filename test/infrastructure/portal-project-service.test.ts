@@ -266,6 +266,14 @@ describe('PortalProjectService', () => {
       expect(fs.readFileSync(path.join(styles, 'app.css'), 'utf8')).to.contain("@import './theme.css';");
     });
 
+    it('tells the browser whether the bar shows the logo and the name', async () => {
+      const config = configFor({ site: { name: 'My API' }, navigation: { showLogoAndName: false } });
+
+      (await service.prepare(project, sourceFor({ config }), NO_ARTIFACTS))._unsafeUnwrap();
+
+      expect(readIdentity().showLogoAndName).to.be.false;
+    });
+
     it('writes the header and the footer for the root route to import', async () => {
       const header = '<style>a { color: red; }</style>\n<nav><a href="/">Acme</a></nav>\n';
       const footer = '<p>(c) Acme</p>\n';
