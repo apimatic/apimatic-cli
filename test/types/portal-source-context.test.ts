@@ -398,6 +398,32 @@ describe('PortalSourceContext', () => {
       });
     });
 
+    it('are shown without a <link>, with a notice for each, header first', async () => {
+      writeConfig({ brand: { header: 'components/header.html', footer: 'components/footer.html' } });
+      write(
+        'components/header.html',
+        '<nav>Acme</nav>\n<link rel="stylesheet" href="https://fonts.example/inter.css">'
+      );
+      write('components/footer.html', '<link rel="stylesheet" href="/site.css"><p>(c) Acme</p>');
+
+      const settings = (await resolve())._unsafeUnwrap();
+
+      expect(settings.frame).to.deep.equal({ header: '<nav>Acme</nav>\n', footer: '<p>(c) Acme</p>' });
+      expect(
+        settings.htmlNotices.map(({ kind, line, file }) => [kind, line, file.relativeTo(new DirectoryPath(root))])
+      ).to.deep.equal([
+        ['linkDropped', 2, 'components/header.html'],
+        ['linkDropped', 1, 'components/footer.html']
+      ]);
+    });
+
+    it('have no notice when nothing was left out of them', async () => {
+      writeConfig({ brand: { header: 'components/header.html' } });
+      write('components/header.html', '<nav>Acme</nav>');
+
+      expect((await resolve())._unsafeUnwrap().htmlNotices).to.be.empty;
+    });
+
     it('may be one file, which is then shown in both places', async () => {
       writeConfig({ brand: { header: 'components/part.html', footer: 'components/part.html' } });
       write('components/part.html', '<p>Acme</p>');

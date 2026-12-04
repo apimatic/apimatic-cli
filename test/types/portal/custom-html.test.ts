@@ -42,6 +42,42 @@ describe('CustomHtml', () => {
     });
   });
 
+  describe('what it leaves out', () => {
+    it("leaves out every <link>, a font service's and a site stylesheet alike, each with its line", () => {
+      const parsed = CustomHtml.parse(
+        [
+          '<link rel="preconnect" href="https://fonts.googleapis.com">',
+          '<link href="https://fonts.googleapis.com/css2?family=Inter&display=swap" rel="stylesheet">',
+          '<style>.bar { font-family: Inter, system-ui, sans-serif; }</style>',
+          '<nav class="bar">Acme<link rel="stylesheet" href="/css/site.css"></nav>',
+          '<template><link rel="stylesheet" href="/css/menu.css"></template>'
+        ].join('\n')
+      )._unsafeUnwrap();
+
+      expect(parsed.toString()).to.equal(
+        '\n\n<style>.bar { font-family: Inter, system-ui, sans-serif; }</style>\n<nav class="bar">Acme</nav>\n' +
+          '<template></template>'
+      );
+      expect(parsed.changes()).to.deep.equal([
+        { kind: 'linkDropped', line: 1 },
+        { kind: 'linkDropped', line: 2 },
+        { kind: 'linkDropped', line: 4 },
+        { kind: 'linkDropped', line: 5 }
+      ]);
+    });
+
+    it('leaves out nothing from a file without a <link>', () => {
+      expect(CustomHtml.parse('<nav>Acme</nav>')._unsafeUnwrap().changes()).to.be.empty;
+    });
+
+    // Fixed first: what is refused is reported alone, and the file is not shown.
+    it('answers what it refuses alone, with a <link> beside it', () => {
+      expect(refused('<link rel="stylesheet" href="/site.css">\n<script>menu()</script>')).to.deep.equal([
+        { kind: 'script', line: 2 }
+      ]);
+    });
+  });
+
   describe('what it refuses, each with the line it is written on', () => {
     it('refuses a <script>, in an inline SVG and a <template> as well', () => {
       expect(refused('<nav>\n  <a href="/">Home</a>\n<script>menu()</script>\n</nav>')).to.deep.equal([

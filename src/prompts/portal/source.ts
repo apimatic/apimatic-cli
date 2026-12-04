@@ -8,6 +8,7 @@ import { API_REFERENCE_TOKEN, NAVIGATION_FILE_NAME, TabEntry } from '../../types
 import {
   ContentProblem,
   HtmlFinding,
+  HtmlNotice,
   MissingFile,
   MissingImage,
   PortalSourceProblem,
@@ -30,6 +31,7 @@ import {
   STATIC_DIRECTORY_NAME
 } from '../../types/project-layout.js';
 import { format as f } from '../format.js';
+import { WEB_FONT_RECIPE_URL } from './links.js';
 
 const TITLE_EXAMPLE = ['---', 'title: Getting started', '---'].join('\n');
 
@@ -158,6 +160,20 @@ function htmlFindingSentence(finding: HtmlFinding, sourceDirectory: DirectoryPat
   }
 }
 
+function htmlNoticeSentence(notice: HtmlNotice, sourceDirectory: DirectoryPath): string {
+  const file = relative(notice.file, sourceDirectory);
+  switch (notice.kind) {
+    case 'linkDropped':
+      return (
+        `${file}, line ${notice.line}: ${f.var('<link>')} was left out, so what it loads is missing. Put CSS in a ` +
+        `${f.var('<style>')} block in this file. For a web font, see ${f.link(WEB_FONT_RECIPE_URL)}.`
+      );
+  }
+}
+
+/** One line for each sentence: a file both settings name is listed for each, and says the same thing twice. */
+const onceEach = (sentences: string[]): string[] => [...new Set(sentences)];
+
 const folderNames = (folders: DirectoryPath[], sourceDirectory: DirectoryPath): string =>
   listedInProse(folders.map((folder) => f.var(folder.relativeTo(sourceDirectory))));
 
@@ -265,8 +281,10 @@ export function reportSourceProblem(problem: PortalSourceProblem, sourceDirector
       return;
     }
     case 'invalidHtml': {
-      for (const finding of problem.findings) {
-        log.error(htmlFindingSentence(finding, sourceDirectory));
+      for (const sentence of onceEach(
+        problem.findings.map((finding) => htmlFindingSentence(finding, sourceDirectory))
+      )) {
+        log.error(sentence);
       }
       return;
     }
@@ -429,6 +447,12 @@ function reportSharedAddresses(addresses: SharedAddress[], sourceDirectory: Dire
       '(group)'
     )} folder is served as if the folder were not there, and an ${f.var('index')} page at its folder's address.`
   );
+}
+
+export function reportHtmlNotices(notices: HtmlNotice[], sourceDirectory: DirectoryPath): void {
+  for (const sentence of onceEach(notices.map((notice) => htmlNoticeSentence(notice, sourceDirectory)))) {
+    log.warn(sentence);
+  }
 }
 
 export function reportShadowedFiles(shadowed: FileName[]): void {

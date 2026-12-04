@@ -30,6 +30,7 @@ import { NAVIGATION_FILE_NAME, TOKENS } from './portal/portal-navigation.js';
 import {
   ContentProblem,
   HtmlFinding,
+  HtmlNotice,
   MissingFile,
   MissingImage,
   MissingStaticFile,
@@ -102,6 +103,12 @@ interface ReadSpecs {
 
 /** A header or footer file as read: its contents, or what the file service said when it could not open it. */
 type ReadPart = { file: FilePath; setting: string } & ({ contents: string } | { reason: string });
+
+/** A header or footer file the portal can show: the HTML it shows, and what the build left out of it. */
+interface ShownPart {
+  html: string;
+  notices: HtmlNotice[];
+}
 
 /** The folders `APIMATIC-META.json` merges, in the order the platform merges them. */
 interface MergedFolders {
@@ -352,12 +359,13 @@ export class PortalSourceContext {
     return ok({
       config: build.analytics ? config : config.withoutAnalytics(),
       generatedPages,
-      frame: { header, footer }
+      frame: { header: header?.html ?? null, footer: footer?.html ?? null },
+      htmlNotices: [...(header?.notices ?? []), ...(footer?.notices ?? [])]
     });
   }
 
-  /** The HTML a part shows, or every reason it cannot show it. */
-  private static partHtml(part: ReadPart): Result<string, HtmlFinding[]> {
+  /** The HTML a part shows and what was left out of it, or every reason it cannot show it. */
+  private static partHtml(part: ReadPart): Result<ShownPart, HtmlFinding[]> {
     const { file, setting } = part;
     if ('reason' in part) {
       return err([{ kind: 'unreadable', file, setting, reason: part.reason }]);
@@ -372,7 +380,7 @@ export class PortalSourceContext {
       return err([{ kind: 'empty', file, setting }]);
     }
     return CustomHtml.parse(html)
-      .map((custom) => custom.toString())
+      .map((custom) => ({ html: custom.toString(), notices: custom.changes().map((change) => ({ ...change, file })) }))
       .mapErr((problems) => problems.map((problem) => ({ ...problem, file, setting })));
   }
 

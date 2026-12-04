@@ -43,7 +43,8 @@ describe('PortalProjectService', () => {
   const settingsFor = (config: PortalConfig, generatedPages = pagesFor(), frame: PortalFrame = NO_FRAME) => ({
     config,
     generatedPages,
-    frame
+    frame,
+    htmlNotices: []
   });
 
   /** Every file in the generated directory, relative to it. */
@@ -60,6 +61,7 @@ describe('PortalProjectService', () => {
     config: configFor({ site: { name: 'My API' } }),
     generatedPages: pagesFor(),
     frame: NO_FRAME,
+    htmlNotices: [],
     suggestedSite: null,
     specs: [
       {

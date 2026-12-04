@@ -4,6 +4,7 @@ import sinon from 'sinon';
 import { log } from '@clack/prompts';
 import { PortalServePrompts } from '../../../src/prompts/portal/serve.js';
 import {
+  reportHtmlNotices,
   reportLeftOutSpecs,
   reportNoTabsListed,
   reportShadowedFiles,
@@ -109,6 +110,39 @@ describe('reportSourceProblem', () => {
         "'portal.scripts' instead.",
       "'components/header.html', line 14: '<plaintext>' is not allowed, as everything after it on the page would " +
         "show as text. Use '<pre>' instead."
+    ]);
+  });
+
+  // The source lists a file both settings name for each: what it holds is said once, and an empty one for each setting.
+  it('says what a file shown as the header and the footer holds once, and offers to remove either setting', () => {
+    const part = new FilePath(source.join('components'), new FileName('part.html'));
+    const [header, footer] = ['portal.brand.header', 'portal.brand.footer'];
+    reportSourceProblem(
+      {
+        kind: 'invalidHtml',
+        findings: [
+          { kind: 'script', line: 2, file: part, setting: header },
+          { kind: 'script', line: 2, file: part, setting: footer }
+        ]
+      },
+      source
+    );
+    reportSourceProblem(
+      {
+        kind: 'invalidHtml',
+        findings: [
+          { kind: 'empty', file: part, setting: header },
+          { kind: 'empty', file: part, setting: footer }
+        ]
+      },
+      source
+    );
+
+    expect(printed().split('\n')).to.deep.equal([
+      "'components/part.html', line 2: '<script>' is not allowed in a header or footer file. List the script in " +
+        "'portal.scripts' instead.",
+      "'components/part.html' is empty. Give it content, or remove 'portal.brand.header'.",
+      "'components/part.html' is empty. Give it content, or remove 'portal.brand.footer'."
     ]);
   });
 
@@ -609,6 +643,60 @@ describe('reportSourceProblem', () => {
     expect(headings[0]).to.match(/^The front matter of pages in .+ would fail the build:$/);
     expect(headings[1]).to.match(/^The page order in .+ could not be applied:$/);
     expect(printed()).to.contain("  • content/nav.json: 'missing' is not a page or folder in this directory.");
+  });
+});
+
+describe('reportHtmlNotices', () => {
+  const source = new DirectoryPath('project').join('src');
+  const header = new FilePath(source.join('components'), new FileName('header.html'));
+  let warn: sinon.SinonStub;
+
+  beforeEach(() => {
+    warn = sinon.stub(log, 'warn');
+  });
+
+  afterEach(() => {
+    sinon.restore();
+  });
+
+  const printed = () => warn.getCalls().map((call) => stripVTControlCharacters(String(call.args[0])));
+
+  it('says where each <link> left out was, what is missing, and where a web font is explained', () => {
+    reportHtmlNotices(
+      [
+        { kind: 'linkDropped', line: 3, file: header },
+        { kind: 'linkDropped', line: 4, file: header }
+      ],
+      source
+    );
+
+    expect(printed()).to.deep.equal([
+      "'components/header.html', line 3: '<link>' was left out, so what it loads is missing. Put CSS in a '<style>' " +
+        'block in this file. For a web font, see ' +
+        'https://docs.apimatic.io/v4/generate-developer-portals/custom-header-and-footer/#use-a-web-font.',
+      "'components/header.html', line 4: '<link>' was left out, so what it loads is missing. Put CSS in a '<style>' " +
+        'block in this file. For a web font, see ' +
+        'https://docs.apimatic.io/v4/generate-developer-portals/custom-header-and-footer/#use-a-web-font.'
+    ]);
+  });
+
+  // Both settings name it, so the source lists its notices for each.
+  it('says each thing once for a file shown as the header and the footer', () => {
+    reportHtmlNotices(
+      [
+        { kind: 'linkDropped', line: 3, file: header },
+        { kind: 'linkDropped', line: 3, file: header }
+      ],
+      source
+    );
+
+    expect(printed()).to.have.length(1);
+  });
+
+  it('says nothing without a notice', () => {
+    reportHtmlNotices([], source);
+
+    expect(warn.called).to.be.false;
   });
 });
 

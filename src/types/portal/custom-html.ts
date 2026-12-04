@@ -1,5 +1,5 @@
 import { err, ok, Result } from 'neverthrow';
-import { defaultTreeAdapter, DefaultTreeAdapterMap, html, Parser, serialize, Token } from 'parse5';
+import { defaultTreeAdapter, DefaultTreeAdapterMap, html, Parser, serialize, Token, TreeAdapter } from 'parse5';
 
 const PAGE_TAGS = ['html', 'head', 'body', 'meta', 'title', 'base'] as const;
 
@@ -16,6 +16,21 @@ export type HtmlProblem =
   | { kind: 'pageTag'; line: number; tag: PageTag }
   // No end tag closes one, so everything after it on the page, the page's scripts included, would be text.
   | { kind: 'plaintext'; line: number };
+
+/** Something the build left out of what a header or footer file shows, with the line it is written on. */
+export type HtmlChange =
+  // Every one, not only a font service's, so there is no list of hosts to keep: a site stylesheet dropped leaves the
+  // part unstyled, which is seen at once.
+  { kind: 'linkDropped'; line: number };
+
+// Writes the tree out as if it held no `<link>`, in a `<template>` as well.
+const WITHOUT_LINKS: TreeAdapter<DefaultTreeAdapterMap> = {
+  ...defaultTreeAdapter,
+  getChildNodes: (node) =>
+    defaultTreeAdapter
+      .getChildNodes(node)
+      .filter((child) => !(defaultTreeAdapter.isElementNode(child) && child.tagName === 'link'))
+};
 
 // The attributes whose address a browser follows or loads, and so runs when it is a `javascript:` one.
 const ADDRESS_ATTRIBUTES = ['href', 'xlink:href', 'src', 'action', 'formaction', 'data'];
@@ -42,7 +57,7 @@ class StartTagRecorder extends Parser<DefaultTreeAdapterMap> {
 
 /** The HTML of a header or footer file, as the portal shows it. */
 export class CustomHtml {
-  private constructor(private readonly markup: string) {}
+  private constructor(private readonly markup: string, private readonly changed: HtmlChange[]) {}
 
   /** The HTML to show, or every problem it holds, in the order written. */
   public static parse(contents: string): Result<CustomHtml, HtmlProblem[]> {
@@ -55,15 +70,26 @@ export class CustomHtml {
     parser.tokenizer.write(contents, true);
     const fragment = parser.getFragment();
     const problems = parser.written.flatMap(problemsIn);
-    return problems.length > 0 ? err(problems) : ok(new CustomHtml(serialize(fragment)));
+    if (problems.length > 0) {
+      return err(problems);
+    }
+    const changes = parser.written
+      .filter(({ name }) => name === 'link')
+      .map(({ line }): HtmlChange => ({ kind: 'linkDropped', line }));
+    return ok(new CustomHtml(serialize(fragment, { treeAdapter: WITHOUT_LINKS }), changes));
   }
 
   /**
-   * The HTML written back out, with every tag left open closed: an open `<style>` or comment in the footer would
-   * otherwise swallow the page's scripts after it.
+   * The HTML written back out, with every tag left open closed, as an open `<style>` or comment in the footer would
+   * otherwise swallow the page's scripts after it, and without what `changes()` lists.
    */
   public toString(): string {
     return this.markup;
+  }
+
+  /** What the build left out of what the file shows, in the order written, for the warnings. */
+  public changes(): HtmlChange[] {
+    return this.changed;
   }
 }
 

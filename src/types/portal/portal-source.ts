@@ -4,7 +4,7 @@ import { FilePath } from '../file/filePath.js';
 import { Endpoint } from './endpoint.js';
 import { SuggestedSite } from './config/site-config.js';
 import { ContentNotices } from './content-notices.js';
-import { HtmlProblem } from './custom-html.js';
+import { HtmlChange, HtmlProblem } from './custom-html.js';
 import { GeneratedPages } from './generated-pages.js';
 import { ParseFailure } from './openapi-document.js';
 import { PortalConfig } from './portal-config.js';
@@ -38,6 +38,9 @@ export type HtmlFinding = { file: FilePath; setting: string } & (
   | HtmlProblem
 );
 
+/** What the build left out of what a header or footer file shows, which it accepts with a warning. */
+export type HtmlNotice = { file: FilePath } & HtmlChange;
+
 /** The customer's HTML around every page, written to `portal.frame.json`; a test holds the template's `Frame` equal. */
 export interface PortalFrame {
   /** What the file `brand.header` names holds, or null without one. */
@@ -51,6 +54,8 @@ export interface PortalSettings {
   config: PortalConfig;
   generatedPages: GeneratedPages;
   frame: PortalFrame;
+  /** Both files', header first; a file both settings name is listed for each. */
+  htmlNotices: HtmlNotice[];
 }
 
 /** A validated portal source directory, ready to be built. */
