@@ -46,9 +46,6 @@ export class GenerateAction {
       this.prompts.languageNotAvailable(language);
       return ActionResult.failed();
     }
-    if (tests.unavailable()) {
-      this.prompts.testsNotAvailable(language);
-    }
     const sourceDirectory = project.sourceDirectory();
     // The SDK directory is emptied before the SDK is written, so one holding the source would delete it.
     if (project.isSourceWithin(sdk)) {
@@ -162,6 +159,10 @@ export class GenerateAction {
         return ActionResult.failed();
       }
 
+      // Said here, not first, so a run that stops before generating does not claim the SDK alone was generated.
+      if (tests.unavailable()) {
+        this.prompts.testsNotAvailable(language);
+      }
       const response = await this.prompts.generateSdk(
         this.sdkGenerationService.generateSdk(
           build.value,

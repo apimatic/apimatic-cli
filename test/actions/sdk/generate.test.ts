@@ -95,6 +95,19 @@ describe('GenerateAction (sdk)', () => {
     expect(testsNotAvailable.called).to.be.false;
   });
 
+  // The warning says only the SDK is generated, which a run that stops first never does.
+  it('does not warn about tests when the run stops before generating', async () => {
+    const testsNotAvailable = sinon.stub(SdkGeneratePrompts.prototype, 'testsNotAvailable');
+    const sourceDirectoryEmpty = sinon.stub(SdkGeneratePrompts.prototype, 'sourceDirectoryEmpty');
+    fs.rmSync(path.join(root, 'src'), { recursive: true, force: true });
+
+    expect((await execute({ includeTests: true })).isFailed()).to.be.true;
+
+    expect(sourceDirectoryEmpty.calledOnce).to.be.true;
+    expect(generateSdk.called).to.be.false;
+    expect(testsNotAvailable.called).to.be.false;
+  });
+
   for (const [named, destination] of [
     ['the project', () => new DirectoryPath(root)],
     ['the source directory', () => new DirectoryPath(path.join(root, 'src'))]
