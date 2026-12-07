@@ -9,7 +9,7 @@ import {
   Token,
   TreeAdapter
 } from 'parse5';
-import { CssSyntaxError, parse as parseCss } from 'postcss';
+import { AtRule, CssSyntaxError, parse as parseCss } from 'postcss';
 import selectorParser from 'postcss-selector-parser';
 import { SiteAddress } from './config/site-address.js';
 
@@ -59,6 +59,8 @@ export interface ShownHtml {
   links: WrittenAddress[];
   // Images and the like, to be looked up in `static/`.
   files: WrittenAddress[];
+  // Each `@font-face` of its `<style>` blocks, for the page to declare: one in a shadow root loads in WebKit alone.
+  fontFaces: string[];
 }
 
 /** An address in an attribute's value or CSS, where it starts, and whether a browser goes there or loads it. */
@@ -166,7 +168,8 @@ export function parseCustomHtml(contents: string, site: SiteAddress | null): Res
     html: serialize(fragment, { treeAdapter: WITHOUT_LINKS }),
     changes: changes.sort((a, b) => a.line - b.line),
     links: inPortal('destination'),
-    files: [...inPortal('file'), ...styles.value.flatMap((style) => style.files)].sort((a, b) => a.line - b.line)
+    files: [...inPortal('file'), ...styles.value.flatMap((style) => style.files)].sort((a, b) => a.line - b.line),
+    fontFaces: styles.value.flatMap((style) => style.fontFaces)
   });
 }
 
@@ -294,6 +297,7 @@ interface ShownStyle {
   css: string;
   changes: HtmlChange[];
   files: WrittenAddress[];
+  fontFaces: string[];
 }
 
 function readStyle(
@@ -307,6 +311,12 @@ function readStyle(
     .andThen((root) => {
       const problems: HtmlProblem[] = [];
       const files: WrittenAddress[] = [];
+      const fontFaceRules: AtRule[] = [];
+      root.walkAtRules(/^font-face$/i, (rule) => {
+        fontFaceRules.push(rule);
+      });
+      // Taken as written, before the path goes in: Vite puts it on a `static/` file in the page's stylesheet.
+      const fontFaces = fontFaceRules.map(String);
       root.walkDecls((declaration) => {
         const found = cssAddresses(declaration.value);
         for (const { address, at } of found) {
@@ -344,7 +354,10 @@ function readStyle(
           });
         }
       });
-      return ok({ text, css: root.toString(), changes, files });
+      for (const rule of fontFaceRules) {
+        rule.remove();
+      }
+      return ok({ text, css: root.toString(), changes, files, fontFaces });
     });
 }
 

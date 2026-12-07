@@ -424,8 +424,8 @@ describe('parseCustomHtml', () => {
           '<picture><source srcset="/docs/images/a.webp 1x, data:image/png;base64,AAA,BBB 2x, /docs/images/b.webp 3x">' +
             '</picture>',
           '<div style="background: url(\'/docs/images/bg.png\') no-repeat; mask: url(#m)">x</div>',
-          '<style>.bar { background: url("/docs/images/bar.png"); } @font-face { src: url(/docs/fonts/x.woff2); }' +
-            '</style>',
+          // The `@font-face` has left for the page's stylesheet.
+          '<style>.bar { background: url("/docs/images/bar.png"); }</style>',
           '<iframe src="/docs/status"></iframe>'
         ].join('\n')
       );
@@ -475,6 +475,41 @@ describe('parseCustomHtml', () => {
           '<img src="https://cdn.example.com/x.png" alt="x"><img src="data:image/png;base64,AAAA" alt="y">'
         )._unsafeUnwrap().files
       ).to.be.empty;
+    });
+  });
+
+  // One in a shadow root loads in WebKit alone, so the page declares it.
+  describe('its web fonts', () => {
+    const docs = SiteAddress.parse('https://example.com/docs', 'portal.site.url')._unsafeUnwrap();
+
+    it('takes each @font-face out of its block, as written, and leaves the rest of the block as it was', () => {
+      const shownHtml = parseCustomHtml(
+        [
+          '<style>',
+          '@font-face { font-family: Acme; src: url(/fonts/acme.woff2) format("woff2"); }',
+          '.bar { font-family: Acme, Georgia, serif; }',
+          '@FONT-FACE {',
+          '  font-family: Brand;',
+          '  src: url(https://cdn.example.com/brand.woff2);',
+          '}',
+          '</style>',
+          '<nav class="bar">Acme</nav>'
+        ].join('\n'),
+        docs
+      )._unsafeUnwrap();
+
+      expect(shownHtml.html).to.equal(
+        '<style>\n.bar { font-family: Acme, Georgia, serif; }\n</style>\n<nav class="bar">Acme</nav>'
+      );
+      expect(shownHtml.fontFaces).to.deep.equal([
+        '@font-face { font-family: Acme; src: url(/fonts/acme.woff2) format("woff2"); }',
+        '@FONT-FACE {\n  font-family: Brand;\n  src: url(https://cdn.example.com/brand.woff2);\n}'
+      ]);
+      expect(shownHtml.files).to.deep.equal([{ line: 2, address: '/fonts/acme.woff2' }]);
+    });
+
+    it('has none for a file without one', () => {
+      expect(parse('<style>.bar { font-family: Georgia, serif; }</style>')._unsafeUnwrap().fontFaces).to.be.empty;
     });
   });
 });

@@ -112,6 +112,7 @@ interface ShownPart {
   notices: HtmlNotice[];
   links: FrameLink[];
   files: WrittenAddress[];
+  fontFaces: string[];
 }
 
 type FrameLink = { file: FilePath } & WrittenAddress;
@@ -436,7 +437,9 @@ export class PortalSourceContext {
         config: build.analytics ? config : config.withoutAnalytics(),
         generatedPages,
         frame: { header: header?.html ?? null, footer: footer?.html ?? null },
-        htmlNotices: parts.value.flatMap((part) => part.notices)
+        htmlNotices: parts.value.flatMap((part) => part.notices),
+        // Each once: a font the header and footer both declare is still one font.
+        fontFaces: [...new Set(parts.value.flatMap((part) => part.fontFaces))]
       },
       links: parts.value.flatMap((part) => part.links)
     });
@@ -462,7 +465,8 @@ export class PortalSourceContext {
         html: shown.html,
         notices: shown.changes.map((change) => ({ ...change, file })),
         links: shown.links.map((link) => ({ ...link, file })),
-        files: shown.files
+        files: shown.files,
+        fontFaces: shown.fontFaces
       }))
       .mapErr((problems) => problems.map((problem) => ({ ...problem, file, settings })));
   }

@@ -57,8 +57,10 @@ export interface PortalSettings {
   config: PortalConfig;
   generatedPages: GeneratedPages;
   frame: PortalFrame;
-  /** Both files', header first; a file both settings name is listed for each. */
+  /** Both files', header first. */
   htmlNotices: HtmlNotice[];
+  /** Both files' `@font-face` rules, each once, which the page's stylesheet declares. */
+  fontFaces: string[];
 }
 
 /** A validated portal source directory, ready to be built. */

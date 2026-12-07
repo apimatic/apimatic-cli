@@ -388,12 +388,12 @@ export class PortalProjectService {
    * tree-shaken per property, which is why it holds nothing that addresses this machine.
    */
   private appearanceFiles(projectDirectory: DirectoryPath, settings: PortalSettings): [FilePath, string][] {
-    const { config, frame } = settings;
+    const { config, frame, fontFaces } = settings;
     return [
       [new FilePath(projectDirectory, new FileName(IDENTITY_FILE_NAME)), JSON.stringify(config.identity(), null, 2)],
       [
         new FilePath(projectDirectory.join('src').join('styles'), new FileName(STYLESHEET_FILE_NAME)),
-        PortalStylesheet.of(config).toString()
+        PortalStylesheet.of(config, fontFaces).toString()
       ],
       [new FilePath(projectDirectory, new FileName(FRAME_FILE_NAME)), JSON.stringify(frame, null, 2)]
     ];

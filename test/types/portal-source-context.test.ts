@@ -531,6 +531,22 @@ describe('PortalSourceContext', () => {
       expect(settings.htmlNotices.map(({ kind }) => kind)).to.deep.equal(['linkDropped', 'unmatchedLink']);
     });
 
+    it('have their fonts declared once for the page, a font both files declare as one', async () => {
+      const acme = '@font-face { font-family: Acme; src: url(/fonts/acme.woff2); }';
+      writeConfig({ brand: { header: 'components/header.html', footer: 'components/footer.html' } });
+      write('static/fonts/acme.woff2', 'x');
+      write('components/header.html', `<style>${acme}</style><nav>Acme</nav>`);
+      write(
+        'components/footer.html',
+        `<style>${acme} @font-face { font-family: Mono; src: url(https://cdn.example.com/mono.woff2); }</style><p>(c)</p>`
+      );
+
+      expect((await resolve())._unsafeUnwrap().fontFaces).to.deep.equal([
+        acme,
+        '@font-face { font-family: Mono; src: url(https://cdn.example.com/mono.woff2); }'
+      ]);
+    });
+
     // A mark left in would be a character before the first tag, which the page lays out as a line of text.
     it('are read past a byte-order mark', async () => {
       writeConfig({ brand: { header: 'components/header.html', footer: 'components/footer.html' } });

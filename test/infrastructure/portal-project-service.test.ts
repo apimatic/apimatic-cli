@@ -44,7 +44,8 @@ describe('PortalProjectService', () => {
     config,
     generatedPages,
     frame,
-    htmlNotices: []
+    htmlNotices: [],
+    fontFaces: []
   });
 
   /** Every file in the generated directory, relative to it. */
@@ -62,6 +63,7 @@ describe('PortalProjectService', () => {
     generatedPages: pagesFor(),
     frame: NO_FRAME,
     htmlNotices: [],
+    fontFaces: [],
     suggestedSite: null,
     specs: [
       {
@@ -264,7 +266,9 @@ describe('PortalProjectService', () => {
       (await service.prepare(project, sourceFor({ config }), NO_ARTIFACTS))._unsafeUnwrap();
 
       const styles = path.join(project.toString(), 'src/styles');
-      expect(fs.readFileSync(path.join(styles, 'theme.css'), 'utf8')).to.equal(PortalStylesheet.of(config).toString());
+      expect(fs.readFileSync(path.join(styles, 'theme.css'), 'utf8')).to.equal(
+        PortalStylesheet.of(config, []).toString()
+      );
       expect(fs.readFileSync(path.join(styles, 'app.css'), 'utf8')).to.contain("@import './theme.css';");
     });
 
@@ -680,7 +684,7 @@ describe('PortalProjectService', () => {
 
       expect((await service.applyConfig(project, settingsFor(config)))._unsafeUnwrap()).to.be.true;
 
-      expect(fs.readFileSync(themeFile(), 'utf8')).to.equal(PortalStylesheet.of(config).toString());
+      expect(fs.readFileSync(themeFile(), 'utf8')).to.equal(PortalStylesheet.of(config, []).toString());
       expect(readIdentity()).to.deep.equal(config.identity());
     });
 
