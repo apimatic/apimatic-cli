@@ -92,8 +92,8 @@ const ADDRESS_ROLES = new Map<string, AddressRole>([
 // Left out or refused, so their addresses are not spoken of.
 const UNSHOWN_TAGS = new Set(['link', 'base', 'script']);
 
-// A `url()` as CSS writes one: in double quotes, in single quotes, or bare.
-const CSS_URL = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^\s"')]*))\s*\)/gi;
+// A `url()` as CSS writes one: in double quotes, in single quotes, or bare. An empty one holds no address to find.
+const CSS_URL = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^\s"')]+))\s*\)/gi;
 
 // A handler is `on` and letters alone, so a custom element's `only-icons` is not taken for one.
 const EVENT_ATTRIBUTE = /^on[a-z]+$/;
