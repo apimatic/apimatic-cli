@@ -595,6 +595,39 @@ describe('PortalSourceContext', () => {
         fs.writeFileSync(path.join(root, relative), bytes);
       };
 
+      // `static/` is copied to the root of the site, and the hosts portals go to match names exactly.
+      it('refuses a file loaded from the root that static/ does not hold as spelt', async () => {
+        writeConfig({ brand: BOTH });
+        write('static/images/logo.png', 'x');
+        write('static/images/my logo.png', 'x');
+        write(
+          'components/header.html',
+          '<img src="/images/logo.png" alt="a">\n<img src="/images/my%20logo.png?v=2" alt="b">\n' +
+            '<img src="/images/Logo.png" alt="c">'
+        );
+        write('components/footer.html', '<style>\np { background: url(/images/none.png) }\n</style>');
+
+        const problem = (await resolve())._unsafeUnwrapErr();
+        if (problem.kind !== 'invalidHtml') {
+          throw new Error(`expected header or footer findings, got ${JSON.stringify(problem)}`);
+        }
+        expect(
+          problem.findings.map((finding) =>
+            finding.kind === 'missingFile'
+              ? [
+                  finding.line,
+                  finding.address,
+                  finding.missing.file.relativeTo(new DirectoryPath(root)),
+                  finding.missing.foundAs?.relativeTo(new DirectoryPath(root)) ?? null
+                ]
+              : finding.kind
+          )
+        ).to.deep.equal([
+          [3, '/images/Logo.png', 'static/images/Logo.png', 'static/images/logo.png'],
+          [2, '/images/none.png', 'static/images/none.png', null]
+        ]);
+      });
+
       it('reads a file both settings name once, so each finding is one, naming both settings', async () => {
         writeConfig({ brand: { header: 'components/part.html', footer: 'components/part.html' } });
 

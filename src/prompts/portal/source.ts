@@ -172,6 +172,16 @@ function htmlFindingSentence(finding: HtmlFinding, sourceDirectory: DirectoryPat
         `${file}, line ${finding.line}: ${f.var(finding.address)} has no leading slash, so it would point somewhere ` +
         `else on every page. Start it with ${f.var('/')}, or write the full ${f.var('https://')} address.`
       );
+    case 'missingFile': {
+      const loads = `${file}, line ${finding.line}: ${f.var(finding.address)} loads ${relative(
+        finding.missing.file,
+        sourceDirectory
+      )}`;
+      return finding.missing.foundAs === null
+        ? `${loads}, which is not there. Add the file, or correct the address.`
+        : `${loads}, which is ${spelt(finding.missing.foundAs, sourceDirectory)}. Names are matched exactly, as ` +
+            'the servers a portal is published to match them, so write it as the file is spelt.';
+    }
   }
 }
 

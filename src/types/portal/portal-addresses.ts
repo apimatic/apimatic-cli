@@ -1,7 +1,7 @@
 import { Result } from 'neverthrow';
 import { SiteAddress } from './config/site-address.js';
 import { OAUTH_CALLBACK_ADDRESS } from './content-tree.js';
-import { PortalLink } from './custom-html.js';
+import { WrittenAddress } from './custom-html.js';
 import { GeneratedSection } from './generated-pages.js';
 import { DOWNLOADS_ADDRESS } from './portal-downloads.js';
 import { API_REFERENCE_NAME } from './portal-navigation.js';
@@ -12,11 +12,13 @@ export type LinkNotice =
   // Written with the path the portal is served under, which the build adds to it again; `fix` is the link without it.
   | { kind: 'pathInLink'; line: number; address: string; path: string; fix: string };
 
-// The browser resolves the link against some page of the portal; which one does not change its path.
+// The browser resolves the address against some page of the portal; which one does not change its path.
 const ANY_PAGE = 'http://portal.invalid/';
 
-// A link it cannot read is one it cannot judge.
-const decodedPath = Result.fromThrowable((address: string) => decodeURIComponent(new URL(address, ANY_PAGE).pathname));
+/** The path a browser asks for at an address into the portal, unescaped, its query and fragment aside. */
+export const requestedPath = Result.fromThrowable((address: string) =>
+  decodeURIComponent(new URL(address, ANY_PAGE).pathname)
+);
 
 /** What a built portal serves, which a link into it from a header or footer is judged against. */
 export class PortalAddresses {
@@ -41,7 +43,7 @@ export class PortalAddresses {
   }
 
   /** What `link` would reach nothing as, or null; one written with `site`'s path in front has the path twice. */
-  public notice({ line, address }: PortalLink, site: SiteAddress | null): LinkNotice | null {
+  public notice({ line, address }: WrittenAddress, site: SiteAddress | null): LinkNotice | null {
     if (this.serves(address)) {
       return null;
     }
@@ -58,7 +60,8 @@ export class PortalAddresses {
 
   /** Whether something is served at `address`, read as a browser does, its query and fragment and a trailing `/` aside. */
   public serves(address: string): boolean {
-    const decoded = decodedPath(address);
+    // A link it cannot read is one it cannot judge.
+    const decoded = requestedPath(address);
     if (decoded.isErr()) {
       return true;
     }

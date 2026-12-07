@@ -163,6 +163,47 @@ describe('reportSourceProblem', () => {
     );
   });
 
+  it('says which file an address loads that static/ does not hold, and how it is spelt there when it is', () => {
+    const header = new FilePath(source.join('components'), new FileName('header.html'));
+    const images = source.join('static').join('images');
+    const settings = ['portal.brand.header'];
+    reportSourceProblem(
+      {
+        kind: 'invalidHtml',
+        findings: [
+          {
+            kind: 'missingFile',
+            line: 2,
+            address: '/images/none.png',
+            missing: { file: new FilePath(images, new FileName('none.png')), foundAs: null },
+            file: header,
+            settings
+          },
+          {
+            kind: 'missingFile',
+            line: 3,
+            address: '/images/Logo.png',
+            missing: {
+              file: new FilePath(images, new FileName('Logo.png')),
+              foundAs: new FilePath(images, new FileName('logo.png'))
+            },
+            file: header,
+            settings
+          }
+        ]
+      },
+      source
+    );
+
+    expect(printed().split('\n')).to.deep.equal([
+      "'components/header.html', line 2: '/images/none.png' loads 'static/images/none.png', which is not there. " +
+        'Add the file, or correct the address.',
+      "'components/header.html', line 3: '/images/Logo.png' loads 'static/images/Logo.png', which is spelt " +
+        "'static/images/logo.png' on disk. Names are matched exactly, as the servers a portal is published to match " +
+        'them, so write it as the file is spelt.'
+    ]);
+  });
+
   // The source reads a file both settings name once, so it names both where a sentence names the setting.
   it('names both settings of a file shown as the header and the footer', () => {
     const part = new FilePath(source.join('components'), new FileName('part.html'));

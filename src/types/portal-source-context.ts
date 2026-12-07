@@ -21,11 +21,11 @@ import {
 import { SiteAddress } from './portal/config/site-address.js';
 import { PLACEHOLDER_SITE, SiteConfig, SuggestedSite } from './portal/config/site-config.js';
 import { AcceptedContent, ContentFile, ContentTree, ReadPage } from './portal/content-tree.js';
-import { parseCustomHtml, PortalLink } from './portal/custom-html.js';
+import { parseCustomHtml, WrittenAddress } from './portal/custom-html.js';
 import { GeneratedPages, PluginSource } from './portal/generated-pages.js';
 import { OpenApiDocument } from './portal/openapi-document.js';
 import { parsePage } from './portal/page.js';
-import { PortalAddresses } from './portal/portal-addresses.js';
+import { PortalAddresses, requestedPath } from './portal/portal-addresses.js';
 import { PortalConfig } from './portal/portal-config.js';
 import { addLanguagesOrRemove, PortalLanguages } from './portal/portal-languages.js';
 import { NAVIGATION_FILE_NAME, TOKENS } from './portal/portal-navigation.js';
@@ -111,9 +111,10 @@ interface ShownPart {
   html: string;
   notices: HtmlNotice[];
   links: FrameLink[];
+  files: WrittenAddress[];
 }
 
-type FrameLink = { file: FilePath } & PortalLink;
+type FrameLink = { file: FilePath } & WrittenAddress;
 
 /** The folders `APIMATIC-META.json` merges, in the order the platform merges them. */
 interface MergedFolders {
@@ -404,6 +405,29 @@ export class PortalSourceContext {
     if (parts.isErr()) {
       return err({ kind: 'invalidHtml', findings: parts.error.flat() });
     }
+    // `static/` is copied to the root of the site, so a file the parts load is there, as spelt, or nowhere.
+    const missing: HtmlFinding[] = [];
+    for (const [index, part] of parts.value.entries()) {
+      for (const { line, address } of part.files) {
+        const path = requestedPath(address);
+        const found = path.isErr()
+          ? null
+          : await this.missingFile(FilePath.resolve(this.staticDirectory, `.${path.value}`));
+        if (found !== null) {
+          missing.push({
+            kind: 'missingFile',
+            line,
+            address,
+            missing: found,
+            file: read[index].file,
+            settings: read[index].settings
+          });
+        }
+      }
+    }
+    if (missing.length > 0) {
+      return err({ kind: 'invalidHtml', findings: missing });
+    }
     const [header, footer] = named.map((each) =>
       each === null ? null : parts.value[files.findIndex((htmlFile) => htmlFile.isEqual(each))]
     );
@@ -437,7 +461,8 @@ export class PortalSourceContext {
       .map((shown) => ({
         html: shown.html,
         notices: shown.changes.map((change) => ({ ...change, file })),
-        links: shown.links.map((link) => ({ ...link, file }))
+        links: shown.links.map((link) => ({ ...link, file })),
+        files: shown.files
       }))
       .mapErr((problems) => problems.map((problem) => ({ ...problem, file, settings })));
   }

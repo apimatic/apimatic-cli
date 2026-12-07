@@ -36,6 +36,8 @@ export type HtmlFinding = { file: FilePath; settings: string[] } & (
   | { kind: 'notUtf8' }
   // `reason` is the message of whatever the file service raised, which nothing here can narrow.
   | { kind: 'unreadable'; reason: string }
+  // An image or the like at `address`, not in `static/` as spelt.
+  | { kind: 'missingFile'; line: number; address: string; missing: MissingFile }
   | HtmlProblem
 );
 

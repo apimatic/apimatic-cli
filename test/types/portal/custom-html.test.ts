@@ -372,7 +372,8 @@ describe('parseCustomHtml', () => {
       const html =
         '<a href="">Reload</a><a href="#top">Top</a><a href="?tab=sdk">SDK</a>' +
         '<a href="https://example.com/pricing">Pricing</a><a href="//cdn.example.com/x">CDN</a>' +
-        '<a href="mailto:hi@example.com">Mail</a><img src="/logo.svg" alt="Acme"><p data-href="/x">x</p>';
+        '<a href="mailto:hi@example.com">Mail</a><img src="data:image/png;base64,AAAA" alt="Acme">' +
+        '<p data-href="/x" title="url(/y)">x</p>';
 
       expect(under('https://example.com/docs', html)).to.equal(html);
     });
@@ -403,6 +404,77 @@ describe('parseCustomHtml', () => {
 
       expect(under('https://docs.example.com', html)).to.equal(html);
       expect(shown(html)).to.equal(html);
+    });
+  });
+
+  describe('the files it loads from static/', () => {
+    const docs = SiteAddress.parse('https://example.com/docs', 'portal.site.url')._unsafeUnwrap();
+    const html = [
+      '<img src="/images/logo.png" alt="Acme"><video poster="/images/poster.jpg"></video>',
+      '<picture><source srcset="/images/a.webp 1x, data:image/png;base64,AAA,BBB 2x, /images/b.webp 3x"></picture>',
+      '<div style="background: url(\'/images/bg.png\') no-repeat; mask: url(#m)">x</div>',
+      '<style>.bar { background: url("/images/bar.png"); } @font-face { src: url(/fonts/x.woff2); }</style>',
+      '<iframe src="/status"></iframe>'
+    ].join('\n');
+
+    it('puts every one under the path: src, poster, each of a srcset, a url() in a style attribute and a block', () => {
+      expect(parseCustomHtml(html, docs)._unsafeUnwrap().html).to.equal(
+        [
+          '<img src="/docs/images/logo.png" alt="Acme"><video poster="/docs/images/poster.jpg"></video>',
+          '<picture><source srcset="/docs/images/a.webp 1x, data:image/png;base64,AAA,BBB 2x, /docs/images/b.webp 3x">' +
+            '</picture>',
+          '<div style="background: url(\'/docs/images/bg.png\') no-repeat; mask: url(#m)">x</div>',
+          '<style>.bar { background: url("/docs/images/bar.png"); } @font-face { src: url(/docs/fonts/x.woff2); }' +
+            '</style>',
+          '<iframe src="/docs/status"></iframe>'
+        ].join('\n')
+      );
+    });
+
+    // An `<iframe>` shows a page, so it is judged as a link is, against the portal's pages.
+    it('lists each with its line, as written, to be looked up; an <iframe> as a link', () => {
+      const shownHtml = parseCustomHtml(html, docs)._unsafeUnwrap();
+
+      expect(shownHtml.files).to.deep.equal([
+        { line: 1, address: '/images/logo.png' },
+        { line: 1, address: '/images/poster.jpg' },
+        { line: 2, address: '/images/a.webp' },
+        { line: 2, address: '/images/b.webp' },
+        { line: 3, address: '/images/bg.png' },
+        { line: 4, address: '/images/bar.png' },
+        { line: 4, address: '/fonts/x.woff2' }
+      ]);
+      expect(shownHtml.links).to.deep.equal([{ line: 5, address: '/status' }]);
+    });
+
+    it('refuses one with no leading slash, as it does a link', () => {
+      expect(
+        refused(
+          [
+            '<img src="images/logo.png" alt="Acme">',
+            '<img srcset="/a.png 1x, images/b.png 2x" alt="Acme">',
+            '<p style="background: url(../bg.png)">x</p>',
+            '<style>',
+            '@font-face {',
+            '  src: url("fonts/x.woff2");',
+            '}',
+            '</style>'
+          ].join('\n')
+        )
+      ).to.deep.equal([
+        { kind: 'relativeAddress', line: 1, address: 'images/logo.png' },
+        { kind: 'relativeAddress', line: 2, address: 'images/b.png' },
+        { kind: 'relativeAddress', line: 3, address: '../bg.png' },
+        { kind: 'relativeAddress', line: 6, address: 'fonts/x.woff2' }
+      ]);
+    });
+
+    it('lists none for an address it leaves as written', () => {
+      expect(
+        parse(
+          '<img src="https://cdn.example.com/x.png" alt="x"><img src="data:image/png;base64,AAAA" alt="y">'
+        )._unsafeUnwrap().files
+      ).to.be.empty;
     });
   });
 });

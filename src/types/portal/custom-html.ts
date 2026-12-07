@@ -44,8 +44,8 @@ export type HtmlChange =
   // Named by the rule's page selectors alone, as a pasted reset lists dozens of others beside them.
   | { kind: 'pageSelectorReplaced'; line: number; selector: string };
 
-/** A link or a form's address into the portal, as written, before the path the portal is served under is added. */
-export interface PortalLink {
+/** An address into the portal, as written, before the path the portal is served under is added. */
+export interface WrittenAddress {
   line: number;
   address: string;
 }
@@ -55,8 +55,17 @@ export interface ShownHtml {
   // Written back out, so a tag, `<style>` or comment left open cannot swallow the page after it.
   html: string;
   changes: HtmlChange[];
-  // For `resolve` to judge, as only it knows the pages.
-  links: PortalLink[];
+  // Links and forms, for `resolve` to judge, as only it knows the pages.
+  links: WrittenAddress[];
+  // Images and the like, to be looked up in `static/`.
+  files: WrittenAddress[];
+}
+
+/** An address in an attribute's value or CSS, where it starts, and whether a browser goes there or loads it. */
+interface FoundAddress {
+  address: string;
+  at: number;
+  role: 'destination' | 'file';
 }
 
 // Writes the tree out as if it held no `<link>`, in a `<template>` as well.
@@ -73,6 +82,12 @@ const ADDRESS_ATTRIBUTES = ['href', 'xlink:href', 'src', 'action', 'formaction',
 
 // A link or a form's destination; in the tree, parse5 has made `xlink:href` an `href` with a prefix.
 const DESTINATION_ATTRIBUTES = ['href', 'xlink:href', 'action', 'formaction'];
+
+// Left out or refused, so their addresses are not spoken of.
+const UNSHOWN_TAGS = ['link', 'base', 'script'];
+
+// A `url()` as CSS writes one, quoted or not.
+const CSS_URL = /url\(\s*(['"]?)(.*?)\1\s*\)/gi;
 
 /** A start tag as it was written, before the parser drops or adjusts it, each attribute with its own line. */
 interface WrittenTag {
@@ -91,7 +106,7 @@ class StartTagRecorder extends Parser<DefaultTreeAdapterMap> {
   }
 }
 
-/** A header or footer file as the portal shows it, its links into the portal under `site`'s path, or every problem. */
+/** A header or footer file as the portal shows it, its addresses under `site`'s path, or every problem it holds. */
 export function parseCustomHtml(contents: string, site: SiteAddress | null): Result<ShownHtml, HtmlProblem[]> {
   // In a `div`, as the shadow root's mode wrapper holds it: a stray `</div>` is dropped rather than closing the wrapper.
   const wrapper = defaultTreeAdapter.createElement('div', html.NS.HTML, []);
@@ -102,8 +117,24 @@ export function parseCustomHtml(contents: string, site: SiteAddress | null): Res
   parser.tokenizer.write(contents, true);
   const fragment = parser.getFragment();
   const nodes = descendantsOf(fragment);
-  const styles = Result.combineWithAllErrors(nodes.filter(isStyleText).map(readStyle));
-  const problems = [...parser.written.flatMap(problemsIn), ...(styles.isErr() ? styles.error : [])];
+  const styles = Result.combineWithAllErrors(nodes.filter(isStyleText).map((text) => readStyle(text, site)));
+  const addresses = parser.written
+    .filter(({ name }) => !UNSHOWN_TAGS.includes(name))
+    .flatMap(({ name, attributes }) =>
+      attributes.flatMap((attribute) =>
+        addressesIn(name, attribute.name, attribute.value).map((found) => ({
+          ...found,
+          line: attribute.line + linesBefore(attribute.value, found.at)
+        }))
+      )
+    );
+  const problems = [
+    ...parser.written.flatMap(problemsIn),
+    ...addresses
+      .filter(({ address }) => isRelativeAddress(address))
+      .map(({ line, address }): HtmlProblem => ({ kind: 'relativeAddress', line, address: asRead(address) })),
+    ...(styles.isErr() ? styles.error.flat() : [])
+  ];
   if (styles.isErr() || problems.length > 0) {
     return err(problems.sort((a, b) => a.line - b.line));
   }
@@ -111,9 +142,13 @@ export function parseCustomHtml(contents: string, site: SiteAddress | null): Res
     text.value = css;
   }
   if (site !== null) {
-    for (const attribute of nodes.filter(defaultTreeAdapter.isElementNode).flatMap((element) => element.attrs)) {
-      if (DESTINATION_ATTRIBUTES.includes(attribute.name) && isPortalPath(attribute.value)) {
-        attribute.value = site.pathOf(asRead(attribute.value));
+    for (const element of nodes.filter(defaultTreeAdapter.isElementNode)) {
+      for (const attribute of element.attrs) {
+        attribute.value = underPath(
+          attribute.value,
+          addressesIn(element.tagName, attribute.name, attribute.value),
+          site
+        );
       }
     }
   }
@@ -123,16 +158,73 @@ export function parseCustomHtml(contents: string, site: SiteAddress | null): Res
       .map(({ line }): HtmlChange => ({ kind: 'linkDropped', line })),
     ...styles.value.flatMap((style) => style.changes)
   ];
+  const inPortal = (role: FoundAddress['role']) =>
+    addresses
+      .filter((found) => found.role === role && isPortalPath(found.address))
+      .map(({ line, address }) => ({ line, address: asRead(address) }));
   return ok({
     html: serialize(fragment, { treeAdapter: WITHOUT_LINKS }),
     changes: changes.sort((a, b) => a.line - b.line),
-    links: parser.written
-      .filter(({ name }) => name !== 'link')
-      .flatMap(({ attributes }) => attributes)
-      .filter(({ name, value }) => DESTINATION_ATTRIBUTES.includes(name) && isPortalPath(value))
-      .map(({ line, value }) => ({ line, address: asRead(value) }))
+    links: inPortal('destination'),
+    files: [...inPortal('file'), ...styles.value.flatMap((style) => style.files)].sort((a, b) => a.line - b.line)
   });
 }
+
+/** Every address in an attribute's value: a link's, a file's, each of a `srcset`, each `url()` of a `style`. */
+function addressesIn(tag: string, attribute: string, value: string): FoundAddress[] {
+  // An `<iframe>` shows a page, as a link goes to one.
+  if (DESTINATION_ATTRIBUTES.includes(attribute) || (tag === 'iframe' && attribute === 'src')) {
+    return [{ address: value, at: 0, role: 'destination' }];
+  }
+  if (attribute === 'src' || attribute === 'poster') {
+    return [{ address: value, at: 0, role: 'file' }];
+  }
+  if (attribute === 'srcset') {
+    return srcsetAddresses(value);
+  }
+  return attribute === 'style' ? cssAddresses(value) : [];
+}
+
+/** Each candidate's address, as the HTML standard splits a `srcset`: a `data:` address may hold a comma. */
+function srcsetAddresses(value: string): FoundAddress[] {
+  const found: FoundAddress[] = [];
+  let at = 0;
+  while (at < value.length) {
+    at += (/^[\s,]*/.exec(value.slice(at)) ?? [''])[0].length;
+    const candidate = (/^\S+/.exec(value.slice(at)) ?? [''])[0];
+    if (candidate === '') {
+      break;
+    }
+    const address = candidate.replace(/,+$/, '');
+    found.push({ address, at, role: 'file' });
+    // Its descriptors, such as `2x`, run to the next comma, unless the address ended with one.
+    const next = address === candidate ? value.indexOf(',', at + candidate.length) : at + candidate.length - 1;
+    at = next === -1 ? value.length : next + 1;
+  }
+  return found;
+}
+
+function cssAddresses(css: string): FoundAddress[] {
+  return [...css.matchAll(CSS_URL)].map((match) => ({
+    address: match[2],
+    at: match.index + match[0].indexOf(match[2], 'url('.length),
+    role: 'file'
+  }));
+}
+
+/** `value` with each address into the portal in it put under `site`'s path. */
+function underPath(value: string, found: FoundAddress[], site: SiteAddress): string {
+  return found
+    .filter(({ address }) => isPortalPath(address))
+    .reverse()
+    .reduce(
+      (text, { address, at }) =>
+        `${text.slice(0, at)}${site.pathOf(asRead(address))}${text.slice(at + address.length)}`,
+      value
+    );
+}
+
+const linesBefore = (text: string, at: number): number => text.slice(0, at).split('\n').length - 1;
 
 // Every token has a location, as the parse asks for them; the types allow none for parses that do not.
 function writtenTag({ tagName, attrs, location }: Token.TagToken): WrittenTag {
@@ -166,14 +258,6 @@ function problemsIn({ name, line, attributes }: WrittenTag): HtmlProblem[] {
       asRead(attribute.value).toLowerCase().startsWith('javascript:')
     ) {
       problems.push({ kind: 'javascriptAddress', line: attribute.line, attribute: attribute.name });
-    } else if (
-      DESTINATION_ATTRIBUTES.includes(attribute.name) &&
-      // A `<link>` is left out, and a `<base>` refused already.
-      name !== 'link' &&
-      name !== 'base' &&
-      isRelativeAddress(attribute.value)
-    ) {
-      problems.push({ kind: 'relativeAddress', line: attribute.line, address: asRead(attribute.value) });
     }
   }
   return problems;
@@ -209,14 +293,38 @@ interface ShownStyle {
   text: DefaultTreeAdapterTypes.TextNode;
   css: string;
   changes: HtmlChange[];
+  files: WrittenAddress[];
 }
 
-function readStyle(text: DefaultTreeAdapterTypes.TextNode): Result<ShownStyle, HtmlProblem> {
+function readStyle(
+  text: DefaultTreeAdapterTypes.TextNode,
+  site: SiteAddress | null
+): Result<ShownStyle, HtmlProblem[]> {
   // postcss counts lines from the start of the block; the customer counts them from the start of the file.
   const lineInFile = (line = 1): number => (text.sourceCodeLocation?.startLine ?? 1) + line - 1;
   return readCss(text.value)
-    .mapErr((error): HtmlProblem => ({ kind: 'unreadableCss', line: lineInFile(error.line), reason: error.reason }))
-    .map((root) => {
+    .mapErr((error): HtmlProblem[] => [{ kind: 'unreadableCss', line: lineInFile(error.line), reason: error.reason }])
+    .andThen((root) => {
+      const problems: HtmlProblem[] = [];
+      const files: WrittenAddress[] = [];
+      root.walkDecls((declaration) => {
+        const found = cssAddresses(declaration.value);
+        for (const { address, at } of found) {
+          const line = lineInFile(declaration.source?.start?.line) + linesBefore(declaration.value, at);
+          if (isRelativeAddress(address)) {
+            problems.push({ kind: 'relativeAddress', line, address: asRead(address) });
+          } else if (isPortalPath(address)) {
+            files.push({ line, address: asRead(address) });
+          }
+        }
+        const shown = site === null ? declaration.value : underPath(declaration.value, found, site);
+        if (shown !== declaration.value) {
+          declaration.value = shown;
+        }
+      });
+      if (problems.length > 0) {
+        return err(problems);
+      }
       const changes: HtmlChange[] = [];
       // At-rule names are read in any case, as a browser reads them.
       root.walkAtRules(/^import$/i, (rule) => {
@@ -236,7 +344,7 @@ function readStyle(text: DefaultTreeAdapterTypes.TextNode): Result<ShownStyle, H
           });
         }
       });
-      return { text, css: root.toString(), changes };
+      return ok({ text, css: root.toString(), changes, files });
     });
 }
 
