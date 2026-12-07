@@ -28,26 +28,36 @@ export type HtmlProblem =
   | { kind: 'srcdoc'; line: number }
   | { kind: 'javascriptAddress'; line: number; attribute: string }
   | { kind: 'pageTag'; line: number; tag: PageTag }
-  // No end tag closes one, so everything after it on the page, the page's scripts included, would be text.
+  // No end tag closes one, so everything after it on the page would be text.
   | { kind: 'plaintext'; line: number }
-  // CSS in a `<style>` block, with postcss's reason, such as 'Missed semicolon'. Most of these make a browser drop a
-  // declaration or a rule without a word.
+  // `reason` is postcss's, such as 'Missed semicolon'.
   | { kind: 'unreadableCss'; line: number; reason: string }
-  // A link or a form's address with neither a scheme nor a leading slash, as written: a browser reads it from each
-  // page's own address, so it points somewhere else on every page.
+  // A browser reads it from each page's own address, so it points somewhere else on every page.
   | { kind: 'relativeAddress'; line: number; address: string };
 
 /** Something the build left out of, or changed in, what a header or footer file shows, with the line it is written on. */
 export type HtmlChange =
-  // Every one, not only a font service's, so there is no list of hosts to keep: a site stylesheet dropped leaves the
-  // part unstyled, which is seen at once.
+  // Every one, so there is no list of font services to keep.
   | { kind: 'linkDropped'; line: number }
   // As a `<link>` is, being the same thing written in CSS.
   | { kind: 'importDropped'; line: number }
-  // A rule on the page itself, `:root`, `html` or `body`, applied to the mode wrapper. `selector` is those of the rule's
-  // selectors, as written: a pasted reset lists dozens of others beside them. One that goes on to an element inside,
-  // such as `html.dark .x`, works as on the customer's site and is rewritten without a word.
+  // Named by the rule's page selectors alone, as a pasted reset lists dozens of others beside them.
   | { kind: 'pageSelectorReplaced'; line: number; selector: string };
+
+/** A link or a form's address into the portal, as written, before the path the portal is served under is added. */
+export interface PortalLink {
+  line: number;
+  address: string;
+}
+
+/** A header or footer file as the portal shows it. */
+export interface ShownHtml {
+  // Written back out, so a tag, `<style>` or comment left open cannot swallow the page after it.
+  html: string;
+  changes: HtmlChange[];
+  // For `resolve` to judge, as only it knows the pages.
+  links: PortalLink[];
+}
 
 // Writes the tree out as if it held no `<link>`, in a `<template>` as well.
 const WITHOUT_LINKS: TreeAdapter<DefaultTreeAdapterMap> = {
@@ -61,8 +71,7 @@ const WITHOUT_LINKS: TreeAdapter<DefaultTreeAdapterMap> = {
 // The attributes whose address a browser follows or loads, and so runs when it is a `javascript:` one.
 const ADDRESS_ATTRIBUTES = ['href', 'xlink:href', 'src', 'action', 'formaction', 'data'];
 
-// The attributes whose address a browser goes to, as a link or a form's destination. In the tree, parse5 has made
-// `xlink:href` an `href` with a prefix.
+// A link or a form's destination; in the tree, parse5 has made `xlink:href` an `href` with a prefix.
 const DESTINATION_ATTRIBUTES = ['href', 'xlink:href', 'action', 'formaction'];
 
 /** A start tag as it was written, before the parser drops or adjusts it, each attribute with its own line. */
@@ -72,10 +81,7 @@ interface WrittenTag {
   attributes: { name: string; value: string; line: number }[];
 }
 
-/**
- * parse5's parser, keeping each start tag it is given. A `<body>` written in a piece of a page leaves no trace in the
- * tree, and parse5 reports no error for it, so its line can only be had here.
- */
+/** parse5's parser, keeping each start tag: a `<body>` in a fragment leaves no trace in the tree, and no error. */
 class StartTagRecorder extends Parser<DefaultTreeAdapterMap> {
   public readonly written: WrittenTag[] = [];
 
@@ -85,80 +91,47 @@ class StartTagRecorder extends Parser<DefaultTreeAdapterMap> {
   }
 }
 
-/** A link or a form's address into the portal, as written, before the path the portal is served under is added. */
-export interface PortalLink {
-  line: number;
-  address: string;
-}
-
-/** The HTML of a header or footer file, as the portal shows it. */
-export class CustomHtml {
-  private constructor(
-    private readonly markup: string,
-    private readonly changed: HtmlChange[],
-    private readonly links: PortalLink[]
-  ) {}
-
-  /**
-   * The HTML to show, or every problem it holds, in the order written. A link into the portal is put under the path
-   * `site` is served at; with no `site.url`, the portal is at the root of its host.
-   */
-  public static parse(contents: string, site: SiteAddress | null): Result<CustomHtml, HtmlProblem[]> {
-    // In a `div`, as the shadow root's mode wrapper holds it: a stray `</div>` is dropped rather than closing the wrapper.
-    const wrapper = defaultTreeAdapter.createElement('div', html.NS.HTML, []);
-    // `new this` in parse5 makes the parser one of ours.
-    const parser = StartTagRecorder.getFragmentParser<DefaultTreeAdapterMap>(wrapper, {
-      sourceCodeLocationInfo: true
-    }) as StartTagRecorder;
-    parser.tokenizer.write(contents, true);
-    const fragment = parser.getFragment();
-    const nodes = descendantsOf(fragment);
-    const styles = Result.combineWithAllErrors(nodes.filter(isStyleText).map(readStyle));
-    const problems = [...parser.written.flatMap(problemsIn), ...(styles.isErr() ? styles.error : [])].sort(byLine);
-    if (styles.isErr() || problems.length > 0) {
-      return err(problems);
-    }
-    for (const { text, css } of styles.value) {
-      text.value = css;
-    }
-    if (site !== null) {
-      for (const attribute of nodes.filter(defaultTreeAdapter.isElementNode).flatMap((element) => element.attrs)) {
-        if (DESTINATION_ATTRIBUTES.includes(attribute.name) && isPortalPath(attribute.value)) {
-          attribute.value = site.pathOf(asRead(attribute.value));
-        }
+/** A header or footer file as the portal shows it, its links into the portal under `site`'s path, or every problem. */
+export function parseCustomHtml(contents: string, site: SiteAddress | null): Result<ShownHtml, HtmlProblem[]> {
+  // In a `div`, as the shadow root's mode wrapper holds it: a stray `</div>` is dropped rather than closing the wrapper.
+  const wrapper = defaultTreeAdapter.createElement('div', html.NS.HTML, []);
+  // `new this` in parse5 makes the parser one of ours.
+  const parser = StartTagRecorder.getFragmentParser<DefaultTreeAdapterMap>(wrapper, {
+    sourceCodeLocationInfo: true
+  }) as StartTagRecorder;
+  parser.tokenizer.write(contents, true);
+  const fragment = parser.getFragment();
+  const nodes = descendantsOf(fragment);
+  const styles = Result.combineWithAllErrors(nodes.filter(isStyleText).map(readStyle));
+  const problems = [...parser.written.flatMap(problemsIn), ...(styles.isErr() ? styles.error : [])];
+  if (styles.isErr() || problems.length > 0) {
+    return err(problems.sort((a, b) => a.line - b.line));
+  }
+  for (const { text, css } of styles.value) {
+    text.value = css;
+  }
+  if (site !== null) {
+    for (const attribute of nodes.filter(defaultTreeAdapter.isElementNode).flatMap((element) => element.attrs)) {
+      if (DESTINATION_ATTRIBUTES.includes(attribute.name) && isPortalPath(attribute.value)) {
+        attribute.value = site.pathOf(asRead(attribute.value));
       }
     }
-    const changes = [
-      ...parser.written
-        .filter(({ name }) => name === 'link')
-        .map(({ line }): HtmlChange => ({ kind: 'linkDropped', line })),
-      ...styles.value.flatMap((style) => style.changes)
-    ].sort(byLine);
-    const links = parser.written
+  }
+  const changes = [
+    ...parser.written
+      .filter(({ name }) => name === 'link')
+      .map(({ line }): HtmlChange => ({ kind: 'linkDropped', line })),
+    ...styles.value.flatMap((style) => style.changes)
+  ];
+  return ok({
+    html: serialize(fragment, { treeAdapter: WITHOUT_LINKS }),
+    changes: changes.sort((a, b) => a.line - b.line),
+    links: parser.written
       .filter(({ name }) => name !== 'link')
       .flatMap(({ attributes }) => attributes)
       .filter(({ name, value }) => DESTINATION_ATTRIBUTES.includes(name) && isPortalPath(value))
-      .map(({ line, value }) => ({ line, address: asRead(value) }));
-    return ok(new CustomHtml(serialize(fragment, { treeAdapter: WITHOUT_LINKS }), changes, links));
-  }
-
-  /**
-   * The HTML written back out, with every tag left open closed, as an open `<style>` or comment in the footer would
-   * otherwise swallow the page's scripts after it, and with what `changes()` lists left out or changed.
-   */
-  public toString(): string {
-    return this.markup;
-  }
-
-  /** What the build left out of, or changed in, what the file shows, in the order written, for the warnings. */
-  public changes(): HtmlChange[] {
-    return this.changed;
-  }
-
-  /** The links and forms into the portal, in the order written, for the source to judge once its pages are known. */
-  public portalLinks(): PortalLink[] {
-    return this.links;
-  }
+      .map(({ line, value }) => ({ line, address: asRead(value) }))
+  });
 }
 
 // Every token has a location, as the parse asks for them; the types allow none for parses that do not.
@@ -176,8 +149,9 @@ function problemsIn({ name, line, attributes }: WrittenTag): HtmlProblem[] {
   if (name === 'script') {
     problems.push({ kind: 'script', line });
   }
-  if (isPageTag(name)) {
-    problems.push({ kind: 'pageTag', line, tag: name });
+  const tag = PAGE_TAGS.find((pageTag) => pageTag === name);
+  if (tag !== undefined) {
+    problems.push({ kind: 'pageTag', line, tag });
   }
   if (name === 'plaintext') {
     problems.push({ kind: 'plaintext', line });
@@ -187,7 +161,10 @@ function problemsIn({ name, line, attributes }: WrittenTag): HtmlProblem[] {
       problems.push({ kind: 'eventAttribute', line: attribute.line, attribute: attribute.name });
     } else if (attribute.name === 'srcdoc') {
       problems.push({ kind: 'srcdoc', line: attribute.line });
-    } else if (ADDRESS_ATTRIBUTES.includes(attribute.name) && isJavascriptAddress(attribute.value)) {
+    } else if (
+      ADDRESS_ATTRIBUTES.includes(attribute.name) &&
+      asRead(attribute.value).toLowerCase().startsWith('javascript:')
+    ) {
       problems.push({ kind: 'javascriptAddress', line: attribute.line, attribute: attribute.name });
     } else if (
       DESTINATION_ATTRIBUTES.includes(attribute.name) &&
@@ -201,10 +178,6 @@ function problemsIn({ name, line, attributes }: WrittenTag): HtmlProblem[] {
   }
   return problems;
 }
-
-const isPageTag = (name: string): name is PageTag => (PAGE_TAGS as readonly string[]).includes(name);
-
-const byLine = (a: { line: number }, b: { line: number }): number => a.line - b.line;
 
 /** Every node under `node`, in a `<template>` as well, in the order written. */
 function descendantsOf(node: DefaultTreeAdapterTypes.Node): DefaultTreeAdapterTypes.Node[] {
@@ -267,9 +240,7 @@ function readStyle(text: DefaultTreeAdapterTypes.TextNode): Result<ShownStyle, H
     });
 }
 
-// The mode wrapper `shadowContent()` in the portal template puts the customer's HTML in. It has no box, so page layout
-// such as `height: 100%` or `overflow-x: hidden` does nothing on it, where on `:host` it would stretch the part or cut
-// its menus; it passes variables, the font and the colour down, and carries `.dark` and `data-theme`.
+// The mode wrapper: it has no box, so page layout does nothing on it, while variables, font and colour pass down.
 const WRAPPER = ':host > [data-theme]';
 
 const isPageNode = (node: selectorParser.Node): boolean =>
@@ -280,11 +251,7 @@ const parseSelectors = Result.fromThrowable((selectors: string) =>
   selectorParser().astSync(selectors, { lossless: true })
 );
 
-/**
- * A selector list with each selector that starts at the page aimed at the wrapper instead: the compounds that name
- * `:root`, `html` or `body` become one, keeping what else they say, such as `.dark`. `onThePage` is those of them that
- * style the page itself, as written.
- */
+/** Each selector that starts at the page, aimed at the wrapper; `onThePage` are those that style the page itself. */
 function onTheWrapper(selectors: string): { selectors: string; onThePage: string[] } {
   const parsed = parseSelectors(selectors);
   if (parsed.isErr()) {
@@ -332,8 +299,6 @@ function asRead(value: string): string {
   }
   return address.slice(start, end);
 }
-
-const isJavascriptAddress = (value: string): boolean => asRead(value).toLowerCase().startsWith('javascript:');
 
 // One leading slash; a browser reads `\` as `/` in a web address, and two as the start of another host's.
 const isPortalPath = (value: string): boolean => /^[/\\](?![/\\])/.test(asRead(value));

@@ -1,15 +1,15 @@
 import { expect } from 'chai';
 import { SiteAddress } from '../../../src/types/portal/config/site-address';
-import { CustomHtml, HtmlProblem } from '../../../src/types/portal/custom-html';
+import { HtmlProblem, parseCustomHtml } from '../../../src/types/portal/custom-html';
 
-describe('CustomHtml', () => {
+describe('parseCustomHtml', () => {
   // A portal with no `site.url`, served at the root of its host.
-  const parse = (contents: string) => CustomHtml.parse(contents, null);
+  const parse = (contents: string) => parseCustomHtml(contents, null);
 
   const shown = (contents: string): string => {
     const parsed = parse(contents);
     expect(parsed.isOk(), `refused: ${contents}`).to.be.true;
-    return parsed._unsafeUnwrap().toString();
+    return parsed._unsafeUnwrap().html;
   };
 
   const refused = (contents: string): HtmlProblem[] => parse(contents)._unsafeUnwrapErr();
@@ -60,11 +60,11 @@ describe('CustomHtml', () => {
         ].join('\n')
       )._unsafeUnwrap();
 
-      expect(parsed.toString()).to.equal(
+      expect(parsed.html).to.equal(
         '\n\n<style>.bar { font-family: Inter, system-ui, sans-serif; }</style>\n<nav class="bar">Acme</nav>\n' +
           '<template></template>'
       );
-      expect(parsed.changes()).to.deep.equal([
+      expect(parsed.changes).to.deep.equal([
         { kind: 'linkDropped', line: 1 },
         { kind: 'linkDropped', line: 2 },
         { kind: 'linkDropped', line: 4 },
@@ -86,7 +86,7 @@ describe('CustomHtml', () => {
         ].join('\n')
       )._unsafeUnwrap();
 
-      expect(parsed.toString()).to.equal(
+      expect(parsed.html).to.equal(
         [
           '<nav class="bar">Acme</nav>',
           '<p>(c)</p><style>/* @import "kept.css"; */',
@@ -96,7 +96,7 @@ describe('CustomHtml', () => {
           '<svg><style>.icon { fill: currentColor } a &gt; b {}</style></svg>'
         ].join('\n')
       );
-      expect(parsed.changes()).to.deep.equal([
+      expect(parsed.changes).to.deep.equal([
         { kind: 'linkDropped', line: 1 },
         { kind: 'importDropped', line: 2 },
         { kind: 'importDropped', line: 3 },
@@ -122,7 +122,7 @@ describe('CustomHtml', () => {
         ].join('\n')
       )._unsafeUnwrap();
 
-      expect(parsed.toString()).to.equal(
+      expect(parsed.html).to.equal(
         [
           '<style>',
           ':host > [data-theme] { --brand: blue }',
@@ -136,7 +136,7 @@ describe('CustomHtml', () => {
           '<nav class="bar">Acme</nav>'
         ].join('\n')
       );
-      expect(parsed.changes()).to.deep.equal([
+      expect(parsed.changes).to.deep.equal([
         { kind: 'pageSelectorReplaced', line: 2, selector: ':root' },
         { kind: 'pageSelectorReplaced', line: 3, selector: 'body' },
         { kind: 'pageSelectorReplaced', line: 4, selector: 'html, body' },
@@ -147,10 +147,10 @@ describe('CustomHtml', () => {
     it('names only the selectors on the page itself, of a list that holds others', () => {
       const parsed = parse('<style>html, body, div, html body .x, h1 { margin: 0 }</style>')._unsafeUnwrap();
 
-      expect(parsed.toString()).to.equal(
+      expect(parsed.html).to.equal(
         '<style>:host > [data-theme], :host > [data-theme], div, :host > [data-theme] .x, h1 { margin: 0 }</style>'
       );
-      expect(parsed.changes()).to.deep.equal([{ kind: 'pageSelectorReplaced', line: 1, selector: 'html, body' }]);
+      expect(parsed.changes).to.deep.equal([{ kind: 'pageSelectorReplaced', line: 1, selector: 'html, body' }]);
     });
 
     it('leaves a selector that does not start at the page as written, and keyframes', () => {
@@ -159,12 +159,12 @@ describe('CustomHtml', () => {
         '@keyframes spin { from { opacity: 0 } 50% { opacity: 1 } }</style>';
       const parsed = parse(html)._unsafeUnwrap();
 
-      expect(parsed.toString()).to.equal(html);
-      expect(parsed.changes()).to.be.empty;
+      expect(parsed.html).to.equal(html);
+      expect(parsed.changes).to.be.empty;
     });
 
     it('leaves out nothing from a file without a <link> or an @import', () => {
-      expect(parse('<style>.bar { color: red }</style><nav>Acme</nav>')._unsafeUnwrap().changes()).to.be.empty;
+      expect(parse('<style>.bar { color: red }</style><nav>Acme</nav>')._unsafeUnwrap().changes).to.be.empty;
     });
 
     // Fixed first: what is refused is reported alone, and the file is not shown.
@@ -345,7 +345,7 @@ describe('CustomHtml', () => {
 
   describe('the links it puts under the path the portal is served at', () => {
     const under = (site: string, contents: string): string =>
-      CustomHtml.parse(contents, SiteAddress.parse(site, 'portal.site.url')._unsafeUnwrap())._unsafeUnwrap().toString();
+      parseCustomHtml(contents, SiteAddress.parse(site, 'portal.site.url')._unsafeUnwrap())._unsafeUnwrap().html;
 
     it('puts a link or a form into the portal under the path, in a <template> and an inline SVG as well', () => {
       expect(
@@ -379,7 +379,7 @@ describe('CustomHtml', () => {
 
     // For the source to judge once it knows the pages, as written: the path is not part of a page's address.
     it('lists the links and forms into the portal, each with its line, as written', () => {
-      const parsed = CustomHtml.parse(
+      const parsed = parseCustomHtml(
         [
           '<a href="/guides/intro">Intro</a> <a href="https://example.com">Site</a> <a href="#top">Top</a>',
           '<form action="/search"><button formaction=" /send ">Send</button></form>',
@@ -389,7 +389,7 @@ describe('CustomHtml', () => {
         SiteAddress.parse('https://example.com/docs', 'portal.site.url')._unsafeUnwrap()
       )._unsafeUnwrap();
 
-      expect(parsed.portalLinks()).to.deep.equal([
+      expect(parsed.links).to.deep.equal([
         { line: 1, address: '/guides/intro' },
         { line: 2, address: '/search' },
         { line: 2, address: '/send' },

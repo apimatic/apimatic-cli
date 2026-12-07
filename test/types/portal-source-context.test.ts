@@ -518,11 +518,17 @@ describe('PortalSourceContext', () => {
       expect((await resolve())._unsafeUnwrap().htmlNotices).to.be.empty;
     });
 
-    it('may be one file, which is then shown in both places', async () => {
+    it('may be one file, which is then shown in both places and spoken of once', async () => {
       writeConfig({ brand: { header: 'components/part.html', footer: 'components/part.html' } });
-      write('components/part.html', '<p>Acme</p>');
+      write('components/part.html', '<p>Acme</p><link rel="stylesheet" href="/site.css"><a href="/terms">Terms</a>');
 
-      expect((await resolve())._unsafeUnwrap().frame).to.deep.equal({ header: '<p>Acme</p>', footer: '<p>Acme</p>' });
+      const settings = (await resolve())._unsafeUnwrap();
+
+      expect(settings.frame).to.deep.equal({
+        header: '<p>Acme</p><a href="/terms">Terms</a>',
+        footer: '<p>Acme</p><a href="/terms">Terms</a>'
+      });
+      expect(settings.htmlNotices.map(({ kind }) => kind)).to.deep.equal(['linkDropped', 'unmatchedLink']);
     });
 
     // A mark left in would be a character before the first tag, which the page lays out as a line of text.
@@ -571,15 +577,15 @@ describe('PortalSourceContext', () => {
 
       afterEach(() => sinon.restore());
 
-      /** Each finding that refused the source: its kind, the setting that names the file, and the file. */
+      /** Each finding that refused the source: its kind, the settings that name the file, and the file. */
       const findings = (result: Result<unknown, PortalSourceProblem>): [string, string, string][] => {
         const problem = result._unsafeUnwrapErr();
         if (problem.kind !== 'invalidHtml') {
           throw new Error(`expected header or footer findings, got ${JSON.stringify(problem)}`);
         }
-        return problem.findings.map(({ kind, setting, file }) => [
+        return problem.findings.map(({ kind, settings, file }) => [
           kind,
-          setting,
+          settings.join(', '),
           file.relativeTo(new DirectoryPath(root))
         ]);
       };
@@ -588,6 +594,19 @@ describe('PortalSourceContext', () => {
         fs.mkdirSync(path.dirname(path.join(root, relative)), { recursive: true });
         fs.writeFileSync(path.join(root, relative), bytes);
       };
+
+      it('reads a file both settings name once, so each finding is one, naming both settings', async () => {
+        writeConfig({ brand: { header: 'components/part.html', footer: 'components/part.html' } });
+
+        write('components/part.html', '');
+        expect(findings(await resolve())).to.deep.equal([
+          ['empty', 'portal.brand.header, portal.brand.footer', 'components/part.html']
+        ]);
+        write('components/part.html', '<p>Acme</p>\n<script>menu()</script>');
+        expect(findings(await resolve())).to.deep.equal([
+          ['script', 'portal.brand.header, portal.brand.footer', 'components/part.html']
+        ]);
+      });
 
       it('refuses a file that is empty, or holds only white space and a byte-order mark', async () => {
         writeConfig({ brand: BOTH });

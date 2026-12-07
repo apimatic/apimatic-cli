@@ -29,8 +29,8 @@ export type PluginSettings = 'none' | SomePluginSettings;
 /** The plugin settings of a file that holds at least one. */
 export type SomePluginSettings = 'plugin' | 'portal.pluginUrl' | 'both';
 
-/** Why a header or footer file cannot be shown, in the file `setting` names; each kind maps to its own message. */
-export type HtmlFinding = { file: FilePath; setting: string } & (
+/** Why a header or footer file cannot be shown, in the file `settings` name; each kind maps to its own message. */
+export type HtmlFinding = { file: FilePath; settings: string[] } & (
   | { kind: 'empty' }
   // A UTF-16 file, as Notepad's "Unicode" and Windows PowerShell 5's `>` write, is one.
   | { kind: 'notUtf8' }
@@ -39,10 +39,7 @@ export type HtmlFinding = { file: FilePath; setting: string } & (
   | HtmlProblem
 );
 
-/**
- * What the build left out of, or changed in, what a header or footer file shows, or a link in it that would reach
- * nothing, which it accepts with a warning.
- */
+/** What the build accepts in a header or footer file with a warning: a change it made, or a link reaching nothing. */
 export type HtmlNotice = { file: FilePath } & (HtmlChange | LinkNotice);
 
 /** The customer's HTML around every page, written to `portal.frame.json`; a test holds the template's `Frame` equal. */

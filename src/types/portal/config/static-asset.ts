@@ -1,7 +1,7 @@
 import { err, ok } from 'neverthrow';
 import { DirectoryPath } from '../../file/directoryPath.js';
 import { FilePath } from '../../file/filePath.js';
-import { Parsed } from './fields.js';
+import { isPlainName, Parsed, sourcePathNames } from './fields.js';
 
 const STATIC_PREFIX = 'static/';
 
@@ -31,7 +31,7 @@ export class StaticAsset {
     if (typeof value !== 'string' || value.trim().length === 0) {
       return err([`'${path}' must be a non-empty string.`]);
     }
-    const normalized = StaticAsset.normalize(value.trim());
+    const normalized = sourcePathNames(value.trim()).join('/');
     if (!StaticAsset.isInsideStatic(normalized)) {
       return err([
         `'${path}' must be a path relative to 'src' inside the 'static' directory, for example '${STATIC_PREFIX}images/logo.png'.`
@@ -70,18 +70,10 @@ export class StaticAsset {
     return this.written;
   }
 
-  private static normalize(relativePath: string): string {
-    return relativePath.replaceAll('\\', '/').replace(/^\.\//, '');
-  }
-
   // Every name after `static` must be there: `static//logo.png` finds the file on disk, and is
   // then served as `//logo.png`, which a browser fetches from a host called `logo.png`.
   private static isInsideStatic(normalized: string): boolean {
     const [first, ...names] = normalized.split('/');
-    return (
-      `${first}/` === STATIC_PREFIX &&
-      names.length > 0 &&
-      names.every((name) => name.trim().length > 0 && name !== '.' && name !== '..')
-    );
+    return `${first}/` === STATIC_PREFIX && names.length > 0 && names.every(isPlainName);
   }
 }

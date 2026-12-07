@@ -27,15 +27,10 @@ export class PortalAddresses {
     private readonly folders: readonly string[]
   ) {}
 
-  /**
-   * `pages` are the content pages' addresses, `sections` the generated sections this portal has, and `files` the
-   * addresses of the files served as they are: those in `static/` and those the build writes at the root.
-   */
+  /** `files` are those served as they are: `static/`'s, and those the build writes at the root. */
   public static of(pages: string[], sections: GeneratedSection[], files: string[]): PortalAddresses {
-    // The home page is there with or without a page of the user's, and a section has a page at its own address. The
-    // content source escapes a page's address, and a link is judged unescaped.
+    // Home is always there, as is a section's own page; the content source escapes a page's address.
     const all = ['/', ...pages.map((page) => decodeURIComponent(page)), ...sections.map(({ folder }) => `/${folder}`)];
-    // Each page has its Markdown twin.
     const twins = all.map((page) => (page === '/' ? '/index.md' : `${page}.md`));
     // Nothing is written at the reference's own address or the downloads', only below them.
     return new PortalAddresses(new Set([...all, ...twins, OAUTH_CALLBACK_ADDRESS, ...files]), [
@@ -45,17 +40,14 @@ export class PortalAddresses {
     ]);
   }
 
-  /**
-   * What `link` would reach nothing as, or null when it reaches something or cannot be judged. `site` is where the
-   * portal is hosted: a link written with its path in front would have the path twice.
-   */
+  /** What `link` would reach nothing as, or null; one written with `site`'s path in front has the path twice. */
   public notice({ line, address }: PortalLink, site: SiteAddress | null): LinkNotice | null {
     if (this.serves(address)) {
       return null;
     }
-    const path = site !== null && site.hasPath() ? site.pathOf('') : null;
-    const rest = path !== null && address.startsWith(path) ? address.slice(path.length) : null;
-    if (path !== null && rest !== null && /^([/?#]|$)/.test(rest)) {
+    const path = site !== null && site.hasPath() ? site.pathOf('') : '';
+    const rest = address.slice(path.length);
+    if (path !== '' && address.startsWith(path) && /^([/?#]|$)/.test(rest)) {
       const fix = rest.startsWith('/') ? rest : `/${rest}`;
       if (this.serves(fix)) {
         return { kind: 'pathInLink', line, address, path, fix };
@@ -65,7 +57,7 @@ export class PortalAddresses {
   }
 
   /** Whether something is served at `address`, read as a browser does, its query and fragment and a trailing `/` aside. */
-  private serves(address: string): boolean {
+  public serves(address: string): boolean {
     const decoded = decodedPath(address);
     if (decoded.isErr()) {
       return true;

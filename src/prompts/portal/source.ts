@@ -124,14 +124,14 @@ function htmlFindingSentence(finding: HtmlFinding, sourceDirectory: DirectoryPat
   const file = relative(finding.file, sourceDirectory);
   switch (finding.kind) {
     case 'empty':
-      return `${file} is empty. Give it content, or remove ${f.var(finding.setting)}.`;
+      return `${file} is empty. Give it content, or remove ${settingNames(finding)}.`;
     case 'notUtf8':
       return (
         `${file} is not UTF-8 text, so every page would show it garbled. Save it as UTF-8: Notepad's "Unicode" and ` +
         `the ${f.var('>')} of Windows PowerShell 5 write UTF-16.`
       );
     case 'unreadable':
-      return `${file}, named by ${f.var(finding.setting)}, could not be read: ${finding.reason}.`;
+      return `${file}, named by ${settingNames(finding)}, could not be read: ${finding.reason}.`;
     case 'script':
       return (
         `${file}, line ${finding.line}: ${f.var('<script>')} is not allowed in a header or footer file. List the ` +
@@ -207,8 +207,7 @@ function htmlNoticeSentence(notice: HtmlNotice, sourceDirectory: DirectoryPath):
   }
 }
 
-/** One line for each sentence: a file both settings name is listed for each, and says the same thing twice. */
-const onceEach = (sentences: string[]): string[] => [...new Set(sentences)];
+const settingNames = ({ settings }: HtmlFinding): string => listedInProse(settings.map((setting) => f.var(setting)));
 
 const folderNames = (folders: DirectoryPath[], sourceDirectory: DirectoryPath): string =>
   listedInProse(folders.map((folder) => f.var(folder.relativeTo(sourceDirectory))));
@@ -317,10 +316,8 @@ export function reportSourceProblem(problem: PortalSourceProblem, sourceDirector
       return;
     }
     case 'invalidHtml': {
-      for (const sentence of onceEach(
-        problem.findings.map((finding) => htmlFindingSentence(finding, sourceDirectory))
-      )) {
-        log.error(sentence);
+      for (const finding of problem.findings) {
+        log.error(htmlFindingSentence(finding, sourceDirectory));
       }
       return;
     }
@@ -486,8 +483,8 @@ function reportSharedAddresses(addresses: SharedAddress[], sourceDirectory: Dire
 }
 
 export function reportHtmlNotices(notices: HtmlNotice[], sourceDirectory: DirectoryPath): void {
-  for (const sentence of onceEach(notices.map((notice) => htmlNoticeSentence(notice, sourceDirectory)))) {
-    log.warn(sentence);
+  for (const notice of notices) {
+    log.warn(htmlNoticeSentence(notice, sourceDirectory));
   }
 }
 

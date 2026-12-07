@@ -2,7 +2,7 @@ import { err, ok } from 'neverthrow';
 import { DirectoryPath } from '../../file/directoryPath.js';
 import { FilePath } from '../../file/filePath.js';
 import { CONTENT_DIRECTORY_NAME, SPEC_DIRECTORY_NAME, STATIC_DIRECTORY_NAME } from '../../project-layout.js';
-import { nonEmptyString, Parsed, quotedList } from './fields.js';
+import { isPlainName, nonEmptyString, Parsed, quotedList, sourcePathNames } from './fields.js';
 
 /** The folders of `src` the build already reads in a way of its own. */
 const TAKEN_FOLDERS = [STATIC_DIRECTORY_NAME, SPEC_DIRECTORY_NAME, CONTENT_DIRECTORY_NAME];
@@ -17,12 +17,10 @@ export class HtmlFile {
 
   public static parse(value: unknown, path: string, example: string): Parsed<HtmlFile> {
     return nonEmptyString(value, path).andThen((written): Parsed<HtmlFile> => {
-      const relativePath = written.replaceAll('\\', '/').replace(/^\.\//, '');
-      const names = relativePath.split('/');
+      const names = sourcePathNames(written);
+      const relativePath = names.join('/');
       // A colon names a drive on Windows, where the path would then leave `src` as `..` does.
-      const staysInSource = names.every(
-        (name) => name.trim().length > 0 && name !== '.' && name !== '..' && !name.includes(':')
-      );
+      const staysInSource = names.every((name) => isPlainName(name) && !name.includes(':'));
       // In any case: Windows and macOS open `Static/` as `static/`.
       const startsInTakenFolder = TAKEN_FOLDERS.includes(names[0].toLowerCase());
       if (!staysInSource || startsInTakenFolder || !/\.html$/i.test(relativePath)) {

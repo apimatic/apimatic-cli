@@ -64,9 +64,14 @@ describe('reportSourceProblem', () => {
       {
         kind: 'invalidHtml',
         findings: [
-          { kind: 'empty', file: footer, setting: 'portal.brand.footer' },
-          { kind: 'notUtf8', file: header, setting: 'portal.brand.header' },
-          { kind: 'unreadable', file: footer, setting: 'portal.brand.footer', reason: "EBUSY: resource busy, open 'x'" }
+          { kind: 'empty', file: footer, settings: ['portal.brand.footer'] },
+          { kind: 'notUtf8', file: header, settings: ['portal.brand.header'] },
+          {
+            kind: 'unreadable',
+            file: footer,
+            settings: ['portal.brand.footer'],
+            reason: "EBUSY: resource busy, open 'x'"
+          }
         ]
       },
       source
@@ -83,17 +88,17 @@ describe('reportSourceProblem', () => {
 
   it('says where each refused tag or attribute is written, one line each, and what to do instead', () => {
     const header = new FilePath(source.join('components'), new FileName('header.html'));
-    const setting = 'portal.brand.header';
+    const settings = ['portal.brand.header'];
     reportSourceProblem(
       {
         kind: 'invalidHtml',
         findings: [
-          { kind: 'pageTag', line: 1, tag: 'html', file: header, setting },
-          { kind: 'eventAttribute', line: 7, attribute: 'onclick', file: header, setting },
-          { kind: 'javascriptAddress', line: 9, attribute: 'href', file: header, setting },
-          { kind: 'srcdoc', line: 10, file: header, setting },
-          { kind: 'script', line: 12, file: header, setting },
-          { kind: 'plaintext', line: 14, file: header, setting }
+          { kind: 'pageTag', line: 1, tag: 'html', file: header, settings },
+          { kind: 'eventAttribute', line: 7, attribute: 'onclick', file: header, settings },
+          { kind: 'javascriptAddress', line: 9, attribute: 'href', file: header, settings },
+          { kind: 'srcdoc', line: 10, file: header, settings },
+          { kind: 'script', line: 12, file: header, settings },
+          { kind: 'plaintext', line: 14, file: header, settings }
         ]
       },
       source
@@ -122,7 +127,13 @@ describe('reportSourceProblem', () => {
       {
         kind: 'invalidHtml',
         findings: [
-          { kind: 'unreadableCss', line: 6, reason: 'Missed semicolon', file: footer, setting: 'portal.brand.footer' }
+          {
+            kind: 'unreadableCss',
+            line: 6,
+            reason: 'Missed semicolon',
+            file: footer,
+            settings: ['portal.brand.footer']
+          }
         ]
       },
       source
@@ -140,7 +151,7 @@ describe('reportSourceProblem', () => {
       {
         kind: 'invalidHtml',
         findings: [
-          { kind: 'relativeAddress', line: 9, address: 'pricing.html', file: header, setting: 'portal.brand.header' }
+          { kind: 'relativeAddress', line: 9, address: 'pricing.html', file: header, settings: ['portal.brand.header'] }
         ]
       },
       source
@@ -152,36 +163,24 @@ describe('reportSourceProblem', () => {
     );
   });
 
-  // The source lists a file both settings name for each: what it holds is said once, and an empty one for each setting.
-  it('says what a file shown as the header and the footer holds once, and offers to remove either setting', () => {
+  // The source reads a file both settings name once, so it names both where a sentence names the setting.
+  it('names both settings of a file shown as the header and the footer', () => {
     const part = new FilePath(source.join('components'), new FileName('part.html'));
-    const [header, footer] = ['portal.brand.header', 'portal.brand.footer'];
+    const settings = ['portal.brand.header', 'portal.brand.footer'];
     reportSourceProblem(
       {
         kind: 'invalidHtml',
         findings: [
-          { kind: 'script', line: 2, file: part, setting: header },
-          { kind: 'script', line: 2, file: part, setting: footer }
-        ]
-      },
-      source
-    );
-    reportSourceProblem(
-      {
-        kind: 'invalidHtml',
-        findings: [
-          { kind: 'empty', file: part, setting: header },
-          { kind: 'empty', file: part, setting: footer }
+          { kind: 'empty', file: part, settings },
+          { kind: 'unreadable', file: part, settings, reason: 'EACCES' }
         ]
       },
       source
     );
 
     expect(printed().split('\n')).to.deep.equal([
-      "'components/part.html', line 2: '<script>' is not allowed in a header or footer file. List the script in " +
-        "'portal.scripts' instead.",
-      "'components/part.html' is empty. Give it content, or remove 'portal.brand.header'.",
-      "'components/part.html' is empty. Give it content, or remove 'portal.brand.footer'."
+      "'components/part.html' is empty. Give it content, or remove 'portal.brand.header' and 'portal.brand.footer'.",
+      "'components/part.html', named by 'portal.brand.header' and 'portal.brand.footer', could not be read: EACCES."
     ]);
   });
 
@@ -767,19 +766,6 @@ describe('reportHtmlNotices', () => {
       "'components/header.html', line 4: '/docs/guides/intro' already starts with the portal's path, '/docs', " +
         "which the build adds to every link into the portal. Write '/guides/intro'."
     ]);
-  });
-
-  // Both settings name it, so the source lists its notices for each.
-  it('says each thing once for a file shown as the header and the footer', () => {
-    reportHtmlNotices(
-      [
-        { kind: 'linkDropped', line: 3, file: header },
-        { kind: 'linkDropped', line: 3, file: header }
-      ],
-      source
-    );
-
-    expect(printed()).to.have.length(1);
   });
 
   it('says nothing without a notice', () => {

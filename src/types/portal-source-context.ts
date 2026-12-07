@@ -21,7 +21,7 @@ import {
 import { SiteAddress } from './portal/config/site-address.js';
 import { PLACEHOLDER_SITE, SiteConfig, SuggestedSite } from './portal/config/site-config.js';
 import { AcceptedContent, ContentFile, ContentTree, ReadPage } from './portal/content-tree.js';
-import { CustomHtml, PortalLink } from './portal/custom-html.js';
+import { parseCustomHtml, PortalLink } from './portal/custom-html.js';
 import { GeneratedPages, PluginSource } from './portal/generated-pages.js';
 import { OpenApiDocument } from './portal/openapi-document.js';
 import { parsePage } from './portal/page.js';
@@ -104,7 +104,7 @@ interface ReadSpecs {
 }
 
 /** A header or footer file as read: its contents, or what the file service said when it could not open it. */
-type ReadPart = { file: FilePath; setting: string } & ({ contents: string } | { reason: string });
+type ReadPart = { file: FilePath; settings: string[] } & ({ contents: string } | { reason: string });
 
 /** A header or footer file the portal can show: the HTML it shows, and what the build left out of it. */
 interface ShownPart {
@@ -382,13 +382,16 @@ export class PortalSourceContext {
       return err({ kind: 'missingStaticFiles', files: missingFiles });
     }
     const brand = config.brandSettings();
+    const named = [brand.headerFile(), brand.footerFile()];
+    // A file both settings name is read and judged once, header first.
+    const files = brand.htmlFiles();
     // Not swallowed and not thrown: a file listed but not opened, as a dangling link is, is a finding like any other.
     const read = await Promise.all(
-      [brand.headerFile(), brand.footerFile()].map(async (named): Promise<ReadPart | null> => {
-        if (named === null) {
-          return null;
-        }
-        const part = { file: named.resolveIn(this.sourceDirectory), setting: named.settingPath() };
+      files.map(async (htmlFile): Promise<ReadPart> => {
+        const part = {
+          file: htmlFile.resolveIn(this.sourceDirectory),
+          settings: named.flatMap((each) => (each !== null && each.isEqual(htmlFile) ? [each.settingPath()] : []))
+        };
         try {
           return { ...part, contents: await this.fileService.getContents(part.file) };
         } catch (error) {
@@ -397,46 +400,46 @@ export class PortalSourceContext {
       })
     );
     const site = config.siteAddress();
-    const parts = Result.combineWithAllErrors(
-      read.map((part) => (part === null ? ok(null) : PortalSourceContext.partHtml(part, site)))
-    );
+    const parts = Result.combineWithAllErrors(read.map((part) => PortalSourceContext.partHtml(part, site)));
     if (parts.isErr()) {
       return err({ kind: 'invalidHtml', findings: parts.error.flat() });
     }
-    const [header, footer] = parts.value;
+    const [header, footer] = named.map((each) =>
+      each === null ? null : parts.value[files.findIndex((htmlFile) => htmlFile.isEqual(each))]
+    );
     return ok({
       settings: {
         config: build.analytics ? config : config.withoutAnalytics(),
         generatedPages,
         frame: { header: header?.html ?? null, footer: footer?.html ?? null },
-        htmlNotices: [...(header?.notices ?? []), ...(footer?.notices ?? [])]
+        htmlNotices: parts.value.flatMap((part) => part.notices)
       },
-      links: [...(header?.links ?? []), ...(footer?.links ?? [])]
+      links: parts.value.flatMap((part) => part.links)
     });
   }
 
   /** The HTML a part shows and what was changed in it, or every reason it cannot show it. */
   private static partHtml(part: ReadPart, site: SiteAddress | null): Result<ShownPart, HtmlFinding[]> {
-    const { file, setting } = part;
+    const { file, settings } = part;
     if ('reason' in part) {
-      return err([{ kind: 'unreadable', file, setting, reason: part.reason }]);
+      return err([{ kind: 'unreadable', file, settings, reason: part.reason }]);
     }
     // Left in, the mark a Windows editor writes is a character before the part's first tag.
     const html = stripByteOrderMark(part.contents);
     // Bytes that are not UTF-8 are read as replacement characters, and UTF-16's zero bytes as NULs.
     if (html.includes('\uFFFD') || html.includes('\u0000')) {
-      return err([{ kind: 'notUtf8', file, setting }]);
+      return err([{ kind: 'notUtf8', file, settings }]);
     }
     if (html.trim() === '') {
-      return err([{ kind: 'empty', file, setting }]);
+      return err([{ kind: 'empty', file, settings }]);
     }
-    return CustomHtml.parse(html, site)
-      .map((custom) => ({
-        html: custom.toString(),
-        notices: custom.changes().map((change) => ({ ...change, file })),
-        links: custom.portalLinks().map((link) => ({ ...link, file }))
+    return parseCustomHtml(html, site)
+      .map((shown) => ({
+        html: shown.html,
+        notices: shown.changes.map((change) => ({ ...change, file })),
+        links: shown.links.map((link) => ({ ...link, file }))
       }))
-      .mapErr((problems) => problems.map((problem) => ({ ...problem, file, setting })));
+      .mapErr((problems) => problems.map((problem) => ({ ...problem, file, settings })));
   }
 
   private async readConfigDocument(): Promise<Result<ApimaticConfigDocument, PortalSourceProblem>> {
