@@ -1,5 +1,6 @@
 import { Result } from 'neverthrow';
 import { withoutTrailing } from '../../utils/string-utils.js';
+import { STATIC_DIRECTORY_NAME } from '../project-layout.js';
 import { SiteAddress } from './config/site-address.js';
 
 // The browser resolves the address against some page of the portal; which one does not change its path.
@@ -23,4 +24,10 @@ export function withoutSitePath(address: string, site: SiteAddress | null): { pa
     return null;
   }
   return { path, fix: rest.startsWith('/') ? rest : `/${rest}` };
+}
+
+/** Where the portal serves a file of `static/` that `address` names from `src`, with the folder in front; else null. */
+export function withoutStaticFolder(address: string): string | null {
+  const [, served] = new RegExp(`^/?${STATIC_DIRECTORY_NAME}(/.+)$`).exec(address) ?? [];
+  return served ?? null;
 }

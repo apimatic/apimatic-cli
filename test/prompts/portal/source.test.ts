@@ -163,6 +163,39 @@ describe('reportSourceProblem', () => {
     );
   });
 
+  // As `brand.logo` names its image, from `src`: with or without a leading slash, the one address to write is named.
+  it('names the address to write for one that names the static folder, as the logo setting does', () => {
+    const header = new FilePath(source.join('components'), new FileName('header.html'));
+    const settings = ['portal.brand.header'];
+    reportSourceProblem(
+      {
+        kind: 'invalidHtml',
+        findings: [
+          { kind: 'relativeAddress', line: 1, address: 'static/images/logo.png', file: header, settings },
+          {
+            kind: 'missingFile',
+            line: 2,
+            address: '/static/images/logo.png',
+            missing: {
+              file: new FilePath(source.join('static').join('static').join('images'), new FileName('logo.png')),
+              foundAs: null
+            },
+            file: header,
+            settings
+          }
+        ]
+      },
+      source
+    );
+
+    expect(printed().split('\n')).to.deep.equal([
+      "'components/header.html', line 1: 'static/images/logo.png' names the 'static' folder, whose files are " +
+        "served from the portal's root. Write '/images/logo.png'.",
+      "'components/header.html', line 2: '/static/images/logo.png' names the 'static' folder, whose files are " +
+        "served from the portal's root. Write '/images/logo.png'."
+    ]);
+  });
+
   it('says which file an address loads that static/ does not hold, and how it is spelt there when it is', () => {
     const header = new FilePath(source.join('components'), new FileName('header.html'));
     const images = source.join('static').join('images');

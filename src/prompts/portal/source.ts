@@ -3,6 +3,7 @@ import { APIMATIC_CONFIG_FILE_NAME } from '../../types/apimatic-config/document.
 import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { listedInProse } from '../../utils/string-utils.js';
 import { ContentNotices, NoTabsListed } from '../../types/portal/content-notices.js';
+import { withoutStaticFolder } from '../../types/portal/portal-addresses.js';
 import { SCRIPTS_SETTING } from '../../types/portal/portal-config.js';
 import { API_REFERENCE_TOKEN, NAVIGATION_FILE_NAME, TabEntry } from '../../types/portal/portal-navigation.js';
 import {
@@ -128,6 +129,11 @@ const leftOut = (at: string, tag: string, instead: string): string =>
 
 const settingNames = ({ settings }: HtmlFinding): string => listedInProse(settings.map((setting) => f.var(setting)));
 
+// Written as `brand.logo` names an image, from `src`: the one address to write is known, so the message names it.
+const servedFromRoot = (at: string, address: string, served: string): string =>
+  `${at} ${f.var(address)} names the ${f.var(STATIC_DIRECTORY_NAME)} folder, whose files are served from the ` +
+  `portal's root. Write ${f.var(served)}.`;
+
 function htmlFindingSentence(finding: HtmlFinding, sourceDirectory: DirectoryPath): string {
   const file = relative(finding.file, sourceDirectory);
   const at = 'line' in finding ? `${file}, line ${finding.line}:` : file;
@@ -172,16 +178,25 @@ function htmlFindingSentence(finding: HtmlFinding, sourceDirectory: DirectoryPat
         `${at} the CSS in this ${f.var('<style>')} block cannot be read (${finding.reason}). Correct the CSS on ` +
         `this line.`
       );
-    case 'relativeAddress':
+    case 'relativeAddress': {
+      const served = withoutStaticFolder(finding.address);
+      if (served !== null) {
+        return servedFromRoot(at, finding.address, served);
+      }
       return (
         `${at} ${f.var(finding.address)} has no leading slash, so it would point somewhere else on every page. ` +
         `Start it with ${f.var('/')}, or write the full ${f.var('https://')} address.`
       );
+    }
     case 'missingFile': {
       const loads = `${at} ${f.var(finding.address)} loads ${relative(finding.missing.file, sourceDirectory)}`;
-      return finding.missing.foundAs === null
+      if (finding.missing.foundAs !== null) {
+        return `${loads}, which is ${spelt(finding.missing.foundAs, sourceDirectory)}.`;
+      }
+      const served = withoutStaticFolder(finding.address);
+      return served === null
         ? `${loads}, which is not there. Add the file, or correct the address.`
-        : `${loads}, which is ${spelt(finding.missing.foundAs, sourceDirectory)}.`;
+        : servedFromRoot(at, finding.address, served);
     }
   }
 }
