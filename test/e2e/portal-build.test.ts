@@ -85,7 +85,9 @@ async function buildFixture(name: string, delivered: Delivered = {}, settings?: 
 
   const project = new DirectoryPath(root).join('build');
   fs.mkdirSync(project.toString(), { recursive: true });
-  const artifacts = deliveredInto(path.join(root, 'delivered'), delivered);
+  const artifacts = source.generatedPages.needsArtifacts()
+    ? deliveredInto(path.join(root, 'delivered'), delivered)
+    : PortalArtifacts.none();
   expect(source.generatedPages.missingFrom(artifacts), 'the artifacts back every page').to.be.null;
   const prepared = (await new PortalProjectService().prepare(project, source, artifacts))._unsafeUnwrap();
 
@@ -661,6 +663,41 @@ const stylesheetOf = (output: DirectoryPath) => {
   // The counterpart of the branded portal's forced mode: the same label, present here.
   it('offers the colour-mode switch when both modes are allowed', () => {
     expect(read('index.html')).to.contain('aria-label="Toggle Theme"');
+  });
+});
+
+/** No `languages` block, so the server is never asked; its `nav.json` still names the SDKs, as scaffolds do. */
+(enabled ? describe : describe.skip)('portal build, without SDKs (end to end)', function () {
+  this.timeout(10 * 60 * 1000);
+
+  const { read, exists } = portalBuilt('without-sdks');
+  const OPERATION = 'api/apimatic-calculator/simple-calculator/Calculate/index.html';
+
+  it('writes the API reference and no SDK page', () => {
+    expect(exists(OPERATION)).to.be.true;
+    expect(exists('sdks/index.html')).to.be.false;
+    expect(exists('sdks.md')).to.be.false;
+  });
+
+  it('offers the cURL sample on an operation page, and no SDK sample', () => {
+    const page = read(OPERATION);
+
+    expect(page).to.match(/<figure(?:(?!<\/figure>)[\s\S])*>curl<[\s\S]*?> -X<[\s\S]*?> GET</);
+    expect(page).to.not.contain('x-apimatic-codeSamples');
+  });
+
+  it('has no SDKs tab, though nav.json names the token', () => {
+    const home = read('index.html');
+
+    expectTabsInOrder(home, [
+      ['/', 'Overview'],
+      ['/api/apimatic-calculator/simple-calculator/Calculate', 'API Reference']
+    ]);
+    expect(tabPositions(home, [['/sdks', 'SDKs']])).to.deep.equal([-1]);
+  });
+
+  it('ships no downloads', () => {
+    expect(exists('__downloads')).to.be.false;
   });
 });
 

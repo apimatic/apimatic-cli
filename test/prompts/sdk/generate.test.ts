@@ -41,18 +41,18 @@ describe('SdkGeneratePrompts.languageNotAvailable', () => {
     expect(messageFor(Language.RUBY)).to.contain("Ruby isn't available yet.");
   });
 
-  it('lists the three that can be generated now', () => {
-    const message = messageFor(Language.JAVA);
+  it('lists the four that can be generated now', () => {
+    const message = messageFor(Language.RUBY);
 
-    expect(message).to.contain('Available now: C#, TypeScript, Python');
+    expect(message).to.contain('Available now: C#, TypeScript, Python, Java\n');
   });
 
-  // Naming them is the difference between "not yet" and "not ever", and the four that left with
-  // v3 are coming back.
-  it('lists the four that are coming soon', () => {
+  // Naming them is the difference between "not yet" and "not ever", and the three that left with
+  // v3 and have not returned yet are coming back.
+  it('lists the three that are coming soon', () => {
     const message = messageFor(Language.GO);
 
-    expect(message).to.contain('Coming soon: Java, Ruby, Go, PHP');
+    expect(message).to.contain('Coming soon: Ruby, Go, PHP');
   });
 
   // There is no version to fall back to any more, so nothing may suggest one.

@@ -292,6 +292,17 @@ describe('PortalProjectService', () => {
       expect(fs.existsSync(config.contentDir)).to.be.true;
       expect(fs.readdirSync(config.contentDir)).to.be.empty;
     });
+
+    it('creates the generated directories with nothing to write into them, so the build has both to read', async () => {
+      const generatedPages = pagesFor();
+      sinon.stub(generatedPages, 'pages').returns([]);
+      sinon.stub(generatedPages, 'navigationFiles').returns([]);
+
+      (await service.prepare(project, sourceFor({ generatedPages }), NO_ARTIFACTS))._unsafeUnwrap();
+
+      expect(fs.readdirSync(path.join(project.toString(), GENERATED_DIRECTORY_NAME))).to.be.empty;
+      expect(fs.readdirSync(path.join(project.toString(), GENERATED_INCLUDES_DIRECTORY_NAME))).to.be.empty;
+    });
   });
 
   describe('code samples', () => {

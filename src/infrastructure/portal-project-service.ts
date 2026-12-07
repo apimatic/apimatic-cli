@@ -132,15 +132,18 @@ export class PortalProjectService {
       await this.writeDownloads(projectDirectory, artifacts)
     );
 
-    const pages = await this.pagesService.write(projectDirectory.join(GENERATED_DIRECTORY_NAME), source.generatedPages);
+    // The template reads both, so each exists even with nothing written into it.
+    const generated = projectDirectory.join(GENERATED_DIRECTORY_NAME);
+    const includes = projectDirectory.join(GENERATED_INCLUDES_DIRECTORY_NAME);
+    await this.fileService.createDirectoryIfNotExists(generated);
+    await this.fileService.createDirectoryIfNotExists(includes);
+
+    const pages = await this.pagesService.write(generated, source.generatedPages);
     if (pages.isErr()) {
       return err(pages.error);
     }
     // Once: they change only with the artifacts, which a preview fetches when it starts.
-    await this.writeFragments(
-      projectDirectory.join(GENERATED_INCLUDES_DIRECTORY_NAME),
-      pageFragments(artifacts.sdkDocs)
-    );
+    await this.writeFragments(includes, pageFragments(artifacts.sdkDocs));
 
     return ok({
       projectDirectory,

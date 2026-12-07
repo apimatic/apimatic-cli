@@ -477,12 +477,13 @@ describe('apimatic.schema.json', () => {
       expect(schemaVerdict({ languages }).valid, 'schema').to.be.false;
     });
 
-    // Each language names its package in its own field, and the schema asks for the one its
-    // settings reader refuses to map without. Java, PHP, Ruby and Go have no reader, so none.
+    // Each language names its package in its own fields, and the schema asks for the ones its
+    // settings reader refuses to map without. PHP, Ruby and Go have no reader, so none.
     const identity: [string, object][] = [
       ['csharp', { packageId: 'Acme.Calc' }],
       ['typescript', { name: '@acme/calc' }],
-      ['python', { name: 'acme-calc' }]
+      ['python', { name: 'acme-calc' }],
+      ['java', { groupId: 'io.acme', artifactId: 'calc' }]
     ];
 
     for (const [language, packageConfiguration] of identity) {
@@ -496,6 +497,18 @@ describe('apimatic.schema.json', () => {
         ).to.be.false;
       });
     }
+
+    // Codegen reads it from the Maven settings; no publish writes it, as the profile has no such field.
+    it('accepts a copyright in the Java package settings, written by hand', () => {
+      const java = { groupId: 'io.acme', artifactId: 'calc' };
+
+      for (const copyright of ['Acme Inc.', null]) {
+        const languages = { java: { publishing: { packageConfiguration: { ...java, copyright } } } };
+
+        const verdict = schemaVerdict({ languages });
+        expect(verdict.valid, verdict.errors).to.be.true;
+      }
+    });
 
     // The editor asks for what the portal build requires, as it does for the plugin's identity;
     // the parser stays lenient, so a file another APIMatic tool wrote is still read.
@@ -535,15 +548,17 @@ describe('apimatic.schema.json', () => {
       });
     }
 
-    // A file `sdk publish` alone wrote is valid; needing a language is the portal command's rule.
-    it('leaves the one-language minimum to the portal command', () => {
+    // A file `sdk publish` alone wrote is valid; refusing an empty block is the portal command's rule.
+    it('leaves refusing an empty block to the portal command, which builds without SDKs from none', () => {
       expect(schemaVerdict({ languages: {} }).valid).to.be.true;
       expect(languagesAccepted({})).to.be.false;
+      expect(schemaVerdict({}).valid).to.be.true;
+      expect(languagesAccepted(undefined)).to.be.true;
     });
 
     // Nothing generates these yet, so nothing writes them: `sdk generate` refuses a language
     // outside `CODEGEN_OPTIONS`, and a publish records only what it generated.
-    for (const language of ['java', 'php', 'ruby', 'go']) {
+    for (const language of ['php', 'ruby', 'go']) {
       it(`refuses ${language}, which nothing can generate yet`, () => {
         const languages = { [language]: {} };
 
@@ -568,7 +583,7 @@ describe('apimatic.schema.json', () => {
   describe('accepts what `sdk publish` writes', () => {
     const person = { name: 'Acme', email: 'dev@acme.io', url: null };
 
-    const publishable = [Language.CSHARP, Language.TYPESCRIPT, Language.PYTHON] as const;
+    const publishable = [Language.CSHARP, Language.TYPESCRIPT, Language.PYTHON, Language.JAVA] as const;
 
     it('covers every language the CLI can generate', () => {
       expect([...publishable]).to.have.members([...AVAILABLE_LANGUAGES]);
@@ -606,6 +621,16 @@ describe('apimatic.schema.json', () => {
         keywords: ['sdk'],
         homepage: null,
         repository: { type: null, url: null, directory: null }
+      },
+      [Language.JAVA]: {
+        groupId: 'io.acme',
+        artifactId: 'calc',
+        name: 'Acme Calc',
+        description: 'Calc SDK',
+        url: 'https://acme.io',
+        developers: [{ name: 'Acme', email: 'dev@acme.io', organization: null, organizationUrl: null }],
+        distributionManagement: { snapShotRepository: { id: 'ossrh', name: null, url: null } },
+        scm: { connection: 'scm:git:...', developerConnection: 'scm:git:...', url: 'https://github.com/acme/calc' }
       }
     };
 
