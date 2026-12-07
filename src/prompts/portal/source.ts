@@ -329,8 +329,11 @@ export function reportSourceProblem(problem: PortalSourceProblem, sourceDirector
       return;
     }
     case 'invalidHtml': {
-      for (const finding of problem.findings) {
-        log.error(htmlFindingSentence(finding, sourceDirectory));
+      // Two scripts on one line are one thing to fix there, so the same words about a line are said once.
+      for (const sentence of new Set(
+        problem.findings.map((finding) => htmlFindingSentence(finding, sourceDirectory))
+      )) {
+        log.error(sentence);
       }
       reportSpellings(problem.findings.flatMap((finding) => (finding.kind === 'missingFile' ? [finding.missing] : [])));
       return;
@@ -497,8 +500,9 @@ function reportSharedAddresses(addresses: SharedAddress[], sourceDirectory: Dire
 }
 
 export function reportHtmlNotices(notices: HtmlNotice[], sourceDirectory: DirectoryPath): void {
-  for (const notice of notices) {
-    log.warn(htmlNoticeSentence(notice, sourceDirectory));
+  // A minified stylesheet holds many rules on one line, so the same words about a line are said once.
+  for (const sentence of new Set(notices.map((notice) => htmlNoticeSentence(notice, sourceDirectory)))) {
+    log.warn(sentence);
   }
 }
 

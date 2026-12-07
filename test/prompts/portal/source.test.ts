@@ -86,6 +86,35 @@ describe('reportSourceProblem', () => {
     ]);
   });
 
+  // Two scripts on one line are one thing to fix there.
+  it('says the same thing of the same line once, and of another line or file again', () => {
+    const header = new FilePath(source.join('components'), new FileName('header.html'));
+    const footer = new FilePath(source.join('components'), new FileName('footer.html'));
+    const script = (file: FilePath, line: number) => ({
+      kind: 'script' as const,
+      line,
+      file,
+      settings: ['portal.brand.header']
+    });
+    reportSourceProblem(
+      {
+        kind: 'invalidHtml',
+        findings: [script(header, 34), script(header, 34), script(header, 40), script(footer, 34)]
+      },
+      source
+    );
+
+    expect(
+      printed()
+        .split('\n')
+        .map((sentence) => sentence.split(': ')[0])
+    ).to.deep.equal([
+      "'components/header.html', line 34",
+      "'components/header.html', line 40",
+      "'components/footer.html', line 34"
+    ]);
+  });
+
   it('says where each refused tag or attribute is written, one line each, and what to do instead', () => {
     const header = new FilePath(source.join('components'), new FileName('header.html'));
     const settings = ['portal.brand.header'];
@@ -832,6 +861,25 @@ describe('reportHtmlNotices', () => {
     expect(printed()).to.deep.equal([
       "'components/header.html', line 4: '/docs/guides/intro' already starts with the portal's path, '/docs', " +
         "which the build adds to every link into the portal. Write '/guides/intro'."
+    ]);
+  });
+
+  // A minified stylesheet holds many rules on one line.
+  it('says the same thing of the same line once, and of another line again', () => {
+    reportHtmlNotices(
+      [
+        { kind: 'pageSelector', line: 6, selector: ':root', file: header },
+        { kind: 'pageSelector', line: 6, selector: 'body', file: header },
+        { kind: 'pageSelector', line: 6, selector: ':root', file: header },
+        { kind: 'pageSelector', line: 9, selector: ':root', file: header }
+      ],
+      source
+    );
+
+    expect(printed().map((sentence) => sentence.split(' names ')[0])).to.deep.equal([
+      "'components/header.html', line 6: ':root'",
+      "'components/header.html', line 6: 'body'",
+      "'components/header.html', line 9: ':root'"
     ]);
   });
 
