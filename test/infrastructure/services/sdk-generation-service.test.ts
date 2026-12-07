@@ -25,8 +25,7 @@ describe('SdkGenerationService generation status polling', () => {
   let service: SdkGenerationService;
   let respondToStatus: (res: http.ServerResponse, attempt: number) => void;
   let respondToGeneration: (res: http.ServerResponse) => void;
-  let generationRequest: string;
-  const generationRequests: { url: string; headers: http.IncomingHttpHeaders }[] = [];
+  const generationRequests: { url: string; headers: http.IncomingHttpHeaders; body: string }[] = [];
   const statusRequests: { url: string; headers: http.IncomingHttpHeaders }[] = [];
 
   const json = (res: http.ServerResponse, statusCode: number, body: unknown) => {
@@ -66,8 +65,7 @@ describe('SdkGenerationService generation status polling', () => {
         const chunks: Buffer[] = [];
         req.on('data', (chunk: Buffer) => chunks.push(chunk));
         req.on('end', () => {
-          generationRequest = Buffer.concat(chunks).toString();
-          generationRequests.push({ url, headers: req.headers });
+          generationRequests.push({ url, headers: req.headers, body: Buffer.concat(chunks).toString() });
           respondToGeneration(res);
         });
         return;
@@ -128,7 +126,7 @@ describe('SdkGenerationService generation status polling', () => {
 
         await drain((await generateSdk(includeTests))._unsafeUnwrap());
 
-        expect(generationRequest).to.contain(`name="includeTests"\r\n\r\n${includeTests}\r\n`);
+        expect(generationRequests[0].body).to.contain(`name="includeTests"\r\n\r\n${includeTests}\r\n`);
       });
     }
 
@@ -139,9 +137,9 @@ describe('SdkGenerationService generation status polling', () => {
 
       expect(generationRequests.map((request) => request.url)).to.deep.equal(['/sdk/v2']);
       expect(generationRequests[0].headers.authorization).to.equal(`X-Auth-Key ${AUTH_KEY}`);
-      expect(generationRequest).to.contain('name="file"; filename="build.zip"');
-      expect(generationRequest).to.contain('name="language"\r\n\r\ntypescript\r\n');
-      expect(generationRequest).to.contain('name="stability"\r\n\r\nbeta\r\n');
+      expect(generationRequests[0].body).to.contain('name="file"; filename="build.zip"');
+      expect(generationRequests[0].body).to.contain('name="language"\r\n\r\ntypescript\r\n');
+      expect(generationRequests[0].body).to.contain('name="stability"\r\n\r\nbeta\r\n');
     });
 
     it('reports the reason a generation request was refused as a bad request', async () => {
@@ -210,8 +208,8 @@ describe('SdkGenerationService generation status polling', () => {
       );
 
       expect(result.isOk(), 'generation should succeed').to.be.true;
-      expect(generationRequest).to.contain('name="language"\r\n\r\njava\r\n');
-      expect(generationRequest).to.contain('name="stability"\r\n\r\nbeta\r\n');
+      expect(generationRequests[0].body).to.contain('name="language"\r\n\r\njava\r\n');
+      expect(generationRequests[0].body).to.contain('name="stability"\r\n\r\nbeta\r\n');
     });
 
     it('turns the HTML sdk generation embeds in messages into lines under their bullet', async () => {

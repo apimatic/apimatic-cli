@@ -155,7 +155,6 @@ export class SdkPublishInteractiveAction {
     };
   }
 
-  // The SDK directory is emptied before the SDK is written, so one holding the source would delete it.
   private static sdkDirectoryValidator(
     project: ProjectContext,
     prompts: SdkPublishInteractivePrompts

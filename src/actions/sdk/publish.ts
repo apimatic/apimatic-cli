@@ -119,7 +119,6 @@ export class SdkPublishAction {
       return publishResult.discardValue();
     }
 
-    // Since publishing was not initiated, skip the next steps for polling.
     // A dry run publishes nothing, so recording it would claim an SDK that does not exist anywhere.
     if (dryRun) {
       this.prompts.dryRunPluginConfigNotice();

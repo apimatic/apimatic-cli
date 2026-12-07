@@ -68,9 +68,9 @@ describe('the stability a guided run chose', () => {
   });
 
   it('does not count the level of a language with no choice to make', () => {
-    const choice = StabilityChoice.fromAnswer(Language.JAVA, Stability.STABLE);
+    const choice = StabilityChoice.fromAnswer(Language.JAVA, Stability.BETA);
 
     expect(choice.chosenLevel()).to.be.undefined;
-    expect(choice.stabilityLevel()).to.equal(Stability.STABLE);
+    expect(choice.stabilityLevel()).to.equal(Stability.BETA);
   });
 });

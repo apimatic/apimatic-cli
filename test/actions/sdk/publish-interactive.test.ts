@@ -167,7 +167,6 @@ describe('SdkPublishInteractiveAction — the SDK directory', () => {
     return inputSdkDirectory.firstCall.args[1];
   };
 
-  // The SDK directory is emptied before the SDK is written, so one holding the source would delete it.
   it('refuses a directory that holds the source while it is typed', async () => {
     const check = await sdkDirectoryCheck();
 
