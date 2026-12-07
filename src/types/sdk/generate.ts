@@ -86,7 +86,8 @@ export const CODEGEN_OPTIONS: Readonly<Partial<Record<Language, Readonly<NonEmpt
   [Language.PYTHON]: [
     CodegenOption.create(CodeGenerationVersion.V4, Stability.STABLE),
     CodegenOption.create(CodeGenerationVersion.V4, Stability.BETA)
-  ]
+  ],
+  [Language.JAVA]: [CodegenOption.create(CodeGenerationVersion.V4, Stability.BETA)]
 };
 
 /** The keys of the table above: a language is available exactly when something can generate it. */
@@ -103,7 +104,12 @@ export function isAvailableLanguage(language: string): language is Language {
 }
 
 // The portal artifacts can be generated for these today; the rest of `Language` comes later.
-export const PORTAL_LANGUAGES: readonly Language[] = [Language.CSHARP, Language.TYPESCRIPT, Language.PYTHON];
+export const PORTAL_LANGUAGES: readonly Language[] = [
+  Language.CSHARP,
+  Language.TYPESCRIPT,
+  Language.PYTHON,
+  Language.JAVA
+];
 
 export const LANGUAGES_WITH_TESTS: readonly Language[] = [Language.CSHARP];
 
@@ -126,4 +132,11 @@ export function defaultStability(language: Language): Stability {
  */
 export function languageLabel(language: string): string {
   return LANGUAGE_NAMES[language as Language] ?? language;
+}
+
+/** A language as a checklist offers it: one with no stable generator says so, which its name alone does not. */
+export function languageChoiceLabel(language: Language): string {
+  const levels = stabilityLevelsFor(language);
+  const betaOnly = levels.length > 0 && levels.every((level) => level === Stability.BETA);
+  return betaOnly ? `${languageLabel(language)} (${Stability.BETA})` : languageLabel(language);
 }

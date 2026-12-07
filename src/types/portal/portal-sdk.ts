@@ -14,12 +14,12 @@ export class PortalSdk {
   /** The document checked the shapes down to `publishing`; a wrongly shaped field below it reads as not recorded. */
   public static fromEntry(language: Language, entry: unknown): PortalSdk {
     const { repositoryUrl, version, packageConfiguration } = recordedPublishing(entry);
-    const hasRelease = (version?.trim() ?? '').length > 0;
+    const releaseVersion = version?.trim() ?? '';
 
     return new PortalSdk(
       language,
       repositoryUrl === null ? null : UrlPath.create(repositoryUrl) ?? null,
-      hasRelease ? publishedPackage(language, packageConfiguration) : null
+      releaseVersion.length > 0 ? publishedPackage(language, packageConfiguration, releaseVersion) : null
     );
   }
 

@@ -807,6 +807,48 @@ describe('PortalServeAction', () => {
           expect(appliedSaid()).to.equal(1);
         });
       });
+
+      it('refuses the first language added to a portal started without one, which fetched nothing', async () => {
+        const withoutLanguages = originalConfig();
+        delete withoutLanguages.languages;
+        writeConfig(withoutLanguages);
+
+        await whileServing(async () => {
+          expect(shared.artifacts.called).to.be.false;
+          expect(shared.prompts.buildingWithoutSdks.calledOnce).to.be.true;
+
+          await save(originalConfig());
+
+          expect(
+            prompts.editNeedsRestart.calledOnceWith({
+              sdks: [Language.TYPESCRIPT],
+              sdkDocs: [Language.TYPESCRIPT],
+              plugin: false
+            })
+          ).to.be.true;
+          expect(projectHas('generated/sdks')).to.be.false;
+        });
+      });
+
+      // The samples and downloads are written once, at start (apimatic/apimatic-io#2361).
+      it('applies the last language removed, deleting the SDKs folder, and leaves its samples and download', async () => {
+        await whileServing(async () => {
+          fs.writeFileSync(path.join(projectDirectory.toString(), 'code-samples.json'), '{}');
+          fs.mkdirSync(path.join(projectDirectory.toString(), 'downloads/sdk'), { recursive: true });
+          fs.writeFileSync(path.join(projectDirectory.toString(), 'downloads/sdk/typescript.zip'), '');
+          const withoutLanguages = originalConfig();
+          delete withoutLanguages.languages;
+
+          await save(withoutLanguages);
+
+          expect(projectHas('generated/sdks')).to.be.false;
+          expect(projectHas('code-samples.json')).to.be.true;
+          expect(projectHas('downloads/sdk/typescript.zip')).to.be.true;
+          expect(prompts.editNeedsRestart.called).to.be.false;
+          expect(shared.prompts.buildingWithoutSdks.called).to.be.false;
+          expect(appliedSaid()).to.equal(1);
+        });
+      });
     });
 
     it('refuses a favicon edited to a missing file as a build would, keeping the last good files', async () => {

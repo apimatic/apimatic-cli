@@ -112,26 +112,6 @@ export class QuickstartAction {
       this.prompts.scaffoldFailed(adopted.error, sourceDirectory);
       return ActionResult.failed();
     }
-    const pluginConfig = project.pluginConfig();
-    const pluginAdded = await pluginConfig.addMetadataIfMissing(PLACEHOLDER_METADATA);
-    if (pluginAdded.isErr()) {
-      this.prompts.configNotWritten(pluginAdded.error, sourceDirectory);
-      return ActionResult.failed();
-    }
-
-    if (await pluginConfig.languagesMissing()) {
-      const languages = await this.prompts.selectLanguages();
-      if (!languages?.length) {
-        this.prompts.noLanguagesSelected();
-        return ActionResult.cancelled();
-      }
-      const languagesAdded = await pluginConfig.addLanguagesIfMissing(languages);
-      if (languagesAdded.isErr()) {
-        this.prompts.configNotWritten(languagesAdded.error, sourceDirectory);
-        return ActionResult.failed();
-      }
-    }
-
     return await this.completeProject(project, projectDirectory, adopted.value);
   }
 
@@ -207,22 +187,6 @@ export class QuickstartAction {
       this.prompts.scaffoldFailed(scaffolded.error, sourceDirectory);
       return ActionResult.failed();
     }
-
-    const selection = await this.prompts.selectLanguages();
-    if (!selection?.length) {
-      this.prompts.noLanguagesSelected();
-      return ActionResult.cancelled();
-    }
-
-    const pluginConfig = project.pluginConfig();
-    const languagesRecorded = await pluginConfig.recordLanguages(selection);
-    const pluginConfigRecorded = languagesRecorded.isErr()
-      ? languagesRecorded
-      : await pluginConfig.upsertMetadata(PLACEHOLDER_METADATA);
-    if (pluginConfigRecorded.isErr()) {
-      this.prompts.configNotWritten(pluginConfigRecorded.error, sourceDirectory);
-      return ActionResult.failed();
-    }
     return await this.completeProject(project, projectDirectory, scaffolded.value);
   }
 
@@ -231,13 +195,39 @@ export class QuickstartAction {
     projectDirectory: DirectoryPath,
     configFile: FilePath
   ): Promise<ActionResult> {
+    const sourceDirectory = project.sourceDirectory();
+    const pluginConfig = project.pluginConfig();
+    if (await pluginConfig.languagesMissing()) {
+      // A plugin works from the languages, so the preview would refuse one with none.
+      const pluginSettings = await project.portalSource().pluginSettings();
+      if (pluginSettings !== 'none') {
+        this.prompts.pluginNeedsLanguages(pluginSettings);
+      }
+      const languages = await this.prompts.selectLanguages(pluginSettings === 'none');
+      if (languages === undefined) {
+        this.prompts.languageSelectionCancelled(projectDirectory);
+        return ActionResult.cancelled();
+      }
+      const languagesAdded = await pluginConfig.addLanguagesIfMissing(languages);
+      if (languagesAdded.isErr()) {
+        this.prompts.configNotWritten(languagesAdded.error, sourceDirectory);
+        return ActionResult.failed();
+      }
+    }
+    // Writes nothing when no language is named: a portal without SDKs takes no plugin.
+    const pluginAdded = await pluginConfig.addMetadataIfMissing(PLACEHOLDER_METADATA);
+    if (pluginAdded.isErr()) {
+      this.prompts.configNotWritten(pluginAdded.error, sourceDirectory);
+      return ActionResult.failed();
+    }
+
     // Reported rather than fatal: what Git tracks does not decide whether a portal can be built.
     const ignored = await project.upsertGitignore();
     if (ignored.isErr()) {
       this.prompts.gitignoreNotUpdated(ignored.error, projectDirectory);
     }
 
-    const structure = await this.fileService.getDirectory(project.sourceDirectory());
+    const structure = await this.fileService.getDirectory(sourceDirectory);
     this.prompts.printDirectoryStructure(projectDirectory, structure);
 
     const result = await new PortalServeAction(this.configDir, this.commandMetadata, null).execute(
