@@ -1,0 +1,27 @@
+<link rel="stylesheet" href="https://fonts.example.com/css?family=Branded+Sans" />
+<style>
+  @font-face {
+    font-family: 'Branded Sans';
+    src: url('https://fonts.example.com/branded-sans.woff2') format('woff2');
+  }
+
+  :root {
+    --branded-band: #1e3a8a;
+  }
+
+  .band {
+    display: flex;
+    gap: 1rem;
+    padding: 0.5rem 1rem;
+    background: var(--branded-band);
+    font-family: 'Branded Sans', var(--portal-font);
+  }
+
+  .band a {
+    color: #fff;
+  }
+</style>
+<nav class="band" aria-label="Branded Pets">
+  <a href="https://branded.example.com">Branded Pets</a>
+  <a href="https://branded.example.com/pricing">Pricing</a>
+</nav>

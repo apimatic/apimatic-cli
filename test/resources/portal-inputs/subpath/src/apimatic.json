@@ -6,7 +6,8 @@
       "url": "https://docs.test/api"
     },
     "brand": {
-      "logo": "static/images/logo.png"
+      "logo": "static/images/logo.png",
+      "header": "components/header.html"
     }
   },
   "languages": {
