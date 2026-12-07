@@ -11,12 +11,13 @@ import { PortalAuthorizationService } from '../../../src/infrastructure/services
 import { DirectoryPath } from '../../../src/types/file/directoryPath';
 import { FileProblem } from '../../../src/types/file/file-problem';
 import { FilePath } from '../../../src/types/file/filePath';
+import { PortalArtifacts } from '../../../src/types/portal/portal-artifacts';
 import { CommandMetadata } from '../../../src/types/common/command-metadata';
 import { ProjectContext } from '../../../src/types/project-context';
 import { TempContext } from '../../../src/types/temp-context';
 import {
   completeArtifacts,
-  fixtureWithAnalytics,
+  fixtureWithConfig,
   PreparePortalProjectStubs,
   stubPreparePortalProject
 } from './prepare-project-stubs';
@@ -83,9 +84,11 @@ describe('PreparePortalProjectAction', () => {
     describe('with both vendors set', () => {
       let root: string;
       const project = () =>
-        fixtureWithAnalytics(FIXTURE, new DirectoryPath(root), {
-          googleTagManager: { containerId: 'GTM-ABC123' },
-          googleAnalytics: { measurementId: 'G-ABC123' }
+        fixtureWithConfig(FIXTURE, new DirectoryPath(root), (config) => {
+          config.portal.analytics = {
+            googleTagManager: { containerId: 'GTM-ABC123' },
+            googleAnalytics: { measurementId: 'G-ABC123' }
+          };
         });
 
       beforeEach(() => {
@@ -112,6 +115,54 @@ describe('PreparePortalProjectAction', () => {
         expect(onPrepared.firstCall.args[1].config.usesGoogleAnalytics()).to.be.false;
         expect(shared.prompts.googleAnalyticsCountsPageChanges.called).to.be.false;
       });
+    });
+
+    describe('with no SDK languages', () => {
+      let root: string;
+      const project = () =>
+        fixtureWithConfig(FIXTURE, new DirectoryPath(root), (config) => {
+          delete config.languages;
+        });
+
+      beforeEach(() => {
+        root = fs.mkdtempSync(path.join(os.tmpdir(), 'portal-prepare-'));
+      });
+
+      afterEach(() => {
+        fs.rmSync(root, { recursive: true, force: true });
+      });
+
+      it('uploads nothing, since the server builds nothing for it, and prepares the project with no artifacts', async () => {
+        const buildZip = sinon.spy(ProjectContext.prototype, 'buildZip');
+
+        const result = await execute(true, project());
+
+        expect(result.isSuccess()).to.be.true;
+        expect(buildZip.called).to.be.false;
+        expect(shared.artifacts.called).to.be.false;
+        expect(shared.prepare.firstCall.args[2]).to.deep.equal(PortalArtifacts.none());
+        expect(onPrepared.firstCall.args[2]).to.deep.equal(PortalArtifacts.none());
+      });
+
+      it('says the portal is built without SDKs, before the run is confirmed', async () => {
+        const confirm = sinon.stub().resolves(true);
+
+        await new PreparePortalProjectAction(new DirectoryPath(os.tmpdir()), COMMAND_METADATA).execute(
+          ProjectContext.in(project()),
+          { analytics: true },
+          { confirm, onPrepared }
+        );
+
+        expect(shared.prompts.buildingWithoutSdks.calledOnce).to.be.true;
+        expect(shared.prompts.buildingWithoutSdks.calledBefore(confirm)).to.be.true;
+      });
+    });
+
+    it('asks the server for the artifacts, and says nothing about SDKs, when the config names a language', async () => {
+      await execute();
+
+      expect(shared.artifacts.calledOnce).to.be.true;
+      expect(shared.prompts.buildingWithoutSdks.called).to.be.false;
     });
 
     it('does not warn about Google Analytics when it is not set', async () => {

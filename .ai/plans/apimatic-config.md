@@ -40,7 +40,9 @@ generation needs. Where a decision below is shaped by what a later PR will do,
 its row says so. *(Amended 2026-09-23: the `portal generate` half, for
 `portal serve` too, lands with `.ai/plans/portal-config.md`, as at least one
 `languages` entry keyed by a known language; the `plugin generate` half stays
-in this series.)*
+in this series.)* *(Amended 2026-11-30: the portal no longer requires
+`languages`. Without it the portal is built without SDKs; an empty block is
+still refused. See `.ai/plans/http-only-portal.md`, D1.)*
 
 The backend is changed alongside this series to read `plugin` and `languages`
 from the `apimatic.json` inside the `src/` it is sent, and this PR merges only

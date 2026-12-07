@@ -36,16 +36,16 @@ export function completeArtifacts(
   );
 }
 
-/** A copy of `fixture` at `directory`, its `portal.analytics` set to `analytics`. */
-export function fixtureWithAnalytics(
+/** A copy of `fixture` at `directory`, its `apimatic.json` changed by `edit`. */
+export function fixtureWithConfig(
   fixture: DirectoryPath,
   directory: DirectoryPath,
-  analytics: object
+  edit: (config: Record<string, any>) => void
 ): DirectoryPath {
   fs.cpSync(fixture.toString(), directory.toString(), { recursive: true });
   const configFile = path.join(directory.toString(), 'src', 'apimatic.json');
   const config = JSON.parse(fs.readFileSync(configFile, 'utf8'));
-  config.portal.analytics = analytics;
+  edit(config);
   fs.writeFileSync(configFile, JSON.stringify(config));
   return directory;
 }

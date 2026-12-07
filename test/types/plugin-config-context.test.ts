@@ -405,6 +405,16 @@ describe('PluginConfigContext', () => {
       expect(writtenDocument().plugin).to.include(METADATA);
     });
 
+    // A file that names no language builds a portal without SDKs, which takes no plugin.
+    ['{"portal":{}}', '{"languages":{}}'].forEach((file) => {
+      it(`leaves ${file}, which names no language, as it is`, async () => {
+        withFile(file);
+
+        expect((await context.addMetadataIfMissing(METADATA)).isOk()).to.be.true;
+        expect(written()).to.equal(file);
+      });
+    });
+
     const refusedBlocks: [string, unknown][] = [
       ['that is not an object', 'acme'],
       ['whose id the plugin commands refuse', { pluginId: 'Bad Id', pluginName: 'Bad', pluginVersion: '1.0.0' }]
@@ -459,6 +469,15 @@ describe('PluginConfigContext', () => {
 
       expect((await context.addLanguagesIfMissing([Language.CSHARP])).isOk()).to.be.true;
       expect(writtenDocument().languages).to.deep.equal({ csharp: {} });
+    });
+
+    // The portal refuses an empty block, and builds without SDKs from a missing one.
+    it('leaves the block out when no language is chosen, removing an empty one', async () => {
+      withConfig({ portal: {}, languages: {} });
+
+      expect((await context.addLanguagesIfMissing([])).isOk()).to.be.true;
+
+      expect(writtenDocument()).to.deep.equal({ portal: {} });
     });
   });
 
