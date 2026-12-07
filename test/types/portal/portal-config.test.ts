@@ -281,36 +281,76 @@ describe('PortalConfig', () => {
           }
         });
 
-        it('refuses anything but a non-empty string', () => {
-          for (const value of [7, null, {}, '', '   ']) {
-            expect(errorsOf({ brand: { [part]: value } }), JSON.stringify(value)).to.deep.equal([
-              `'portal.brand.${part}' must be a non-empty string.`
+        const refusal = (value: unknown) => errorsOf({ brand: { [part]: value } });
+
+        it('says what the setting holds, and how to show none, for anything but a path', () => {
+          for (const value of [7, null, {}, [], true, '', '   ']) {
+            expect(refusal(value), JSON.stringify(value)).to.deep.equal([
+              `'portal.brand.${part}' must be the path of an HTML file, for example 'components/${part}.html'. To ` +
+                'show none, remove the setting.'
+            ]);
+          }
+        });
+
+        it('says the HTML goes in a file, for a value that is HTML or a web address', () => {
+          for (const value of ['<div>Acme</div>', 'https://acme.com/partials/part.html', '//acme.com/part.html']) {
+            expect(refusal(value), value).to.deep.equal([
+              `'portal.brand.${part}' takes the path of a file, not HTML or a web address. Put the HTML in a file ` +
+                `in 'src' and name the file, for example 'components/${part}.html'.`
+            ]);
+          }
+        });
+
+        it('says the path is written from src, for one that starts with a slash or a drive, or climbs out', () => {
+          const refused = [
+            '/components/part.html',
+            '\\components\\part.html',
+            'C:\\site\\part.html',
+            'C:part.html',
+            '../part.html',
+            'components/../static/part.html'
+          ];
+
+          for (const value of refused) {
+            expect(refusal(value), value).to.deep.equal([
+              `'portal.brand.${part}' must be a path inside 'src', written from 'src' with no leading slash, for ` +
+                `example 'components/${part}.html'.`
             ]);
           }
         });
 
         // `static/` is published as it is, and `spec/` and `content/` are read as specifications and pages.
-        it('refuses a folder the build reads in its own way, a path that leaves src, and a file that is not .html', () => {
+        it('names the folder the build reads in its own way, in any case, and says to move the file', () => {
           const refused = [
-            'static/part.html',
-            'Static/part.html',
-            'SPEC\\x.html',
-            'spec/x.html',
-            'content/x.html',
-            './static/part.html',
-            '../part.html',
-            'components/../static/part.html',
-            '/components/part.html',
-            'C:\\site\\part.html',
-            'C:part.html',
+            ['static/part.html', 'static'],
+            ['Static/part.html', 'static'],
+            ['./static/part.html', 'static'],
+            ['SPEC\\x.html', 'spec'],
+            ['spec/x.html', 'spec'],
+            ['content/x.html', 'content']
+          ];
+
+          for (const [value, folder] of refused) {
+            expect(refusal(value), value).to.deep.equal([
+              `'portal.brand.${part}' names a file in '${folder}', a folder the portal reads in its own way. Move ` +
+                `the file to another folder of 'src', for example 'components/${part}.html'.`
+            ]);
+          }
+        });
+
+        it('gives the rule the path keeps for any other: a file that is not .html, a folder, a blank name', () => {
+          const refused = [
             'part.htm',
+            'components/part.md',
+            'components',
+            'components/',
             'components//part.html',
             'components/ /part.html',
-            'components/'
+            'components/./part.html'
           ];
 
           for (const value of refused) {
-            expect(errorsOf({ brand: { [part]: value } }), value).to.deep.equal([
+            expect(refusal(value), value).to.deep.equal([
               `'portal.brand.${part}' must be a path relative to 'src' ending in '.html', outside 'static', 'spec' ` +
                 `and 'content', for example 'components/${part}.html'.`
             ]);
