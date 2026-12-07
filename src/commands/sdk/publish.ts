@@ -3,6 +3,7 @@ import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { FlagsProvider } from '../../types/flags-provider.js';
 import { Language, Stability } from '../../types/sdk/generate.js';
 import { StabilityChoice } from '../../types/sdk/stability-choice.js';
+import { TestsChoice } from '../../types/sdk/tests-choice.js';
 import { CommandMetadata } from '../../types/common/command-metadata.js';
 import { ProjectContext } from '../../types/project-context.js';
 import { format, intro, outro } from '../../prompts/format.js';
@@ -152,7 +153,7 @@ Your changes to the SDK are merged before it is published, as sdk generate does 
           force,
           dryRun,
           StabilityChoice.for(language as Language, stability),
-          includeTests,
+          TestsChoice.for(language as Language, includeTests),
           onPublishSdkError,
           profileId,
           version

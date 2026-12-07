@@ -11,6 +11,7 @@ import {
   UPCOMING_LANGUAGES
 } from '../../types/sdk/generate.js';
 import { StabilityChoice } from '../../types/sdk/stability-choice.js';
+import { TestsChoice } from '../../types/sdk/tests-choice.js';
 import { CommandMetadata } from '../../types/common/command-metadata.js';
 import { ProjectContext } from '../../types/project-context.js';
 import { format, intro, outro } from '../../prompts/format.js';
@@ -92,7 +93,7 @@ To keep your changes to the generated SDK when you regenerate it, install Git 2.
       ),
       language as Language,
       StabilityChoice.for(language as Language, stability).stabilityLevel(),
-      includeTests,
+      TestsChoice.for(language as Language, includeTests),
       force,
       terminal.isInteractive(),
       gitInit

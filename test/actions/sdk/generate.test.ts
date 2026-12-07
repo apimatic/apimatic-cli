@@ -11,6 +11,7 @@ import { DirectoryPath } from '../../../src/types/file/directoryPath.js';
 import { FileProblem } from '../../../src/types/file/file-problem.js';
 import { ProjectContext } from '../../../src/types/project-context.js';
 import { Language, Stability } from '../../../src/types/sdk/generate.js';
+import { TestsChoice } from '../../../src/types/sdk/tests-choice.js';
 import { TempContext } from '../../../src/types/temp-context.js';
 import { Files, stubSdkGeneration, writeFiles } from '../../helpers/sdk-generation.js';
 
@@ -36,12 +37,13 @@ describe('GenerateAction (sdk)', () => {
     } = {}
   ) => {
     await generates(GENERATED);
+    const language = options.language ?? Language.PYTHON;
     return new GenerateAction(new DirectoryPath(root), COMMAND_METADATA, 'auth-key').execute(
       ProjectContext.in(new DirectoryPath(root)),
       options.destination ?? sdk(),
-      options.language ?? Language.PYTHON,
+      language,
       Stability.STABLE,
-      options.includeTests ?? false,
+      TestsChoice.for(language, options.includeTests ?? false),
       options.force ?? true,
       options.canAsk ?? false,
       false

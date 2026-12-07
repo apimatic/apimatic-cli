@@ -7,6 +7,7 @@ import { PublishingProfileItem, PublishType } from '../../../types/publish-api/p
 import { PublishingProfile } from '../../../types/publish/publishing-profile.js';
 import { Language } from '../../../types/sdk/generate.js';
 import { StabilityChoice } from '../../../types/sdk/stability-choice.js';
+import { TestsChoice } from '../../../types/sdk/tests-choice.js';
 import { ActionResult } from '../../action-result.js';
 import { SemVersion } from '../../../types/publish/version.js';
 import { ProfileId } from '../../../types/publish/profile-id.js';
@@ -27,7 +28,7 @@ export class SdkPublishNonInteractiveAction {
     force: boolean,
     dryRun: boolean,
     stability: StabilityChoice,
-    includeTests: boolean,
+    tests: TestsChoice,
     onPublishSdkError: (errorMessage: string) => void,
     profileId?: string,
     version?: string
@@ -102,7 +103,7 @@ export class SdkPublishNonInteractiveAction {
       publishType: publishTypes,
       // Named only when the user chose it, so a run that took the default reads as the doc does.
       stability: stability.chosenLevel(),
-      includeTests
+      includeTests: tests.generated()
     });
     // A run with flags is the CI flow: it never waits on a question, whether a terminal is attached or not, and always keeps the SDK's edits.
     return await new SdkPublishAction(this.configDir, this.commandMetadata).execute(
@@ -110,7 +111,7 @@ export class SdkPublishNonInteractiveAction {
       sdkDirectory,
       language,
       stability.stabilityLevel(),
-      includeTests,
+      tests,
       publishTypes,
       force,
       false,

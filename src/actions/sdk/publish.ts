@@ -9,6 +9,7 @@ import { PublishingInfo } from '../../types/publish-api/publishing-info.js';
 import { ProfileId } from '../../types/publish/profile-id.js';
 import { SemVersion } from '../../types/publish/version.js';
 import { Language, Stability } from '../../types/sdk/generate.js';
+import { TestsChoice } from '../../types/sdk/tests-choice.js';
 import { PublishingProfile } from '../../types/publish/publishing-profile.js';
 import { PackageSettingsContext } from '../../types/package-settings-context.js';
 import { ProjectContext } from '../../types/project-context.js';
@@ -34,7 +35,7 @@ export class SdkPublishAction {
     sdkDirectory: DirectoryPath,
     language: Language,
     stability: Stability,
-    includeTests: boolean,
+    tests: TestsChoice,
     publishType: PublishType[],
     force: boolean,
     canAsk: boolean,
@@ -66,7 +67,7 @@ export class SdkPublishAction {
         sdkDirectory,
         language,
         stability,
-        includeTests,
+        tests,
         force,
         canAsk,
         gitInit,

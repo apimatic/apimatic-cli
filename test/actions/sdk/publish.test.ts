@@ -26,6 +26,7 @@ import { SemVersion } from '../../../src/types/publish/version.js';
 import { YOURS_MARKER } from '../../../src/types/sdk/conflict-markers.js';
 import { Language, Stability } from '../../../src/types/sdk/generate.js';
 import { StabilityChoice } from '../../../src/types/sdk/stability-choice.js';
+import { TestsChoice } from '../../../src/types/sdk/tests-choice.js';
 import { TempContext } from '../../../src/types/temp-context.js';
 import { emptyGlobalGitConfig } from '../../helpers/git-environment.js';
 import { Files, stubSdkGeneration, writeFiles } from '../../helpers/sdk-generation.js';
@@ -64,7 +65,7 @@ describe('SdkPublishAction', () => {
       sdk(),
       language,
       Stability.STABLE,
-      includeTests,
+      TestsChoice.for(language, includeTests),
       publishTypes,
       force,
       canAsk,
@@ -251,7 +252,7 @@ describe('SdkPublishAction', () => {
       true,
       true,
       StabilityChoice.for(Language.PYTHON, undefined),
-      false,
+      TestsChoice.for(Language.PYTHON, false),
       onPublishSdkError,
       profile.id,
       '1.0.0'

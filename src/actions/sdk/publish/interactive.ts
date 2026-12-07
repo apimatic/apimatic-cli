@@ -4,8 +4,9 @@ import { CommandMetadata } from '../../../types/common/command-metadata.js';
 import { DirectoryPath } from '../../../types/file/directoryPath.js';
 import { PublishingProfile } from '../../../types/publish/publishing-profile.js';
 import { PublishingProfiles } from '../../../types/publish/publishing-profiles.js';
-import { AVAILABLE_LANGUAGES, LANGUAGES_WITH_TESTS, stabilityLevelsFor } from '../../../types/sdk/generate.js';
+import { AVAILABLE_LANGUAGES, hasTests, stabilityLevelsFor } from '../../../types/sdk/generate.js';
 import { StabilityChoice } from '../../../types/sdk/stability-choice.js';
+import { TestsChoice } from '../../../types/sdk/tests-choice.js';
 import { formatPublishingDetails } from '../../../prompts/sdk/publish.js';
 import { ActionResult } from '../../action-result.js';
 import { SdkPublishAction } from '../publish.js';
@@ -94,11 +95,12 @@ export class SdkPublishInteractiveAction {
     }
     const stability = StabilityChoice.fromAnswer(language, level);
 
-    const includeTests = LANGUAGES_WITH_TESTS.includes(language) ? await this.prompts.includeTests() : false;
-    if (includeTests === undefined) {
+    const answer = hasTests(language) ? await this.prompts.includeTests() : false;
+    if (answer === undefined) {
       this.prompts.noTestsChoiceMade();
       return ActionResult.cancelled();
     }
+    const tests = TestsChoice.for(language, answer);
 
     const version = await this.prompts.inputVersion();
     if (!version) {
@@ -114,7 +116,7 @@ export class SdkPublishInteractiveAction {
       version,
       publishType: publishTypes,
       stability: stability.chosenLevel(),
-      includeTests
+      includeTests: tests.generated()
     });
 
     this.prompts.publishingSummary(publishingSummary);
@@ -131,7 +133,7 @@ export class SdkPublishInteractiveAction {
       sdkDirectory,
       language,
       stability.stabilityLevel(),
-      includeTests,
+      tests,
       publishTypes,
       false,
       true,

@@ -8,10 +8,10 @@ import { Language } from '../../../../src/types/sdk/generate.js';
 const profile = { toString: () => 'My Profile' } as unknown as PublishingProfile;
 const version = SemVersion.tryCreate('1.2.3')._unsafeUnwrap();
 
-const details = (publishType: PublishType[], { language = Language.CSHARP, includeTests = false } = {}) =>
+const details = (publishType: PublishType[], { includeTests = false } = {}) =>
   formatPublishingDetails({
     profile,
-    language,
+    language: Language.CSHARP,
     version,
     publishType,
     includeTests
@@ -41,13 +41,6 @@ describe('formatPublishingDetails', () => {
 
   it('says nothing about tests when they are not generated', () => {
     const output = details([PublishType.PackagePublishing]);
-
-    expect(output).to.not.contain('Tests:');
-  });
-
-  // The run generates the SDK alone for a language without tests, so the summary must not promise them.
-  it('says nothing about tests for a language that has none, even when they were asked for', () => {
-    const output = details([PublishType.PackagePublishing], { language: Language.PYTHON, includeTests: true });
 
     expect(output).to.not.contain('Tests:');
   });

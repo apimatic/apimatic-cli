@@ -6,7 +6,7 @@ import { PublishLogItem } from '../../types/publish-api/publish-log.js';
 import { PublishingInfo } from '../../types/publish-api/publishing-info.js';
 import { PublishType } from '../../types/publish-api/publishing-profile-item.js';
 import { SemVersion } from '../../types/publish/version.js';
-import { Language, LANGUAGES_WITH_TESTS, Stability } from '../../types/sdk/generate.js';
+import { Language, Stability } from '../../types/sdk/generate.js';
 import { noteWrapped, withSpinner } from '../prompt.js';
 import { format as f } from '../format.js';
 import { PublishingProfile } from '../../types/publish/publishing-profile.js';
@@ -147,6 +147,6 @@ export function formatPublishingDetails({
     .join(' + ');
 
   const level = stability ? `\n  Stability: ${stability}` : '';
-  const tests = includeTests && LANGUAGES_WITH_TESTS.includes(language) ? '\n  Tests:     generated with the SDK' : '';
+  const tests = includeTests ? '\n  Tests:     generated with the SDK' : '';
   return `\n\n  Profile:   ${profile}\n  Language:  ${language}\n  Version:   ${version}\n  Targets:   ${targets}${level}${tests}`;
 }

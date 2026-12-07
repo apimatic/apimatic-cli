@@ -113,6 +113,11 @@ export const PORTAL_LANGUAGES: readonly Language[] = [
 
 export const LANGUAGES_WITH_TESTS: readonly Language[] = [Language.CSHARP];
 
+/** Whether the generator can render a tests project for the language. */
+export function hasTests(language: Language): boolean {
+  return LANGUAGES_WITH_TESTS.includes(language);
+}
+
 export function codegenOptionsFor(language: Language): readonly CodegenOption[] {
   return CODEGEN_OPTIONS[language] ?? [];
 }

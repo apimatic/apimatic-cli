@@ -15,6 +15,7 @@ import { CommitId } from '../../../src/types/git/commit-id.js';
 import { GitVersion } from '../../../src/types/git/git-version.js';
 import { ProjectContext } from '../../../src/types/project-context.js';
 import { Language, Stability } from '../../../src/types/sdk/generate.js';
+import { TestsChoice } from '../../../src/types/sdk/tests-choice.js';
 import { GenerationRecord, recordContents } from '../../../src/types/sdk/generation-record.js';
 import { emptyGlobalGitConfig } from '../../helpers/git-environment.js';
 import { leftUnmerged } from '../../helpers/merge.js';
@@ -64,7 +65,7 @@ describe('GenerateAction (sdk) — the destination', () => {
       options.destination ?? sdk(),
       Language.PYTHON,
       options.stability ?? Stability.STABLE,
-      false,
+      TestsChoice.for(Language.PYTHON, false),
       options.force ?? true,
       options.canAsk ?? false,
       options.gitInit ?? false

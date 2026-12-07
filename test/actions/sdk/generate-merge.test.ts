@@ -17,6 +17,7 @@ import { GitContext } from '../../../src/types/git-context.js';
 import { ProjectContext } from '../../../src/types/project-context.js';
 import { GENERATED_MARKER, YOURS_MARKER } from '../../../src/types/sdk/conflict-markers.js';
 import { Language, Stability } from '../../../src/types/sdk/generate.js';
+import { TestsChoice } from '../../../src/types/sdk/tests-choice.js';
 import { GenerationRecord, recordContents } from '../../../src/types/sdk/generation-record.js';
 import { kinds } from '../../helpers/merge.js';
 import { Files, stubSdkGeneration, writeFiles } from '../../helpers/sdk-generation.js';
@@ -81,12 +82,13 @@ describe('GenerateAction (sdk) — a regeneration merges', () => {
     } = {}
   ) => {
     await generates(files);
+    const language = options.language ?? Language.PYTHON;
     return new GenerateAction(new DirectoryPath(root), COMMAND_METADATA, 'auth-key').execute(
       ProjectContext.in(new DirectoryPath(root)),
       sdk(),
-      options.language ?? Language.PYTHON,
+      language,
       options.stability ?? Stability.STABLE,
-      options.includeTests ?? false,
+      TestsChoice.for(language, options.includeTests ?? false),
       options.force ?? false,
       options.canAsk ?? true,
       options.gitInit ?? false
