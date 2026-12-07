@@ -193,11 +193,11 @@ function htmlNoticeSentence(notice: HtmlNotice, sourceDirectory: DirectoryPath):
       return leftOut(at, '<link>', `Put CSS in a ${f.var('<style>')} block in this file.`);
     case 'importDropped':
       return leftOut(at, '@import', `Copy the CSS it loads into this ${f.var('<style>')} block.`);
-    case 'pageSelectorReplaced':
+    case 'pageSelector':
       return (
-        `${at} ${f.var(notice.selector)} now applies to the whole of this header or footer: its variables, font ` +
-        `and colour reach every element in it, and page layout such as ${f.var('height')} or ` +
-        `${f.var('overflow')} does nothing. To remove this warning, move what you need to ${f.var(':host')}.`
+        `${at} ${f.var(notice.selector)} names the page, which the CSS of a header or footer does not reach, so ` +
+        `it matches nothing. Write ${f.var(':host')} for the header or footer itself, and ${f.var('.dark')} ` +
+        `at the start of a dark rule.`
       );
     case 'unmatchedLink':
       return (

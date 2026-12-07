@@ -77,7 +77,7 @@ describe('PreviewConfig', () => {
 
     it('takes two on one line for two when they are of different selectors or links', () => {
       const selector = (name: string): HtmlNotice => ({
-        kind: 'pageSelectorReplaced',
+        kind: 'pageSelector',
         line: 2,
         selector: name,
         file: header

@@ -65,7 +65,7 @@ describe('parseCustomHtml', () => {
         '\n\n<style>.bar { font-family: Inter, system-ui, sans-serif; }</style>\n<nav class="bar">Acme</nav>\n' +
           '<template></template>'
       );
-      expect(parsed.changes).to.deep.equal([
+      expect(parsed.warnings).to.deep.equal([
         { kind: 'linkDropped', line: 1 },
         { kind: 'linkDropped', line: 2 },
         { kind: 'linkDropped', line: 4 },
@@ -97,7 +97,7 @@ describe('parseCustomHtml', () => {
           '<svg><style>.icon { fill: currentColor } a &gt; b {}</style></svg>'
         ].join('\n')
       );
-      expect(parsed.changes).to.deep.equal([
+      expect(parsed.warnings).to.deep.equal([
         { kind: 'linkDropped', line: 1 },
         { kind: 'importDropped', line: 2 },
         { kind: 'importDropped', line: 3 },
@@ -106,66 +106,57 @@ describe('parseCustomHtml', () => {
       ]);
     });
 
-    // One that goes on to an element inside works as on the customer's site, so it is not spoken of.
-    it('applies the rules on :root, html and body to the mode wrapper, with a notice for each on the page itself', () => {
-      const parsed = parse(
-        [
-          '<style>',
-          ':root { --brand: blue }',
-          'body { font-family: Inter, sans-serif }',
-          'html, body { height: 100%; overflow-x: hidden }',
-          'html.dark .bar, .bar:hover { color: white }',
-          'body > .bar { padding: 8px }',
-          'HTML BODY .menu { display: none }',
-          '@media (prefers-color-scheme: dark) { :root[data-theme="dark"] { --brand: navy } }',
-          '</style>',
-          '<nav class="bar">Acme</nav>'
-        ].join('\n')
-      )._unsafeUnwrap();
+    // The customer's CSS is theirs to aim: no rule is rewritten, and each that reaches nothing is spoken of.
+    it('shows the rules on :root, html and body as written, with a warning for each that starts at the page', () => {
+      const html = [
+        '<style>',
+        ':root { --brand: blue }',
+        'body { font-family: Inter, sans-serif }',
+        'html, body { height: 100%; overflow-x: hidden }',
+        'html.dark .bar, .bar:hover { color: white }',
+        'body > .bar { padding: 8px }',
+        'HTML BODY .menu { display: none }',
+        '@media (prefers-color-scheme: dark) { :root[data-theme="dark"] { --brand: navy } }',
+        '</style>',
+        '<nav class="bar">Acme</nav>'
+      ].join('\n');
+      const parsed = parse(html)._unsafeUnwrap();
 
-      expect(parsed.html).to.equal(
-        [
-          '<style>',
-          ':host > [data-theme] { --brand: blue }',
-          ':host > [data-theme] { font-family: Inter, sans-serif }',
-          ':host > [data-theme], :host > [data-theme] { height: 100%; overflow-x: hidden }',
-          ':host > [data-theme].dark .bar, .bar:hover { color: white }',
-          ':host > [data-theme] > .bar { padding: 8px }',
-          ':host > [data-theme] .menu { display: none }',
-          '@media (prefers-color-scheme: dark) { :host > [data-theme][data-theme="dark"] { --brand: navy } }',
-          '</style>',
-          '<nav class="bar">Acme</nav>'
-        ].join('\n')
-      );
-      expect(parsed.changes).to.deep.equal([
-        { kind: 'pageSelectorReplaced', line: 2, selector: ':root' },
-        { kind: 'pageSelectorReplaced', line: 3, selector: 'body' },
-        { kind: 'pageSelectorReplaced', line: 4, selector: 'html, body' },
-        { kind: 'pageSelectorReplaced', line: 8, selector: ':root[data-theme="dark"]' }
+      expect(parsed.html).to.equal(html);
+      expect(parsed.warnings).to.deep.equal([
+        { kind: 'pageSelector', line: 2, selector: ':root' },
+        { kind: 'pageSelector', line: 3, selector: 'body' },
+        { kind: 'pageSelector', line: 4, selector: 'html, body' },
+        { kind: 'pageSelector', line: 5, selector: 'html.dark .bar' },
+        { kind: 'pageSelector', line: 6, selector: 'body > .bar' },
+        { kind: 'pageSelector', line: 7, selector: 'HTML BODY .menu' },
+        { kind: 'pageSelector', line: 8, selector: ':root[data-theme="dark"]' }
       ]);
     });
 
-    it('names only the selectors on the page itself, of a list that holds others', () => {
-      const parsed = parse('<style>html, body, div, html body .x, h1 { margin: 0 }</style>')._unsafeUnwrap();
+    it('names only the selectors that start at the page, of a list that holds others, each whole', () => {
+      const html = '<style>html, body, div, html:not(.a, .b) .x, .x body, h1 { margin: 0 }</style>';
+      const parsed = parse(html)._unsafeUnwrap();
 
-      expect(parsed.html).to.equal(
-        '<style>:host > [data-theme], :host > [data-theme], div, :host > [data-theme] .x, h1 { margin: 0 }</style>'
-      );
-      expect(parsed.changes).to.deep.equal([{ kind: 'pageSelectorReplaced', line: 1, selector: 'html, body' }]);
+      expect(parsed.html).to.equal(html);
+      expect(parsed.warnings).to.deep.equal([
+        { kind: 'pageSelector', line: 1, selector: 'html, body, html:not(.a, .b) .x' }
+      ]);
     });
 
-    it('leaves a selector that does not start at the page as written, and keyframes', () => {
+    it('has no warning for a selector that does not start at the page, nor for keyframes', () => {
       const html =
-        '<style>.html-card, [data-x="body"], :host, #body, .a\\:html, .x body { color: red }\n' +
+        '<style>.html-card, html-card, body-text, :root-x, [data-x="body"], :host, #body, .a\\:html, .x body, ' +
+        ':is(html, body) .x { color: red }\n' +
         '@keyframes spin { from { opacity: 0 } 50% { opacity: 1 } }</style>';
       const parsed = parse(html)._unsafeUnwrap();
 
       expect(parsed.html).to.equal(html);
-      expect(parsed.changes).to.be.empty;
+      expect(parsed.warnings).to.be.empty;
     });
 
     it('leaves out nothing from a file without a <link> or an @import', () => {
-      expect(parse('<style>.bar { color: red }</style><nav>Acme</nav>')._unsafeUnwrap().changes).to.be.empty;
+      expect(parse('<style>.bar { color: red }</style><nav>Acme</nav>')._unsafeUnwrap().warnings).to.be.empty;
     });
 
     // Fixed first: what is refused is reported alone, and the file is not shown.

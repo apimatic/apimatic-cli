@@ -4,7 +4,7 @@ import { FilePath } from '../file/filePath.js';
 import { Endpoint } from './endpoint.js';
 import { SuggestedSite } from './config/site-config.js';
 import { ContentNotices } from './content-notices.js';
-import { HtmlChange, HtmlProblem } from './custom-html.js';
+import { HtmlProblem, HtmlWarning } from './custom-html.js';
 import { GeneratedPages } from './generated-pages.js';
 import { ParseFailure } from './openapi-document.js';
 import { LinkNotice } from './portal-addresses.js';
@@ -41,8 +41,8 @@ export type HtmlFinding = { file: FilePath; settings: string[] } & (
   | HtmlProblem
 );
 
-/** What the build accepts in a header or footer file with a warning: a change it made, or a link reaching nothing. */
-export type HtmlNotice = { file: FilePath } & (HtmlChange | LinkNotice);
+/** What the build accepts in a header or footer file with a warning: what it leaves out, a rule or a link reaching nothing. */
+export type HtmlNotice = { file: FilePath } & (HtmlWarning | LinkNotice);
 
 /** The customer's HTML around every page, written to `portal.frame.json`; a test holds the template's `Frame` equal. */
 export interface PortalFrame {

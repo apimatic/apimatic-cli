@@ -57,7 +57,7 @@ function isSameNotice(left: HtmlNotice, right: HtmlNotice): boolean {
     case 'linkDropped':
     case 'importDropped':
       return right.kind === left.kind;
-    case 'pageSelectorReplaced':
+    case 'pageSelector':
       return right.kind === left.kind && right.selector === left.selector;
     case 'unmatchedLink':
     case 'pathInLink':

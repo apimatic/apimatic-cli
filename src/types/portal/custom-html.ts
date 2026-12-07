@@ -10,7 +10,6 @@ import {
   TreeAdapter
 } from 'parse5';
 import { AtRule, CssSyntaxError, parse as parseCss } from 'postcss';
-import selectorParser from 'postcss-selector-parser';
 import { withoutTrailing } from '../../utils/string-utils.js';
 import { SiteAddress } from './config/site-address.js';
 
@@ -31,12 +30,12 @@ export type HtmlProblem =
   | { kind: 'unreadableCss'; line: number; reason: string }
   | { kind: 'relativeAddress'; line: number; address: string };
 
-/** Something the build left out of, or changed in, what a header or footer file shows, with its line. */
-export type HtmlChange =
+/** Something a header or footer file is shown without, or holds to no effect, with its line. */
+export type HtmlWarning =
   | { kind: 'linkDropped'; line: number }
   | { kind: 'importDropped'; line: number }
-  // `selector` holds the rule's page selectors alone: a pasted reset lists dozens of others beside them.
-  | { kind: 'pageSelectorReplaced'; line: number; selector: string };
+  // `selector` holds the rule's selectors that start at the page alone: a pasted reset lists dozens of others.
+  | { kind: 'pageSelector'; line: number; selector: string };
 
 /** An address into the portal, as written, before the path the portal is served under is added. */
 export interface WrittenAddress {
@@ -47,7 +46,7 @@ export interface WrittenAddress {
 export interface ShownHtml {
   // Written back out, so a tag, `<style>` or comment left open cannot swallow the page after it.
   html: string;
-  changes: HtmlChange[];
+  warnings: HtmlWarning[];
   /** Links and forms, which are judged where the pages are known. */
   links: WrittenAddress[];
   /** Each `@font-face` of its `<style>` blocks, for the page to declare: one in a shadow root loads in WebKit alone. */
@@ -97,6 +96,9 @@ const CSS_URL = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^\s"')]*))\s*\)/gi;
 
 // A handler is `on` and letters alone, so a custom element's `only-icons` is not taken for one.
 const EVENT_ATTRIBUTE = /^on[a-z]+$/;
+
+// A selector that starts at the page: nothing in a shadow root is the page's `html`, its `body` or its root.
+const STARTS_AT_PAGE = /^(?:html|body|:root)(?![\w-])/i;
 
 /** A start tag as it was written, before the parser drops or adjusts it, each attribute with its own line. */
 interface WrittenTag {
@@ -168,16 +170,16 @@ export function parseCustomHtml(contents: string, site: SiteAddress | null): Par
       }
     }
   }
-  const changes = [
+  const warnings = [
     ...parser.written
       .filter(({ name }) => name === 'link')
-      .map(({ line }): HtmlChange => ({ kind: 'linkDropped', line })),
-    ...styles.flatMap((style) => style.changes)
+      .map(({ line }): HtmlWarning => ({ kind: 'linkDropped', line })),
+    ...styles.flatMap((style) => style.warnings)
   ];
-  changes.sort(byLine);
+  warnings.sort(byLine);
   const shown = {
     html: serialize(fragment, { treeAdapter: WITHOUT_LINKS }),
-    changes,
+    warnings,
     links: inPortal('destination'),
     fontFaces: styles.flatMap((style) => style.fontFaces)
   };
@@ -319,7 +321,7 @@ interface ReadStyle {
   text: DefaultTreeAdapterTypes.TextNode;
   css: string;
   problems: HtmlProblem[];
-  changes: HtmlChange[];
+  warnings: HtmlWarning[];
   files: WrittenAddress[];
   fontFaces: string[];
 }
@@ -328,12 +330,12 @@ function readStyle(text: DefaultTreeAdapterTypes.TextNode, site: SiteAddress | n
   // postcss counts lines from the start of the block; the customer counts them from the start of the file.
   const lineInFile = (line = 1): number => (text.sourceCodeLocation?.startLine ?? 1) + line - 1;
   const problems: HtmlProblem[] = [];
-  const changes: HtmlChange[] = [];
+  const warnings: HtmlWarning[] = [];
   const files: WrittenAddress[] = [];
   const read = readCss(withoutHidingMarks(text.value));
   if (read.isErr()) {
     problems.push({ kind: 'unreadableCss', line: lineInFile(read.error.line), reason: read.error.reason });
-    return { text, css: text.value, problems, changes, files, fontFaces: [] };
+    return { text, css: text.value, problems, warnings, files, fontFaces: [] };
   }
   const root = read.value;
   const fontFaceRules: AtRule[] = [];
@@ -359,73 +361,24 @@ function readStyle(text: DefaultTreeAdapterTypes.TextNode, site: SiteAddress | n
   });
   // At-rule names are read in any case, as a browser reads them.
   root.walkAtRules(/^import$/i, (rule) => {
-    changes.push({ kind: 'importDropped', line: lineInFile(rule.source?.start?.line) });
+    warnings.push({ kind: 'importDropped', line: lineInFile(rule.source?.start?.line) });
     rule.remove();
   });
+  // Left as written: the customer's CSS is theirs to aim, and the warning says where the rule does nothing.
   root.walkRules((rule) => {
-    const { selectors, onThePage } = onTheWrapper(rule.selector);
-    if (selectors !== rule.selector) {
-      rule.selector = selectors;
-    }
-    if (onThePage.length > 0) {
-      changes.push({
-        kind: 'pageSelectorReplaced',
+    const atThePage = rule.selectors.filter((selector) => STARTS_AT_PAGE.test(selector));
+    if (atThePage.length > 0) {
+      warnings.push({
+        kind: 'pageSelector',
         line: lineInFile(rule.source?.start?.line),
-        selector: onThePage.join(', ')
+        selector: atThePage.join(', ')
       });
     }
   });
   for (const rule of fontFaceRules) {
     rule.remove();
   }
-  return { text, css: root.toString(), problems, changes, files, fontFaces };
-}
-
-// The mode wrapper: it has no box, so page layout does nothing on it, while variables, font and colour pass down.
-const WRAPPER = ':host > [data-theme]';
-
-const isPageNode = (node: selectorParser.Node): boolean =>
-  (node.type === 'tag' && /^(html|body)$/i.test(node.value)) || (node.type === 'pseudo' && /^:root$/i.test(node.value));
-
-// A selector list it cannot read is left as written.
-const parseSelectors = Result.fromThrowable((selectors: string) =>
-  selectorParser().astSync(selectors, { lossless: true })
-);
-
-/** Each selector that starts at the page, aimed at the wrapper; `onThePage` are those that style the page itself. */
-function onTheWrapper(selectors: string): { selectors: string; onThePage: string[] } {
-  const parsed = parseSelectors(selectors);
-  if (parsed.isErr()) {
-    return { selectors, onThePage: [] };
-  }
-  const onThePage: string[] = [];
-  const shown = parsed.value.nodes.map((selector) => {
-    const { nodes } = selector;
-    // Where the leading compounds that name the page end: at the combinator after them, or at the selector's end.
-    let end = 0;
-    for (let start = 0; start < nodes.length; ) {
-      const combinator = nodes.findIndex((node, at) => at >= start && node.type === 'combinator');
-      const stop = combinator === -1 ? nodes.length : combinator;
-      if (!nodes.slice(start, stop).some(isPageNode)) {
-        break;
-      }
-      end = stop;
-      start = stop + 1;
-    }
-    if (end === 0) {
-      return String(selector);
-    }
-    if (end === nodes.length) {
-      onThePage.push(String(selector).trim());
-    }
-    const kept = nodes
-      .slice(0, end)
-      .filter((node) => node.type !== 'combinator' && node.type !== 'universal' && !isPageNode(node))
-      .map((node) => String(node).trim())
-      .join('');
-    return `${nodes[0].spaces.before}${WRAPPER}${kept}${nodes.slice(end).map(String).join('')}`;
-  });
-  return { selectors: shown.join(','), onThePage };
+  return { text, css: root.toString(), problems, warnings, files, fontFaces };
 }
 
 /** An address as a browser reads it: tabs and line breaks dropped, then spaces and control characters around it. */

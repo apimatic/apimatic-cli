@@ -911,14 +911,13 @@ async function unmatchedLinks(source: DirectoryPath, addresses: string[]): Promi
     expect(page).to.not.contain('Skip to content');
   });
 
-  // The fixture's header holds a font's `<link>`, an `@font-face` and a `:root` rule, as pasted from a site.
-  it("leaves out the header's <link>, aims its :root rule at the header, and moves its @font-face to the stylesheet", () => {
+  // The fixture's header holds a font's `<link>` and an `@font-face`, as pasted from a site, and a `:host` rule.
+  it("leaves out the header's <link>, moves its @font-face to the stylesheet, and shows its rules as written", () => {
     const header = shadowRootOf(read('index.html'), 'portalHeader');
 
     expect(header).to.not.contain('<link');
     expect(read('index.html')).to.not.contain('fonts.example.com/css');
-    expect(header).to.match(/:host > \[data-theme\] \{\s*--branded-band: #1e3a8a;/);
-    expect(header).to.not.contain(':root');
+    expect(header).to.match(/:host \{\s*--branded-band: #1e3a8a;/);
     expect(header).to.not.contain('@font-face');
     // Outside the shadow root, where Chromium and Firefox load it.
     expect(stylesheetOf(portal.output())).to.match(

@@ -417,7 +417,7 @@ export class PortalSourceContext {
       config: build.analytics ? config : config.withoutAnalytics(),
       generatedPages,
       frame: { header: shownAs(brand.headerFile()), footer: shownAs(brand.footerFile()) },
-      htmlNotices: parts.flatMap(({ file, shown }) => shown.changes.map((change) => ({ ...change, file }))),
+      htmlNotices: parts.flatMap(({ file, shown }) => shown.warnings.map((warning) => ({ ...warning, file }))),
       // Each once: a font the header and footer both declare is still one font.
       fontFaces: [...new Set(parts.flatMap(({ shown }) => shown.fontFaces))]
     };

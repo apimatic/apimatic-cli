@@ -771,13 +771,13 @@ describe('reportHtmlNotices', () => {
     ]);
   });
 
-  it('says which rule on the page was applied to the part, what still works there, and what to write instead', () => {
-    reportHtmlNotices([{ kind: 'pageSelectorReplaced', line: 3, selector: 'html, body', file: header }], source);
+  it('says which selector names the page, that it matches nothing, and what to write instead', () => {
+    reportHtmlNotices([{ kind: 'pageSelector', line: 3, selector: 'html, body', file: header }], source);
 
     expect(printed()).to.deep.equal([
-      "'components/header.html', line 3: 'html, body' now applies to the whole of this header or footer: its " +
-        "variables, font and colour reach every element in it, and page layout such as 'height' or 'overflow' does " +
-        "nothing. To remove this warning, move what you need to ':host'."
+      "'components/header.html', line 3: 'html, body' names the page, which the CSS of a header or footer does not " +
+        "reach, so it matches nothing. Write ':host' for the header or footer itself, and '.dark' at the start " +
+        'of a dark rule.'
     ]);
   });
 
