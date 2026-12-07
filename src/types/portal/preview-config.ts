@@ -1,17 +1,29 @@
 import { PortalConfig } from './portal-config.js';
+import { HtmlNotice, PortalSettings } from './portal-source.js';
 import { PreviewRefusal } from './preview-refusal.js';
 
-/** The notice is given once, on the save that brings it about, rather than on every save after it. */
+/** What to say of a save the preview accepts: whether it was applied, and the warnings it brings. */
+export interface ConfigShown {
+  applied: boolean;
+  notices: HtmlNotice[];
+}
+
+/** What the preview shows of a save's settings, and what it says of them. */
+type ShownSettings = Pick<PortalSettings, 'config' | 'htmlNotices'>;
+
+/** A notice is given once, on the save that brings it about, rather than on every save after it. */
 export class PreviewConfig {
   private shown: PortalConfig;
+  private notices: HtmlNotice[];
   private readonly refusal = new PreviewRefusal();
 
   /**
    * `servesStatic`: the dev server serves `static/` only if it was there at startup, and a
    * block that names a file in it was refused unless it was.
    */
-  constructor(startup: PortalConfig, private readonly servesStatic: boolean) {
-    this.shown = startup;
+  constructor(startup: ShownSettings, private readonly servesStatic: boolean) {
+    this.shown = startup.config;
+    this.notices = startup.htmlNotices;
   }
 
   public refuse(): void {
@@ -25,11 +37,16 @@ export class PreviewConfig {
   /**
    * Records the edit as shown, and answers whether to say it was applied: a file fixed back to
    * what the preview shows writes nothing, but the user was told it was refused, so hears that
-   * it is accepted again.
+   * it is accepted again. The warnings are those not given before.
    */
-  public show(config: PortalConfig, written: boolean): boolean {
+  public show(settings: ShownSettings, written: boolean): ConfigShown {
     const fixed = this.refusal.accept();
-    this.shown = config;
-    return written || fixed;
+    const notices = settings.htmlNotices.filter((notice) => !this.notices.some((given) => isSameNotice(notice, given)));
+    this.shown = settings.config;
+    this.notices = settings.htmlNotices;
+    return { applied: written || fixed, notices };
   }
 }
+
+const isSameNotice = (left: HtmlNotice, right: HtmlNotice): boolean =>
+  left.file.isEqual(right.file) && JSON.stringify({ ...left, file: null }) === JSON.stringify({ ...right, file: null });

@@ -5,10 +5,15 @@ import { shadowContent } from '@/lib/shadow-content';
 export function ShadowHtml({ id, html }: Readonly<{ id: string; html: string }>) {
   const host = useRef<HTMLDivElement>(null);
   const content = shadowContent(id, html);
+  // What the root holds, the server's at first: compared with `innerHTML`, which the parser rewrites, it never matches.
+  const shown = useRef(content);
   useEffect(() => {
     const element = host.current;
     if (element === null) return;
+    // A save of the file under `portal serve` arrives as new HTML for a root already there.
     if (element.shadowRoot === null) element.attachShadow({ mode: 'open' }).innerHTML = content;
+    else if (shown.current !== content) element.shadowRoot.innerHTML = content;
+    shown.current = content;
     const wrapper = element.shadowRoot?.querySelector<HTMLElement>('[data-theme]');
     if (!wrapper) return;
     // Set here too: a mount in the browser runs no script from `innerHTML`, and the reader may flip the switch.

@@ -75,7 +75,7 @@ describe('PortalServeAction', () => {
   const fixesSaid = (shown: sinon.SinonStub) => shown.getCalls().filter(({ args: [{ fixed }] }) => fixed).length;
 
   /** How many saves of `apimatic.json` it said were applied. */
-  const appliedSaid = () => prompts.configShown.getCalls().filter(({ args: [applied] }) => applied).length;
+  const appliedSaid = () => prompts.configShown.getCalls().filter(({ args: [shown] }) => shown.applied).length;
 
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'portal-serve-'));
@@ -1021,6 +1021,119 @@ describe('PortalServeAction', () => {
 
       expect(reasonsFor(prompts.notWatched, 'config')).to.deep.equal(['EMFILE: too many open files']);
       expect(result.isCancelled()).to.be.true;
+    });
+  });
+
+  // Held to a build's rules with `apimatic.json`, which names it.
+  describe('re-applying a header file', () => {
+    let projectDirectory: DirectoryPath;
+    let headerFile: FilePath;
+    /** Each watched file's directory and save, by the file's name. */
+    let watched: Map<string, { directory: DirectoryPath; onChange: () => Promise<void> }>;
+    let headerWatched: Promise<void>;
+    let closeHeaderWatch: sinon.SinonStub;
+
+    const readFrame = () =>
+      JSON.parse(fs.readFileSync(path.join(projectDirectory.toString(), 'portal.frame.json'), 'utf8'));
+    const saveHeader = async (html: string) => {
+      fs.writeFileSync(headerFile.toString(), html);
+      await watched.get('header.html')?.onChange();
+    };
+    /** What each call that said a save was applied named as saved. */
+    const appliedTo = () =>
+      prompts.configShown.getCalls().flatMap(({ args: [shown, saved] }) => (shown.applied ? [saved] : []));
+
+    const whileServing = async (body: () => Promise<void>) => {
+      const running = execute(new DirectoryPath(root));
+      await headerWatched;
+      try {
+        await body();
+      } finally {
+        interrupt();
+        await running;
+      }
+    };
+
+    beforeEach(() => {
+      const source = new DirectoryPath(root).join('src');
+      fs.cpSync(FIXTURE_SOURCE.toString(), source.toString(), { recursive: true });
+      const configFile = path.join(source.toString(), 'apimatic.json');
+      const config = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+      config.portal.brand = { ...config.portal.brand, header: 'components/header.html' };
+      fs.writeFileSync(configFile, JSON.stringify(config));
+      fs.mkdirSync(path.join(source.toString(), 'components'));
+      headerFile = new FilePath(source.join('components'), new FileName('header.html'));
+      fs.writeFileSync(headerFile.toString(), '<nav>Acme</nav>');
+
+      (PortalProjectService.prototype.prepare as sinon.SinonStub).callsFake(
+        async (directory: DirectoryPath, portal: PortalSource) => {
+          projectDirectory = directory;
+          fs.mkdirSync(path.join(directory.toString(), 'src/styles'), { recursive: true });
+          (await new PortalProjectService().applyConfig(directory, portal))._unsafeUnwrap();
+          return ok({
+            projectDirectory: directory,
+            viteBinary: new FilePath(directory, new FileName('vite.js')),
+            contentSource: portal.contentDirectory
+          });
+        }
+      );
+
+      watched = new Map();
+      closeHeaderWatch = sinon.stub().resolves();
+      headerWatched = new Promise((resolve) => {
+        watch.callsFake((directory: DirectoryPath, fileName: FileName, onChange: () => Promise<void>) => {
+          watched.set(fileName.toString(), { directory, onChange });
+          if (fileName.toString() === 'header.html') {
+            resolve();
+            return ok({ close: closeHeaderWatch, recheck: sinon.stub() });
+          }
+          return ok({ close: sinon.stub().resolves(), recheck: sinon.stub() });
+        });
+      });
+    });
+
+    it('watches the file with apimatic.json, and stops watching it when the preview stops', async () => {
+      await whileServing(async () => {
+        expect([...watched.keys()]).to.deep.equal(['apimatic.json', 'header.html']);
+        expect(watched.get('header.html')?.directory.isEqual(headerFile.directory())).to.be.true;
+      });
+
+      expect(closeHeaderWatch.calledBefore(prompts.stopping)).to.be.true;
+    });
+
+    it('shows a save, and names the file that was saved', async () => {
+      await whileServing(async () => {
+        await saveHeader('<nav>Acme <a href="/guides">Guides</a></nav>');
+
+        expect(readFrame().header).to.equal('<nav>Acme <a href="/guides">Guides</a></nav>');
+        expect(appliedTo().map((saved) => (saved instanceof FilePath ? saved.toString() : saved))).to.deep.equal([
+          headerFile.toString()
+        ]);
+      });
+    });
+
+    it('reports a save a build refuses, keeps what it showed, and says when it is fixed', async () => {
+      await whileServing(async () => {
+        await saveHeader('<nav>Acme</nav>\n<script>menu()</script>');
+
+        expect(prompts.configRejected.calledOnce).to.be.true;
+        expect(prompts.configRejected.firstCall.args[0]).to.deep.include({ kind: 'invalidHtml' });
+        expect(readFrame().header).to.equal('<nav>Acme</nav>');
+        expect(appliedTo()).to.be.empty;
+
+        await saveHeader('<nav>Acme</nav>');
+
+        expect(appliedTo()).to.have.length(1);
+      });
+    });
+
+    it('gives the warnings a save brings with it', async () => {
+      await whileServing(async () => {
+        await saveHeader('<link rel="stylesheet" href="/site.css">\n<nav>Acme</nav>');
+
+        const [shown] = prompts.configShown.lastCall.args;
+        expect(shown.notices.map(({ kind, line }) => [kind, line])).to.deep.equal([['linkDropped', 1]]);
+      });
     });
   });
 });

@@ -75,7 +75,7 @@ export class PortalServeAction {
         // adds and removes, and which the root nav.json makes tabs of or places in Home.
         let generatedPages = source.generatedPages;
         const contentWatch = this.watchContent(project, source, () => generatedPages, portalProject.projectDirectory);
-        const configWatch = this.watchConfig(
+        const configWatches = this.watchConfig(
           project,
           source,
           artifacts,
@@ -92,7 +92,9 @@ export class PortalServeAction {
         const specWatch = this.watchSpecs(project, source);
         const closeWatches = async () => {
           await specWatch?.close();
-          await configWatch?.close();
+          for (const watch of configWatches) {
+            await watch.close();
+          }
           await contentWatch?.close();
         };
 
@@ -124,7 +126,8 @@ export class PortalServeAction {
 
   /**
    * Held to the rules a build applies: an edit a build would refuse is reported as `portal
-   * generate` would report it, and the preview keeps what it last accepted.
+   * generate` would report it, and the preview keeps what it last accepted. The header and
+   * footer files named at startup are watched with `apimatic.json`, as they are part of what it says.
    */
   private watchConfig(
     project: ProjectContext,
@@ -133,12 +136,12 @@ export class PortalServeAction {
     portalProjectDirectory: DirectoryPath,
     build: PortalBuildOptions,
     onApplied: (settings: PortalSettings) => void
-  ): FileWatch | undefined {
+  ): FileWatch[] {
     const sourceDirectory = project.sourceDirectory();
     const sourceContext = project.portalSource();
-    const preview = new PreviewConfig(source.config, source.staticDirectory !== null);
+    const preview = new PreviewConfig(source, source.staticDirectory !== null);
 
-    const applyEdit = async () => {
+    const applyEdit = async (saved: WatchedSource) => {
       const reloaded = await sourceContext.resolveSettings(source.suggestedSite, build);
       if (reloaded.isErr()) {
         preview.refuse();
@@ -161,16 +164,35 @@ export class PortalServeAction {
 
       const applied = await this.projectService.applyConfig(portalProjectDirectory, settings);
       if (applied.isErr()) {
-        this.prompts.notApplied('config', applied.error, sourceDirectory);
+        this.prompts.notApplied(saved, applied.error, sourceDirectory);
         return;
       }
-      this.prompts.configShown(preview.show(config, applied.value));
+      this.prompts.configShown(preview.show(settings, applied.value), saved, sourceDirectory);
       onApplied(settings);
     };
 
-    return this.startWatch('config', sourceDirectory, applyEdit, (onChange, onFailed) =>
-      this.fileWatchService.watch(sourceDirectory, new FileName(APIMATIC_CONFIG_FILE_NAME), onChange, onFailed)
-    );
+    const htmlFiles = source.config
+      .brandSettings()
+      .htmlFiles()
+      .map((htmlFile) => htmlFile.resolveIn(sourceDirectory));
+    const watches = [
+      this.startWatch(
+        'config',
+        sourceDirectory,
+        () => applyEdit('config'),
+        (onChange, onFailed) =>
+          this.fileWatchService.watch(sourceDirectory, new FileName(APIMATIC_CONFIG_FILE_NAME), onChange, onFailed)
+      ),
+      ...htmlFiles.map((file) =>
+        this.startWatch(
+          file,
+          sourceDirectory,
+          () => applyEdit(file),
+          (onChange, onFailed) => this.fileWatchService.watch(file.directory(), file.name(), onChange, onFailed)
+        )
+      )
+    ];
+    return watches.filter((watch) => watch !== undefined);
   }
 
   /** Held to a build's rules, as `apimatic.json` is: a refused save is reported, and the preview kept as it was. */

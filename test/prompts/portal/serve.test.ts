@@ -4,6 +4,7 @@ import sinon from 'sinon';
 import { log } from '@clack/prompts';
 import { PortalServePrompts } from '../../../src/prompts/portal/serve.js';
 import { DirectoryPath } from '../../../src/types/file/directoryPath.js';
+import { FileName } from '../../../src/types/file/fileName.js';
 import { FilePath } from '../../../src/types/file/filePath.js';
 import { UrlPath } from '../../../src/types/file/urlPath.js';
 import { ContentNotices } from '../../../src/types/portal/content-notices.js';
@@ -240,10 +241,34 @@ describe('PortalServePrompts', () => {
     });
 
     it('says the changes to apimatic.json were applied only when the preview says to', () => {
-      expect(succeeded((prompts) => prompts.configShown(true))).to.deep.equal([
-        "Applied the changes to 'apimatic.json'."
-      ]);
-      expect(succeeded((prompts) => prompts.configShown(false))).to.be.empty;
+      expect(
+        succeeded((prompts, source) => prompts.configShown({ applied: true, notices: [] }, 'config', source))
+      ).to.deep.equal(["Applied the changes to 'apimatic.json'."]);
+      expect(succeeded((prompts, source) => prompts.configShown({ applied: false, notices: [] }, 'config', source))).to
+        .be.empty;
+    });
+
+    it('names the header or footer file that was saved, and gives the warnings its save brings', () => {
+      const source = new DirectoryPath('src');
+      const header = new FilePath(source.join('components'), new FileName('header.html'));
+      const warn = sinon.stub(log, 'warn');
+      try {
+        const said = succeeded((prompts) =>
+          prompts.configShown(
+            { applied: true, notices: [{ kind: 'linkDropped', line: 2, file: header }] },
+            header,
+            source
+          )
+        );
+
+        expect(said).to.deep.equal(["Applied the changes to 'components/header.html'."]);
+        expect(warn.calledOnce).to.be.true;
+        expect(stripVTControlCharacters(String(warn.firstCall.args[0]))).to.match(
+          /^'components\/header.html', line 2: '<link>' was left out/
+        );
+      } finally {
+        warn.restore();
+      }
     });
   });
 

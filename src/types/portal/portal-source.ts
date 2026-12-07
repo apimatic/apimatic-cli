@@ -20,8 +20,8 @@ export interface PortalSpec {
   endpoints: Endpoint[];
 }
 
-/** A part of the source directory that `portal serve` watches, and checks on each save. */
-export type WatchedSource = 'config' | 'content' | 'spec';
+/** A part of the source directory that `portal serve` watches, and checks on each save; a header or footer file by its path. */
+export type WatchedSource = 'config' | 'content' | 'spec' | FilePath;
 
 /** Which settings in `apimatic.json` give the portal a context plugin, named as the file names them. */
 export type PluginSettings = 'none' | SomePluginSettings;

@@ -8,6 +8,7 @@ import { MissingArtifacts } from '../../types/portal/generated-pages.js';
 import { NAVIGATION_FILE_NAME } from '../../types/portal/portal-navigation.js';
 import { METADATA_FILE_NAME } from '../../types/project-layout.js';
 import { ContentProblem, PortalSourceProblem, WatchedSource } from '../../types/portal/portal-source.js';
+import { ConfigShown } from '../../types/portal/preview-config.js';
 import { ContentShown } from '../../types/portal/preview-content.js';
 import { SpecsShown } from '../../types/portal/preview-specs.js';
 import { PortalDevServer, PortalDevServerFailure } from '../../infrastructure/portal-dev-server-service.js';
@@ -20,6 +21,7 @@ import {
   contentPath,
   reportContentNotices,
   reportContentProblems,
+  reportHtmlNotices,
   reportSourceProblem,
   specDirectoryOf,
   specPath,
@@ -76,10 +78,11 @@ export class PortalServePrompts {
     );
   }
 
-  public configShown(applied: boolean) {
+  public configShown({ applied, notices }: ConfigShown, saved: WatchedSource, sourceDirectory: DirectoryPath) {
     if (applied) {
-      log.success(`Applied the changes to ${f.var(APIMATIC_CONFIG_FILE_NAME)}.`);
+      log.success(`Applied the changes to ${describeWatched(saved, sourceDirectory).name}.`);
     }
+    reportHtmlNotices(notices, sourceDirectory);
   }
 
   public configRejected(problem: PortalSourceProblem, sourceDirectory: DirectoryPath) {
@@ -201,6 +204,9 @@ function describeWatched(
   watched: WatchedSource,
   sourceDirectory: DirectoryPath
 ): { name: string; untilRestart: string } {
+  if (watched instanceof FilePath) {
+    return { name: f.var(watched.relativeTo(sourceDirectory)), untilRestart: 'edits to it need the preview restarted' };
+  }
   switch (watched) {
     case 'config':
       return { name: f.var(APIMATIC_CONFIG_FILE_NAME), untilRestart: 'edits to it need the preview restarted' };
