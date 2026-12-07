@@ -87,8 +87,6 @@ export interface CheckedFile {
 export interface AcceptedContent {
   notices: ContentNotices;
   files: CheckedFile[];
-  /** Where each page is served, as the content source computes it. */
-  addresses: string[];
 }
 
 /** A page in the content tree, with its path from the content directory split into segments. */
@@ -142,11 +140,6 @@ export class ContentTree {
   /** The pages the build compiles. */
   public pages(): FilePath[] {
     return this.contentPages().map(({ file }) => file);
-  }
-
-  /** Where the pages are served, as the content source computes it: a `(group)` folder adds nothing. */
-  public addresses(): string[] {
-    return this.contentPages().map(({ segments }) => servedAt(segments).address);
   }
 
   /** The `nav.json` files the build reads, which its glob matches by code point. */

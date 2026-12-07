@@ -781,15 +781,6 @@ describe('reportHtmlNotices', () => {
     ]);
   });
 
-  it('says which link into the portal reaches no page, and how to link to a page on the website instead', () => {
-    reportHtmlNotices([{ kind: 'unmatchedLink', line: 9, address: '/pricing', file: header }], source);
-
-    expect(printed()).to.deep.equal([
-      "'components/header.html', line 9: '/pricing' points into the portal, and no page is there. For a page on " +
-        "your website, write its full 'https://' address."
-    ]);
-  });
-
   it('says which link holds the path the build adds, and how to write it', () => {
     reportHtmlNotices(
       [

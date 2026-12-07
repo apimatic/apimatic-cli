@@ -12,6 +12,7 @@ import {
 import { AtRule, CssSyntaxError, parse as parseCss } from 'postcss';
 import { withoutTrailing } from '../../utils/string-utils.js';
 import { SiteAddress } from './config/site-address.js';
+import { withoutSitePath } from './portal-addresses.js';
 
 const PAGE_TAGS = ['html', 'head', 'body', 'meta', 'title', 'base'] as const;
 
@@ -35,7 +36,9 @@ export type HtmlWarning =
   | { kind: 'linkDropped'; line: number }
   | { kind: 'importDropped'; line: number }
   // `selector` holds the rule's selectors that start at the page alone: a pasted reset lists dozens of others.
-  | { kind: 'pageSelector'; line: number; selector: string };
+  | { kind: 'pageSelector'; line: number; selector: string }
+  // A link written with the path the portal is served under, which the build adds again; `fix` is the link without it.
+  | { kind: 'pathInLink'; line: number; address: string; path: string; fix: string };
 
 /** An address into the portal, as written, before the path the portal is served under is added. */
 export interface WrittenAddress {
@@ -47,8 +50,6 @@ export interface ShownHtml {
   // Written back out, so a tag, `<style>` or comment left open cannot swallow the page after it.
   html: string;
   warnings: HtmlWarning[];
-  /** Links and forms, which are judged where the pages are known. */
-  links: WrittenAddress[];
   /** Each `@font-face` of its `<style>` blocks, for the page to declare: one in a shadow root loads in WebKit alone. */
   fontFaces: string[];
 }
@@ -174,13 +175,17 @@ export function parseCustomHtml(contents: string, site: SiteAddress | null): Par
     ...parser.written
       .filter(({ name }) => name === 'link')
       .map(({ line }): HtmlWarning => ({ kind: 'linkDropped', line })),
-    ...styles.flatMap((style) => style.warnings)
+    ...styles.flatMap((style) => style.warnings),
+    // Where a link leads is the customer's to check; the path is the portal's, and written in it is there twice.
+    ...inPortal('destination').flatMap(({ line, address }): HtmlWarning[] => {
+      const written = withoutSitePath(address, site);
+      return written === null ? [] : [{ kind: 'pathInLink', line, address, ...written }];
+    })
   ];
   warnings.sort(byLine);
   const shown = {
     html: serialize(fragment, { treeAdapter: WITHOUT_LINKS }),
     warnings,
-    links: inPortal('destination'),
     fontFaces: styles.flatMap((style) => style.fontFaces)
   };
   return { shown: ok(shown), files };

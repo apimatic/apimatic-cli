@@ -7,7 +7,6 @@ import { ContentNotices } from './content-notices.js';
 import { HtmlProblem, HtmlWarning } from './custom-html.js';
 import { GeneratedPages } from './generated-pages.js';
 import { ParseFailure } from './openapi-document.js';
-import { LinkNotice } from './portal-addresses.js';
 import { PortalConfig } from './portal-config.js';
 import { Shared } from './shared.js';
 import { UnresolvableReference } from './spec-bundle.js';
@@ -41,8 +40,8 @@ export type HtmlFinding = { file: FilePath; settings: string[] } & (
   | HtmlProblem
 );
 
-/** What the build accepts in a header or footer file with a warning: what it leaves out, a rule or a link reaching nothing. */
-export type HtmlNotice = { file: FilePath } & (HtmlWarning | LinkNotice);
+/** What the build accepts in a header or footer file with a warning, in the file that holds it. */
+export type HtmlNotice = { file: FilePath } & HtmlWarning;
 
 /** The customer's HTML around every page, written to `portal.frame.json`; a test holds the template's `Frame` equal. */
 export interface PortalFrame {

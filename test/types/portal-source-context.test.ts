@@ -443,24 +443,22 @@ describe('PortalSourceContext', () => {
       });
     });
 
-    // Judged once the pages are known: the content's, the generated sections and the reference, and `static/`'s files.
-    it('have a notice for each link into the portal that reaches nothing, after the other notices', async () => {
+    // Where a link leads is the customer's to check: one to a page that is not there is not spoken of.
+    it('have a warning for a link written with the path site.url names, and none for where a link leads', async () => {
       writeConfig({
         site: { url: 'https://example.com/docs' },
         brand: { header: 'components/header.html', footer: 'components/footer.html' }
       });
       write('content/guides/intro.md', page('Intro'));
-      write('static/images/logo.png', 'x');
       write(
         'components/header.html',
         [
           '<link rel="stylesheet" href="/site.css">',
-          '<a href="/guides/intro">Intro</a> <a href="/guides/intro.md">Markdown</a> <a href="/api/calc/add">Add</a>',
-          '<a href="/pricing">Pricing</a> <img src="/images/logo.png" alt="Acme"> <a href="/images/logo.png">Logo</a>',
+          '<a href="/guides/intro">Intro</a> <a href="/pricing">Pricing</a>',
           '<a href="/docs/guides/intro">Intro again</a>'
         ].join('\n')
       );
-      write('components/footer.html', '<a href="/">Home</a> <a href="/llms.txt">For AI</a> <a href="/terms">Terms</a>');
+      write('components/footer.html', '<a href="/">Home</a> <a href="/terms">Terms</a>');
 
       const notices = (await resolve())._unsafeUnwrap().htmlNotices;
 
@@ -468,51 +466,9 @@ describe('PortalSourceContext', () => {
         notices.map(({ kind, line, file }) => [kind, line, file.relativeTo(new DirectoryPath(root))])
       ).to.deep.equal([
         ['linkDropped', 1, 'components/header.html'],
-        ['unmatchedLink', 3, 'components/header.html'],
-        ['pathInLink', 4, 'components/header.html'],
-        ['unmatchedLink', 1, 'components/footer.html']
+        ['pathInLink', 3, 'components/header.html']
       ]);
-      expect(notices[1]).to.deep.include({ address: '/pricing' });
-      expect(notices[2]).to.deep.include({ address: '/docs/guides/intro', path: '/docs', fix: '/guides/intro' });
-      expect(notices[3]).to.deep.include({ address: '/terms' });
-    });
-
-    // The content source serves `my page.md` at `/my%20page`.
-    it('have no notice for a link to a page whose name holds a space or an accent, escaped or not', async () => {
-      writeConfig({ brand: { header: 'components/header.html' } });
-      write('content/my page.md', page('Mine'));
-      write('content/guides/café.md', page('Café'));
-      write(
-        'components/header.html',
-        '<a href="/my page">a</a><a href="/my%20page">b</a><a href="/guides/café">c</a><a href="/guides/caf%C3%A9">d</a>'
-      );
-
-      expect((await resolve())._unsafeUnwrap().htmlNotices).to.be.empty;
-    });
-
-    describe('with a link to a file in static/', () => {
-      afterEach(() => sinon.restore());
-
-      // Looked up as an image is: walking `static/` stats its every entry, and one it cannot stat throws.
-      it('look the file up where the link points, as spelt and without the path, and never walk static/', async () => {
-        writeConfig({ site: { url: 'https://example.com/docs' }, brand: { header: 'components/header.html' } });
-        write('static/files/guide.pdf', 'x');
-        write(
-          'components/header.html',
-          '<a href="/files/guide.pdf">Guide</a> <a href="/files/Guide.pdf?v=2">Another case</a>\n' +
-            '<a href="/docs/files/guide.pdf">With the path</a>'
-        );
-        const walk = sinon.spy(FileService.prototype, 'getDirectory');
-
-        const notices = (await resolve())._unsafeUnwrap().htmlNotices;
-
-        expect(notices.map(({ kind, line }) => [kind, line])).to.deep.equal([
-          ['unmatchedLink', 1],
-          ['pathInLink', 2]
-        ]);
-        expect(notices[1]).to.deep.include({ fix: '/files/guide.pdf' });
-        expect(walk.getCalls().filter((call) => call.args[0].toString().endsWith('static'))).to.be.empty;
-      });
+      expect(notices[1]).to.deep.include({ address: '/docs/guides/intro', path: '/docs', fix: '/guides/intro' });
     });
 
     it('have no notice when nothing was left out of them', async () => {
@@ -532,7 +488,7 @@ describe('PortalSourceContext', () => {
         header: '<p>Acme</p><a href="/terms">Terms</a>',
         footer: '<p>Acme</p><a href="/terms">Terms</a>'
       });
-      expect(settings.htmlNotices.map(({ kind }) => kind)).to.deep.equal(['linkDropped', 'unmatchedLink']);
+      expect(settings.htmlNotices.map(({ kind }) => kind)).to.deep.equal(['linkDropped']);
     });
 
     it('have their fonts declared once for the page, a font both files declare as one', async () => {

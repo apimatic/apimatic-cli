@@ -59,7 +59,6 @@ function isSameNotice(left: HtmlNotice, right: HtmlNotice): boolean {
       return right.kind === left.kind;
     case 'pageSelector':
       return right.kind === left.kind && right.selector === left.selector;
-    case 'unmatchedLink':
     case 'pathInLink':
       return right.kind === left.kind && right.address === left.address;
   }

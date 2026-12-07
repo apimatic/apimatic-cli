@@ -199,11 +199,6 @@ function htmlNoticeSentence(notice: HtmlNotice, sourceDirectory: DirectoryPath):
         `it matches nothing. Write ${f.var(':host')} for the header or footer itself, and ${f.var('.dark')} ` +
         `at the start of a dark rule.`
       );
-    case 'unmatchedLink':
-      return (
-        `${at} ${f.var(notice.address)} points into the portal, and no page is there. For a page on your website, ` +
-        `write its full ${f.var('https://')} address.`
-      );
     case 'pathInLink':
       return (
         `${at} ${f.var(notice.address)} already starts with the portal's path, ${f.var(notice.path)}, which the ` +

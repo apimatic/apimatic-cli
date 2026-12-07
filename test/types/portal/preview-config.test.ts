@@ -82,15 +82,22 @@ describe('PreviewConfig', () => {
         selector: name,
         file: header
       });
-      const unmatched = (address: string): HtmlNotice => ({ kind: 'unmatchedLink', line: 3, address, file: header });
-      const preview = new PreviewConfig(shown(named('Pets'), [selector('body'), unmatched('/pricing')]), false);
+      const inPath = (address: string): HtmlNotice => ({
+        kind: 'pathInLink',
+        line: 3,
+        address,
+        path: '/docs',
+        fix: address.slice('/docs'.length),
+        file: header
+      });
+      const preview = new PreviewConfig(shown(named('Pets'), [selector('body'), inPath('/docs/pricing')]), false);
 
       expect(
         preview.show(
-          shown(named('Pets'), [selector('body'), selector(':root'), unmatched('/pricing'), unmatched('/terms')]),
+          shown(named('Pets'), [selector('body'), selector(':root'), inPath('/docs/pricing'), inPath('/docs/terms')]),
           true
         ).notices
-      ).to.deep.equal([selector(':root'), unmatched('/terms')]);
+      ).to.deep.equal([selector(':root'), inPath('/docs/terms')]);
     });
 
     it('gives one again once a save has taken it away and another brings it back', () => {

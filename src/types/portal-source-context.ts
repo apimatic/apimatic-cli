@@ -25,7 +25,7 @@ import { parseCustomHtml, ShownHtml } from './portal/custom-html.js';
 import { GeneratedPages, PluginSource } from './portal/generated-pages.js';
 import { OpenApiDocument } from './portal/openapi-document.js';
 import { parsePage } from './portal/page.js';
-import { PortalAddresses, requestedPath, withoutSitePath } from './portal/portal-addresses.js';
+import { requestedPath } from './portal/portal-addresses.js';
 import { PortalConfig } from './portal/portal-config.js';
 import { addLanguagesOrRemove, PortalLanguages } from './portal/portal-languages.js';
 import { NAVIGATION_FILE_NAME, TOKENS } from './portal/portal-navigation.js';
@@ -33,7 +33,6 @@ import {
   ConfigSettings,
   ContentProblem,
   HtmlFinding,
-  HtmlNotice,
   MissingFile,
   MissingImage,
   MissingStaticFile,
@@ -198,30 +197,8 @@ export class PortalSourceContext {
       return err({ kind: 'invalidContent', problems: content.error });
     }
 
-    // Judged here, where the pages are known; `static/` is asked for each link as written and without the site's path.
-    const site = settings.config.siteAddress();
-    const links = parts.value.flatMap(({ file, shown }) => shown.links.map((link) => ({ file, link })));
-    const written = links.map(({ link }) => link.address);
-    const withoutPath = written.flatMap((address) => withoutSitePath(address, site)?.fix ?? []);
-    const paths = [...written, ...withoutPath].flatMap((address) => requestedPath(address).unwrapOr([]));
-    const inStatic = await Promise.all(
-      paths.map(async (path) => {
-        const missing = await this.missingFile(FilePath.resolve(this.staticDirectory, `.${path}`));
-        return missing === null ? [path] : [];
-      })
-    );
-    const addresses = PortalAddresses.of(content.value.addresses, settings.generatedPages.sections(), [
-      ...GENERATED_ROOT_FILES.map((name) => `/${name}`),
-      ...inStatic.flat()
-    ]);
-    const linkNotices = links.flatMap(({ file, link }): HtmlNotice[] => {
-      const notice = addresses.notice(link, site);
-      return notice === null ? [] : [{ ...notice, file }];
-    });
-
     return ok({
       ...settings,
-      htmlNotices: [...settings.htmlNotices, ...linkNotices],
       suggestedSite,
       specs,
       specDirectory: this.specDirectory,
@@ -285,8 +262,7 @@ export class PortalSourceContext {
       // Each was read, or the check would have refused the page it could not.
       files: [...read.pages, ...read.navigationFiles].flatMap(({ file, contents }) =>
         contents === undefined ? [] : [{ file, contents }]
-      ),
-      addresses: content.addresses()
+      )
     }));
   }
 

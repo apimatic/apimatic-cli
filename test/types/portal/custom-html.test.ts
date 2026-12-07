@@ -411,25 +411,44 @@ describe('parseCustomHtml', () => {
       expect(under('https://example.com/docs', html)).to.equal(html);
     });
 
-    // For the source to judge once it knows the pages, as written: the path is not part of a page's address.
-    it('lists the links and forms into the portal, each with its line, as written', () => {
+    // The path is the portal's to add, so written in a link it is there twice. Where a link leads is not judged.
+    it('warns of a link or a form written with the path, each with its line and the link without it', () => {
       const parsed = parseCustomHtml(
         [
-          '<a href="/guides/intro">Intro</a> <a href="https://example.com">Site</a> <a href="#top">Top</a>',
-          '<form action="/search"><button formaction=" /send ">Send</button></form>',
-          '<template><a href="/later">Later</a></template><svg><a xlink:href="/icons"><text>x</text></a></svg>',
-          '<link rel="stylesheet" href="/site.css"><img src="/logo.svg" alt="Acme">'
+          '<a href="/guides/intro">Intro</a> <a href="/docs/guides/intro#install">Intro</a> <a href="/docs">Home</a>',
+          '<form action="/docs/search"><button formaction=" /docs?q=x ">Send</button></form>',
+          '<template><a href="/docs/later">Later</a></template><svg><a xlink:href="/docs/icons"><text>x</text></a></svg>',
+          '<a href="/docsify">Not the path</a> <a href="https://example.com/docs/x">Site</a> <a href="/pricing">Nowhere</a>',
+          '<link rel="stylesheet" href="/docs/site.css"><iframe src="/docs/status"></iframe>'
         ].join('\n'),
         SiteAddress.parse('https://example.com/docs', 'portal.site.url')._unsafeUnwrap()
       ).shown._unsafeUnwrap();
 
-      expect(parsed.links).to.deep.equal([
-        { line: 1, address: '/guides/intro' },
-        { line: 2, address: '/search' },
-        { line: 2, address: '/send' },
-        { line: 3, address: '/later' },
-        { line: 3, address: '/icons' }
+      const inPath = (line: number, address: string, fix: string) => ({
+        kind: 'pathInLink',
+        line,
+        address,
+        path: '/docs',
+        fix
+      });
+      expect(parsed.warnings).to.deep.equal([
+        inPath(1, '/docs/guides/intro#install', '/guides/intro#install'),
+        inPath(1, '/docs', '/'),
+        inPath(2, '/docs/search', '/search'),
+        inPath(2, '/docs?q=x', '/?q=x'),
+        inPath(3, '/docs/later', '/later'),
+        inPath(3, '/docs/icons', '/icons'),
+        { kind: 'linkDropped', line: 5 },
+        inPath(5, '/docs/status', '/status')
       ]);
+    });
+
+    it('has no such warning for a portal at the root of its host', () => {
+      const html = '<a href="/docs/guides/intro">Intro</a>';
+      const atRoot = SiteAddress.parse('https://docs.example.com', 'portal.site.url')._unsafeUnwrap();
+
+      expect(parse(html)._unsafeUnwrap().warnings).to.be.empty;
+      expect(parseCustomHtml(html, atRoot).shown._unsafeUnwrap().warnings).to.be.empty;
     });
 
     it('leaves a link into a portal at the root of its host as written', () => {
@@ -467,8 +486,8 @@ describe('parseCustomHtml', () => {
       );
     });
 
-    // An `<iframe>` shows a page, so it is judged as a link is, against the portal's pages.
-    it('lists each with its line, as written, to be looked up; an <iframe> as a link', () => {
+    // An `<iframe>` shows a page, as a link goes to one, so its address is no file to look up.
+    it('lists each with its line, as written, to be looked up, and no <iframe>', () => {
       const parsed = parseCustomHtml(html, docs);
 
       expect(parsed.files).to.deep.equal([
@@ -481,7 +500,6 @@ describe('parseCustomHtml', () => {
         { line: 4, address: '/fonts/x.woff2' },
         { line: 6, address: '/files/chart.svg' }
       ]);
-      expect(parsed.shown._unsafeUnwrap().links).to.deep.equal([{ line: 5, address: '/status' }]);
     });
 
     // One run then reports a missing image beside the `<script>`, not after it is removed.
