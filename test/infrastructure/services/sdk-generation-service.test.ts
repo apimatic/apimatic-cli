@@ -25,8 +25,10 @@ describe('SdkGenerationService generation status polling', () => {
   let service: SdkGenerationService;
   let respondToStatus: (res: http.ServerResponse, attempt: number) => void;
   let respondToGeneration: (res: http.ServerResponse) => void;
+  let respondToDownload: (res: http.ServerResponse) => void;
   const generationRequests: { url: string; headers: http.IncomingHttpHeaders; body: string }[] = [];
   const statusRequests: { url: string; headers: http.IncomingHttpHeaders }[] = [];
+  const downloadRequests: { url: string; headers: http.IncomingHttpHeaders }[] = [];
 
   const json = (res: http.ServerResponse, statusCode: number, body: unknown) => {
     res.writeHead(statusCode, { 'Content-Type': 'application/json' });
@@ -50,6 +52,11 @@ describe('SdkGenerationService generation status polling', () => {
         download: `/sdk/v2/${GENERATION_ID}/download`
       }
     });
+
+  const serveSdk = (res: http.ServerResponse) => {
+    res.writeHead(200, { 'Content-Type': 'application/zip' });
+    res.end(Buffer.from('PK generated-artifact'));
+  };
 
   const drain = async (stream: NodeJS.ReadableStream) => {
     let size = 0;
@@ -78,8 +85,8 @@ describe('SdkGenerationService generation status polling', () => {
       }
 
       if (url.endsWith('/download')) {
-        res.writeHead(200, { 'Content-Type': 'application/zip' });
-        res.end(Buffer.from('PK generated-artifact'));
+        downloadRequests.push({ url, headers: req.headers });
+        respondToDownload(res);
         return;
       }
 
@@ -111,7 +118,9 @@ describe('SdkGenerationService generation status polling', () => {
   beforeEach(() => {
     statusRequests.length = 0;
     generationRequests.length = 0;
+    downloadRequests.length = 0;
     respondToGeneration = acceptGeneration;
+    respondToDownload = serveSdk;
   });
 
   const errorFrom = (result: { _unsafeUnwrapErr(): unknown }) => result._unsafeUnwrapErr() as ServiceError;
@@ -191,6 +200,31 @@ describe('SdkGenerationService generation status polling', () => {
       expect(result.isOk(), 'generation should succeed').to.be.true;
       expect(await drain(result._unsafeUnwrap())).to.be.greaterThan(0);
       expect(statusRequests.map((request) => request.url)).to.deep.equal([`/sdk/v2/${GENERATION_ID}/status`]);
+      expect(downloadRequests.map((request) => request.url)).to.deep.equal([`/sdk/v2/${GENERATION_ID}/download`]);
+      expect(downloadRequests[0].headers.authorization).to.equal(`X-Auth-Key ${AUTH_KEY}`);
+    });
+
+    it('points an expired key at the login command when the download 401s', async () => {
+      respondToStatus = (res) => redirectToDownload(res);
+      respondToDownload = (res) => {
+        res.writeHead(401);
+        res.end();
+      };
+
+      const error = errorFrom(await generateSdk());
+
+      expect(error.code).to.equal(ServiceErrorCode.UnAuthorized);
+      expect(error.errorMessage).to.equal(ServiceError.unauthorizedWithHint(null).errorMessage);
+    });
+
+    it('maps a failed download onto a server error', async () => {
+      respondToStatus = (res) => redirectToDownload(res);
+      respondToDownload = (res) => {
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ title: 'boom' }));
+      };
+
+      expect(errorFrom(await generateSdk()).code).to.equal(ServiceErrorCode.ServerError);
     });
 
     // v4 renders Java at beta alone, and the service refuses stable for it, so an unasked run sends beta.
