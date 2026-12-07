@@ -10,7 +10,6 @@ import {
   TreeAdapter
 } from 'parse5';
 import { AtRule, CssSyntaxError, parse as parseCss } from 'postcss';
-import selectorParser from 'postcss-selector-parser';
 import { withoutTrailing } from '../../utils/string-utils.js';
 import { SiteAddress } from './config/site-address.js';
 
@@ -31,12 +30,12 @@ export type HtmlProblem =
   | { kind: 'unreadableCss'; line: number; reason: string }
   | { kind: 'relativeAddress'; line: number; address: string };
 
-/** Something the build left out of, or changed in, what a header or footer file shows, with its line. */
-export type HtmlChange =
+/** Something a header or footer file is shown without, or holds to no effect, with its line. */
+export type HtmlWarning =
   | { kind: 'linkDropped'; line: number }
   | { kind: 'importDropped'; line: number }
-  // `selector` holds the rule's page selectors alone: a pasted reset lists dozens of others beside them.
-  | { kind: 'pageSelectorReplaced'; line: number; selector: string };
+  // `selector` holds the rule's selectors that start at the page alone: a pasted reset lists dozens of others.
+  | { kind: 'pageSelector'; line: number; selector: string };
 
 /** An address into the portal, as written, before the path the portal is served under is added. */
 export interface WrittenAddress {
@@ -47,7 +46,7 @@ export interface WrittenAddress {
 export interface ShownHtml {
   // Written back out, so a tag, `<style>` or comment left open cannot swallow the page after it.
   html: string;
-  changes: HtmlChange[];
+  warnings: HtmlWarning[];
   /** Links and forms, which are judged where the pages are known. */
   links: WrittenAddress[];
   /** Each `@font-face` of its `<style>` blocks, for the page to declare: one in a shadow root loads in WebKit alone. */
