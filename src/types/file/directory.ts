@@ -23,7 +23,7 @@ export class Directory {
   };
 
   private static readonly fileDescriptions: Record<string, string> = {
-    'apimatic.json': '# Configures the documentation portal and the context plugin',
+    'apimatic.json': '# Configures the documentation portal',
     'APIMATIC-BUILD.json': '# Defines all configurations for SDK generation',
     [METADATA_FILE_NAME]: '# Defines customization for SDK generation'
   };

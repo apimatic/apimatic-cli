@@ -17,10 +17,12 @@ import { FileName } from '../../src/types/file/fileName';
 import { FilePath } from '../../src/types/file/filePath';
 import { CommandMetadata } from '../../src/types/common/command-metadata';
 import { Language } from '../../src/types/sdk/generate';
+import { SomePluginSettings } from '../../src/types/portal/portal-source';
 import { PortalArtifactsService } from '../../src/infrastructure/services/portal-artifacts-service';
 import { FileDownloadService } from '../../src/infrastructure/services/file-download-service';
 import { ServiceError } from '../../src/infrastructure/service-error';
 import { UrlPath } from '../../src/types/file/urlPath';
+import { PluginConfigContext, PluginConfigWriteFailure } from '../../src/types/plugin-config-context';
 import { ProjectContext } from '../../src/types/project-context';
 import { PortalConfig } from '../../src/types/portal/portal-config';
 import { completeArtifacts } from './portal/prepare-project-stubs';
@@ -132,11 +134,55 @@ describe('QuickstartAction', () => {
     expect(withoutAnalytics.called, 'the preview counts like a hosted portal').to.be.false;
   });
 
-  it('asks for nothing more and stops when no language is chosen', async () => {
+  // A different failure for each write, so the reason shown is the one that write gave.
+  const failedWrites: [string, 'addLanguagesIfMissing' | 'addMetadataIfMissing', PluginConfigWriteFailure][] = [
+    ['the chosen languages', 'addLanguagesIfMissing', 'unwritable'],
+    ['the placeholder plugin identity', 'addMetadataIfMissing', 'unreadable']
+  ];
+
+  failedWrites.forEach(([what, write, failure]) => {
+    it(`stops, saying why, when ${what} cannot be written`, async () => {
+      prompts.selectLanguages.resolves([Language.TYPESCRIPT]);
+      sinon.stub(PluginConfigContext.prototype, write).resolves(err(failure));
+      const prepare = sinon.stub(PortalProjectService.prototype, 'prepare');
+
+      expect((await execute()).isFailed()).to.be.true;
+      expect(prompts.configNotWritten.calledOnce).to.be.true;
+      expect(prompts.configNotWritten.firstCall.args[0]).to.equal(failure);
+      expect(prepare.called, 'the wizard went on to the preview').to.be.false;
+    });
+  });
+
+  it('builds a portal without SDKs when no language is chosen, writing neither block', async () => {
     prompts.selectLanguages.resolves([]);
+    const artifacts = sinon.stub(PortalArtifactsService.prototype, 'generate');
+    const prepare = sinon.stub(PortalProjectService.prototype, 'prepare').resolves(err('stopped here'));
+
+    await execute();
+
+    expect(prompts.selectLanguages.calledOnceWith(true), 'offered a portal without SDKs').to.be.true;
+    const written = JSON.parse(fs.readFileSync(path.join(projectDirectory.toString(), 'src', 'apimatic.json'), 'utf8'));
+    expect(written.languages).to.be.undefined;
+    expect(written.plugin, 'a placeholder for a plugin built from no language').to.be.undefined;
+    expect(artifacts.called, 'the wizard asked for artifacts a portal without SDKs has none of').to.be.false;
+    expect(prepare.called, 'the wizard reached the preview').to.be.true;
+  });
+
+  it('stops when the language question is cancelled, naming the project to run the quickstart in again', async () => {
+    prompts.selectLanguages.resolves(undefined);
 
     expect((await execute()).isCancelled()).to.be.true;
-    expect(prompts.noLanguagesSelected.calledOnce).to.be.true;
+    expect(prompts.languageSelectionCancelled.calledOnce).to.be.true;
+    expect(prompts.languageSelectionCancelled.firstCall.args[0].isEqual(projectDirectory)).to.be.true;
+  });
+
+  it('picks up at the language question when run again in the project it was cancelled in', async () => {
+    prompts.selectLanguages.resolves(undefined);
+    await execute();
+
+    expect((await execute(projectDirectory)).isCancelled()).to.be.true;
+    expect(prompts.specPathPrompt.calledOnce, 'asked again for the specification it wrote').to.be.true;
+    expect(prompts.selectLanguages.calledTwice).to.be.true;
   });
 
   // A build downloaded from the platform arrives with `src/spec/` filled, beside its own
@@ -200,12 +246,90 @@ describe('QuickstartAction', () => {
       });
     });
 
-    it('records no language, and stops, when none is chosen for the project it adopts', async () => {
+    it('builds without SDKs when none is chosen for the project it adopts, writing neither block', async () => {
       prompts.selectLanguages.resolves([]);
+      const prepare = sinon.stub(PortalProjectService.prototype, 'prepare').resolves(err('stopped here'));
+
+      await execute(downloaded);
+
+      expect(prompts.selectLanguages.calledOnceWith(true), 'offered a portal without SDKs').to.be.true;
+      expect(prompts.pluginNeedsLanguages.called, 'said a plugin needs a language').to.be.false;
+      const written = JSON.parse(fs.readFileSync(inSource('apimatic.json'), 'utf8'));
+      expect(written.languages).to.be.undefined;
+      expect(written.plugin, 'a placeholder for a plugin built from no language').to.be.undefined;
+      expect(prepare.called, 'the wizard reached the preview').to.be.true;
+    });
+
+    // The portal refuses an empty block, so the wizard's own preview would refuse the project.
+    it('removes an empty languages block when none is chosen', async () => {
+      fs.writeFileSync(inSource('apimatic.json'), JSON.stringify({ languages: {} }));
+      prompts.selectLanguages.resolves([]);
+      const prepare = sinon.stub(PortalProjectService.prototype, 'prepare').resolves(err('stopped here'));
+
+      await execute(downloaded);
+
+      expect(JSON.parse(fs.readFileSync(inSource('apimatic.json'), 'utf8')).languages).to.be.undefined;
+      expect(prepare.called, 'the wizard reached the preview').to.be.true;
+    });
+
+    it('writes no plugin block, and stops, when the language question is cancelled', async () => {
+      prompts.selectLanguages.resolves(undefined);
 
       expect((await execute(downloaded)).isCancelled()).to.be.true;
-      expect(prompts.noLanguagesSelected.calledOnce).to.be.true;
-      expect(JSON.parse(fs.readFileSync(inSource('apimatic.json'), 'utf8')).languages).to.be.undefined;
+      expect(prompts.languageSelectionCancelled.calledOnce).to.be.true;
+      expect(prompts.languageSelectionCancelled.firstCall.args[0].isEqual(downloaded)).to.be.true;
+      expect(JSON.parse(fs.readFileSync(inSource('apimatic.json'), 'utf8')).plugin).to.be.undefined;
+    });
+
+    // The server builds a bundled plugin from the languages, so the preview would refuse it with none.
+    it('requires a language of a project that bundles a plugin', async () => {
+      fs.writeFileSync(inSource('apimatic.json'), JSON.stringify({ plugin: { pluginName: 'Ours' } }));
+      prompts.selectLanguages.resolves([Language.TYPESCRIPT]);
+      sinon.stub(PortalArtifactsService.prototype, 'generate').resolves(ok(completeArtifacts([Language.TYPESCRIPT])));
+      sinon.stub(PortalProjectService.prototype, 'prepare').resolves(err('stopped here'));
+
+      await execute(downloaded);
+
+      expect(prompts.pluginNeedsLanguages.calledOnceWith('plugin')).to.be.true;
+      expect(prompts.selectLanguages.calledOnceWith(false)).to.be.true;
+    });
+
+    // The preview reports the portal block later; a portal without SDKs would then meet the plugin's refusal too.
+    it('requires a language of a project that bundles a plugin, even when its portal block has errors', async () => {
+      const config = { portal: { site: { name: 'Ours' }, unknownSetting: true }, plugin: {} };
+      fs.writeFileSync(inSource('apimatic.json'), JSON.stringify(config));
+      prompts.selectLanguages.resolves(undefined);
+
+      await execute(downloaded);
+
+      expect(prompts.pluginNeedsLanguages.calledOnceWith('plugin')).to.be.true;
+      expect(prompts.selectLanguages.calledOnceWith(false)).to.be.true;
+    });
+
+    // A hosted plugin works from the languages too, so the preview would refuse it with none.
+    const hostedPlugins: [string, object, SomePluginSettings][] = [
+      [
+        'a plugin hosted elsewhere',
+        { portal: { pluginUrl: 'https://plugins.acme.test/calc.zip' } },
+        'portal.pluginUrl'
+      ],
+      [
+        'a hosted plugin beside a plugin block',
+        { portal: { pluginUrl: 'https://plugins.acme.test/calc.zip' }, plugin: {} },
+        'both'
+      ]
+    ];
+
+    hostedPlugins.forEach(([project, config, settings]) => {
+      it(`requires a language of a project with ${project}, naming what to remove`, async () => {
+        fs.writeFileSync(inSource('apimatic.json'), JSON.stringify(config));
+        prompts.selectLanguages.resolves(undefined);
+
+        await execute(downloaded);
+
+        expect(prompts.pluginNeedsLanguages.calledOnceWith(settings)).to.be.true;
+        expect(prompts.selectLanguages.calledOnceWith(false)).to.be.true;
+      });
     });
 
     it('leaves a languages block of the wrong shape for the preview to report, writing nothing to it', async () => {
@@ -351,7 +475,7 @@ describe('QuickstartAction', () => {
   });
 
   it('reads a local file without the download spinner', async () => {
-    prompts.selectLanguages.resolves([]);
+    prompts.selectLanguages.resolves(undefined);
 
     await execute();
 
@@ -361,7 +485,7 @@ describe('QuickstartAction', () => {
   it('asks again for a file that does not exist, before validating anything', async () => {
     const missing = new FilePath(new DirectoryPath(root), new FileName('missing.json'));
     prompts.specPathPrompt.onFirstCall().resolves(missing);
-    prompts.selectLanguages.resolves([]);
+    prompts.selectLanguages.resolves(undefined);
 
     await execute();
 
@@ -373,7 +497,7 @@ describe('QuickstartAction', () => {
   it('asks again after a download fails, and stops offering the sample once it has failed', async () => {
     prompts.specPathPrompt.onFirstCall().callsFake(async (sample) => sample ?? undefined);
     sinon.stub(FileDownloadService.prototype, 'downloadFile').resolves(err(ServiceError.NetworkError));
-    prompts.selectLanguages.resolves([]);
+    prompts.selectLanguages.resolves(undefined);
 
     await execute();
 
@@ -386,7 +510,7 @@ describe('QuickstartAction', () => {
   it("keeps offering the sample after the user's own address fails", async () => {
     prompts.specPathPrompt.onFirstCall().resolves(new UrlPath('https://example.com/openapi.json'));
     sinon.stub(FileDownloadService.prototype, 'downloadFile').resolves(err(ServiceError.NetworkError));
-    prompts.selectLanguages.resolves([]);
+    prompts.selectLanguages.resolves(undefined);
 
     await execute();
 
@@ -397,7 +521,7 @@ describe('QuickstartAction', () => {
     failValidation();
     prompts.useDefaultSpecPrompt.resolves(true);
     const download = sinon.stub(FileDownloadService.prototype, 'downloadFile').resolves(downloadOf('openapi.json'));
-    prompts.selectLanguages.resolves([]);
+    prompts.selectLanguages.resolves(undefined);
 
     await execute();
 

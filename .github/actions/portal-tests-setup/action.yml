@@ -1,0 +1,125 @@
+name: Set up a portal test job
+description: >-
+  Checks out the portal test suite into tests/, installs its dependencies and
+  Chromium, restores the CLI the build-cli job built for this commit, and logs
+  it in to the dev environment. Every stage job in portal_tests.yml starts
+  with this.
+
+inputs:
+  tests-ref:
+    description: Branch, tag or SHA of apimatic/v4-test-automation to run
+    required: true
+  cli-cache-key:
+    description: The cache key build-cli saved this commit's installed CLI under
+    required: true
+  auth-key:
+    description: APIMATIC_AUTH_KEY
+    required: true
+  dev-base-url:
+    description: DEV_APIMATIC_BASE_URL
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: checkout portal tests
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      with:
+        repository: apimatic/v4-test-automation
+        ref: ${{ inputs.tests-ref }}
+        path: tests
+        persist-credentials: false
+
+    # Corepack is not distributed with Node 25 and newer, so pnpm is installed
+    # standalone — same as the other workflows in this repo.
+    - name: setup pnpm
+      uses: pnpm/action-setup@a15d269cd4658e1107c09f1fabf4cbd7bd1f308a # v4.4.0
+      with:
+        version: 11.0.8
+        standalone: true
+
+    - name: setup node
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      with:
+        node-version: '24'
+        cache: 'pnpm'
+        cache-dependency-path: tests/pnpm-lock.yaml
+
+    - name: install test dependencies
+      shell: bash
+      working-directory: tests
+      run: pnpm install --frozen-lockfile
+
+    - name: cache playwright browsers
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      with:
+        path: ${{ github.workspace }}\.playwright-browsers
+        key: playwright-${{ runner.os }}-${{ hashFiles('tests/pnpm-lock.yaml') }}
+        restore-keys: playwright-${{ runner.os }}-
+
+    # No --with-deps: it installs OS-level libraries, a Linux concern that
+    # only costs minutes on a Windows runner. PLAYWRIGHT_BROWSERS_PATH is set
+    # by the workflow.
+    - name: install chromium
+      shell: bash
+      working-directory: tests
+      run: pnpm exec playwright install chromium
+
+    # The CLI and http-server, installed under their own prefix by build-cli
+    # and cached under this commit. A miss fails the job rather than test some
+    # other build.
+    - name: put the cli on PATH
+      shell: bash
+      run: echo "${{ runner.temp }}\apimatic-cli" >> "$GITHUB_PATH"
+
+    - name: restore this commit's cli
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      with:
+        path: ${{ runner.temp }}\apimatic-cli
+        key: ${{ inputs.cli-cache-key }}
+        fail-on-cache-miss: true
+
+    - name: check the cli runs
+      shell: bash
+      run: |
+        echo "apimatic on PATH: $(which apimatic)"
+        apimatic --version
+        http-server --version
+
+    # Portal generation is subscription-gated, so a fresh runner has no
+    # credentials. Checked before login so a missing secret says so plainly
+    # rather than surfacing as an opaque CLI error a few steps later.
+    - name: check the auth key is configured
+      shell: bash
+      env:
+        AUTH_KEY: ${{ inputs.auth-key }}
+      run: |
+        if [ -z "$AUTH_KEY" ]; then
+          echo "::error::APIMATIC_AUTH_KEY is not set, so the CLI cannot generate a portal."
+          echo "::error::Add it under Settings -> Secrets and variables -> Actions."
+          exit 1
+        fi
+        echo "auth key is present"
+
+    # Points the CLI at the dev environment. The value is three base URLs
+    # separated by `;`: API, auth, and package publishing. Written to
+    # GITHUB_ENV so it applies to every later step — login and portal
+    # generation both need to hit the same environment.
+    - name: point the cli at the dev environment
+      shell: bash
+      env:
+        BASE_URL: ${{ inputs.dev-base-url }}
+      run: |
+        echo "APIMATIC_BASE_URL=$BASE_URL" >> "$GITHUB_ENV"
+        echo "APIMATIC_BASE_URL set for the remaining steps"
+
+    - name: authenticate the cli
+      shell: bash
+      env:
+        AUTH_KEY: ${{ inputs.auth-key }}
+      run: |
+        apimatic auth login --auth-key "$AUTH_KEY"
+        # The account's allowed languages land in this log. A subscription
+        # that doesn't cover a declared language is a plausible cause of a
+        # missing SDK artifact further down.
+        apimatic auth status

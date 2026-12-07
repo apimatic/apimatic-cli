@@ -178,6 +178,12 @@ export class ApimaticConfigDocument {
     return ApimaticConfigDocument.of({ ...this.root, [block]: value });
   }
 
+  public without(block: ConfigBlockName): ApimaticConfigDocument {
+    const rest = { ...this.root };
+    delete rest[block];
+    return ApimaticConfigDocument.of(rest);
+  }
+
   /** The file's text, keys in the order held, in the indentation and with the ending the caller found. */
   public serialize(indent: string, trailingNewline: boolean): string {
     return JSON.stringify(this.root, null, indent) + (trailingNewline ? '\n' : '');
