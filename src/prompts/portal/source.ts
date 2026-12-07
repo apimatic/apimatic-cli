@@ -189,6 +189,16 @@ function htmlNoticeSentence(notice: HtmlNotice, sourceDirectory: DirectoryPath):
         `its variables, font and colour reach every element in it, and page layout such as ${f.var('height')} or ` +
         `${f.var('overflow')} does nothing. To remove this warning, move what you need to ${f.var(':host')}.`
       );
+    case 'unmatchedLink':
+      return (
+        `${file}, line ${notice.line}: ${f.var(notice.address)} points into the portal, and no page is there. For a ` +
+        `page on your website, write its full ${f.var('https://')} address.`
+      );
+    case 'pathInLink':
+      return (
+        `${file}, line ${notice.line}: ${f.var(notice.address)} already starts with the portal's path, ` +
+        `${f.var(notice.path)}, which the build adds to every link into the portal. Write ${f.var(notice.fix)}.`
+      );
   }
 }
 

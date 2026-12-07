@@ -142,6 +142,11 @@ export class ContentTree {
     return this.contentPages().map(({ file }) => file);
   }
 
+  /** Where the pages are served, as the content source computes it: a `(group)` folder adds nothing. */
+  public addresses(): string[] {
+    return this.contentPages().map(({ segments }) => servedAt(segments).address);
+  }
+
   /** The `nav.json` files the build reads, which its glob matches by code point. */
   public navigationFiles(): FilePath[] {
     return this.tree.getAllFiles().filter((file) => file.name().isEqual(NAVIGATION_FILE) && !this.isSkipped(file));

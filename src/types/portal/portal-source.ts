@@ -7,6 +7,7 @@ import { ContentNotices } from './content-notices.js';
 import { HtmlChange, HtmlProblem } from './custom-html.js';
 import { GeneratedPages } from './generated-pages.js';
 import { ParseFailure } from './openapi-document.js';
+import { LinkNotice } from './portal-addresses.js';
 import { PortalConfig } from './portal-config.js';
 import { Shared } from './shared.js';
 import { UnresolvableReference } from './spec-bundle.js';
@@ -38,8 +39,11 @@ export type HtmlFinding = { file: FilePath; setting: string } & (
   | HtmlProblem
 );
 
-/** What the build left out of, or changed in, what a header or footer file shows, which it accepts with a warning. */
-export type HtmlNotice = { file: FilePath } & HtmlChange;
+/**
+ * What the build left out of, or changed in, what a header or footer file shows, or a link in it that would reach
+ * nothing, which it accepts with a warning.
+ */
+export type HtmlNotice = { file: FilePath } & (HtmlChange | LinkNotice);
 
 /** The customer's HTML around every page, written to `portal.frame.json`; a test holds the template's `Frame` equal. */
 export interface PortalFrame {

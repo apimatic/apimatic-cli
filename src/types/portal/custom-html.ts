@@ -83,9 +83,19 @@ class StartTagRecorder extends Parser<DefaultTreeAdapterMap> {
   }
 }
 
+/** A link or a form's address into the portal, as written, before the path the portal is served under is added. */
+export interface PortalLink {
+  line: number;
+  address: string;
+}
+
 /** The HTML of a header or footer file, as the portal shows it. */
 export class CustomHtml {
-  private constructor(private readonly markup: string, private readonly changed: HtmlChange[]) {}
+  private constructor(
+    private readonly markup: string,
+    private readonly changed: HtmlChange[],
+    private readonly links: PortalLink[]
+  ) {}
 
   /**
    * The HTML to show, or every problem it holds, in the order written. A link into the portal is put under the path
@@ -122,7 +132,12 @@ export class CustomHtml {
         .map(({ line }): HtmlChange => ({ kind: 'linkDropped', line })),
       ...styles.value.flatMap((style) => style.changes)
     ].sort(byLine);
-    return ok(new CustomHtml(serialize(fragment, { treeAdapter: WITHOUT_LINKS }), changes));
+    const links = parser.written
+      .filter(({ name }) => name !== 'link')
+      .flatMap(({ attributes }) => attributes)
+      .filter(({ name, value }) => DESTINATION_ATTRIBUTES.includes(name) && isPortalPath(value))
+      .map(({ line, value }) => ({ line, address: asRead(value) }));
+    return ok(new CustomHtml(serialize(fragment, { treeAdapter: WITHOUT_LINKS }), changes, links));
   }
 
   /**
@@ -136,6 +151,11 @@ export class CustomHtml {
   /** What the build left out of, or changed in, what the file shows, in the order written, for the warnings. */
   public changes(): HtmlChange[] {
     return this.changed;
+  }
+
+  /** The links and forms into the portal, in the order written, for the source to judge once its pages are known. */
+  public portalLinks(): PortalLink[] {
+    return this.links;
   }
 }
 

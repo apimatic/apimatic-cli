@@ -21,10 +21,11 @@ import {
 import { SiteAddress } from './portal/config/site-address.js';
 import { PLACEHOLDER_SITE, SiteConfig, SuggestedSite } from './portal/config/site-config.js';
 import { AcceptedContent, ContentFile, ContentTree, ReadPage } from './portal/content-tree.js';
-import { CustomHtml } from './portal/custom-html.js';
+import { CustomHtml, PortalLink } from './portal/custom-html.js';
 import { GeneratedPages, PluginSource } from './portal/generated-pages.js';
 import { OpenApiDocument } from './portal/openapi-document.js';
 import { parsePage } from './portal/page.js';
+import { PortalAddresses } from './portal/portal-addresses.js';
 import { PortalConfig } from './portal/portal-config.js';
 import { addLanguagesOrRemove, PortalLanguages } from './portal/portal-languages.js';
 import { NAVIGATION_FILE_NAME, TOKENS } from './portal/portal-navigation.js';
@@ -109,7 +110,10 @@ type ReadPart = { file: FilePath; setting: string } & ({ contents: string } | { 
 interface ShownPart {
   html: string;
   notices: HtmlNotice[];
+  links: FrameLink[];
 }
+
+type FrameLink = { file: FilePath } & PortalLink;
 
 /** The folders `APIMATIC-META.json` merges, in the order the platform merges them. */
 interface MergedFolders {
@@ -134,6 +138,22 @@ const GENERATED_ROOT_FILES = [
   NOT_FOUND_FILE_NAME,
   SHELL_FILE_NAME
 ];
+
+/** Where each file in `static/` is served, as it is copied to the root of the site; null when it cannot be walked. */
+async function staticAddresses(
+  fileService: FileService,
+  staticDirectory: DirectoryPath | null
+): Promise<string[] | null> {
+  if (staticDirectory === null) {
+    return [];
+  }
+  try {
+    const directory = await fileService.getDirectory(staticDirectory);
+    return directory.getAllFiles().map((file) => `/${file.relativeTo(staticDirectory)}`);
+  } catch {
+    return null;
+  }
+}
 
 export class PortalSourceContext {
   private readonly fileService = new FileService();
@@ -178,23 +198,43 @@ export class PortalSourceContext {
     }
     const { specs, suggestedSite, unmergedSpecs, leftOutSpecs } = discovered.value;
 
-    const settings = await this.settingsFrom(document.value, suggestedSite, build);
-    if (settings.isErr()) {
-      return err(settings.error);
+    const read = await this.settingsFrom(document.value, suggestedSite, build);
+    if (read.isErr()) {
+      return err(read.error);
     }
+    const { settings, links } = read.value;
 
     const staticDirectory = (await this.fileService.directoryExists(this.staticDirectory))
       ? this.staticDirectory
       : null;
     const contentDirectory = await this.existingContentDirectory();
 
-    const accepted = await this.content(contentDirectory, specs, settings.value.generatedPages);
-    if (accepted.isErr()) {
-      return err({ kind: 'invalidContent', problems: accepted.error });
+    const content = await this.content(contentDirectory, specs, settings.generatedPages);
+    if (content.isErr()) {
+      return err({ kind: 'invalidContent', problems: content.error });
     }
 
+    // Judged here, where the pages are known; not at all when `static/` cannot be walked to judge them by.
+    const files = links.length === 0 ? null : await staticAddresses(this.fileService, staticDirectory);
+    const addresses =
+      files === null
+        ? null
+        : PortalAddresses.of(content.value.addresses, settings.generatedPages.sections(), [
+            ...GENERATED_ROOT_FILES.map((name) => `/${name}`),
+            ...files
+          ]);
+    const site = settings.config.siteAddress();
+    const linkNotices =
+      addresses === null
+        ? []
+        : links.flatMap(({ file, ...link }): HtmlNotice[] => {
+            const notice = addresses.notice(link, site);
+            return notice === null ? [] : [{ ...notice, file }];
+          });
+
     return ok({
-      ...settings.value,
+      ...settings,
+      htmlNotices: [...settings.htmlNotices, ...linkNotices],
       suggestedSite,
       specs,
       specDirectory: this.specDirectory,
@@ -203,7 +243,7 @@ export class PortalSourceContext {
       contentDirectory,
       staticDirectory,
       shadowedFiles: staticDirectory === null ? [] : await this.shadowedFiles(staticDirectory),
-      contentNotices: accepted.value.notices
+      contentNotices: content.value.accepted.notices
     });
   }
 
@@ -220,19 +260,21 @@ export class PortalSourceContext {
     specs: PortalSpec[],
     generatedPages: GeneratedPages
   ): Promise<Result<AcceptedContent, ContentProblem[]>> {
-    return await this.content(await this.existingContentDirectory(), specs, generatedPages);
+    return (await this.content(await this.existingContentDirectory(), specs, generatedPages)).map(
+      ({ accepted }) => accepted
+    );
   }
 
   private async existingContentDirectory(): Promise<DirectoryPath | null> {
     return (await this.fileService.directoryExists(this.contentDirectory)) ? this.contentDirectory : null;
   }
 
-  /** The content tree, read and handed to the rules the build reads it by. */
+  /** The content tree, read and handed to the rules the build reads it by, and where its pages are served. */
   private async content(
     contentDirectory: DirectoryPath | null,
     specs: PortalSpec[],
     generatedPages: GeneratedPages
-  ): Promise<Result<AcceptedContent, ContentProblem[]>> {
+  ): Promise<Result<{ accepted: AcceptedContent; addresses: string[] }, ContentProblem[]>> {
     // Walked once, and every check reads the one tree: `getDirectory` stats every entry in it.
     // Not swallowed: a tree that cannot be walked would otherwise pass as one with no files,
     // and a `nav.json` in it would go unvalidated to a build that drops bad entries silently.
@@ -254,11 +296,14 @@ export class PortalSourceContext {
       missingImages: await this.missingImages(pages, content)
     };
     return content.check(read, specs, generatedPages).map((notices) => ({
-      notices,
-      // Each was read, or the check would have refused the page it could not.
-      files: [...read.pages, ...read.navigationFiles].flatMap(({ file, contents }) =>
-        contents === undefined ? [] : [{ file, contents }]
-      )
+      accepted: {
+        notices,
+        // Each was read, or the check would have refused the page it could not.
+        files: [...read.pages, ...read.navigationFiles].flatMap(({ file, contents }) =>
+          contents === undefined ? [] : [{ file, contents }]
+        )
+      },
+      addresses: content.addresses()
     }));
   }
 
@@ -316,14 +361,15 @@ export class PortalSourceContext {
     if (document.isErr()) {
       return err(document.error);
     }
-    return this.settingsFrom(document.value, suggested, build);
+    return (await this.settingsFrom(document.value, suggested, build)).map(({ settings }) => settings);
   }
 
+  /** The settings, and the parts' links into the portal, which only `resolve` judges, as only it reads the pages. */
   private async settingsFrom(
     document: ApimaticConfigDocument,
     suggested: SuggestedSite | null,
     build: PortalBuildOptions
-  ): Promise<Result<PortalSettings, PortalSourceProblem>> {
+  ): Promise<Result<{ settings: PortalSettings; links: FrameLink[] }, PortalSourceProblem>> {
     const settings = PortalSourceContext.parseSettings(document, suggested);
     if (settings.isErr()) {
       return err(settings.error);
@@ -359,10 +405,13 @@ export class PortalSourceContext {
     }
     const [header, footer] = parts.value;
     return ok({
-      config: build.analytics ? config : config.withoutAnalytics(),
-      generatedPages,
-      frame: { header: header?.html ?? null, footer: footer?.html ?? null },
-      htmlNotices: [...(header?.notices ?? []), ...(footer?.notices ?? [])]
+      settings: {
+        config: build.analytics ? config : config.withoutAnalytics(),
+        generatedPages,
+        frame: { header: header?.html ?? null, footer: footer?.html ?? null },
+        htmlNotices: [...(header?.notices ?? []), ...(footer?.notices ?? [])]
+      },
+      links: [...(header?.links ?? []), ...(footer?.links ?? [])]
     });
   }
 
@@ -382,7 +431,11 @@ export class PortalSourceContext {
       return err([{ kind: 'empty', file, setting }]);
     }
     return CustomHtml.parse(html, site)
-      .map((custom) => ({ html: custom.toString(), notices: custom.changes().map((change) => ({ ...change, file })) }))
+      .map((custom) => ({
+        html: custom.toString(),
+        notices: custom.changes().map((change) => ({ ...change, file })),
+        links: custom.portalLinks().map((link) => ({ ...link, file }))
+      }))
       .mapErr((problems) => problems.map((problem) => ({ ...problem, file, setting })));
   }
 

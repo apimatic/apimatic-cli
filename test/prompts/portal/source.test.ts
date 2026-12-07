@@ -736,6 +736,36 @@ describe('reportHtmlNotices', () => {
     ]);
   });
 
+  it('says which link into the portal reaches no page, and how to link to a page on the website instead', () => {
+    reportHtmlNotices([{ kind: 'unmatchedLink', line: 9, address: '/pricing', file: header }], source);
+
+    expect(printed()).to.deep.equal([
+      "'components/header.html', line 9: '/pricing' points into the portal, and no page is there. For a page on " +
+        "your website, write its full 'https://' address."
+    ]);
+  });
+
+  it('says which link holds the path the build adds, and how to write it', () => {
+    reportHtmlNotices(
+      [
+        {
+          kind: 'pathInLink',
+          line: 4,
+          address: '/docs/guides/intro',
+          path: '/docs',
+          fix: '/guides/intro',
+          file: header
+        }
+      ],
+      source
+    );
+
+    expect(printed()).to.deep.equal([
+      "'components/header.html', line 4: '/docs/guides/intro' already starts with the portal's path, '/docs', " +
+        "which the build adds to every link into the portal. Write '/guides/intro'."
+    ]);
+  });
+
   // Both settings name it, so the source lists its notices for each.
   it('says each thing once for a file shown as the header and the footer', () => {
     reportHtmlNotices(

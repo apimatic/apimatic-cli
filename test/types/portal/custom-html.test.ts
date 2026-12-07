@@ -371,6 +371,27 @@ describe('CustomHtml', () => {
       expect(under('https://example.com/docs', html)).to.equal(html);
     });
 
+    // For the source to judge once it knows the pages, as written: the path is not part of a page's address.
+    it('lists the links and forms into the portal, each with its line, as written', () => {
+      const parsed = CustomHtml.parse(
+        [
+          '<a href="/guides/intro">Intro</a> <a href="https://example.com">Site</a> <a href="#top">Top</a>',
+          '<form action="/search"><button formaction=" /send ">Send</button></form>',
+          '<template><a href="/later">Later</a></template><svg><a xlink:href="/icons"><text>x</text></a></svg>',
+          '<link rel="stylesheet" href="/site.css"><img src="/logo.svg" alt="Acme">'
+        ].join('\n'),
+        SiteAddress.parse('https://example.com/docs', 'portal.site.url')._unsafeUnwrap()
+      )._unsafeUnwrap();
+
+      expect(parsed.portalLinks()).to.deep.equal([
+        { line: 1, address: '/guides/intro' },
+        { line: 2, address: '/search' },
+        { line: 2, address: '/send' },
+        { line: 3, address: '/later' },
+        { line: 3, address: '/icons' }
+      ]);
+    });
+
     it('leaves a link into a portal at the root of its host as written', () => {
       const html = '<a href="/guides/intro">Intro</a><form action="/search"></form>';
 
