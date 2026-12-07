@@ -4,6 +4,12 @@ import { dirname, join } from 'path';
 import fs from 'fs-extra';
 import { DirectoryPath } from '../types/file/directoryPath.js';
 
+/** `APIMATIC_ENGINE_URL` without the spaces or the pair of quotes that cmd.exe's `set` and Docker env files keep around a value. */
+function selfHostedEngineSetting(): string {
+  const setting = process.env.APIMATIC_ENGINE_URL?.trim() ?? '';
+  return setting.replace(/^(["'])(.*)\1$/, '$2');
+}
+
 class EnvInfo {
   private static cachedCliVersion: string | null = null;
   private static cachedUserAgent: string | null = null;
@@ -44,9 +50,21 @@ class EnvInfo {
     return new DirectoryPath(join(dirname(fileURLToPath(import.meta.url)), '..', '..'));
   }
 
-  /** The customer's own engine. While it is set, no command calls an APIMatic host. */
+  /** A blank `APIMATIC_ENGINE_URL` counts as unset, which is how a pipeline passes a variable it has no value for. */
+  public isSelfHosted(): boolean {
+    return selfHostedEngineSetting() !== '';
+  }
+
+  /** Undefined unless the setting is an http or https URL; one holding a username or password is refused, not called without them. */
   public selfHostedEngineUrl(): string | undefined {
-    return process.env.APIMATIC_ENGINE_URL?.replace(/\/+$/, '') || undefined;
+    const setting = selfHostedEngineSetting();
+    if (!URL.canParse(setting)) {
+      return undefined;
+    }
+    const url = new URL(setting);
+    const callable = ['http:', 'https:'].includes(url.protocol) && url.username === '' && url.password === '';
+    // The parsed form with single slashes: the two HTTP clients each read a scheme's case and a doubled slash their own way.
+    return callable ? url.origin + url.pathname.replace(/\/{2,}/g, '/') : undefined;
   }
 
   public getBaseUrl(): string | undefined {

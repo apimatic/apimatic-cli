@@ -10,9 +10,9 @@ export class LoginPrompts {
     log.success(`Successfully logged in as ${email}`);
   }
 
-  public browserLoginNeedsApimaticCloud() {
+  public browserLoginNotAvailableWhenSelfHosted() {
     log.error(
-      'Browser login is not available with a self-hosted engine. ' +
+      'Browser login is not available while APIMATIC_ENGINE_URL points the CLI at a self-hosted engine. ' +
         `Run ${f.cmdAlt('apimatic', 'auth', 'login')} ${f.flag('auth-key', '{api-key}')} to log in with an auth key.`
     );
   }

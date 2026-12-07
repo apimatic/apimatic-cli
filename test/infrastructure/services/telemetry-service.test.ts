@@ -8,6 +8,7 @@ import { ApiService } from '../../../src/infrastructure/services/api-service.js'
 import { TelemetryService } from '../../../src/infrastructure/services/telemetry-service.js';
 import { DomainEvent } from '../../../src/types/events/domain-event.js';
 import { DirectoryPath } from '../../../src/types/file/directoryPath.js';
+import { withoutEnvironment } from '../../helpers/environment.js';
 
 class SampleEvent extends DomainEvent {
   protected readonly eventName = 'SampleEvent';
@@ -18,24 +19,20 @@ class SampleEvent extends DomainEvent {
 }
 
 describe('TelemetryService', () => {
-  const optOut = process.env.APIMATIC_CLI_TELEMETRY_OPTOUT;
+  const engineUrl = withoutEnvironment('APIMATIC_ENGINE_URL');
+  withoutEnvironment('APIMATIC_CLI_TELEMETRY_OPTOUT');
   let configDirectory: string;
   let sendTelemetry: sinon.SinonStub;
 
   const track = () => new TelemetryService(new DirectoryPath(configDirectory)).trackEvent(new SampleEvent(), 'bash');
 
   beforeEach(() => {
-    delete process.env.APIMATIC_CLI_TELEMETRY_OPTOUT;
     configDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'telemetry-'));
     fs.writeFileSync(path.join(configDirectory, 'config.json'), JSON.stringify({ authKey: 'auth-key' }));
     sendTelemetry = sinon.stub(ApiService.prototype, 'sendTelemetry').resolves(ok('telemetry sent'));
   });
 
   afterEach(() => {
-    delete process.env.APIMATIC_ENGINE_URL;
-    if (optOut !== undefined) {
-      process.env.APIMATIC_CLI_TELEMETRY_OPTOUT = optOut;
-    }
     sinon.restore();
     fs.rmSync(configDirectory, { recursive: true, force: true });
   });
@@ -46,9 +43,9 @@ describe('TelemetryService', () => {
     expect(sendTelemetry.calledOnce).to.be.true;
   });
 
-  // The event would go to the customer's engine, which has no use for it.
+  // The event would go to the self-hosted engine, which has no use for it.
   it('sends nothing with a self-hosted engine', async () => {
-    process.env.APIMATIC_ENGINE_URL = 'http://engine.internal:8080';
+    engineUrl.set('http://engine.internal:8080');
 
     await track();
 

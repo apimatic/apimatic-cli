@@ -21,8 +21,8 @@ export class LoginAction {
   constructor(private readonly configDir: DirectoryPath, private readonly commandMetadata: CommandMetadata) {}
 
   public async execute(apiKey: string | undefined = undefined): Promise<ActionResult> {
-    if (!apiKey && envInfo.selfHostedEngineUrl()) {
-      this.prompts.browserLoginNeedsApimaticCloud();
+    if (!apiKey && envInfo.isSelfHosted()) {
+      this.prompts.browserLoginNotAvailableWhenSelfHosted();
       return ActionResult.failed();
     }
 
