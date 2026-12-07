@@ -6,7 +6,7 @@ import { terminal } from '../../infrastructure/terminal.js';
 import {
   AVAILABLE_LANGUAGES,
   Language,
-  languageLabel,
+  languagesInProse,
   Stability,
   UPCOMING_LANGUAGES
 } from '../../types/sdk/generate.js';
@@ -15,15 +15,12 @@ import { TestsChoice } from '../../types/sdk/tests-choice.js';
 import { CommandMetadata } from '../../types/common/command-metadata.js';
 import { ProjectContext } from '../../types/project-context.js';
 import { format, intro, outro } from '../../prompts/format.js';
-import { listedInProse } from '../../utils/string-utils.js';
-
-const inProse = (languages: readonly Language[]) => listedInProse(languages.map(languageLabel));
 
 export default class SdkGenerate extends Command {
   static readonly summary = 'Generate an SDK for your API';
 
   static readonly description = `Generate a Software Development Kit (SDK) from an API specification.
-${inProse(AVAILABLE_LANGUAGES)} are available; ${inProse(UPCOMING_LANGUAGES)} are coming soon.
+${languagesInProse(AVAILABLE_LANGUAGES)} are available; ${languagesInProse(UPCOMING_LANGUAGES)} are coming soon.
 To keep your changes to the generated SDK when you regenerate it, install Git 2.38 or later and make the SDK directory its own Git repository (--git-init does this for you).`;
 
   static readonly cmdTxt = format.cmd('apimatic', 'sdk', 'generate');

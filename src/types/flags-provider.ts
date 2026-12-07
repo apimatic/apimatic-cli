@@ -1,6 +1,6 @@
 import { Flags } from '@oclif/core';
-import { LANGUAGES_WITH_TESTS, languageLabel } from './sdk/generate.js';
-import { listedInProse } from '../utils/string-utils.js';
+import { LANGUAGES_WITH_TESTS, languagesInProse } from './sdk/generate.js';
+import { EARLIER_TESTS_REMOVED } from './sdk/tests-choice.js';
 
 export class FlagsProvider {
   private static readonly inputFlagName: string = 'input' as const;
@@ -71,9 +71,9 @@ export class FlagsProvider {
   public static readonly includeTests = {
     'include-tests': Flags.boolean({
       default: false,
-      description: `Also generate the SDK's tests project. Available for ${listedInProse(
-        LANGUAGES_WITH_TESTS.map(languageLabel)
-      )} only. Without it, tests generated earlier are removed.`
+      description: `Also generate the SDK's tests project. Available for ${languagesInProse(
+        LANGUAGES_WITH_TESTS
+      )} only. ${EARLIER_TESTS_REMOVED}`
     })
   };
 }

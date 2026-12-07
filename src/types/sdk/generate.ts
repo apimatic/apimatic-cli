@@ -1,4 +1,5 @@
 import { NonEmptyArray } from '../utils.js';
+import { listedInProse } from '../../utils/string-utils.js';
 export enum Language {
   CSHARP = 'csharp',
   JAVA = 'java',
@@ -137,6 +138,11 @@ export function defaultStability(language: Language): Stability {
  */
 export function languageLabel(language: string): string {
   return LANGUAGE_NAMES[language as Language] ?? language;
+}
+
+/** Languages as a sentence names them: `C#`, `C# and Java`, `C#, Java and Python`. */
+export function languagesInProse(languages: readonly Language[]): string {
+  return listedInProse(languages.map(languageLabel));
 }
 
 /** A language as a checklist offers it: one with no stable generator says so, which its name alone does not. */

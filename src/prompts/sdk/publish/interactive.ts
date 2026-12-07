@@ -12,6 +12,7 @@ import {
 import { PublishingProfile } from '../../../types/publish/publishing-profile.js';
 import { AVAILABLE_LANGUAGES, Language, languageLabel, Stability } from '../../../types/sdk/generate.js';
 import { SemVersion } from '../../../types/publish/version.js';
+import { EARLIER_TESTS_REMOVED } from '../../../types/sdk/tests-choice.js';
 import { SDK_PUBLISHING_OVERVIEW_URL } from '../../publishing/links.js';
 
 export class SdkPublishInteractivePrompts {
@@ -182,7 +183,7 @@ export class SdkPublishInteractivePrompts {
 
   public async includeTests(): Promise<boolean | undefined> {
     const includeTests = await confirm({
-      message: "Also generate the SDK's tests project? Without it, tests generated earlier are removed.",
+      message: `Also generate the SDK's tests project? ${EARLIER_TESTS_REMOVED}`,
       initialValue: false
     });
 
