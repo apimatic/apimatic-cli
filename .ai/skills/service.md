@@ -75,7 +75,7 @@ Services live at `src/infrastructure/services/` and are the only layer that make
 
 | Pattern | File |
 |---|---|
-| SDK controller + async polling | `src/infrastructure/services/sdk-generation-service.ts` |
+| Generation started and polled over axios, downloaded through an SDK controller | `src/infrastructure/services/sdk-generation-service.ts` |
 | Per-endpoint generation status fetch | `src/infrastructure/services/sdk-generation-service.ts`, `src/infrastructure/services/plugin-service.ts` |
 | Shared generation poll loop | `src/infrastructure/generation-status-poller.ts` |
 | SDK controller + FormData | `src/infrastructure/services/validation-service.ts` |
@@ -108,7 +108,7 @@ Use when creating a new infrastructure service. Choose the variant that matches 
 
 **Use when:** the service wraps an `@apimatic/sdk` controller (e.g., generation, transformation, validation).
 
-**Based on:** `src/infrastructure/services/sdk-generation-service.ts`, `src/infrastructure/services/validation-service.ts`
+**Based on:** `src/infrastructure/services/validation-service.ts`
 
 ```typescript
 import {
