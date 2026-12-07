@@ -26,7 +26,7 @@ function runModeScript(content: string, htmlClass: string) {
 }
 
 describe('shadowContent', () => {
-  const content = shadowContent('portal-header', HTML);
+  const content = shadowContent('portalHeader', HTML);
 
   it('starts with our styles: the reset, the portal font and text colour, and the controls drawn in the mode', () => {
     expect(content.startsWith('<style>:host { all: initial; display: block; ')).to.be.true;
@@ -48,14 +48,14 @@ describe('shadowContent', () => {
     const ran = runModeScript(content, 'dark');
 
     expect(ran.wrapper).to.deep.equal({ className: 'dark', dataset: { theme: 'dark' } });
-    expect(ran.asked).to.deep.equal(['portal-header']);
+    expect(ran.asked).to.deep.equal(['portalHeader']);
     expect(ran.removed).to.be.true;
   });
 
   it('has the script leave the light mode in place, and read the footer by its own id', () => {
-    const ran = runModeScript(shadowContent('portal-footer', HTML), 'light other');
+    const ran = runModeScript(shadowContent('portalFooter', HTML), 'light other');
 
     expect(ran.wrapper).to.deep.equal({ className: 'light', dataset: { theme: 'light' } });
-    expect(ran.asked).to.deep.equal(['portal-footer']);
+    expect(ran.asked).to.deep.equal(['portalFooter']);
   });
 });

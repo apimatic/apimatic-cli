@@ -142,6 +142,11 @@ function htmlFindingSentence(finding: HtmlFinding, sourceDirectory: DirectoryPat
         `${file}, line ${finding.line}: the ${f.var(finding.attribute)} attribute is not allowed. Attach the ` +
         `behaviour from a script in ${f.var(SCRIPTS_SETTING)}.`
       );
+    case 'srcdoc':
+      return (
+        `${file}, line ${finding.line}: ${f.var('srcdoc')} is not allowed, as the page it holds can run scripts. ` +
+        `Give the ${f.var('<iframe>')} a ${f.var('src')} address instead.`
+      );
     case 'javascriptAddress':
       return (
         `${file}, line ${finding.line}: ${f.var(finding.attribute)} holds a ${f.var('javascript:')} address, which ` +

@@ -82,9 +82,9 @@ function RootComponent() {
               Skip to content
             </a>
           ) : null}
-          {framed && frame.header !== null ? <ShadowHtml id="portal-header" html={frame.header} /> : null}
+          {framed && frame.header !== null ? <ShadowHtml id="portalHeader" html={frame.header} /> : null}
           <Outlet />
-          {framed && frame.footer !== null ? <ShadowHtml id="portal-footer" html={frame.footer} /> : null}
+          {framed && frame.footer !== null ? <ShadowHtml id="portalFooter" html={frame.footer} /> : null}
         </RootProvider>
         <Scripts />
       </body>

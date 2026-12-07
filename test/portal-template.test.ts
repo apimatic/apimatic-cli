@@ -156,7 +156,7 @@ describe('portal template packaging', () => {
     const route = fs.readFileSync(path.join(templateRoot, 'src/routes/__root.tsx'), 'utf8');
 
     // The margin pushes the footer down only inside a column as tall as the screen, which the body is.
-    expect(stylesheet).to.match(/#portal-footer \{\s*margin-top: auto;\s*\}/);
+    expect(stylesheet).to.match(/#portalFooter \{\s*margin-top: auto;\s*\}/);
     expect(route).to.match(/<body className="flex flex-col min-h-screen">/);
   });
 

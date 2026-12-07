@@ -24,6 +24,8 @@ export type HtmlProblem =
   | { kind: 'script'; line: number }
   // `attribute` in lower case, as the browser reads it.
   | { kind: 'eventAttribute'; line: number; attribute: string }
+  // The page it holds runs its scripts.
+  | { kind: 'srcdoc'; line: number }
   | { kind: 'javascriptAddress'; line: number; attribute: string }
   | { kind: 'pageTag'; line: number; tag: PageTag }
   // No end tag closes one, so everything after it on the page, the page's scripts included, would be text.
@@ -183,6 +185,8 @@ function problemsIn({ name, line, attributes }: WrittenTag): HtmlProblem[] {
   for (const attribute of attributes) {
     if (attribute.name.startsWith('on')) {
       problems.push({ kind: 'eventAttribute', line: attribute.line, attribute: attribute.name });
+    } else if (attribute.name === 'srcdoc') {
+      problems.push({ kind: 'srcdoc', line: attribute.line });
     } else if (ADDRESS_ATTRIBUTES.includes(attribute.name) && isJavascriptAddress(attribute.value)) {
       problems.push({ kind: 'javascriptAddress', line: attribute.line, attribute: attribute.name });
     } else if (

@@ -195,6 +195,12 @@ describe('CustomHtml', () => {
       ]);
     });
 
+    it('refuses an <iframe> srcdoc, whose page runs its scripts', () => {
+      expect(refused('<p>Status</p>\n<iframe\n  srcdoc="<script>track()</script>"></iframe>')).to.deep.equal([
+        { kind: 'srcdoc', line: 3 }
+      ]);
+    });
+
     it('refuses a javascript: address, as a browser reads one', () => {
       expect(
         refused(

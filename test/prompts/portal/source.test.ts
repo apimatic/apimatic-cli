@@ -91,6 +91,7 @@ describe('reportSourceProblem', () => {
           { kind: 'pageTag', line: 1, tag: 'html', file: header, setting },
           { kind: 'eventAttribute', line: 7, attribute: 'onclick', file: header, setting },
           { kind: 'javascriptAddress', line: 9, attribute: 'href', file: header, setting },
+          { kind: 'srcdoc', line: 10, file: header, setting },
           { kind: 'script', line: 12, file: header, setting },
           { kind: 'plaintext', line: 14, file: header, setting }
         ]
@@ -98,7 +99,7 @@ describe('reportSourceProblem', () => {
       source
     );
 
-    expect(error.callCount).to.equal(5);
+    expect(error.callCount).to.equal(6);
     expect(printed().split('\n')).to.deep.equal([
       "'components/header.html', line 1: '<html>' is not allowed, as the file is a piece of a page, not a whole " +
         'page. Remove the tag.',
@@ -106,6 +107,8 @@ describe('reportSourceProblem', () => {
         "script in 'portal.scripts'.",
       "'components/header.html', line 9: 'href' holds a 'javascript:' address, which is not allowed. Attach the " +
         "behaviour from a script in 'portal.scripts'.",
+      "'components/header.html', line 10: 'srcdoc' is not allowed, as the page it holds can run scripts. Give the " +
+        "'<iframe>' a 'src' address instead.",
       "'components/header.html', line 12: '<script>' is not allowed in a header or footer file. List the script in " +
         "'portal.scripts' instead.",
       "'components/header.html', line 14: '<plaintext>' is not allowed, as everything after it on the page would " +

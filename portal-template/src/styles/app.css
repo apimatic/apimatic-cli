@@ -45,8 +45,8 @@ html > body[data-scroll-locked] {
 }
 
 /* A part wider than the screen is cut at its edge, not made to scroll every page sideways; a menu that opens down still shows. */
-#portal-header,
-#portal-footer {
+#portalHeader,
+#portalFooter {
   overflow-x: clip;
   /* A layer of its own, whatever its menus' z-index: over the bars and sidebar (10 to 25), under the dialogs (40 up). */
   position: relative;
@@ -64,7 +64,7 @@ html > body[data-scroll-locked] {
 }
 
 /* The 404 page has nothing between the header and the footer until its scripts have run. */
-#portal-footer {
+#portalFooter {
   margin-top: auto;
 }
 
