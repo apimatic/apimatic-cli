@@ -160,6 +160,22 @@ describe('portal template packaging', () => {
     expect(route).to.match(/<body className="flex flex-col min-h-screen">/);
   });
 
+  // The stylesheet restacks Fumadocs' bars and the skip link jumps to its page by these ids, which an upgrade may rename.
+  it('styles Fumadocs by ids its layouts still carry', () => {
+    const layouts = path.join(repositoryRoot, 'node_modules', 'fumadocs-ui', 'dist', 'layouts');
+    const stylesheet = fs.readFileSync(path.join(templateRoot, 'src/styles/app.css'), 'utf8');
+    const carried: [file: string, id: string][] = [
+      ['notebook/slots/header.js', 'nd-subnav'],
+      ['home/slots/header.js', 'nd-nav'],
+      ['notebook/page/slots/container.js', 'nd-page']
+    ];
+
+    for (const [file, id] of carried) {
+      expect(fs.readFileSync(path.join(layouts, file), 'utf8'), file).to.contain(`id: "${id}"`);
+      expect(stylesheet, id).to.contain(`#${id} {`);
+    }
+  });
+
   // Tailwind reads only the folders `app.css` names, so each must be one the CLI writes pages into.
   it('has Tailwind scan the directories the CLI writes pages into', () => {
     const stylesheet = fs.readFileSync(path.join(templateRoot, 'src/styles/app.css'), 'utf8');

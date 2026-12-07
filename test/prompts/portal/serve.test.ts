@@ -86,32 +86,42 @@ describe('PortalServePrompts', () => {
     const cases: [string, (prompts: PortalServePrompts) => void, RegExp][] = [
       [
         'apimatic.json, at the start',
-        (prompts) => prompts.notWatched('config', 'EMFILE', source),
+        (prompts) => prompts.notWatched({ kind: 'config' }, 'EMFILE', source),
         /^'apimatic\.json' cannot be watched \(EMFILE\), so edits to it need the preview restarted\.$/
       ],
       [
         'apimatic.json, while serving',
-        (prompts) => prompts.watchFailed('config', 'EPERM', source),
+        (prompts) => prompts.watchFailed({ kind: 'config' }, 'EPERM', source),
         /^'apimatic\.json' is no longer watched \(EPERM\), so edits to it need the preview restarted\.$/
       ],
       [
+        'a header or footer file, at the start',
+        (prompts) =>
+          prompts.notWatched(
+            { kind: 'htmlFile', file: FilePath.resolve(source, 'components/nav.html') },
+            'ENOENT',
+            source
+          ),
+        /^'components\/nav\.html' cannot be watched \(ENOENT\), so edits to it need the preview restarted\.$/
+      ],
+      [
         'the content, at the start',
-        (prompts) => prompts.notWatched('content', 'EMFILE', source),
+        (prompts) => prompts.notWatched({ kind: 'content' }, 'EMFILE', source),
         /^'.*content' cannot be watched \(EMFILE\), so a mistake in a page or a 'nav\.json' is only reported when the preview is restarted\.$/
       ],
       [
         'the content, while serving',
-        (prompts) => prompts.watchFailed('content', 'EPERM', source),
+        (prompts) => prompts.watchFailed({ kind: 'content' }, 'EPERM', source),
         /^'.*content' is no longer watched \(EPERM\), so a mistake in a page or a 'nav\.json' is only reported when the preview is restarted\.$/
       ],
       [
         'the specifications, at the start',
-        (prompts) => prompts.notWatched('spec', 'EMFILE', source),
+        (prompts) => prompts.notWatched({ kind: 'spec' }, 'EMFILE', source),
         /^'.*spec' cannot be watched \(EMFILE\), so a mistake in a specification is only reported when the preview is restarted\.$/
       ],
       [
         'the specifications, while serving',
-        (prompts) => prompts.watchFailed('spec', 'EPERM', source),
+        (prompts) => prompts.watchFailed({ kind: 'spec' }, 'EPERM', source),
         /^'.*spec' is no longer watched \(EPERM\), so a mistake in a specification is only reported when the preview is restarted\.$/
       ]
     ];
@@ -127,13 +137,13 @@ describe('PortalServePrompts', () => {
     const source = new DirectoryPath('src');
 
     it('names apimatic.json, and why', () => {
-      expect(lastLine('warn', (prompts) => prompts.notApplied('config', 'EACCES', source))).to.equal(
+      expect(lastLine('warn', (prompts) => prompts.notApplied({ kind: 'config' }, 'EACCES', source))).to.equal(
         "The changes to 'apimatic.json' could not be applied to the preview: EACCES"
       );
     });
 
     it('names the content directory, and why', () => {
-      expect(lastLine('warn', (prompts) => prompts.notApplied('content', 'EBUSY', source))).to.match(
+      expect(lastLine('warn', (prompts) => prompts.notApplied({ kind: 'content' }, 'EBUSY', source))).to.match(
         /^The changes to '.*content' could not be applied to the preview: EBUSY$/
       );
     });
@@ -242,10 +252,11 @@ describe('PortalServePrompts', () => {
 
     it('says the changes to apimatic.json were applied only when the preview says to', () => {
       expect(
-        succeeded((prompts, source) => prompts.configShown({ applied: true, notices: [] }, 'config', source))
+        succeeded((prompts, source) => prompts.configShown({ applied: true, notices: [] }, { kind: 'config' }, source))
       ).to.deep.equal(["Applied the changes to 'apimatic.json'."]);
-      expect(succeeded((prompts, source) => prompts.configShown({ applied: false, notices: [] }, 'config', source))).to
-        .be.empty;
+      expect(
+        succeeded((prompts, source) => prompts.configShown({ applied: false, notices: [] }, { kind: 'config' }, source))
+      ).to.be.empty;
     });
 
     it('names the header or footer file that was saved, and gives the warnings its save brings', () => {
@@ -256,7 +267,7 @@ describe('PortalServePrompts', () => {
         const said = succeeded((prompts) =>
           prompts.configShown(
             { applied: true, notices: [{ kind: 'linkDropped', line: 2, file: header }] },
-            header,
+            { kind: 'htmlFile', file: header },
             source
           )
         );

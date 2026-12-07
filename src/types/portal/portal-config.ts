@@ -5,7 +5,6 @@ import { AiConfig } from './config/ai-config.js';
 import { AnalyticsConfig, PortalAnalytics } from './config/analytics-config.js';
 import { BrandConfig, ColorMode } from './config/brand-config.js';
 import { allOf, httpsAddress, optional, unknownKeys } from './config/fields.js';
-import { HtmlFile } from './config/html-file.js';
 import { Link } from './config/link.js';
 import { NavigationConfig } from './config/navigation-config.js';
 import { PortalScript, Script } from './config/script.js';
@@ -135,11 +134,6 @@ export class PortalConfig {
 
   public staticFiles(): StaticAsset[] {
     return [...this.brand.files(), ...this.scripts.flatMap((script) => script.staticFiles())];
-  }
-
-  /** Every file the block names, each of which a build needs on disk. */
-  public namedFiles(): (StaticAsset | HtmlFile)[] {
-    return [...this.staticFiles(), ...this.brand.htmlFiles()];
   }
 
   /** `portal generate` and `portal serve` warn when this is true: the customer has a GA4 stream setting to turn off. */

@@ -1,7 +1,7 @@
 import { expect } from 'chai';
 import { SiteAddress } from '../../../src/types/portal/config/site-address';
 import { PLUGIN_SECTION, SDK_SECTION } from '../../../src/types/portal/generated-pages';
-import { LinkNotice, PortalAddresses } from '../../../src/types/portal/portal-addresses';
+import { LinkNotice, PortalAddresses, requestedPath } from '../../../src/types/portal/portal-addresses';
 
 describe('PortalAddresses', () => {
   // As the content source gives them, each segment escaped.
@@ -70,6 +70,34 @@ describe('PortalAddresses', () => {
 
   it('says nothing of a link it cannot read', () => {
     expect(notice('/guides/%E0%A4%A')).to.be.null;
+  });
+
+  // A host serves a page's `index.html` by that name as well as at the page's address.
+  it('finds a page by the file the build writes it as', () => {
+    for (const address of [
+      '/index.html',
+      '/guides/intro/index.html',
+      '/sdks/index.html',
+      '/oauth/callback/index.html'
+    ]) {
+      expect(notice(address), address).to.be.null;
+    }
+    expect(notice('/pricing/index.html')).to.deep.include({ kind: 'unmatchedLink' });
+  });
+
+  describe('the path a browser asks for', () => {
+    it('is the address unescaped, without its query, its fragment or a trailing slash', () => {
+      expect(requestedPath('/images/my%20logo.png?v=2#top')._unsafeUnwrap()).to.equal('/images/my logo.png');
+      expect(requestedPath('/guides/intro/')._unsafeUnwrap()).to.equal('/guides/intro');
+      expect(requestedPath('/')._unsafeUnwrap()).to.equal('/');
+    });
+
+    // A separator to one host and a character to another: unescaped, `/..%2fapimatic.json` would leave `static/`.
+    it('is none for an address with an escaped slash, which is then not judged', () => {
+      expect(requestedPath('/..%2fapimatic.json').isErr()).to.be.true;
+      expect(requestedPath('/images%5Clogo.png').isErr()).to.be.true;
+      expect(notice('/guides%2Fintro')).to.be.null;
+    });
   });
 
   it('speaks of the other sections when the portal has them', () => {

@@ -48,5 +48,19 @@ export class PreviewConfig {
   }
 }
 
-const isSameNotice = (left: HtmlNotice, right: HtmlNotice): boolean =>
-  left.file.isEqual(right.file) && JSON.stringify({ ...left, file: null }) === JSON.stringify({ ...right, file: null });
+/** The same notice on the same line of the same file: of the same selector, or of the same link. */
+function isSameNotice(left: HtmlNotice, right: HtmlNotice): boolean {
+  if (!left.file.isEqual(right.file) || left.line !== right.line) {
+    return false;
+  }
+  switch (left.kind) {
+    case 'linkDropped':
+    case 'importDropped':
+      return right.kind === left.kind;
+    case 'pageSelectorReplaced':
+      return right.kind === left.kind && right.selector === left.selector;
+    case 'unmatchedLink':
+    case 'pathInLink':
+      return right.kind === left.kind && right.address === left.address;
+  }
+}

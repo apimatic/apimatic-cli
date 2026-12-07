@@ -202,6 +202,41 @@ const stylesheetOf = (output: DirectoryPath) => {
     .join('\n');
 };
 
+/** Every page a built portal serves: the files the build writes for it, and the address of an `index.html`'s folder. */
+function pageAddresses(output: DirectoryPath): string[] {
+  return fs
+    .readdirSync(output.toString(), { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile() && /\.(html|md)$/.test(entry.name))
+    .flatMap((entry) => {
+      const relative = path.relative(output.toString(), path.join(entry.parentPath, entry.name));
+      const file = `/${relative.split(path.sep).join('/')}`;
+      return file.endsWith('/index.html') ? [file, file.slice(0, -'index.html'.length)] : [file];
+    });
+}
+
+/**
+ * Those of `addresses` the CLI would warn reach nothing, judged as a header's links into `source`
+ * are. Its rules restate what the template serves, so a route the template gains has to reach them.
+ */
+async function unmatchedLinks(source: DirectoryPath, addresses: string[]): Promise<string[]> {
+  const copy = new DirectoryPath(canonical(fs.mkdtempSync(path.join(os.tmpdir(), 'portal-links-'))));
+  try {
+    fs.cpSync(source.toString(), copy.toString(), { recursive: true });
+    const configFile = path.join(copy.toString(), 'apimatic.json');
+    const config = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+    config.portal.brand = { ...config.portal.brand, header: 'links.html' };
+    fs.writeFileSync(configFile, JSON.stringify(config));
+    fs.writeFileSync(
+      path.join(copy.toString(), 'links.html'),
+      addresses.map((address) => `<a href="${encodeURI(address)}">x</a>`).join('\n')
+    );
+    const resolved = (await new PortalSourceContext(copy).resolve({ analytics: true }))._unsafeUnwrap();
+    return resolved.htmlNotices.flatMap((notice) => (notice.kind === 'unmatchedLink' ? [notice.address] : []));
+  } finally {
+    fs.rmSync(copy.toString(), { recursive: true, force: true });
+  }
+}
+
 (enabled ? describe : describe.skip)('portal build (end to end)', function () {
   this.timeout(10 * 60 * 1000);
 
@@ -235,6 +270,10 @@ const stylesheetOf = (output: DirectoryPath) => {
   it('writes a home page carrying the content page', () => {
     expect(exists('index.html')).to.be.true;
     expect(read('index.html')).to.contain('Hello from the fixture.');
+  });
+
+  it('writes no page the CLI would warn a header link to as reaching nothing', async () => {
+    expect(await unmatchedLinks(portal.source(), pageAddresses(portal.output()))).to.be.empty;
   });
 
   // Addresses come from page slugs rather than tree position, so lifting the single
@@ -1011,16 +1050,22 @@ const stylesheetOf = (output: DirectoryPath) => {
 
   let built: BuiltPortal | undefined;
   let output: DirectoryPath;
+  let source: DirectoryPath;
 
   before(async () => {
     built = await buildFixture('subpath', { plugin: true });
-    ({ output } = built);
+    ({ output, source } = built);
   });
 
   after(() => removeBuilt(built));
 
   const read = (relative: string) => fs.readFileSync(path.join(output.toString(), relative), 'utf8');
   const exists = (relative: string) => fs.existsSync(path.join(output.toString(), relative));
+
+  // Its links are written without the path, as a header's are.
+  it('writes no page the CLI would warn a header link to as reaching nothing', async () => {
+    expect(await unmatchedLinks(source, pageAddresses(output))).to.be.empty;
+  });
 
   // The host serves the output's root at the path, so the path itself is no folder in it.
   it('writes each page once, laid out as it would be at the root', () => {

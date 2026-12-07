@@ -44,11 +44,11 @@ html > body[data-scroll-locked] {
   --removed-body-scroll-bar-size: 0px !important;
 }
 
-/* A part wider than the screen is cut at its edge, not made to scroll every page sideways; a menu that opens down still shows. */
+/* A part wider than the screen is cut at its edge rather than scrolling the page; a menu opening down still shows. */
 #portalHeader,
 #portalFooter {
   overflow-x: clip;
-  /* A layer of its own, whatever its menus' z-index: over the bars and sidebar (10 to 25), under the dialogs (40 up). */
+  /* A layer of its own, whatever its menus' z-index: over the bars and sidebar (10 to 25), under dialogs (40 up). */
   position: relative;
   z-index: 30;
 }

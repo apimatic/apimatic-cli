@@ -87,6 +87,8 @@ export interface CheckedFile {
 export interface AcceptedContent {
   notices: ContentNotices;
   files: CheckedFile[];
+  /** Where each page is served, as the content source computes it. */
+  addresses: string[];
 }
 
 /** A page in the content tree, with its path from the content directory split into segments. */

@@ -129,10 +129,13 @@ export class BrandConfig {
     return this.footer;
   }
 
-  /** The header and footer files, with one that both settings name listed once, as `files()` lists an image. */
-  public htmlFiles(): HtmlFile[] {
-    const named = [this.header, this.footer].filter((file) => file !== null);
-    return named.length === 2 && named[0].isEqual(named[1]) ? [named[0]] : named;
+  /** The header and footer files, each with the settings that name it; a file both name is listed once. */
+  public htmlFiles(): { file: HtmlFile; settings: string[] }[] {
+    const { header, footer } = this;
+    if (header !== null && footer !== null && header.isEqual(footer)) {
+      return [{ file: header, settings: [header.settingPath(), footer.settingPath()] }];
+    }
+    return [header, footer].flatMap((file) => (file === null ? [] : [{ file, settings: [file.settingPath()] }]));
   }
 
   public files(): StaticAsset[] {

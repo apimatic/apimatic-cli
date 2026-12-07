@@ -120,8 +120,17 @@ function unreadableBecause(reason: UnreadableSpecReason): string {
   }
 }
 
+const attachFromScript = (): string => `Attach the behaviour from a script in ${f.var(SCRIPTS_SETTING)}.`;
+
+const leftOut = (at: string, tag: string, instead: string): string =>
+  `${at} ${f.var(tag)} was left out, so what it loads is missing. ${instead} For a web font, see ` +
+  `${f.link(WEB_FONT_RECIPE_URL)}.`;
+
+const settingNames = ({ settings }: HtmlFinding): string => listedInProse(settings.map((setting) => f.var(setting)));
+
 function htmlFindingSentence(finding: HtmlFinding, sourceDirectory: DirectoryPath): string {
   const file = relative(finding.file, sourceDirectory);
+  const at = 'line' in finding ? `${file}, line ${finding.line}:` : file;
   switch (finding.kind) {
     case 'empty':
       return `${file} is empty. Give it content, or remove ${settingNames(finding)}.`;
@@ -134,90 +143,74 @@ function htmlFindingSentence(finding: HtmlFinding, sourceDirectory: DirectoryPat
       return `${file}, named by ${settingNames(finding)}, could not be read: ${finding.reason}.`;
     case 'script':
       return (
-        `${file}, line ${finding.line}: ${f.var('<script>')} is not allowed in a header or footer file. List the ` +
-        `script in ${f.var(SCRIPTS_SETTING)} instead.`
+        `${at} ${f.var('<script>')} is not allowed in a header or footer file. List the script in ` +
+        `${f.var(SCRIPTS_SETTING)} instead.`
       );
     case 'eventAttribute':
-      return (
-        `${file}, line ${finding.line}: the ${f.var(finding.attribute)} attribute is not allowed. Attach the ` +
-        `behaviour from a script in ${f.var(SCRIPTS_SETTING)}.`
-      );
+      return `${at} the ${f.var(finding.attribute)} attribute is not allowed. ${attachFromScript()}`;
     case 'srcdoc':
       return (
-        `${file}, line ${finding.line}: ${f.var('srcdoc')} is not allowed, as the page it holds can run scripts. ` +
-        `Give the ${f.var('<iframe>')} a ${f.var('src')} address instead.`
+        `${at} ${f.var('srcdoc')} is not allowed, as the page it holds can run scripts. Give the ` +
+        `${f.var('<iframe>')} a ${f.var('src')} address instead.`
       );
     case 'javascriptAddress':
       return (
-        `${file}, line ${finding.line}: ${f.var(finding.attribute)} holds a ${f.var('javascript:')} address, which ` +
-        `is not allowed. Attach the behaviour from a script in ${f.var(SCRIPTS_SETTING)}.`
+        `${at} ${f.var(finding.attribute)} holds a ${f.var('javascript:')} address, which is not allowed. ` +
+        attachFromScript()
       );
-    case 'pageTag':
-      return (
-        `${file}, line ${finding.line}: ${f.var(`<${finding.tag}>`)} is not allowed, as the file is a piece of a ` +
-        `page, not a whole page. Remove the tag.`
-      );
+    case 'pageTag': {
+      const tag = f.var(`<${finding.tag}>`);
+      return `${at} ${tag} is not allowed, as the file is a piece of a page, not a whole page. Remove the tag.`;
+    }
     case 'plaintext':
       return (
-        `${file}, line ${finding.line}: ${f.var('<plaintext>')} is not allowed, as everything after it on the page ` +
-        `would show as text. Use ${f.var('<pre>')} instead.`
+        `${at} ${f.var('<plaintext>')} is not allowed, as everything after it on the page would show as text. Use ` +
+        `${f.var('<pre>')} instead.`
       );
     case 'unreadableCss':
       return (
-        `${file}, line ${finding.line}: the CSS in this ${f.var('<style>')} block cannot be read ` +
-        `(${finding.reason}). Correct the CSS on this line.`
+        `${at} the CSS in this ${f.var('<style>')} block cannot be read (${finding.reason}). Correct the CSS on ` +
+        `this line.`
       );
     case 'relativeAddress':
       return (
-        `${file}, line ${finding.line}: ${f.var(finding.address)} has no leading slash, so it would point somewhere ` +
-        `else on every page. Start it with ${f.var('/')}, or write the full ${f.var('https://')} address.`
+        `${at} ${f.var(finding.address)} has no leading slash, so it would point somewhere else on every page. ` +
+        `Start it with ${f.var('/')}, or write the full ${f.var('https://')} address.`
       );
     case 'missingFile': {
-      const loads = `${file}, line ${finding.line}: ${f.var(finding.address)} loads ${relative(
-        finding.missing.file,
-        sourceDirectory
-      )}`;
+      const loads = `${at} ${f.var(finding.address)} loads ${relative(finding.missing.file, sourceDirectory)}`;
       return finding.missing.foundAs === null
         ? `${loads}, which is not there. Add the file, or correct the address.`
-        : `${loads}, which is ${spelt(finding.missing.foundAs, sourceDirectory)}. Names are matched exactly, as ` +
-            'the servers a portal is published to match them, so write it as the file is spelt.';
+        : `${loads}, which is ${spelt(finding.missing.foundAs, sourceDirectory)}.`;
     }
   }
 }
 
 function htmlNoticeSentence(notice: HtmlNotice, sourceDirectory: DirectoryPath): string {
-  const file = relative(notice.file, sourceDirectory);
+  const at = `${relative(notice.file, sourceDirectory)}, line ${notice.line}:`;
   switch (notice.kind) {
     case 'linkDropped':
-      return (
-        `${file}, line ${notice.line}: ${f.var('<link>')} was left out, so what it loads is missing. Put CSS in a ` +
-        `${f.var('<style>')} block in this file. For a web font, see ${f.link(WEB_FONT_RECIPE_URL)}.`
-      );
+      return leftOut(at, '<link>', `Put CSS in a ${f.var('<style>')} block in this file.`);
     case 'importDropped':
-      return (
-        `${file}, line ${notice.line}: ${f.var('@import')} was left out, so what it loads is missing. Copy the CSS ` +
-        `it loads into this ${f.var('<style>')} block. For a web font, see ${f.link(WEB_FONT_RECIPE_URL)}.`
-      );
+      return leftOut(at, '@import', `Copy the CSS it loads into this ${f.var('<style>')} block.`);
     case 'pageSelectorReplaced':
       return (
-        `${file}, line ${notice.line}: ${f.var(notice.selector)} now applies to the whole of this header or footer: ` +
-        `its variables, font and colour reach every element in it, and page layout such as ${f.var('height')} or ` +
+        `${at} ${f.var(notice.selector)} now applies to the whole of this header or footer: its variables, font ` +
+        `and colour reach every element in it, and page layout such as ${f.var('height')} or ` +
         `${f.var('overflow')} does nothing. To remove this warning, move what you need to ${f.var(':host')}.`
       );
     case 'unmatchedLink':
       return (
-        `${file}, line ${notice.line}: ${f.var(notice.address)} points into the portal, and no page is there. For a ` +
-        `page on your website, write its full ${f.var('https://')} address.`
+        `${at} ${f.var(notice.address)} points into the portal, and no page is there. For a page on your website, ` +
+        `write its full ${f.var('https://')} address.`
       );
     case 'pathInLink':
       return (
-        `${file}, line ${notice.line}: ${f.var(notice.address)} already starts with the portal's path, ` +
-        `${f.var(notice.path)}, which the build adds to every link into the portal. Write ${f.var(notice.fix)}.`
+        `${at} ${f.var(notice.address)} already starts with the portal's path, ${f.var(notice.path)}, which the ` +
+        `build adds to every link into the portal. Write ${f.var(notice.fix)}.`
       );
   }
 }
-
-const settingNames = ({ settings }: HtmlFinding): string => listedInProse(settings.map((setting) => f.var(setting)));
 
 const folderNames = (folders: DirectoryPath[], sourceDirectory: DirectoryPath): string =>
   listedInProse(folders.map((folder) => f.var(folder.relativeTo(sourceDirectory))));
@@ -329,6 +322,7 @@ export function reportSourceProblem(problem: PortalSourceProblem, sourceDirector
       for (const finding of problem.findings) {
         log.error(htmlFindingSentence(finding, sourceDirectory));
       }
+      reportSpellings(problem.findings.flatMap((finding) => (finding.kind === 'missingFile' ? [finding.missing] : [])));
       return;
     }
     case 'emptySpecDirectory': {

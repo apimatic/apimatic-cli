@@ -28,6 +28,8 @@ import {
   staticPath
 } from './source.js';
 
+const EDITS_NEED_RESTART = 'edits to it need the preview restarted';
+
 const reportedOnRestart = (mistakes: string) =>
   `a mistake in ${mistakes} is only reported when the preview is restarted`;
 
@@ -58,8 +60,8 @@ export class PortalServePrompts {
     noteWrapped(
       [
         `Saving a Markdown page in ${contentPath(sourceDirectory)}, a ${f.var(NAVIGATION_FILE_NAME)} ` +
-          `(order, tabs, titles) or the ${f.var('portal')} block of ${f.var(APIMATIC_CONFIG_FILE_NAME)} ` +
-          `updates the preview.`,
+          `(order, tabs, titles), the ${f.var('portal')} block of ${f.var(APIMATIC_CONFIG_FILE_NAME)} or a ` +
+          `header or footer file it names updates the preview.`,
         `So does removing a language from ${f.var('languages')} (updates the SDK pages) or the ` +
           `${f.var('plugin')} block (removes the Context Plugin pages).`,
         'Mistakes in these files are reported on save, and the preview keeps what it last accepted.',
@@ -117,7 +119,7 @@ export class PortalServePrompts {
 
   public contentShown({ fixed, notices }: ContentShown, sourceDirectory: DirectoryPath) {
     if (fixed) {
-      this.fixed('content', sourceDirectory);
+      this.fixed({ kind: 'content' }, sourceDirectory);
     }
     reportContentNotices(notices, sourceDirectory);
   }
@@ -131,7 +133,7 @@ export class PortalServePrompts {
 
   public specsShown({ fixed, change }: SpecsShown, sourceDirectory: DirectoryPath) {
     if (fixed) {
-      this.fixed('spec', sourceDirectory);
+      this.fixed({ kind: 'spec' }, sourceDirectory);
     }
     if (change === null) {
       return;
@@ -204,12 +206,11 @@ function describeWatched(
   watched: WatchedSource,
   sourceDirectory: DirectoryPath
 ): { name: string; untilRestart: string } {
-  if (watched instanceof FilePath) {
-    return { name: f.var(watched.relativeTo(sourceDirectory)), untilRestart: 'edits to it need the preview restarted' };
-  }
-  switch (watched) {
+  switch (watched.kind) {
     case 'config':
-      return { name: f.var(APIMATIC_CONFIG_FILE_NAME), untilRestart: 'edits to it need the preview restarted' };
+      return { name: f.var(APIMATIC_CONFIG_FILE_NAME), untilRestart: EDITS_NEED_RESTART };
+    case 'htmlFile':
+      return { name: f.var(watched.file.relativeTo(sourceDirectory)), untilRestart: EDITS_NEED_RESTART };
     case 'content':
       return {
         name: contentPath(sourceDirectory),

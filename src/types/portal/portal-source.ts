@@ -20,8 +20,8 @@ export interface PortalSpec {
   endpoints: Endpoint[];
 }
 
-/** A part of the source directory that `portal serve` watches, and checks on each save; a header or footer file by its path. */
-export type WatchedSource = 'config' | 'content' | 'spec' | FilePath;
+/** A part of the source directory that `portal serve` watches, and checks on each save. */
+export type WatchedSource = { kind: 'config' | 'content' | 'spec' } | { kind: 'htmlFile'; file: FilePath };
 
 /** Which settings in `apimatic.json` give the portal a context plugin, named as the file names them. */
 export type PluginSettings = 'none' | SomePluginSettings;
@@ -46,16 +46,18 @@ export type HtmlNotice = { file: FilePath } & (HtmlChange | LinkNotice);
 
 /** The customer's HTML around every page, written to `portal.frame.json`; a test holds the template's `Frame` equal. */
 export interface PortalFrame {
-  /** What the file `brand.header` names holds, or null without one. */
   header: string | null;
-  /** What the file `brand.footer` names holds, or null without one. */
   footer: string | null;
 }
 
-/** What `apimatic.json` decides about a portal, which `portal serve` reads again on every edit. */
-export interface PortalSettings {
+/** What `apimatic.json` says on its own, before the header and footer files it names are read. */
+export interface ConfigSettings {
   config: PortalConfig;
   generatedPages: GeneratedPages;
+}
+
+/** What `apimatic.json` decides about a portal, which `portal serve` reads again on every edit. */
+export interface PortalSettings extends ConfigSettings {
   frame: PortalFrame;
   /** Both files', header first. */
   htmlNotices: HtmlNotice[];

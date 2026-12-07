@@ -62,9 +62,7 @@ export interface PortalScript {
 
 /** The customer's own HTML shown around every page, as the CLI writes it to `portal.frame.json`. */
 export interface Frame {
-  /** What the file `brand.header` names holds, or null without one. */
   header: string | null;
-  /** What the file `brand.footer` names holds, or null without one. */
   footer: string | null;
 }
 

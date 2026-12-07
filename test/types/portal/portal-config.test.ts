@@ -322,26 +322,28 @@ describe('PortalConfig', () => {
     describe('the header and the footer', () => {
       const named = (brand: object) =>
         config({ brand })
-          .namedFiles()
-          .map((file) => [file.settingPath(), file.resolveIn(source).relativeTo(source)]);
+          .brandSettings()
+          .htmlFiles()
+          .map(({ file, settings }) => [file.resolveIn(source).relativeTo(source), settings]);
 
-      it('are listed after the static files, among the files a build needs on disk', () => {
+      it('are listed header first, each with the setting that names it, and are none when the block names none', () => {
         expect(
           named({ logo: 'static/logo.svg', header: 'components/header.html', footer: 'components/footer.html' })
         ).to.deep.equal([
-          ['portal.brand.logo', 'static/logo.svg'],
-          ['portal.brand.header', 'components/header.html'],
-          ['portal.brand.footer', 'components/footer.html']
+          ['components/header.html', ['portal.brand.header']],
+          ['components/footer.html', ['portal.brand.footer']]
         ]);
-        expect(named({ logo: 'static/logo.svg' })).to.have.lengthOf(1);
+        expect(named({ footer: 'components/footer.html' })).to.deep.equal([
+          ['components/footer.html', ['portal.brand.footer']]
+        ]);
+        expect(named({ logo: 'static/logo.svg' })).to.be.empty;
       });
 
-      // A file that is missing is then reported once, as one image named for both colour modes is.
-      it('may be one file, which is then listed once, by the header', () => {
+      // It is then read, judged and reported once, as one image named for both colour modes is.
+      it('may be one file, which is then listed once, with both settings', () => {
         const brand = { header: 'components/part.html', footer: './components\\part.html' };
 
-        expect(named(brand)).to.deep.equal([['portal.brand.header', 'components/part.html']]);
-        expect(config({ brand }).brandSettings().footerFile()?.settingPath()).to.equal('portal.brand.footer');
+        expect(named(brand)).to.deep.equal([['components/part.html', ['portal.brand.header', 'portal.brand.footer']]]);
       });
     });
 
@@ -490,7 +492,7 @@ describe('PortalConfig', () => {
         }
       });
 
-      // Quickstart writes `toJSON()`, and the block it writes stays as it was (decision 24).
+      // Quickstart writes `toJSON()`; `.ai/plans/portal-config.md` records this exception to its "ship populated" rule.
       it('is left out of the block quickstart writes', () => {
         expect(config({ navigation: { showLogoAndName: false } }).toJSON().navigation).to.deep.equal({ links: [] });
       });

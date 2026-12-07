@@ -1,10 +1,11 @@
 import { expect } from 'chai';
 import { SiteAddress } from '../../../src/types/portal/config/site-address';
 import { HtmlProblem, parseCustomHtml } from '../../../src/types/portal/custom-html';
+import { underBase } from '../../../portal-template/src/lib/base-path';
 
 describe('parseCustomHtml', () => {
   // A portal with no `site.url`, served at the root of its host.
-  const parse = (contents: string) => parseCustomHtml(contents, null);
+  const parse = (contents: string) => parseCustomHtml(contents, null).shown;
 
   const shown = (contents: string): string => {
     const parsed = parse(contents);
@@ -195,6 +196,13 @@ describe('parseCustomHtml', () => {
       ]);
     });
 
+    // A browser takes only `on` and letters for a handler; a custom element names its own attributes.
+    it('takes no attribute that only starts with on for a handler', () => {
+      const html = '<my-menu only-icons="yes" online-status="up" on-open="x" on1="y">Menu</my-menu>';
+
+      expect(shown(html)).to.equal(html);
+    });
+
     it('refuses an <iframe> srcdoc, whose page runs its scripts', () => {
       expect(refused('<p>Status</p>\n<iframe\n  srcdoc="<script>track()</script>"></iframe>')).to.deep.equal([
         { kind: 'srcdoc', line: 3 }
@@ -210,7 +218,8 @@ describe('parseCustomHtml', () => {
             '<a href="java\tscript:go()">c</a>',
             '<svg><a xlink:href="javascript:go()"><text>d</text></a></svg>',
             '<form action="javascript:void(0)"><button formaction="javascript:send()">e</button></form>',
-            '<iframe src="javascript:draw()"></iframe>'
+            '<iframe src="javascript:draw()"></iframe>',
+            '<object data="javascript:draw()"></object>'
           ].join('\n')
         )
       ).to.deep.equal([
@@ -220,7 +229,8 @@ describe('parseCustomHtml', () => {
         { kind: 'javascriptAddress', line: 4, attribute: 'xlink:href' },
         { kind: 'javascriptAddress', line: 5, attribute: 'action' },
         { kind: 'javascriptAddress', line: 5, attribute: 'formaction' },
-        { kind: 'javascriptAddress', line: 6, attribute: 'src' }
+        { kind: 'javascriptAddress', line: 6, attribute: 'src' },
+        { kind: 'javascriptAddress', line: 7, attribute: 'data' }
       ]);
     });
 
@@ -263,6 +273,16 @@ describe('parseCustomHtml', () => {
       ).to.deep.equal([{ kind: 'unreadableCss', line: 4, reason: 'Missed semicolon' }]);
       expect(refused('<p>(c)</p>\n<p>Acme</p><style>.a { color: red } }\n.b { color: blue }</style>')).to.deep.equal([
         { kind: 'unreadableCss', line: 2, reason: 'Unexpected }' }
+      ]);
+    });
+
+    // The marks that once hid a block from browsers without `<style>`, which CSS reads past.
+    it('reads a block written between <!-- and -->, and shows it without them', () => {
+      expect(shown('<style>\n<!--\n.bar { color: red }\n-->\n</style>')).to.equal(
+        '<style>\n\n.bar { color: red }\n</style>'
+      );
+      expect(refused('<style><!--\n.bar { color red }\n--></style>')).to.deep.equal([
+        { kind: 'unreadableCss', line: 2, reason: 'Unknown word color' }
       ]);
     });
 
@@ -345,7 +365,29 @@ describe('parseCustomHtml', () => {
 
   describe('the links it puts under the path the portal is served at', () => {
     const under = (site: string, contents: string): string =>
-      parseCustomHtml(contents, SiteAddress.parse(site, 'portal.site.url')._unsafeUnwrap())._unsafeUnwrap().html;
+      parseCustomHtml(contents, SiteAddress.parse(site, 'portal.site.url')._unsafeUnwrap()).shown._unsafeUnwrap().html;
+
+    // The template puts a page's own links under its base by a rule of its own; a change to one has to reach the other.
+    it('puts under the path the addresses the template puts under its base, and no others', () => {
+      const written = [
+        '/',
+        '/guides/intro',
+        '/guides/intro#install',
+        '/search?q=x',
+        '//cdn.example.com/x',
+        'https://example.com/x',
+        'mailto:hi@example.com',
+        '#top',
+        '?tab=sdk',
+        ''
+      ];
+
+      for (const address of written) {
+        expect(under('https://example.com/docs', `<a href="${address}">x</a>`), address).to.equal(
+          `<a href="${underBase(address, '/docs/')}">x</a>`
+        );
+      }
+    });
 
     it('puts a link or a form into the portal under the path, in a <template> and an inline SVG as well', () => {
       expect(
@@ -388,7 +430,7 @@ describe('parseCustomHtml', () => {
           '<link rel="stylesheet" href="/site.css"><img src="/logo.svg" alt="Acme">'
         ].join('\n'),
         SiteAddress.parse('https://example.com/docs', 'portal.site.url')._unsafeUnwrap()
-      )._unsafeUnwrap();
+      ).shown._unsafeUnwrap();
 
       expect(parsed.links).to.deep.equal([
         { line: 1, address: '/guides/intro' },
@@ -414,11 +456,12 @@ describe('parseCustomHtml', () => {
       '<picture><source srcset="/images/a.webp 1x, data:image/png;base64,AAA,BBB 2x, /images/b.webp 3x"></picture>',
       '<div style="background: url(\'/images/bg.png\') no-repeat; mask: url(#m)">x</div>',
       '<style>.bar { background: url("/images/bar.png"); } @font-face { src: url(/fonts/x.woff2); }</style>',
-      '<iframe src="/status"></iframe>'
+      '<iframe src="/status"></iframe>',
+      '<object data="/files/chart.svg"></object><my-chart data="1,2,3"></my-chart>'
     ].join('\n');
 
-    it('puts every one under the path: src, poster, each of a srcset, a url() in a style attribute and a block', () => {
-      expect(parseCustomHtml(html, docs)._unsafeUnwrap().html).to.equal(
+    it('puts every one under the path: src, poster, each of a srcset, a url() in a style, an <object> data', () => {
+      expect(parseCustomHtml(html, docs).shown._unsafeUnwrap().html).to.equal(
         [
           '<img src="/docs/images/logo.png" alt="Acme"><video poster="/docs/images/poster.jpg"></video>',
           '<picture><source srcset="/docs/images/a.webp 1x, data:image/png;base64,AAA,BBB 2x, /docs/images/b.webp 3x">' +
@@ -426,25 +469,36 @@ describe('parseCustomHtml', () => {
           '<div style="background: url(\'/docs/images/bg.png\') no-repeat; mask: url(#m)">x</div>',
           // The `@font-face` has left for the page's stylesheet.
           '<style>.bar { background: url("/docs/images/bar.png"); }</style>',
-          '<iframe src="/docs/status"></iframe>'
+          '<iframe src="/docs/status"></iframe>',
+          // On a custom element `data` is no address, so it is left as written.
+          '<object data="/docs/files/chart.svg"></object><my-chart data="1,2,3"></my-chart>'
         ].join('\n')
       );
     });
 
     // An `<iframe>` shows a page, so it is judged as a link is, against the portal's pages.
     it('lists each with its line, as written, to be looked up; an <iframe> as a link', () => {
-      const shownHtml = parseCustomHtml(html, docs)._unsafeUnwrap();
+      const parsed = parseCustomHtml(html, docs);
 
-      expect(shownHtml.files).to.deep.equal([
+      expect(parsed.files).to.deep.equal([
         { line: 1, address: '/images/logo.png' },
         { line: 1, address: '/images/poster.jpg' },
         { line: 2, address: '/images/a.webp' },
         { line: 2, address: '/images/b.webp' },
         { line: 3, address: '/images/bg.png' },
         { line: 4, address: '/images/bar.png' },
-        { line: 4, address: '/fonts/x.woff2' }
+        { line: 4, address: '/fonts/x.woff2' },
+        { line: 6, address: '/files/chart.svg' }
       ]);
-      expect(shownHtml.links).to.deep.equal([{ line: 5, address: '/status' }]);
+      expect(parsed.shown._unsafeUnwrap().links).to.deep.equal([{ line: 5, address: '/status' }]);
+    });
+
+    // One run then reports a missing image beside the `<script>`, not after it is removed.
+    it('lists them for a file it refuses as well', () => {
+      const parsed = parseCustomHtml('<script>menu()</script>\n<img src="/images/none.png" alt="Acme">', null);
+
+      expect(parsed.shown._unsafeUnwrapErr()).to.deep.equal([{ kind: 'script', line: 1 }]);
+      expect(parsed.files).to.deep.equal([{ line: 2, address: '/images/none.png' }]);
     });
 
     it('refuses one with no leading slash, as it does a link', () => {
@@ -458,22 +512,32 @@ describe('parseCustomHtml', () => {
             '@font-face {',
             '  src: url("fonts/x.woff2");',
             '}',
-            '</style>'
+            '</style>',
+            '<object data="chart.svg"></object>'
           ].join('\n')
         )
       ).to.deep.equal([
         { kind: 'relativeAddress', line: 1, address: 'images/logo.png' },
         { kind: 'relativeAddress', line: 2, address: 'images/b.png' },
         { kind: 'relativeAddress', line: 3, address: '../bg.png' },
-        { kind: 'relativeAddress', line: 6, address: 'fonts/x.woff2' }
+        { kind: 'relativeAddress', line: 6, address: 'fonts/x.woff2' },
+        { kind: 'relativeAddress', line: 9, address: 'chart.svg' }
       ]);
+    });
+
+    // A candidate with no descriptor ends at its comma, which is no part of its address.
+    it('reads each address of a srcset without the commas that follow it', () => {
+      const { files } = parseCustomHtml('<img srcset="/a.png, /b.png 2x, /c.png,," alt="Acme">', null);
+
+      expect(files.map(({ address }) => address)).to.deep.equal(['/a.png', '/b.png', '/c.png']);
     });
 
     it('lists none for an address it leaves as written', () => {
       expect(
-        parse(
-          '<img src="https://cdn.example.com/x.png" alt="x"><img src="data:image/png;base64,AAAA" alt="y">'
-        )._unsafeUnwrap().files
+        parseCustomHtml(
+          '<img src="https://cdn.example.com/x.png" alt="x"><img src="data:image/png;base64,AAAA" alt="y">',
+          null
+        ).files
       ).to.be.empty;
     });
   });
@@ -483,7 +547,7 @@ describe('parseCustomHtml', () => {
     const docs = SiteAddress.parse('https://example.com/docs', 'portal.site.url')._unsafeUnwrap();
 
     it('takes each @font-face out of its block, as written, and leaves the rest of the block as it was', () => {
-      const shownHtml = parseCustomHtml(
+      const parsed = parseCustomHtml(
         [
           '<style>',
           '@font-face { font-family: Acme; src: url(/fonts/acme.woff2) format("woff2"); }',
@@ -496,7 +560,8 @@ describe('parseCustomHtml', () => {
           '<nav class="bar">Acme</nav>'
         ].join('\n'),
         docs
-      )._unsafeUnwrap();
+      );
+      const shownHtml = parsed.shown._unsafeUnwrap();
 
       expect(shownHtml.html).to.equal(
         '<style>\n.bar { font-family: Acme, Georgia, serif; }\n</style>\n<nav class="bar">Acme</nav>'
@@ -505,7 +570,7 @@ describe('parseCustomHtml', () => {
         '@font-face { font-family: Acme; src: url(/fonts/acme.woff2) format("woff2"); }',
         '@FONT-FACE {\n  font-family: Brand;\n  src: url(https://cdn.example.com/brand.woff2);\n}'
       ]);
-      expect(shownHtml.files).to.deep.equal([{ line: 2, address: '/fonts/acme.woff2' }]);
+      expect(parsed.files).to.deep.equal([{ line: 2, address: '/fonts/acme.woff2' }]);
     });
 
     it('has none for a file without one', () => {

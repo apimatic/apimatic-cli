@@ -3,13 +3,20 @@ import { PortalServePrompts } from '../../prompts/portal/serve.js';
 import { APIMATIC_CONFIG_FILE_NAME } from '../../types/apimatic-config/document.js';
 import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { FileName } from '../../types/file/fileName.js';
+import { FilePath } from '../../types/file/filePath.js';
 import { ActionResult } from '../action-result.js';
 import { CommandMetadata } from '../../types/common/command-metadata.js';
 import { ProjectContext } from '../../types/project-context.js';
 import { isSkippedByGlob } from '../../types/portal/content-tree.js';
 import { GeneratedPages } from '../../types/portal/generated-pages.js';
 import { PortalArtifacts } from '../../types/portal/portal-artifacts.js';
-import { PortalBuildOptions, PortalSettings, PortalSource, WatchedSource } from '../../types/portal/portal-source.js';
+import {
+  PortalBuildOptions,
+  PortalSettings,
+  PortalSource,
+  PortalSourceProblem,
+  WatchedSource
+} from '../../types/portal/portal-source.js';
 import { PreviewConfig } from '../../types/portal/preview-config.js';
 import { PreviewContent } from '../../types/portal/preview-content.js';
 import { PreviewSpecs } from '../../types/portal/preview-specs.js';
@@ -126,8 +133,7 @@ export class PortalServeAction {
 
   /**
    * Held to the rules a build applies: an edit a build would refuse is reported as `portal
-   * generate` would report it, and the preview keeps what it last accepted. The header and
-   * footer files it names are watched with `apimatic.json`, as they are part of what it says.
+   * generate` would report it, and the preview keeps what it last accepted.
    */
   private watchConfig(
     project: ProjectContext,
@@ -136,21 +142,27 @@ export class PortalServeAction {
     portalProjectDirectory: DirectoryPath,
     build: PortalBuildOptions,
     onApplied: (settings: PortalSettings) => void
-  ): { close(): Promise<void> } {
+  ): Pick<FileWatch, 'close'> {
     const sourceDirectory = project.sourceDirectory();
     const sourceContext = project.portalSource();
     const preview = new PreviewConfig(source, source.staticDirectory !== null);
-    const htmlFilesOf = (config: PortalConfig) =>
-      config
-        .brandSettings()
-        .htmlFiles()
-        .map((htmlFile) => htmlFile.resolveIn(sourceDirectory));
+    const refuse = (problem: PortalSourceProblem) => {
+      preview.refuse();
+      this.prompts.configRejected(problem, sourceDirectory);
+    };
 
-    const applyEdit = async (saved: WatchedSource) => {
-      const reloaded = await sourceContext.resolveSettings(source.suggestedSite, build);
+    // In turn: `apimatic.json` and each file it names has a watch of its own, and a Save All saves them together.
+    const applyEdit = inTurn(async (saved: WatchedSource) => {
+      const parsed = await sourceContext.resolveConfig(source.suggestedSite);
+      if (parsed.isErr()) {
+        refuse(parsed.error);
+        return;
+      }
+      // Before its files are read: one a build refuses is fixed by a save of its own, which has to be heard.
+      htmlWatches.follow(htmlFilesOf(parsed.value.config, sourceDirectory));
+      const reloaded = await sourceContext.resolveSettings(parsed.value, build);
       if (reloaded.isErr()) {
-        preview.refuse();
-        this.prompts.configRejected(reloaded.error, sourceDirectory);
+        refuse(reloaded.error);
         return;
       }
       const settings = reloaded.value;
@@ -173,27 +185,25 @@ export class PortalServeAction {
         return;
       }
       this.prompts.configShown(preview.show(settings, applied.value), saved, sourceDirectory);
-      // A key pointed at another file moves the watch there.
-      htmlWatches.follow(htmlFilesOf(config));
       onApplied(settings);
-    };
+    });
 
     const configWatch = this.startWatch(
-      'config',
+      { kind: 'config' },
       sourceDirectory,
-      () => applyEdit('config'),
+      () => applyEdit({ kind: 'config' }),
       (onChange, onFailed) =>
         this.fileWatchService.watch(sourceDirectory, new FileName(APIMATIC_CONFIG_FILE_NAME), onChange, onFailed)
     );
     const htmlWatches = new WatchedHtmlFiles((file) =>
       this.startWatch(
-        file,
+        { kind: 'htmlFile', file },
         sourceDirectory,
-        () => applyEdit(file),
+        () => applyEdit({ kind: 'htmlFile', file }),
         (onChange, onFailed) => this.fileWatchService.watch(file.directory(), file.name(), onChange, onFailed)
       )
     );
-    htmlWatches.follow(htmlFilesOf(source.config));
+    htmlWatches.follow(htmlFilesOf(source.config, sourceDirectory));
     return {
       close: async () => {
         await configWatch?.close();
@@ -230,14 +240,14 @@ export class PortalServeAction {
         checked.value.files
       );
       if (applied.isErr()) {
-        this.prompts.notApplied('content', applied.error, sourceDirectory);
+        this.prompts.notApplied({ kind: 'content' }, applied.error, sourceDirectory);
         return;
       }
       this.prompts.contentShown(preview.show(checked.value.notices), sourceDirectory);
     };
 
     // What the build never reads, as an editor's swap file, would only have the check run again.
-    return this.startWatch('content', sourceDirectory, check, (onChange, onFailed) =>
+    return this.startWatch({ kind: 'content' }, sourceDirectory, check, (onChange, onFailed) =>
       this.fileWatchService.watchTree(contentDirectory, onChange, onFailed, isSkippedByGlob)
     );
   }
@@ -259,7 +269,7 @@ export class PortalServeAction {
     };
 
     // As for content: an editor's swap file, saved while a document is refused, would only repeat the refusal.
-    return this.startWatch('spec', sourceDirectory, check, (onChange, onFailed) =>
+    return this.startWatch({ kind: 'spec' }, sourceDirectory, check, (onChange, onFailed) =>
       this.fileWatchService.watchTree(source.specDirectory, onChange, onFailed, isSkippedByGlob)
     );
   }
@@ -298,4 +308,26 @@ export class PortalServeAction {
       process.stdin.pause();
     }
   }
+}
+
+function htmlFilesOf(config: PortalConfig, sourceDirectory: DirectoryPath): FilePath[] {
+  return config
+    .brandSettings()
+    .htmlFiles()
+    .map(({ file }) => file.resolveIn(sourceDirectory));
+}
+
+/** Runs `handle` for one save at a time, and once for the saves reported while one waits its turn. */
+function inTurn(handle: (saved: WatchedSource) => Promise<void>): (saved: WatchedSource) => Promise<void> {
+  let last: Promise<void> = Promise.resolve();
+  let waiting: Promise<void> | null = null;
+  return (saved) => {
+    waiting ??= last.then(() => {
+      waiting = null;
+      return handle(saved);
+    });
+    // The turn after it comes whether or not this one fails.
+    last = waiting.catch(() => undefined);
+    return waiting;
+  };
 }

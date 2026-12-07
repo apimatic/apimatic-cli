@@ -75,6 +75,24 @@ describe('PreviewConfig', () => {
       expect(preview.show(shown(named('Pets'), [link(1), link(4)]), true).notices).to.be.empty;
     });
 
+    it('takes two on one line for two when they are of different selectors or links', () => {
+      const selector = (name: string): HtmlNotice => ({
+        kind: 'pageSelectorReplaced',
+        line: 2,
+        selector: name,
+        file: header
+      });
+      const unmatched = (address: string): HtmlNotice => ({ kind: 'unmatchedLink', line: 3, address, file: header });
+      const preview = new PreviewConfig(shown(named('Pets'), [selector('body'), unmatched('/pricing')]), false);
+
+      expect(
+        preview.show(
+          shown(named('Pets'), [selector('body'), selector(':root'), unmatched('/pricing'), unmatched('/terms')]),
+          true
+        ).notices
+      ).to.deep.equal([selector(':root'), unmatched('/terms')]);
+    });
+
     it('gives one again once a save has taken it away and another brings it back', () => {
       const preview = new PreviewConfig(shown(named('Pets'), [link(1)]), false);
       preview.show(shown(named('Pets')), true);

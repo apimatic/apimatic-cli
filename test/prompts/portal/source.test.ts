@@ -199,8 +199,10 @@ describe('reportSourceProblem', () => {
       "'components/header.html', line 2: '/images/none.png' loads 'static/images/none.png', which is not there. " +
         'Add the file, or correct the address.',
       "'components/header.html', line 3: '/images/Logo.png' loads 'static/images/Logo.png', which is spelt " +
-        "'static/images/logo.png' on disk. Names are matched exactly, as the servers a portal is published to match " +
-        'them, so write it as the file is spelt.'
+        "'static/images/logo.png' on disk.",
+      // Once for all of them, in the words a misspelt logo or page image is told in.
+      'Names are matched exactly, as the servers a portal is published to match them, so write each name as the ' +
+        'file is spelt.'
     ]);
   });
 

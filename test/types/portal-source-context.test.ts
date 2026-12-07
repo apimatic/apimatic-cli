@@ -5,15 +5,17 @@ import { Buffer } from 'node:buffer';
 import { pathToFileURL } from 'node:url';
 import Ajv from 'ajv';
 import { expect } from 'chai';
-import { Result } from 'neverthrow';
+import { err, Result } from 'neverthrow';
 import sinon from 'sinon';
 import { parse as parseYaml } from 'yaml';
 import { FileService } from '../../src/infrastructure/file-service';
 import { APIMATIC_SCHEMA_URL } from '../../src/types/apimatic-config/document';
 import { PortalSourceContext } from '../../src/types/portal-source-context';
+import { SuggestedSite } from '../../src/types/portal/config/site-config';
 import { GeneratedPages } from '../../src/types/portal/generated-pages';
 import {
   ContentProblem,
+  PortalBuildOptions,
   PortalSettings,
   PortalSource,
   PortalSourceProblem
@@ -48,6 +50,16 @@ describe('PortalSourceContext', () => {
   const writeConfig = (portal: object) => write('apimatic.json', JSON.stringify({ portal, languages: LANGUAGES }));
 
   const resolve = () => new PortalSourceContext(new DirectoryPath(root)).resolve({ analytics: true });
+
+  /** What `portal serve` runs on each save: `apimatic.json` read again, then the files it names. */
+  const reload = async (
+    suggested: SuggestedSite | null,
+    build: PortalBuildOptions
+  ): Promise<Result<PortalSettings, PortalSourceProblem>> => {
+    const context = new PortalSourceContext(new DirectoryPath(root));
+    const parsed = await context.resolveConfig(suggested);
+    return parsed.isErr() ? err(parsed.error) : await context.resolveSettings(parsed.value, build);
+  };
 
   /** The ignored navigation files as the warning names them, relative to the source directory. */
   const ignored = (source: PortalSource): string[] =>
@@ -478,36 +490,28 @@ describe('PortalSourceContext', () => {
       expect((await resolve())._unsafeUnwrap().htmlNotices).to.be.empty;
     });
 
-    describe('when static/ is walked to judge their links', () => {
+    describe('with a link to a file in static/', () => {
       afterEach(() => sinon.restore());
 
-      const walkStaticFails = () => {
-        const walk = FileService.prototype.getDirectory;
-        return sinon.stub(FileService.prototype, 'getDirectory').callsFake(function (this: FileService, directory) {
-          return directory.toString().endsWith('static')
-            ? Promise.reject(new Error('EACCES'))
-            : walk.call(this, directory);
-        });
-      };
+      // Looked up as an image is: walking `static/` stats its every entry, and one it cannot stat throws.
+      it('look the file up where the link points, as spelt and without the path, and never walk static/', async () => {
+        writeConfig({ site: { url: 'https://example.com/docs' }, brand: { header: 'components/header.html' } });
+        write('static/files/guide.pdf', 'x');
+        write(
+          'components/header.html',
+          '<a href="/files/guide.pdf">Guide</a> <a href="/files/Guide.pdf?v=2">Another case</a>\n' +
+            '<a href="/docs/files/guide.pdf">With the path</a>'
+        );
+        const walk = sinon.spy(FileService.prototype, 'getDirectory');
 
-      it('walks it only for a part with a link into the portal', async () => {
-        writeConfig({ brand: { header: 'components/header.html' } });
-        write('static/images/logo.png', 'x');
-        write('components/header.html', '<a href="https://example.com">Acme</a>');
-        const walk = walkStaticFails();
+        const notices = (await resolve())._unsafeUnwrap().htmlNotices;
 
-        expect((await resolve()).isOk()).to.be.true;
+        expect(notices.map(({ kind, line }) => [kind, line])).to.deep.equal([
+          ['unmatchedLink', 1],
+          ['pathInLink', 2]
+        ]);
+        expect(notices[1]).to.deep.include({ fix: '/files/guide.pdf' });
         expect(walk.getCalls().filter((call) => call.args[0].toString().endsWith('static'))).to.be.empty;
-      });
-
-      // An unreadable folder below it would otherwise throw out of `resolve`, failing a build over a warning.
-      it('judges no link when it cannot be walked', async () => {
-        writeConfig({ brand: { header: 'components/header.html' } });
-        write('static/images/logo.png', 'x');
-        write('components/header.html', '<a href="/pricing">Pricing</a>');
-        walkStaticFails();
-
-        expect((await resolve())._unsafeUnwrap().htmlNotices).to.be.empty;
       });
     });
 
@@ -719,6 +723,19 @@ describe('PortalSourceContext', () => {
         });
       });
 
+      // In one run: a file fixed of its `<script>` is not then refused for an image it loaded all along.
+      it('lists a file each part loads and static/ does not hold beside what else a build refuses in it', async () => {
+        writeConfig({ brand: BOTH });
+        write('components/header.html', '<script>menu()</script>\n<img src="/images/none.png" alt="Acme">');
+        write('components/footer.html', '<img src="/images/gone.png" alt="Acme">');
+
+        expect(findings(await resolve())).to.deep.equal([
+          ['script', 'portal.brand.header', 'components/header.html'],
+          ['missingFile', 'portal.brand.header', 'components/header.html'],
+          ['missingFile', 'portal.brand.footer', 'components/footer.html']
+        ]);
+      });
+
       it('lists what both files hold that a build refuses, each with its line', async () => {
         writeConfig({ brand: BOTH });
         write('components/header.html', '<nav>\n<script>menu()</script>\n</nav>');
@@ -741,15 +758,13 @@ describe('PortalSourceContext', () => {
 
   // What `portal serve` runs on each save of `apimatic.json`.
   describe('resolveSettings', () => {
-    const context = () => new PortalSourceContext(new DirectoryPath(root));
-
     beforeEach(() => write('spec/api.json', OPENAPI));
 
     it('gives the config resolve gives, from the site the specifications suggested', async () => {
       writeConfig({ brand: { colors: { primary: '#1d4ed8' } } });
       const resolved = (await resolve())._unsafeUnwrap();
 
-      const reloaded = (await context().resolveSettings(resolved.suggestedSite, { analytics: true }))._unsafeUnwrap();
+      const reloaded = (await reload(resolved.suggestedSite, { analytics: true }))._unsafeUnwrap();
 
       expect(reloaded.config.toJSON()).to.deep.equal(resolved.config.toJSON());
       expect(reloaded.config.siteTitle()).to.equal(resolved.config.siteTitle());
@@ -759,7 +774,7 @@ describe('PortalSourceContext', () => {
     it('holds the file to the rules resolve holds it to', async () => {
       writeConfig({});
 
-      const errors = (await context().resolveSettings(null, { analytics: true }))._unsafeUnwrapErr();
+      const errors = (await reload(null, { analytics: true }))._unsafeUnwrapErr();
 
       expect(errors).to.deep.equal({
         kind: 'invalidConfig',
@@ -771,7 +786,7 @@ describe('PortalSourceContext', () => {
     it('reports a file the block names that is not on disk', async () => {
       writeConfig({ site: { name: 'Calc' }, brand: { favicon: 'static/favicon.ico' } });
 
-      expect(missingFiles(await context().resolveSettings(null, { analytics: true }))).to.deep.equal([
+      expect(missingFiles(await reload(null, { analytics: true }))).to.deep.equal([
         ['portal.brand.favicon', 'static/favicon.ico', null]
       ]);
     });
@@ -788,8 +803,8 @@ describe('PortalSourceContext', () => {
       const off = { analytics: false };
 
       const resolved = (await new PortalSourceContext(new DirectoryPath(root)).resolve(off))._unsafeUnwrap();
-      const reloaded = (await context().resolveSettings(null, off))._unsafeUnwrap();
-      const kept = (await context().resolveSettings(null, { analytics: true }))._unsafeUnwrap();
+      const reloaded = (await reload(null, off))._unsafeUnwrap();
+      const kept = (await reload(null, { analytics: true }))._unsafeUnwrap();
 
       for (const { config } of [resolved, reloaded]) {
         expect(config.identity().analytics).to.deep.equal({
@@ -823,8 +838,8 @@ describe('PortalSourceContext', () => {
       const off = { analytics: false };
 
       const resolved = (await new PortalSourceContext(new DirectoryPath(root)).resolve(off))._unsafeUnwrap();
-      const reloaded = (await context().resolveSettings(null, off))._unsafeUnwrap();
-      const counted = (await context().resolveSettings(null, { analytics: true }))._unsafeUnwrap();
+      const reloaded = (await reload(null, off))._unsafeUnwrap();
+      const counted = (await reload(null, { analytics: true }))._unsafeUnwrap();
 
       for (const { config } of [resolved, reloaded]) {
         expect(config.identity().scripts).to.deep.equal([{ src: at('banner') }, { src: at('chat') }]);
@@ -837,7 +852,7 @@ describe('PortalSourceContext', () => {
       writeConfig({ site: { name: 'Calc' }, scripts: [{ src: 'static/js/counter.js', category: 'analytics' }] });
 
       for (const analytics of [false, true]) {
-        expect(missingFiles(await context().resolveSettings(null, { analytics })), `${analytics}`).to.deep.equal([
+        expect(missingFiles(await reload(null, { analytics })), `${analytics}`).to.deep.equal([
           ['portal.scripts[0].src', 'static/js/counter.js', null]
         ]);
       }
@@ -849,17 +864,17 @@ describe('PortalSourceContext', () => {
       (await resolve())._unsafeUnwrap();
 
       write('components/header.html', '<nav>Acme Inc.</nav>');
-      const reloaded = (await context().resolveSettings(null, { analytics: false }))._unsafeUnwrap();
+      const reloaded = (await reload(null, { analytics: false }))._unsafeUnwrap();
       fs.rmSync(path.join(root, 'components/header.html'));
 
       expect(reloaded.frame).to.deep.equal({ header: '<nav>Acme Inc.</nav>', footer: null });
-      expect(missingFiles(await context().resolveSettings(null, { analytics: true }))).to.deep.equal([
+      expect(missingFiles(await reload(null, { analytics: true }))).to.deep.equal([
         ['portal.brand.header', 'components/header.html', null]
       ]);
     });
 
     it('reports a file removed while the preview runs', async () => {
-      expect((await context().resolveSettings(null, { analytics: true }))._unsafeUnwrapErr()).to.deep.equal({
+      expect((await reload(null, { analytics: true }))._unsafeUnwrapErr()).to.deep.equal({
         kind: 'missingConfig'
       });
     });
@@ -2015,9 +2030,7 @@ describe('PortalSourceContext', () => {
       // Named, because nothing suggests a site when the specifications are not read again.
       writeFile({ portal: { site: { name: 'Calc' } }, languages: { csharp: {} }, plugin: {} });
 
-      const reloaded = (
-        await new PortalSourceContext(new DirectoryPath(root)).resolveSettings(null, { analytics: true })
-      )._unsafeUnwrap();
+      const reloaded = (await reload(null, { analytics: true }))._unsafeUnwrap();
 
       expect(generated(reloaded)).to.deep.equal(['sdks/index.mdx', 'sdks/csharp.mdx', 'context-plugin/index.mdx']);
     });
@@ -2079,7 +2092,7 @@ describe('PortalSourceContext', () => {
       it('refuses a plugin block added while portal serve runs', async () => {
         writeFile({ portal: { site: { name: 'Calc' } }, plugin: {} });
 
-        const reloaded = await new PortalSourceContext(new DirectoryPath(root)).resolveSettings(null, {
+        const reloaded = await reload(null, {
           analytics: true
         });
 
@@ -2120,7 +2133,7 @@ describe('PortalSourceContext', () => {
       it('refuses a pluginUrl added while portal serve runs', async () => {
         writeFile({ portal: { site: { name: 'Calc' }, pluginUrl: PLUGIN_URL } });
 
-        const reloaded = await new PortalSourceContext(new DirectoryPath(root)).resolveSettings(null, {
+        const reloaded = await reload(null, {
           analytics: true
         });
 

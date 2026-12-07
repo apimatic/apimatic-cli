@@ -68,8 +68,8 @@ describe('PortalServeAction', () => {
     });
 
   /** The reason `report` gave each time it was called for `watched`. */
-  const reasonsFor = (report: sinon.SinonStub, watched: WatchedSource) =>
-    report.getCalls().flatMap(({ args: [about, reason] }) => (about === watched ? [reason] : []));
+  const reasonsFor = (report: sinon.SinonStub, watched: WatchedSource['kind']) =>
+    report.getCalls().flatMap(({ args: [about, reason] }) => (about.kind === watched ? [reason] : []));
 
   /** How many of the saves `shown` was called for it said fix one refused. */
   const fixesSaid = (shown: sinon.SinonStub) => shown.getCalls().filter(({ args: [{ fixed }] }) => fixed).length;
@@ -1039,9 +1039,21 @@ describe('PortalServeAction', () => {
       fs.writeFileSync(headerFile.toString(), html);
       await watched.get('header.html')?.onChange();
     };
-    /** What each call that said a save was applied named as saved. */
-    const appliedTo = () =>
-      prompts.configShown.getCalls().flatMap(({ args: [shown, saved] }) => (shown.applied ? [saved] : []));
+    const saveConfig = async (
+      edit: (config: { portal: { site: { name: string }; brand: { header: string } } }) => void
+    ) => {
+      const configFile = path.join(root, 'src', 'apimatic.json');
+      const config = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+      edit(config);
+      fs.writeFileSync(configFile, JSON.stringify(config));
+      await watched.get('apimatic.json')?.onChange();
+    };
+    /** What each call that said a save was applied named as saved: a header or footer file by its name. */
+    const appliedTo = (): string[] =>
+      prompts.configShown
+        .getCalls()
+        .filter(({ args: [shown] }) => shown.applied)
+        .map(({ args: [, saved] }) => (saved.kind === 'htmlFile' ? saved.file.name().toString() : saved.kind));
 
     const whileServing = async (body: () => Promise<void>) => {
       const running = execute(new DirectoryPath(root));
@@ -1106,9 +1118,7 @@ describe('PortalServeAction', () => {
         await saveHeader('<nav>Acme <a href="/guides">Guides</a></nav>');
 
         expect(readFrame().header).to.equal('<nav>Acme <a href="/guides">Guides</a></nav>');
-        expect(appliedTo().map((saved) => (saved instanceof FilePath ? saved.toString() : saved))).to.deep.equal([
-          headerFile.toString()
-        ]);
+        expect(appliedTo()).to.deep.equal(['header.html']);
       });
     });
 
@@ -1138,23 +1148,85 @@ describe('PortalServeAction', () => {
 
     it('moves the watch to the file apimatic.json names instead, and shows its saves', async () => {
       await whileServing(async () => {
-        const configFile = path.join(root, 'src', 'apimatic.json');
-        const config = JSON.parse(fs.readFileSync(configFile, 'utf8'));
-        config.portal.brand.header = 'components/other.html';
-        fs.writeFileSync(configFile, JSON.stringify(config));
         const other = new FilePath(headerFile.directory(), new FileName('other.html'));
         fs.writeFileSync(other.toString(), '<nav>Other</nav>');
 
-        await watched.get('apimatic.json')?.onChange();
+        await saveConfig((config) => {
+          config.portal.brand.header = 'components/other.html';
+        });
 
         expect(closeHeaderWatch.calledOnce).to.be.true;
         expect(readFrame().header).to.equal('<nav>Other</nav>');
         fs.writeFileSync(other.toString(), '<nav>Other, saved</nav>');
         await watched.get('other.html')?.onChange();
         expect(readFrame().header).to.equal('<nav>Other, saved</nav>');
-        expect(appliedTo().map((saved) => (saved instanceof FilePath ? saved.name().toString() : saved))).to.deep.equal(
-          ['config', 'other.html']
-        );
+        expect(appliedTo()).to.deep.equal(['config', 'other.html']);
+      });
+    });
+
+    // The fix is then a save of the file itself, which is heard only if the file is watched.
+    it('watches the file a refused apimatic.json names, and shows it once it is there', async () => {
+      await whileServing(async () => {
+        await saveConfig((config) => {
+          config.portal.brand.header = 'components/nav.html';
+        });
+
+        expect(prompts.configRejected.calledOnce).to.be.true;
+        expect(prompts.configRejected.firstCall.args[0]).to.deep.include({ kind: 'missingStaticFiles' });
+        expect(closeHeaderWatch.calledOnce).to.be.true;
+        expect(readFrame().header).to.equal('<nav>Acme</nav>');
+
+        const nav = new FilePath(headerFile.directory(), new FileName('nav.html'));
+        fs.writeFileSync(nav.toString(), '<nav>Nav</nav>');
+        await watched.get('nav.html')?.onChange();
+
+        expect(readFrame().header).to.equal('<nav>Nav</nav>');
+        expect(appliedTo()).to.deep.equal(['nav.html']);
+      });
+    });
+
+    // Each has a watch of its own, and a Save All saves them together.
+    it('applies a save of the file and one of apimatic.json in turn', async () => {
+      await whileServing(async () => {
+        const apply = PortalProjectService.prototype.applyConfig;
+        let release: () => void = () => undefined;
+        const held = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        const applyConfig = sinon
+          .stub(PortalProjectService.prototype, 'applyConfig')
+          .callsFake(async function (this: PortalProjectService, ...args) {
+            await held;
+            return await apply.apply(this, args);
+          });
+
+        const header = saveHeader('<nav>Acme, saved</nav>');
+        while (!applyConfig.called) {
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        }
+        const config = saveConfig((edited) => {
+          edited.portal.site.name = 'Renamed API';
+        });
+        await new Promise((resolve) => setTimeout(resolve, 50));
+
+        expect(applyConfig.calledOnce).to.be.true;
+        release();
+        await Promise.all([header, config]);
+        expect(applyConfig.calledTwice).to.be.true;
+        expect(appliedTo()).to.deep.equal(['header.html', 'config']);
+      });
+    });
+
+    // The preview has read both before the watches open, so one check at the start covers them.
+    it('runs one check for saves of the file and of apimatic.json that are reported together', async () => {
+      await whileServing(async () => {
+        const resolveConfig = sinon.spy(PortalSourceContext.prototype, 'resolveConfig');
+        fs.writeFileSync(headerFile.toString(), '<nav>Acme, saved</nav>');
+
+        await Promise.all([watched.get('apimatic.json')?.onChange(), watched.get('header.html')?.onChange()]);
+
+        expect(resolveConfig.calledOnce).to.be.true;
+        expect(readFrame().header).to.equal('<nav>Acme, saved</nav>');
       });
     });
   });
