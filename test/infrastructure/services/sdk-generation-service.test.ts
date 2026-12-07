@@ -24,7 +24,9 @@ describe('SdkGenerationService generation status polling', () => {
   let configDir: DirectoryPath;
   let service: SdkGenerationService;
   let respondToStatus: (res: http.ServerResponse, attempt: number) => void;
+  let respondToGeneration: (res: http.ServerResponse) => void;
   let generationRequest: string;
+  const generationRequests: { url: string; headers: http.IncomingHttpHeaders }[] = [];
   const statusRequests: { url: string; headers: http.IncomingHttpHeaders }[] = [];
 
   const json = (res: http.ServerResponse, statusCode: number, body: unknown) => {
@@ -41,6 +43,15 @@ describe('SdkGenerationService generation status polling', () => {
 
   const statusBody = (body: unknown) => (res: http.ServerResponse) => json(res, 200, body);
 
+  const acceptGeneration = (res: http.ServerResponse) =>
+    json(res, 202, {
+      id: GENERATION_ID,
+      links: {
+        status: `/sdk/v2/${GENERATION_ID}/status`,
+        download: `/sdk/v2/${GENERATION_ID}/download`
+      }
+    });
+
   const drain = async (stream: NodeJS.ReadableStream) => {
     let size = 0;
     for await (const chunk of stream) size += chunk.length;
@@ -56,13 +67,8 @@ describe('SdkGenerationService generation status polling', () => {
         req.on('data', (chunk: Buffer) => chunks.push(chunk));
         req.on('end', () => {
           generationRequest = Buffer.concat(chunks).toString();
-          json(res, 202, {
-            id: GENERATION_ID,
-            links: {
-              status: `${url}/${GENERATION_ID}/status`,
-              download: `${url}/${GENERATION_ID}/download`
-            }
-          });
+          generationRequests.push({ url, headers: req.headers });
+          respondToGeneration(res);
         });
         return;
       }
@@ -106,6 +112,8 @@ describe('SdkGenerationService generation status polling', () => {
 
   beforeEach(() => {
     statusRequests.length = 0;
+    generationRequests.length = 0;
+    respondToGeneration = acceptGeneration;
   });
 
   const errorFrom = (result: { _unsafeUnwrapErr(): unknown }) => result._unsafeUnwrapErr() as ServiceError;
@@ -123,6 +131,59 @@ describe('SdkGenerationService generation status polling', () => {
         expect(generationRequest).to.contain(`name="includeTests"\r\n\r\n${includeTests}\r\n`);
       });
     }
+
+    it('posts the build to /sdk/v2 with the language, the stability and the auth key', async () => {
+      respondToStatus = (res) => redirectToDownload(res);
+
+      await drain((await generateSdk())._unsafeUnwrap());
+
+      expect(generationRequests.map((request) => request.url)).to.deep.equal(['/sdk/v2']);
+      expect(generationRequests[0].headers.authorization).to.equal(`X-Auth-Key ${AUTH_KEY}`);
+      expect(generationRequest).to.contain('name="file"; filename="build.zip"');
+      expect(generationRequest).to.contain('name="language"\r\n\r\ntypescript\r\n');
+      expect(generationRequest).to.contain('name="stability"\r\n\r\nbeta\r\n');
+    });
+
+    it('reports the reason a generation request was refused as a bad request', async () => {
+      respondToGeneration = (res) =>
+        json(res, 400, {
+          title: 'One or more validation errors occurred.',
+          errors: { file: ['The build file is not a valid zip archive.'] }
+        });
+
+      const result = await generateSdk();
+
+      expect(errorFrom(result).code).to.equal(ServiceErrorCode.BadRequest);
+      expect(errorFrom(result).errorMessage).to.equal(
+        'One or more validation errors occurred.\n- The build file is not a valid zip archive.'
+      );
+      expect(statusRequests).to.be.empty;
+    });
+
+    it('tells the user to log in when the generation request is unauthorized', async () => {
+      respondToGeneration = (res) => json(res, 401, { message: 'Authorization has been denied for this request.' });
+
+      const result = await generateSdk();
+
+      expect(errorFrom(result).code).to.equal(ServiceErrorCode.UnAuthorized);
+      expect(errorFrom(result).errorMessage).to.contain('to log in via browser');
+    });
+
+    it('asks nothing of the API without an auth key', async () => {
+      const result = await service.generateSdk(
+        buildPath,
+        Language.TYPESCRIPT,
+        Stability.BETA,
+        false,
+        configDir,
+        metadata,
+        null
+      );
+
+      expect(errorFrom(result).code).to.equal(ServiceErrorCode.UnAuthorized);
+      expect(errorFrom(result).errorMessage).to.contain('to log in via browser');
+      expect(generationRequests).to.be.empty;
+    });
 
     it('polls the v4 status path and downloads once complete', async () => {
       respondToStatus = (res) => redirectToDownload(res);

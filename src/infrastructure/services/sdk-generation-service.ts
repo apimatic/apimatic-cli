@@ -1,7 +1,7 @@
 import axios from 'axios';
+import FormData from 'form-data';
 import {
-  ContentType,
-  FileWrapper,
+  SdkGenerationAsyncResponse,
   SdkLanguages,
   Status,
   StabilityLevelTag,
@@ -15,13 +15,12 @@ import { apiClientFactory } from './api-client-factory.js';
 import { CommandMetadata } from '../../types/common/command-metadata.js';
 import { err, ok, Result } from 'neverthrow';
 import { Language, Stability } from '../../types/sdk/generate.js';
-import { handleServiceError, ServiceError } from '../service-error.js';
+import { handleServiceError, mapRequestError, ServiceError } from '../service-error.js';
 import { GenerationTimings, pollUntilCompleted, TIMING_DEFAULTS } from '../generation-status-poller.js';
 import { envInfo } from '../env-info.js';
 import { GenerationStatusResponse } from '../../types/api/generation-status.js';
 
 export class SdkGenerationService {
-  private readonly CONTENT_TYPE = ContentType.EnumMultipartformdata;
   private readonly apiBaseUrl = 'https://api.apimatic.io' as const;
   private readonly fileService = new FileService();
   private readonly timings: typeof TIMING_DEFAULTS;
@@ -39,66 +38,60 @@ export class SdkGenerationService {
     commandMetadata: CommandMetadata,
     authKey: string | null
   ): Promise<Result<NodeJS.ReadableStream, ServiceError>> {
-    const buildFileStream = await this.fileService.getStream(buildPath);
-    const file = new FileWrapper(buildFileStream);
-
     const authInfo: AuthInfo | null = await getAuthInfo(configDir.toString());
-    const authorizationHeader = this.createAuthorizationHeader(authInfo, authKey);
-    const client = apiClientFactory.createApiClient(authorizationHeader, commandMetadata.shell);
-    const v2sdkGenerationController = new V2SdkGenerationController(client);
+    const token = authKey || authInfo?.authKey;
+    if (!token) {
+      return err(ServiceError.unauthorizedWithHint(null));
+    }
 
+    const buildFileStream = await this.fileService.getStream(buildPath);
     let generationId: string;
     try {
-      const response = await v2sdkGenerationController.generateV2SdkViaBuildInputAsync(
-        this.CONTENT_TYPE,
-        file,
-        this.languageSdk[language],
-        this.stabilityTag[stability],
-        undefined,
-        includeTests
-      );
-      generationId = response.result.id;
+      const formData = new FormData();
+      formData.append('file', buildFileStream);
+      formData.append('language', this.languageSdk[language]);
+      formData.append('stability', this.stabilityTag[stability]);
+      formData.append('includeTests', String(includeTests));
+
+      const response = await this.axiosInstance(commandMetadata.shell, token).post('/sdk/v2', formData, {
+        headers: formData.getHeaders(),
+        responseType: 'json'
+      });
+
+      const id = (response.data as SdkGenerationAsyncResponse | undefined)?.id;
+      if (!id) {
+        return err(ServiceError.InvalidResponse);
+      }
+      generationId = id;
     } catch (error) {
-      return err(handleServiceError(error));
+      return err(mapRequestError(error));
     } finally {
       buildFileStream.close();
     }
 
     const statusResult = await pollUntilCompleted({
       pollIntervalMs: this.timings.pollIntervalMs,
-      fetchStatus: () =>
-        this.getSdkGenerationStatus(generationId, commandMetadata.shell, this.resolveToken(authInfo, authKey)),
+      fetchStatus: () => this.getSdkGenerationStatus(generationId, commandMetadata.shell, token),
       timeout: { budgetMs: this.timings.generationTimeoutMs, label: 'SDK generation' }
     });
     if (statusResult.isErr()) {
       return err(statusResult.error);
     }
 
+    const client = apiClientFactory.createApiClient(`X-Auth-Key ${token}`, commandMetadata.shell);
     try {
-      const sdkResponse = await v2sdkGenerationController.downloadGeneratedV2Sdk(generationId);
+      const sdkResponse = await new V2SdkGenerationController(client).downloadGeneratedV2Sdk(generationId);
       return ok(sdkResponse.result as NodeJS.ReadableStream);
     } catch (error) {
       return err(handleServiceError(error));
     }
   }
 
-  private createAuthorizationHeader = (authInfo: AuthInfo | null, overrideAuthKey: string | null): string => {
-    return `X-Auth-Key ${this.resolveToken(authInfo, overrideAuthKey) ?? ''}`;
-  };
-
-  private resolveToken = (authInfo: AuthInfo | null, overrideAuthKey: string | null): string | undefined => {
-    return overrideAuthKey || authInfo?.authKey;
-  };
-
   private async getSdkGenerationStatus(
     requestId: string,
     shell: string,
-    token: string | undefined
+    token: string
   ): Promise<Result<GenerationStatusResponse, ServiceError>> {
-    if (!token) {
-      return err(ServiceError.UnAuthorized);
-    }
-
     try {
       const response = await this.axiosInstance(shell, token).get(`/sdk/v2/${requestId}/status`, {
         headers: { Accept: 'application/json' },
