@@ -1,5 +1,4 @@
 import axios from 'axios';
-import FormData from 'form-data';
 import { err, ok, Result } from 'neverthrow';
 import { AuthInfo, getAuthInfo } from '../../client-utils/auth-manager.js';
 import { CommandMetadata } from '../../types/common/command-metadata.js';
@@ -7,17 +6,14 @@ import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { FileName } from '../../types/file/fileName.js';
 import { FilePath } from '../../types/file/filePath.js';
 import { CodeSampleCatalog, CodeSampleCatalogs } from '../../types/portal/code-samples.js';
-import {
-  PortalArtifactsGenerationStatus,
-  PortalArtifactsInitiatedResponse,
-  PortalArtifactsStatusResponse
-} from '../../types/portal/generation-status.js';
+import { PortalArtifactsGenerationStatus, PortalArtifactsStatusResponse } from '../../types/portal/generation-status.js';
 import { PortalArtifacts } from '../../types/portal/portal-artifacts.js';
 import { Language } from '../../types/sdk/generate.js';
 import { isJsonObject } from '../../utils/json-utils.js';
 import { discardStreamBody } from '../../utils/utils.js';
 import { envInfo } from '../env-info.js';
 import { FileService } from '../file-service.js';
+import { initiateGeneration } from '../generation-initiator.js';
 import {
   bulleted,
   GenerationTimings,
@@ -68,12 +64,17 @@ export class PortalArtifactsService {
       return err(ServiceError.unauthorizedWithHint(null));
     }
 
-    const initiated = await this.initiateGeneration(build, commandMetadata, token);
+    const initiated = await initiateGeneration({
+      client: this.axiosInstance(commandMetadata.shell, token),
+      path: '/portal-artifacts',
+      build,
+      params: { origin: `APIMATIC CLI ${commandMetadata.commandName}` }
+    });
     if (initiated.isErr()) {
       return err(initiated.error);
     }
 
-    const generationId = initiated.value.id;
+    const generationId = initiated.value;
     const completed = await pollUntilCompleted({
       pollIntervalMs: this.timings.pollIntervalMs,
       fetchStatus: () => this.getGenerationStatus(generationId, commandMetadata.shell, token),
@@ -90,32 +91,6 @@ export class PortalArtifactsService {
     }
 
     return await this.unpack(zip.value, into);
-  }
-
-  private async initiateGeneration(
-    build: FilePath,
-    commandMetadata: CommandMetadata,
-    token: string
-  ): Promise<Result<PortalArtifactsInitiatedResponse, ServiceError>> {
-    const buildFileStream = await this.fileService.getStream(build);
-
-    try {
-      const formData = new FormData();
-      formData.append('file', buildFileStream);
-
-      const response = await this.axiosInstance(commandMetadata.shell, token).post('/portal-artifacts', formData, {
-        headers: formData.getHeaders(),
-        params: { origin: `APIMATIC CLI ${commandMetadata.commandName}` },
-        responseType: 'json'
-      });
-
-      const id = (response.data as PortalArtifactsInitiatedResponse | undefined)?.id;
-      return id ? ok({ id }) : err(ServiceError.InvalidResponse);
-    } catch (error) {
-      return err(mapRequestError(error));
-    } finally {
-      buildFileStream.close();
-    }
   }
 
   private async getGenerationStatus(

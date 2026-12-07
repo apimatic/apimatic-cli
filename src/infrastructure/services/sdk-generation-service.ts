@@ -1,28 +1,20 @@
 import axios from 'axios';
-import FormData from 'form-data';
-import {
-  SdkGenerationAsyncResponse,
-  SdkLanguages,
-  Status,
-  StabilityLevelTag,
-  V2SdkGenerationController
-} from '@apimatic/sdk';
+import { SdkLanguages, Status, StabilityLevelTag, V2SdkGenerationController } from '@apimatic/sdk';
 import { AuthInfo, getAuthInfo } from '../../client-utils/auth-manager.js';
 import { FilePath } from '../../types/file/filePath.js';
 import { DirectoryPath } from '../../types/file/directoryPath.js';
-import { FileService } from '../file-service.js';
 import { apiClientFactory } from './api-client-factory.js';
 import { CommandMetadata } from '../../types/common/command-metadata.js';
 import { err, ok, Result } from 'neverthrow';
 import { Language, Stability } from '../../types/sdk/generate.js';
-import { handleServiceError, mapRequestError, ServiceError } from '../service-error.js';
+import { handleServiceError, ServiceError } from '../service-error.js';
+import { initiateGeneration } from '../generation-initiator.js';
 import { GenerationTimings, pollUntilCompleted, TIMING_DEFAULTS } from '../generation-status-poller.js';
 import { envInfo } from '../env-info.js';
 import { GenerationStatusResponse } from '../../types/api/generation-status.js';
 
 export class SdkGenerationService {
   private readonly apiBaseUrl = 'https://api.apimatic.io' as const;
-  private readonly fileService = new FileService();
   private readonly timings: typeof TIMING_DEFAULTS;
 
   constructor(timings: GenerationTimings = {}) {
@@ -44,31 +36,21 @@ export class SdkGenerationService {
       return err(ServiceError.unauthorizedWithHint(null));
     }
 
-    const buildFileStream = await this.fileService.getStream(buildPath);
-    let generationId: string;
-    try {
-      const formData = new FormData();
-      formData.append('file', buildFileStream);
-      formData.append('language', this.languageSdk[language]);
-      formData.append('stability', this.stabilityTag[stability]);
-      formData.append('includeTests', String(includeTests));
-
-      const response = await this.axiosInstance(commandMetadata.shell, token).post('/sdk/v2', formData, {
-        headers: formData.getHeaders(),
-        responseType: 'json'
-      });
-
-      const id = (response.data as SdkGenerationAsyncResponse | undefined)?.id;
-      if (!id) {
-        return err(ServiceError.InvalidResponse);
+    const initiated = await initiateGeneration({
+      client: this.axiosInstance(commandMetadata.shell, token),
+      path: '/sdk/v2',
+      build: buildPath,
+      fields: {
+        language: this.languageSdk[language],
+        stability: this.stabilityTag[stability],
+        includeTests: String(includeTests)
       }
-      generationId = id;
-    } catch (error) {
-      return err(mapRequestError(error));
-    } finally {
-      buildFileStream.close();
+    });
+    if (initiated.isErr()) {
+      return err(initiated.error);
     }
 
+    const generationId = initiated.value;
     const statusResult = await pollUntilCompleted({
       pollIntervalMs: this.timings.pollIntervalMs,
       fetchStatus: () => this.getSdkGenerationStatus(generationId, commandMetadata.shell, token),
