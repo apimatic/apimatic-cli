@@ -22,7 +22,7 @@
         "operation": {
           "type": "string",
           "minLength": 1,
-          "description": "The spec's operationId."
+          "description": "The spec's operationId; a request selects this operation's stubs with Prefer: operation=<name>."
         },
         "kind": {
           "enum": [

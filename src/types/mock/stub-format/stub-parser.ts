@@ -107,7 +107,7 @@ function parseSuccess(stub: JsonValue, site: Site, file: string, report: Report)
     name: site.stub,
     file,
     ...optional('description', textOf(member(stub, 'description'))),
-    operation: requiredText(member(stub, 'operation'), at(site, 'operation')),
+    operation: parseOperation(member(stub, 'operation'), at(site, 'operation'), report),
     ...optional('example', parseExample(given(stub, 'example'), at(site, 'example'), report)),
     route,
     query: { rules: parseRules(member(request, 'query'), at(requestSite, 'query'), compareOrdinal, report), mode },
@@ -137,28 +137,41 @@ function parseError(stub: JsonValue, site: Site, file: string, report: Report): 
     name: site.stub,
     file,
     ...optional('description', textOf(member(stub, 'description'))),
-    operation: requiredText(member(stub, 'operation'), at(site, 'operation')),
+    operation: parseOperation(member(stub, 'operation'), at(site, 'operation'), report),
     ...optional('example', parseExample(given(stub, 'example'), at(site, 'example'), report)),
     route,
     response
   };
 }
 
-/**
- * A request names the example in its Prefer header, which is split at every `,` and `;` before a
- * quoted value is read, and a quoted value has no escape for `"`; a name holding one could never be
- * asked for, and only file order could reach its stub.
- */
+function parseOperation(node: JsonValue | undefined, site: Site, report: Report): string {
+  return selectable(requiredText(node, site), site, 'operation', report);
+}
+
 function parseExample(node: JsonValue | undefined, site: Site, report: Report): string | undefined {
-  if (node === undefined) {
-    return undefined;
-  }
-  const name = requiredText(node, site);
+  return node === undefined ? undefined : selectable(requiredText(node, site), site, 'example', report);
+}
+
+/**
+ * A request names the example or the operation in its Prefer header, which is split at every `,`
+ * and `;` before a quoted value is read, has no escape for `"` in a quoted value, and carries
+ * printable ASCII only; a name outside that could never be asked for: only file order could reach
+ * such an example's stub, and a request that names its operation could reach none of its stubs.
+ */
+function selectable(name: string, site: Site, named: 'example' | 'operation', report: Report): string {
   if (Array.from(name).some((character) => ',;"'.includes(character))) {
     report(
       site,
       "Prefer separates preferences at ',' and ';' and has no escape for '\"' in a quoted value, so no request " +
-        "could ask for this example; replace the character in the name and in the test's Prefer."
+        `could ask for this ${named}; replace the character in the name and in the test's Prefer.`
+    );
+  }
+  if (!isPrintableAscii(name)) {
+    report(
+      site,
+      'A header carries printable ASCII only (some clients refuse to send anything else), so no request could ' +
+        `ask for this ${named}; percent-encode each character outside printable ASCII as UTF-8 (U+00E9 as ` +
+        "%C3%A9) in the name and in the test's Prefer."
     );
   }
   return name;

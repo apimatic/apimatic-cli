@@ -3,11 +3,14 @@ import { wholeNumber } from '../text/whole-number.js';
 
 /**
  * What a request asks for with the Prefer header: `code=NNN` selects a status (the Prism and Scalar
- * convention for declared errors) and `example=name` selects a named example.
+ * convention for declared errors), `example=name` selects a named example and `operation=name`
+ * selects the operation whose stubs may answer, for two operations a merged spec puts on one method
+ * and path.
  */
 export interface Preference {
   readonly code?: number;
   readonly example?: string;
+  readonly operation?: string;
 }
 
 /**
@@ -23,7 +26,12 @@ export function parsePreference(preferValues: readonly string[]): Preference {
   const first = (name: string) => pairs.find(([key]) => equalsIgnoringAsciiCase(key, name))?.[1];
   const code = wholeNumber(first('code') ?? '');
   const example = first('example') ?? '';
-  return { ...(code === undefined ? {} : { code }), ...(example.length === 0 ? {} : { example }) };
+  const operation = first('operation') ?? '';
+  return {
+    ...(code === undefined ? {} : { code }),
+    ...(example.length === 0 ? {} : { example }),
+    ...(operation.length === 0 ? {} : { operation })
+  };
 }
 
 const unquoted = (value: string): string =>

@@ -234,6 +234,16 @@ describe('differencesFrom, on the Prefer header', () => {
       'an error stub asked for its status and its example',
       () => sampleError('listTransactions 404 unknownAccount'),
       sampleRequests.listTransactions().prefer('code=404, example=unknownAccount')
+    ],
+    [
+      'a stub asked for its operation',
+      () => sampleSuccess('listAccounts 200 page 2'),
+      sampleRequests.listAccountsPage2().prefer('operation=listAccounts')
+    ],
+    [
+      'an error stub asked for its operation and its status',
+      () => sampleError('getAccount 404'),
+      account().bearer().prefer('operation=getAccount, code=404')
     ]
   ] as const) {
     it(`finds no difference for ${title}`, () => {
@@ -299,6 +309,27 @@ describe('differencesFrom, on the Prefer header', () => {
       sampleRequests.listTransactions().prefer('code=404, example=firstPage'),
       'example=unknownAccount',
       'example=firstPage'
+    ],
+    [
+      'a stub asked for another operation',
+      () => sampleSuccess('listAccounts 200 page 2'),
+      sampleRequests.listAccountsPage2().prefer('operation=searchAccounts'),
+      'operation=listAccounts',
+      'operation=searchAccounts'
+    ],
+    [
+      'a stub asked for its operation in another letter case',
+      () => sampleSuccess('listAccounts 200 page 2'),
+      sampleRequests.listAccountsPage2().prefer('operation=LISTACCOUNTS'),
+      'operation=listAccounts',
+      'operation=LISTACCOUNTS'
+    ],
+    [
+      'an error stub asked for its status and another operation',
+      () => sampleError('getAccount 404'),
+      account().bearer().prefer('operation=deleteAccount, code=404'),
+      'operation=getAccount',
+      'operation=deleteAccount'
     ]
   ] as const) {
     it(`reports the preference of ${title}`, () => {

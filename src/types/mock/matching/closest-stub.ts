@@ -38,9 +38,24 @@ const ANY_OTHER = 1;
  * Ranks stubs by how far a request is from each, closest first, so a mismatch report explains the
  * stub the author most likely meant. Of stubs that weigh the same, the one with fewer differences
  * comes first, since a report of one difference is easier to act on than one of several; then a
- * success stub before an error stub; then file order.
+ * success stub before an error stub; then file order. A request that names its operation
+ * (`Prefer: operation=`) is explained by a stub of that operation whenever one exists, however near
+ * another operation's stub is: the stubs of the named operation are ranked first, and every other
+ * stub after them.
  */
 export function rankStubs(stubs: readonly EndpointStub[], request: RequestModel): Candidate[] {
+  const named = parsePreference(request.header('Prefer')).operation;
+  const ofAnother = (stub: EndpointStub) => named !== undefined && stub.operation !== named;
+  return [
+    ...byDistance(
+      stubs.filter((stub) => !ofAnother(stub)),
+      request
+    ),
+    ...byDistance(stubs.filter(ofAnother), request)
+  ];
+}
+
+function byDistance(stubs: readonly EndpointStub[], request: RequestModel): Candidate[] {
   const ranked = stubs
     .map((stub) => candidateOf(stub, request))
     .map((candidate, index) => ({ candidate, index }))
