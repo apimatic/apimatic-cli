@@ -13,6 +13,8 @@ import { PortalBuildOptions, PortalSettings, PortalSource, WatchedSource } from 
 import { PreviewConfig } from '../../types/portal/preview-config.js';
 import { PreviewContent } from '../../types/portal/preview-content.js';
 import { PreviewSpecs } from '../../types/portal/preview-specs.js';
+import { WatchedHtmlFiles } from '../../types/portal/watched-html-files.js';
+import { PortalConfig } from '../../types/portal/portal-config.js';
 import { FileWatch, FileWatchService } from '../../infrastructure/file-watch-service.js';
 import { NetworkService } from '../../infrastructure/network-service.js';
 import { LauncherService } from '../../infrastructure/launcher-service.js';
@@ -92,9 +94,7 @@ export class PortalServeAction {
         const specWatch = this.watchSpecs(project, source);
         const closeWatches = async () => {
           await specWatch?.close();
-          for (const watch of configWatches) {
-            await watch.close();
-          }
+          await configWatches.close();
           await contentWatch?.close();
         };
 
@@ -127,7 +127,7 @@ export class PortalServeAction {
   /**
    * Held to the rules a build applies: an edit a build would refuse is reported as `portal
    * generate` would report it, and the preview keeps what it last accepted. The header and
-   * footer files named at startup are watched with `apimatic.json`, as they are part of what it says.
+   * footer files it names are watched with `apimatic.json`, as they are part of what it says.
    */
   private watchConfig(
     project: ProjectContext,
@@ -136,10 +136,15 @@ export class PortalServeAction {
     portalProjectDirectory: DirectoryPath,
     build: PortalBuildOptions,
     onApplied: (settings: PortalSettings) => void
-  ): FileWatch[] {
+  ): { close(): Promise<void> } {
     const sourceDirectory = project.sourceDirectory();
     const sourceContext = project.portalSource();
     const preview = new PreviewConfig(source, source.staticDirectory !== null);
+    const htmlFilesOf = (config: PortalConfig) =>
+      config
+        .brandSettings()
+        .htmlFiles()
+        .map((htmlFile) => htmlFile.resolveIn(sourceDirectory));
 
     const applyEdit = async (saved: WatchedSource) => {
       const reloaded = await sourceContext.resolveSettings(source.suggestedSite, build);
@@ -168,31 +173,33 @@ export class PortalServeAction {
         return;
       }
       this.prompts.configShown(preview.show(settings, applied.value), saved, sourceDirectory);
+      // A key pointed at another file moves the watch there.
+      htmlWatches.follow(htmlFilesOf(config));
       onApplied(settings);
     };
 
-    const htmlFiles = source.config
-      .brandSettings()
-      .htmlFiles()
-      .map((htmlFile) => htmlFile.resolveIn(sourceDirectory));
-    const watches = [
+    const configWatch = this.startWatch(
+      'config',
+      sourceDirectory,
+      () => applyEdit('config'),
+      (onChange, onFailed) =>
+        this.fileWatchService.watch(sourceDirectory, new FileName(APIMATIC_CONFIG_FILE_NAME), onChange, onFailed)
+    );
+    const htmlWatches = new WatchedHtmlFiles((file) =>
       this.startWatch(
-        'config',
+        file,
         sourceDirectory,
-        () => applyEdit('config'),
-        (onChange, onFailed) =>
-          this.fileWatchService.watch(sourceDirectory, new FileName(APIMATIC_CONFIG_FILE_NAME), onChange, onFailed)
-      ),
-      ...htmlFiles.map((file) =>
-        this.startWatch(
-          file,
-          sourceDirectory,
-          () => applyEdit(file),
-          (onChange, onFailed) => this.fileWatchService.watch(file.directory(), file.name(), onChange, onFailed)
-        )
+        () => applyEdit(file),
+        (onChange, onFailed) => this.fileWatchService.watch(file.directory(), file.name(), onChange, onFailed)
       )
-    ];
-    return watches.filter((watch) => watch !== undefined);
+    );
+    htmlWatches.follow(htmlFilesOf(source.config));
+    return {
+      close: async () => {
+        await configWatch?.close();
+        await htmlWatches.close();
+      }
+    };
   }
 
   /** Held to a build's rules, as `apimatic.json` is: a refused save is reported, and the preview kept as it was. */

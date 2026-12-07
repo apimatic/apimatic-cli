@@ -1135,5 +1135,27 @@ describe('PortalServeAction', () => {
         expect(shown.notices.map(({ kind, line }) => [kind, line])).to.deep.equal([['linkDropped', 1]]);
       });
     });
+
+    it('moves the watch to the file apimatic.json names instead, and shows its saves', async () => {
+      await whileServing(async () => {
+        const configFile = path.join(root, 'src', 'apimatic.json');
+        const config = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+        config.portal.brand.header = 'components/other.html';
+        fs.writeFileSync(configFile, JSON.stringify(config));
+        const other = new FilePath(headerFile.directory(), new FileName('other.html'));
+        fs.writeFileSync(other.toString(), '<nav>Other</nav>');
+
+        await watched.get('apimatic.json')?.onChange();
+
+        expect(closeHeaderWatch.calledOnce).to.be.true;
+        expect(readFrame().header).to.equal('<nav>Other</nav>');
+        fs.writeFileSync(other.toString(), '<nav>Other, saved</nav>');
+        await watched.get('other.html')?.onChange();
+        expect(readFrame().header).to.equal('<nav>Other, saved</nav>');
+        expect(appliedTo().map((saved) => (saved instanceof FilePath ? saved.name().toString() : saved))).to.deep.equal(
+          ['config', 'other.html']
+        );
+      });
+    });
   });
 });
