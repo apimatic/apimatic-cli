@@ -44,7 +44,16 @@ class EnvInfo {
     return new DirectoryPath(join(dirname(fileURLToPath(import.meta.url)), '..', '..'));
   }
 
+  /** The customer's own engine. While it is set, no command calls an APIMatic host. */
+  public selfHostedEngineUrl(): string | undefined {
+    return process.env.APIMATIC_ENGINE_URL?.replace(/\/+$/, '') || undefined;
+  }
+
   public getBaseUrl(): string | undefined {
+    const engineUrl = this.selfHostedEngineUrl();
+    if (engineUrl) {
+      return engineUrl;
+    }
     if (EnvInfo.cachedBaseUrl) {
       return EnvInfo.cachedBaseUrl;
     }

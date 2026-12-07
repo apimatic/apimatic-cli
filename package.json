@@ -159,6 +159,7 @@
         "description": "The official CLI for APIMatic. \nTo get started with APIMatic's CLI using a step by step wizard, run 'apimatic quickstart'.",
         "hooks": {
             "init": "./lib/hooks/node-version",
+            "prerun": "./lib/hooks/self-hosted",
             "command_not_found": "./lib/hooks/not-found"
         },
         "plugins": [

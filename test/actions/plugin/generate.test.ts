@@ -555,6 +555,25 @@ describe('PluginGenerateAction', () => {
         expect(prompts.preview.called).to.be.false;
       });
 
+      // Publishing runs on APIMatic's cloud only, so the lookup would be a call out of the customer's network.
+      it('does not look up publishing profiles with a self-hosted engine', async () => {
+        process.env.APIMATIC_ENGINE_URL = 'http://engine.internal:8080';
+        await writeConfig({ plugin: METADATA, languages: {} });
+        selectLanguages.resolves([Language.CSHARP]);
+        hasProfile();
+        const prompts = stubProfilePrompts();
+        const generatePlugin = generated();
+
+        try {
+          expect((await execute()).isSuccess()).to.be.true;
+        } finally {
+          delete process.env.APIMATIC_ENGINE_URL;
+        }
+        expect(getPublishingProfiles.called).to.be.false;
+        expect(prompts.confirm.called).to.be.false;
+        expect(generatePlugin.called).to.be.true;
+      });
+
       // A run that asks nothing can be unattended, which the prompt is told, so the recommendation stands alone.
       it('recommends publishing first without asking when nothing else is asked', async () => {
         await writeConfig({ plugin: METADATA, languages: { csharp: {} } });

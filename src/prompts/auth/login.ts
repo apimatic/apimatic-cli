@@ -1,16 +1,24 @@
-import { log } from "@clack/prompts";
-import { ServiceError, ServiceErrorCode } from "../../infrastructure/service-error.js";
-import { SubscriptionInfo } from "../../types/api/account.js";
-import { Result } from "neverthrow";
-import { withSpinner } from "../prompt.js";
+import { log } from '@clack/prompts';
+import { ServiceError, ServiceErrorCode } from '../../infrastructure/service-error.js';
+import { SubscriptionInfo } from '../../types/api/account.js';
+import { Result } from 'neverthrow';
+import { withSpinner } from '../prompt.js';
+import { format as f } from '../format.js';
 
 export class LoginPrompts {
   public loginSuccessful(email: string) {
     log.success(`Successfully logged in as ${email}`);
   }
 
+  public browserLoginNeedsApimaticCloud() {
+    log.error(
+      'Browser login is not available with a self-hosted engine. ' +
+        `Run ${f.cmdAlt('apimatic', 'auth', 'login')} ${f.flag('auth-key', '{api-key}')} to log in with an auth key.`
+    );
+  }
+
   public openBrowser() {
-    log.info("Please continue with authentication in the opened browser window.");
+    log.info('Please continue with authentication in the opened browser window.');
   }
 
   public invalidKeyProvided(serviceError: ServiceError) {
@@ -21,20 +29,20 @@ export class LoginPrompts {
     // server error) already describes itself accurately.
     const message =
       serviceError.code === ServiceErrorCode.UnAuthorized
-        ? ServiceError.unauthorizedWithHint("Invalid API key provided.").errorMessage
+        ? ServiceError.unauthorizedWithHint('Invalid API key provided.').errorMessage
         : serviceError.errorMessage;
     log.error(message);
   }
 
   public loginTimeout() {
-    log.error("Authentication timed out. Please try again.");
+    log.error('Authentication timed out. Please try again.');
   }
 
   public accountInfoSpinner(fn: Promise<Result<SubscriptionInfo, ServiceError>>) {
     return withSpinner(
-      "Retrieving your subscription info",
-      "Retrieved subscription info",
-      "Error retrieving subscription info",
+      'Retrieving your subscription info',
+      'Retrieved subscription info',
+      'Error retrieving subscription info',
       fn
     );
   }
