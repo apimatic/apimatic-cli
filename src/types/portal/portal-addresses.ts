@@ -1,6 +1,5 @@
 import { withoutTrailing } from '../../utils/string-utils.js';
 import { STATIC_DIRECTORY_NAME } from '../project-layout.js';
-import { SiteAddress } from './config/site-address.js';
 
 // The browser resolves the address against some page of the portal; which one does not change its path.
 const ANY_PAGE = 'https://portal.invalid/';
@@ -15,18 +14,6 @@ export function requestedPath(address: string): string | null {
   } catch {
     return null;
   }
-}
-
-/** `address` as it reads without the path the portal is served under, when it was written with that `path`. */
-export function withoutSitePath(address: string, site: SiteAddress | null): { path: string; fix: string } | null {
-  const path = site?.hasPath() ? site.pathOf('') : '';
-  const rest = address.slice(path.length);
-  // The path whole: `/docs-old` is not written with `/docs`.
-  const endsThere = rest === '' || ['/', '?', '#'].includes(rest.charAt(0));
-  if (path === '' || !address.startsWith(path) || !endsThere) {
-    return null;
-  }
-  return { path, fix: rest.startsWith('/') ? rest : `/${rest}` };
 }
 
 /** Where the portal serves a file of `static/` that `address` names from `src`, with the folder in front; else null. */

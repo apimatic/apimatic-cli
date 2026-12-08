@@ -13,12 +13,13 @@ import {
 import { AtRule, CssSyntaxError, parse as parseCss, Root } from 'postcss';
 import { withoutTrailing } from '../../utils/string-utils.js';
 import { SiteAddress } from './config/site-address.js';
-import { withoutSitePath } from './portal-addresses.js';
 
-const PAGE_TAGS = ['html', 'head', 'body', 'meta', 'title', 'base'] as const;
+// parse5 makes no element of these three in a piece of a page, and one of the other three.
+const TRACELESS_PAGE_TAGS = ['html', 'head', 'body'] as const;
+const PAGE_ELEMENTS = ['meta', 'title', 'base'] as const;
 
 /** A tag of a whole page, which a header or footer file, being a piece of one, may not hold. */
-export type PageTag = (typeof PAGE_TAGS)[number];
+export type PageTag = (typeof TRACELESS_PAGE_TAGS)[number] | (typeof PAGE_ELEMENTS)[number];
 
 /** Something in a header or footer file that fails the build, with the line it is written on. */
 export type HtmlProblem =
@@ -80,10 +81,9 @@ const WITHOUT_LINKS: TreeAdapter<DefaultTreeAdapterMap> = {
       .filter((child) => !(defaultTreeAdapter.isElementNode(child) && child.tagName === 'link'))
 };
 
-// On any tag; in the tree, parse5 has made `xlink:href` an `href` with a prefix.
+// On any tag. An SVG's `xlink:href` is an `href` in the tree, with a prefix.
 const ADDRESS_ROLES = new Map<string, AddressRole>([
   ['href', 'destination'],
-  ['xlink:href', 'destination'],
   ['action', 'destination'],
   ['formaction', 'destination'],
   ['src', 'file'],
@@ -98,49 +98,37 @@ const CSS_URL_START = 'url(';
 // A selector that starts at the page: nothing in a shadow root is the page's `html`, its `body` or its root.
 const PAGE_SELECTORS = ['html', 'body', ':root'];
 
-/** A start tag as it was written, before the parser drops or adjusts it, each attribute with its own line. */
-interface WrittenTag {
-  name: string;
+const LETTERS = new Set('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ');
+// What a CSS name goes on with: `html-card` and `body_x` are names of their own.
+const NAME_CHARACTERS = new Set([...LETTERS, ...'0123456789_-']);
+const SCHEME_CHARACTERS = new Set([...LETTERS, ...'0123456789+.-']);
+const SLASHES = new Set('/\\');
+// As CSS and HTML read it: a non-breaking space is part of an address.
+const WHITE_SPACE = new Set(' \t\n\r\f');
+const QUOTES = new Set(`"'`);
+const BARE_URL_ENDS = new Set([...WHITE_SPACE, ...QUOTES, ')']);
+
+/** An attribute of an element the portal shows: the tree's own, its name and line as written, and its addresses. */
+interface ReadAttribute {
+  tag: string;
+  attribute: Token.Attribute;
+  written: string;
   line: number;
-  // Not so for a tag read as SVG or MathML, where a name is that language's own: SVG has a `<title>`.
-  isHtml: boolean;
-  attributes: { name: string; value: string; line: number }[];
-}
-
-/** parse5's parser, keeping each start tag: a `<body>` in a fragment leaves no trace in the tree, and no error. */
-class StartTagRecorder extends Parser<DefaultTreeAdapterMap> {
-  public readonly written: WrittenTag[] = [];
-
-  public override onStartTag(token: Token.TagToken): void {
-    // Asked before the tag is read, as parse5 does: a `<body>` in an `<svg>` ends it, and is read as HTML.
-    const isHtml = !this.shouldProcessStartTagTokenInForeignContent(token) || foreignContent.causesExit(token);
-    this.written.push(writtenTag(token, isHtml));
-    super.onStartTag(token);
-  }
+  addresses: FoundAddress[];
 }
 
 /** Reads a header or footer file as the portal shows it, with its addresses into the portal under `site`'s path. */
 export function parseCustomHtml(contents: string, site: SiteAddress | null): ParsedHtml {
-  // In a `div`, as the mode wrapper holds it in the shadow root, so a stray `</div>` is dropped rather than closing it.
-  const wrapper = defaultTreeAdapter.createElement('div', html.NS.HTML, []);
-  // `new this` in parse5 makes the parser one of ours.
-  const parser = StartTagRecorder.getFragmentParser<DefaultTreeAdapterMap>(wrapper, {
-    sourceCodeLocationInfo: true
-  }) as StartTagRecorder;
-  parser.tokenizer.write(contents, true);
-  const fragment = parser.getFragment();
+  const { fragment, tracelessPageTags } = parseFragment(contents);
   const nodes = descendantsOf(fragment);
+  const elements = nodes
+    .filter((node) => defaultTreeAdapter.isElementNode(node))
+    .map((element) => ({ element, attributes: attributesOf(element) }));
+  const attributes = elements.flatMap((each) => each.attributes);
   const styles = nodes.filter(isStyleText).map((text) => readStyle(text, site));
-  const addresses = parser.written
-    .filter(({ name }) => !UNSHOWN_TAGS.has(name))
-    .flatMap(({ name, attributes }) =>
-      attributes.flatMap((attribute) =>
-        addressesIn(name, attribute.name, attribute.value).map((found) => ({
-          ...found,
-          line: attribute.line + linesBefore(attribute.value, found.at)
-        }))
-      )
-    );
+  const addresses = attributes.flatMap(({ attribute, line, addresses: found }) =>
+    found.map((each) => ({ ...each, line: line + linesBefore(attribute.value, each.at) }))
+  );
   const inPortal = (role: AddressRole): WrittenAddress[] =>
     addresses
       .filter((found) => found.role === role && isPortalPath(found.address))
@@ -148,7 +136,8 @@ export function parseCustomHtml(contents: string, site: SiteAddress | null): Par
   const files = [...inPortal('file'), ...styles.flatMap((style) => style.files)];
   files.sort(byLine);
   const problems = [
-    ...parser.written.flatMap(problemsIn),
+    ...tracelessPageTags,
+    ...elements.flatMap((each) => [...tagProblems(each.element), ...each.attributes.flatMap(attributeProblems)]),
     ...addresses
       .filter(({ address }) => isRelativeAddress(address))
       .map(({ line, address }): HtmlProblem => ({ kind: 'relativeAddress', line, address: asRead(address) })),
@@ -162,24 +151,18 @@ export function parseCustomHtml(contents: string, site: SiteAddress | null): Par
     text.value = css;
   }
   if (site !== null) {
-    for (const element of nodes.filter((node) => defaultTreeAdapter.isElementNode(node))) {
-      for (const attribute of element.attrs) {
-        attribute.value = underPath(
-          attribute.value,
-          addressesIn(element.tagName, attribute.name, attribute.value),
-          site
-        );
-      }
+    for (const { attribute, addresses: found } of attributes) {
+      attribute.value = underPath(attribute.value, found, site);
     }
   }
   const warnings = [
-    ...parser.written
-      .filter(({ name }) => name === 'link')
-      .map(({ line }): HtmlWarning => ({ kind: 'linkDropped', line })),
+    ...elements
+      .filter(({ element }) => element.tagName === 'link')
+      .map(({ element }): HtmlWarning => ({ kind: 'linkDropped', line: lineOf(element) })),
     ...styles.flatMap((style) => style.warnings),
     // Where a link leads is the customer's to check; the path is the portal's, and written in it is there twice.
     ...inPortal('destination').flatMap(({ line, address }): HtmlWarning[] => {
-      const written = withoutSitePath(address, site);
+      const written = site?.pathWrittenIn(address) ?? null;
       return written === null ? [] : [{ kind: 'pathInLink', line, address, ...written }];
     })
   ];
@@ -190,6 +173,46 @@ export function parseCustomHtml(contents: string, site: SiteAddress | null): Par
     fontFaces: styles.flatMap((style) => style.fontFaces)
   };
   return { shown: ok(shown), files };
+}
+
+/** The file as parse5 reads a piece of a page, and each `<html>`, `<head>` and `<body>` written in it. */
+function parseFragment(contents: string): {
+  fragment: DefaultTreeAdapterTypes.DocumentFragment;
+  tracelessPageTags: HtmlProblem[];
+} {
+  const tracelessPageTags: HtmlProblem[] = [];
+  class Recorder extends Parser<DefaultTreeAdapterMap> {
+    public override onStartTag(token: Token.TagToken): void {
+      const tag = TRACELESS_PAGE_TAGS.find((name) => name === token.tagName);
+      // Asked before the tag is read, as parse5 does: an `<html>` inside an `<svg>` is a name of the drawing's own.
+      const isHtml = !this.shouldProcessStartTagTokenInForeignContent(token) || foreignContent.causesExit(token);
+      if (tag !== undefined && isHtml) {
+        tracelessPageTags.push({ kind: 'pageTag', line: token.location?.startLine ?? 1, tag });
+      }
+      super.onStartTag(token);
+    }
+  }
+  // In a `div`, as the mode wrapper holds it in the shadow root, so a stray `</div>` is dropped rather than closing it.
+  const wrapper = defaultTreeAdapter.createElement('div', html.NS.HTML, []);
+  const parser = Recorder.getFragmentParser<DefaultTreeAdapterMap>(wrapper, { sourceCodeLocationInfo: true });
+  parser.tokenizer.write(contents, true);
+  return { fragment: parser.getFragment(), tracelessPageTags };
+}
+
+const lineOf = (element: DefaultTreeAdapterTypes.Element): number => element.sourceCodeLocation?.startLine ?? 1;
+
+function attributesOf(element: DefaultTreeAdapterTypes.Element): ReadAttribute[] {
+  return element.attrs.map((attribute) => {
+    const written = attribute.prefix ? `${attribute.prefix}:${attribute.name}` : attribute.name;
+    return {
+      tag: element.tagName,
+      attribute,
+      written,
+      // parse5 keeps each attribute's place under its name as the tokenizer read it, in lower case.
+      line: element.sourceCodeLocation?.attrs?.[written.toLowerCase()]?.startLine ?? lineOf(element),
+      addresses: UNSHOWN_TAGS.has(element.tagName) ? [] : addressesIn(element.tagName, attribute.name, attribute.value)
+    };
+  });
 }
 
 const byLine = (left: { line: number }, right: { line: number }): number => left.line - right.line;
@@ -223,19 +246,21 @@ function srcsetAddresses(value: string): FoundAddress[] {
   let at = 0;
   while (at < value.length) {
     at = endOfRun(value, at, (character) => isSpace(character) || character === ',');
-    const candidateEnd = endOfRun(value, at, (character) => !isSpace(character));
-    const candidate = value.slice(at, candidateEnd);
+    const end = endOfRun(value, at, (character) => !isSpace(character));
+    const candidate = value.slice(at, end);
     if (candidate === '') {
       break;
     }
-    const address = withoutTrailing(candidate, ',');
-    found.push({ address, at, role: 'file' });
-    // Its descriptors, such as `2x`, run to the next comma, unless the address ended with one.
-    const next = address === candidate ? value.indexOf(',', at + candidate.length) : at + candidate.length - 1;
-    at = next === -1 ? value.length : next + 1;
+    found.push({ address: withoutTrailing(candidate, ','), at, role: 'file' });
+    // Its descriptors, such as `2x`, run to the next comma, unless the candidate ended with one.
+    const comma = candidate.endsWith(',') ? end - 1 : value.indexOf(',', end);
+    at = comma === -1 ? value.length : comma + 1;
   }
   return found;
 }
+
+/** What a `url(` holds, and where the search for the next goes on: after one that is whole, inside one that is not. */
+type CssUrl = { kind: 'address'; address: string; at: number; next: number } | { kind: 'none'; next: number };
 
 /** Each `url()` as CSS writes one: in double quotes, in single quotes, or bare. An empty one holds no address. */
 function cssAddresses(css: string): FoundAddress[] {
@@ -246,34 +271,35 @@ function cssAddresses(css: string): FoundAddress[] {
       at += 1;
       continue;
     }
-    const url = cssUrlAt(css, at + CSS_URL_START.length);
-    if (url.closed && url.address !== '') {
+    const start = endOfRun(css, at + CSS_URL_START.length, isSpace);
+    const url = QUOTES.has(css.charAt(start)) ? quotedUrl(css, start) : bareUrl(css, start);
+    if (url.kind === 'address') {
       found.push({ address: url.address, at: url.at, role: 'file' });
     }
-    at = url.next;
+    at = Math.max(url.next, at + CSS_URL_START.length);
   }
   return found;
 }
 
-/**
- * What follows a `url(` whose address would start at `start`: the address, whether a `)` closes it, and where the
- * search for the next one goes on. A bare one left open is passed over, but for a `url(` that ends where it does:
- * one further in would run to the same end. So a long run of them is read once, not once for each.
- */
-function cssUrlAt(css: string, start: number): { address: string; at: number; closed: boolean; next: number } {
-  const at = endOfRun(css, start, isSpace);
-  const quote = css.charAt(at);
-  if (quote === '"' || quote === "'") {
-    const end = css.indexOf(quote, at + 1);
-    const close = end === -1 ? -1 : endOfRun(css, end + 1, isSpace);
-    const closed = close !== -1 && css.charAt(close) === ')';
-    return { address: closed ? css.slice(at + 1, end) : '', at: at + 1, closed, next: closed ? close + 1 : start };
+function quotedUrl(css: string, open: number): CssUrl {
+  const close = css.indexOf(css.charAt(open), open + 1);
+  const end = close === -1 ? -1 : endOfRun(css, close + 1, isSpace);
+  if (end === -1 || css.charAt(end) !== ')') {
+    return { kind: 'none', next: open };
   }
-  const end = endOfRun(css, at, (character) => !isSpace(character) && !`"')`.includes(character));
+  const address = css.slice(open + 1, close);
+  return address === '' ? { kind: 'none', next: end + 1 } : { kind: 'address', address, at: open + 1, next: end + 1 };
+}
+
+function bareUrl(css: string, start: number): CssUrl {
+  const end = endOfRun(css, start, (character) => !BARE_URL_ENDS.has(character));
   const close = endOfRun(css, end, isSpace);
-  const closed = css.charAt(close) === ')';
-  const next = closed ? close + 1 : Math.max(start, end - CSS_URL_START.length);
-  return { address: css.slice(at, end), at, closed, next };
+  if (css.charAt(close) !== ')') {
+    // Passed over, but for a `url(` that ends where it does: one further in would run to the same end.
+    return { kind: 'none', next: end - CSS_URL_START.length };
+  }
+  const address = css.slice(start, end);
+  return address === '' ? { kind: 'none', next: close + 1 } : { kind: 'address', address, at: start, next: close + 1 };
 }
 
 /** Where the run of characters that `isInRun` answers true for ends, from `start`. */
@@ -298,43 +324,29 @@ function underPath(value: string, found: FoundAddress[], site: SiteAddress): str
 
 const linesBefore = (text: string, at: number): number => text.slice(0, at).split('\n').length - 1;
 
-// Every token has a location, as the parse asks for them; the types allow none for parses that do not.
-function writtenTag({ tagName, attrs, location }: Token.TagToken, isHtml: boolean): WrittenTag {
-  const line = location?.startLine ?? 1;
-  return {
-    name: tagName,
-    line,
-    isHtml,
-    attributes: attrs.map(({ name, value }) => ({ name, value, line: location?.attrs?.[name]?.startLine ?? line }))
-  };
+// A `<script>` in any namespace, as one in an inline `<svg>` runs; a page's tag as HTML alone, as SVG has a `<title>`.
+function tagProblems(element: DefaultTreeAdapterTypes.Element): HtmlProblem[] {
+  const line = lineOf(element);
+  const pageTag = PAGE_ELEMENTS.find((tag) => tag === element.tagName && element.namespaceURI === html.NS.HTML);
+  return [
+    ...(element.tagName === 'script' ? [{ kind: 'script' as const, line }] : []),
+    ...(pageTag === undefined ? [] : [{ kind: 'pageTag' as const, line, tag: pageTag }]),
+    ...(element.tagName === 'plaintext' ? [{ kind: 'plaintext' as const, line }] : [])
+  ];
 }
 
-// Read from the tag as written, in any namespace: a `<script>` inside an inline `<svg>` runs as well.
-function problemsIn({ name, line, isHtml, attributes }: WrittenTag): HtmlProblem[] {
-  const problems: HtmlProblem[] = [];
-  if (name === 'script') {
-    problems.push({ kind: 'script', line });
+function attributeProblems({ tag, attribute, written, line }: ReadAttribute): HtmlProblem[] {
+  // A handler is `on` and letters alone, so a custom element's `only-icons` is not taken for one.
+  const afterOn = attribute.name.startsWith('on') ? [...attribute.name.slice('on'.length)] : [];
+  if (afterOn.length > 0 && afterOn.every((character) => LETTERS.has(character))) {
+    return [{ kind: 'eventAttribute', line, attribute: attribute.name }];
   }
-  const tag = PAGE_TAGS.find((pageTag) => pageTag === name);
-  if (tag !== undefined && isHtml) {
-    problems.push({ kind: 'pageTag', line, tag });
+  if (attribute.name === 'srcdoc') {
+    return [{ kind: 'srcdoc', line }];
   }
-  if (name === 'plaintext') {
-    problems.push({ kind: 'plaintext', line });
-  }
-  for (const attribute of attributes) {
-    if (isEventAttribute(attribute.name)) {
-      problems.push({ kind: 'eventAttribute', line: attribute.line, attribute: attribute.name });
-    } else if (attribute.name === 'srcdoc') {
-      problems.push({ kind: 'srcdoc', line: attribute.line });
-    } else if (
-      addressRole(name, attribute.name) !== null &&
-      asRead(attribute.value).toLowerCase().startsWith('javascript:')
-    ) {
-      problems.push({ kind: 'javascriptAddress', line: attribute.line, attribute: attribute.name });
-    }
-  }
-  return problems;
+  const runsScript =
+    addressRole(tag, attribute.name) !== null && asRead(attribute.value).toLowerCase().startsWith('javascript:');
+  return runsScript ? [{ kind: 'javascriptAddress', line, attribute: written }] : [];
 }
 
 function descendantsOf(node: DefaultTreeAdapterTypes.Node): DefaultTreeAdapterTypes.Node[] {
@@ -439,28 +451,16 @@ function atRulesNamed(root: Root, name: string): AtRule[] {
 
 /** Whether a selector starts with a name of the page that ends there: `html.dark` does, and `html-card` does not. */
 function startsAtPage(selector: string): boolean {
-  return PAGE_SELECTORS.some((name) => {
-    const next = selector.charAt(name.length);
-    return startsWithIgnoringCase(selector, name) && !isLetter(next) && !isDigit(next) && next !== '_' && next !== '-';
-  });
+  return PAGE_SELECTORS.some(
+    (name) => startsWithIgnoringCase(selector, name) && !NAME_CHARACTERS.has(selector.charAt(name.length))
+  );
 }
-
-// A handler is `on` and letters alone, so a custom element's `only-icons` is not taken for one.
-const isEventAttribute = (name: string): boolean =>
-  name.length > 'on'.length && name.startsWith('on') && [...name.slice('on'.length)].every(isLowerCaseLetter);
 
 /** Whether `text` has `start`, itself in lower case, at `at`, written in any case. */
 const startsWithIgnoringCase = (text: string, start: string, at = 0): boolean =>
   text.slice(at, at + start.length).toLowerCase() === start;
 
-const isLowerCaseLetter = (character: string): boolean => character >= 'a' && character <= 'z';
-
-const isLetter = (character: string): boolean => isLowerCaseLetter(character) || (character >= 'A' && character <= 'Z');
-
-const isDigit = (character: string): boolean => character >= '0' && character <= '9';
-
-/** White space as JavaScript reads it, a line break included: what `trim()` takes from the ends of a text. */
-const isSpace = (character: string): boolean => character !== '' && character.trim() === '';
+const isSpace = (character: string): boolean => WHITE_SPACE.has(character);
 
 /** An address as a browser reads it: tabs and line breaks dropped, then spaces and control characters around it. */
 function asRead(value: string): string {
@@ -478,22 +478,18 @@ function asRead(value: string): string {
 // One leading slash; a browser reads `\` as `/` in a web address, and two as the start of another host's.
 const isPortalPath = (value: string): boolean => {
   const address = asRead(value);
-  return isSlash(address.charAt(0)) && !isSlash(address.charAt(1));
+  return SLASHES.has(address.charAt(0)) && !SLASHES.has(address.charAt(1));
 };
-
-const isSlash = (character: string): boolean => character === '/' || character === '\\';
 
 // Empty, `#…` and `?…` are this page by design, and a scheme or a leading slash reads the same from every page.
 const isRelativeAddress = (value: string): boolean => {
   const address = asRead(value);
   const first = address.charAt(0);
-  return address !== '' && !isSlash(first) && first !== '#' && first !== '?' && !hasScheme(address);
-};
-
-/** Whether an address starts with a scheme, as `https:` is: a letter, then letters, digits, `+`, `.` or `-`. */
-function hasScheme(address: string): boolean {
   const colon = address.indexOf(':');
-  const isSchemeCharacter = (character: string) =>
-    isLetter(character) || isDigit(character) || '+.-'.includes(character);
-  return colon > 0 && isLetter(address.charAt(0)) && [...address.slice(1, colon)].every(isSchemeCharacter);
-}
+  // A scheme, as `https:` is: a letter, then letters, digits, `+`, `.` or `-`, up to a colon.
+  const hasScheme =
+    colon > 0 &&
+    LETTERS.has(first) &&
+    [...address.slice(1, colon)].every((character) => SCHEME_CHARACTERS.has(character));
+  return address !== '' && !SLASHES.has(first) && first !== '#' && first !== '?' && !hasScheme;
+};

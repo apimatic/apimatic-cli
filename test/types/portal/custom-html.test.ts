@@ -273,6 +273,14 @@ describe('parseCustomHtml', () => {
       ]);
     });
 
+    // A form inside a form is left out by every browser, and `xlink:href` is an address in an SVG alone.
+    it('refuses nothing for a tag the portal does not show, nor for an attribute that is no address there', () => {
+      expect(
+        shown('<form action="/search"><form action="b/c" onsubmit="send()"><input name="q"></form></form>')
+      ).to.equal('<form action="/search"><input name="q"></form>');
+      expect(shown('<p xlink:href="icons/home">Home</p>')).to.equal('<p xlink:href="icons/home">Home</p>');
+    });
+
     // Written back out with an end tag, which no browser takes as one: the rest of the page would be text.
     it('refuses a <plaintext>', () => {
       expect(refused('<p>(c) Acme</p>\n<plaintext>Terms')).to.deep.equal([{ kind: 'plaintext', line: 2 }]);
@@ -583,6 +591,20 @@ describe('parseCustomHtml', () => {
         '/single.png',
         '/spaced.png',
         '/inside.png'
+      ]);
+    });
+
+    // CSS and HTML take a space, a tab and a line break for white space, and no other character.
+    it('takes a non-breaking space for a part of an address, as a browser does', () => {
+      const space = String.fromCharCode(0xa0);
+      const html = `<p style="background: url(/images/a${space}b.png)">x</p><img srcset="/images/c${space}d.png 2x">`;
+
+      expect(parseCustomHtml(html, docs).shown._unsafeUnwrap().html).to.equal(
+        `<p style="background: url(/docs/images/a&nbsp;b.png)">x</p><img srcset="/docs/images/c&nbsp;d.png 2x">`
+      );
+      expect(parseCustomHtml(html, docs).files.map(({ address }) => address)).to.deep.equal([
+        `/images/a${space}b.png`,
+        `/images/c${space}d.png`
       ]);
     });
 

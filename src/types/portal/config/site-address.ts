@@ -70,6 +70,19 @@ export class SiteAddress {
     return `${this.basePath}${portalPath}`;
   }
 
+  /** For a link written with the path the portal is served under: that path, and the link without it. */
+  public pathWrittenIn(address: string): { path: string; fix: string } | null {
+    if (!this.hasPath() || !address.startsWith(this.basePath)) {
+      return null;
+    }
+    const rest = address.slice(this.basePath.length);
+    // The path whole: `/docs-old` is not written with `/docs`.
+    if (rest !== '' && !['/', '?', '#'].includes(rest.charAt(0))) {
+      return null;
+    }
+    return { path: this.basePath, fix: rest.startsWith('/') ? rest : `/${rest}` };
+  }
+
   /** The site address, with no trailing slash. */
   public toString(): string {
     return `${this.origin}${this.basePath}`;
