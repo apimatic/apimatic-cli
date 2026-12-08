@@ -10,7 +10,8 @@ const ANY_PAGE = 'https://portal.invalid/';
 export const requestedPath = Result.fromThrowable((address: string) => {
   const { pathname } = new URL(address, ANY_PAGE);
   // A separator to one host and a character to another, so the address is no more read than a broken escape.
-  if (/%(2f|5c)/i.test(pathname)) {
+  const escapes = pathname.toLowerCase();
+  if (escapes.includes('%2f') || escapes.includes('%5c')) {
     throw new URIError(`'${address}' holds an escaped slash`);
   }
   return withoutTrailing(decodeURIComponent(pathname), '/') || '/';
@@ -20,7 +21,9 @@ export const requestedPath = Result.fromThrowable((address: string) => {
 export function withoutSitePath(address: string, site: SiteAddress | null): { path: string; fix: string } | null {
   const path = site?.hasPath() ? site.pathOf('') : '';
   const rest = address.slice(path.length);
-  if (path === '' || !address.startsWith(path) || !/^([/?#]|$)/.test(rest)) {
+  // The path whole: `/docs-old` is not written with `/docs`.
+  const endsThere = rest === '' || ['/', '?', '#'].includes(rest.charAt(0));
+  if (path === '' || !address.startsWith(path) || !endsThere) {
     return null;
   }
   return { path, fix: rest.startsWith('/') ? rest : `/${rest}` };
@@ -28,6 +31,9 @@ export function withoutSitePath(address: string, site: SiteAddress | null): { pa
 
 /** Where the portal serves a file of `static/` that `address` names from `src`, with the folder in front; else null. */
 export function withoutStaticFolder(address: string): string | null {
-  const [, served] = new RegExp(`^/?${STATIC_DIRECTORY_NAME}(/.+)$`).exec(address) ?? [];
-  return served ?? null;
+  const fromSource = address.startsWith('/') ? address.slice(1) : address;
+  const served = fromSource.slice(STATIC_DIRECTORY_NAME.length);
+  // A file in the folder: `static/` alone names none, and `static-site/` is another folder.
+  const namesFile = fromSource.startsWith(STATIC_DIRECTORY_NAME) && served.startsWith('/') && served.length > 1;
+  return namesFile ? served : null;
 }

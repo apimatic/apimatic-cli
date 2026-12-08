@@ -8,7 +8,9 @@ import { isPlainName, Parsed, quotedList, sourcePathNames } from './fields.js';
 const TAKEN_FOLDERS = [STATIC_DIRECTORY_NAME, SPEC_DIRECTORY_NAME, CONTENT_DIRECTORY_NAME];
 
 // The file's own contents, or where a website keeps them: what the setting is most often taken to hold.
-const HTML_OR_WEB_ADDRESS = /<|^(?:https?:)?\/\//i;
+const WEB_ADDRESS_STARTS = ['//', 'http://', 'https://'];
+const isHtmlOrWebAddress = (written: string): boolean =>
+  written.includes('<') || WEB_ADDRESS_STARTS.some((start) => written.toLowerCase().startsWith(start));
 
 /** A file of HTML the block names inside `src`, which the portal shows as its header or its footer. */
 export class HtmlFile {
@@ -26,7 +28,7 @@ export class HtmlFile {
       ]);
     }
     const written = value.trim();
-    if (HTML_OR_WEB_ADDRESS.test(written)) {
+    if (isHtmlOrWebAddress(written)) {
       return err([
         `'${path}' takes the path of a file, not HTML or a web address. Put the HTML in a file in 'src' and name ` +
           `the file, for example '${example}'.`
@@ -48,7 +50,7 @@ export class HtmlFile {
       ]);
     }
     const relativePath = names.join('/');
-    if (!names.every(isPlainName) || !/\.html$/i.test(relativePath)) {
+    if (!names.every(isPlainName) || !relativePath.toLowerCase().endsWith('.html')) {
       return err([
         `'${path}' must be a path relative to 'src' ending in '.html', outside ${quotedList(TAKEN_FOLDERS)}, ` +
           `for example '${example}'.`

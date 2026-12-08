@@ -104,7 +104,8 @@ export function nonEmptyString(value: unknown, path: string): Parsed<string> {
 
 /** The names of a path the block writes relative to `src`, `\` read as `/` and a leading `./` dropped. */
 export function sourcePathNames(written: string): string[] {
-  return written.replaceAll('\\', '/').replace(/^\.\//, '').split('/');
+  const path = written.replaceAll('\\', '/');
+  return (path.startsWith('./') ? path.slice('./'.length) : path).split('/');
 }
 
 /** Whether a name of such a path keeps it where it is written: not blank, `.` or `..`. */

@@ -9,7 +9,7 @@ import {
   Token,
   TreeAdapter
 } from 'parse5';
-import { AtRule, CssSyntaxError, parse as parseCss } from 'postcss';
+import { AtRule, CssSyntaxError, parse as parseCss, Root } from 'postcss';
 import { withoutTrailing } from '../../utils/string-utils.js';
 import { SiteAddress } from './config/site-address.js';
 import { withoutSitePath } from './portal-addresses.js';
@@ -92,14 +92,10 @@ const ADDRESS_ROLES = new Map<string, AddressRole>([
 // Left out or refused, so their addresses are not spoken of.
 const UNSHOWN_TAGS = new Set(['link', 'base', 'script']);
 
-// A `url()` as CSS writes one: in double quotes, in single quotes, or bare. An empty one holds no address to find.
-const CSS_URL = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^\s"')]+))\s*\)/gi;
-
-// A handler is `on` and letters alone, so a custom element's `only-icons` is not taken for one.
-const EVENT_ATTRIBUTE = /^on[a-z]+$/;
+const CSS_URL_START = 'url(';
 
 // A selector that starts at the page: nothing in a shadow root is the page's `html`, its `body` or its root.
-const STARTS_AT_PAGE = /^(?:html|body|:root)(?![\w-])/i;
+const PAGE_SELECTORS = ['html', 'body', ':root'];
 
 /** A start tag as it was written, before the parser drops or adjusts it, each attribute with its own line. */
 interface WrittenTag {
@@ -221,8 +217,9 @@ function srcsetAddresses(value: string): FoundAddress[] {
   const found: FoundAddress[] = [];
   let at = 0;
   while (at < value.length) {
-    at += (/^[\s,]*/.exec(value.slice(at)) ?? [''])[0].length;
-    const candidate = (/^\S+/.exec(value.slice(at)) ?? [''])[0];
+    at = endOfRun(value, at, (character) => isSpace(character) || character === ',');
+    const candidateEnd = endOfRun(value, at, (character) => !isSpace(character));
+    const candidate = value.slice(at, candidateEnd);
     if (candidate === '') {
       break;
     }
@@ -235,11 +232,52 @@ function srcsetAddresses(value: string): FoundAddress[] {
   return found;
 }
 
+/** Each `url()` as CSS writes one: in double quotes, in single quotes, or bare. An empty one holds no address. */
 function cssAddresses(css: string): FoundAddress[] {
-  return [...css.matchAll(CSS_URL)].map((match) => {
-    const address = match[1] ?? match[2] ?? match[3];
-    return { address, at: match.index + match[0].indexOf(address, 'url('.length), role: 'file' };
-  });
+  const found: FoundAddress[] = [];
+  let at = 0;
+  while (at < css.length) {
+    if (!startsWithIgnoringCase(css, CSS_URL_START, at)) {
+      at += 1;
+      continue;
+    }
+    const url = cssUrlAt(css, at + CSS_URL_START.length);
+    if (url.closed && url.address !== '') {
+      found.push({ address: url.address, at: url.at, role: 'file' });
+    }
+    at = url.next;
+  }
+  return found;
+}
+
+/**
+ * What follows a `url(` whose address would start at `start`: the address, whether a `)` closes it, and where the
+ * search for the next one goes on. A bare one left open is passed over, but for a `url(` that ends where it does:
+ * one further in would run to the same end. So a long run of them is read once, not once for each.
+ */
+function cssUrlAt(css: string, start: number): { address: string; at: number; closed: boolean; next: number } {
+  const at = endOfRun(css, start, isSpace);
+  const quote = css.charAt(at);
+  if (quote === '"' || quote === "'") {
+    const end = css.indexOf(quote, at + 1);
+    const close = end === -1 ? -1 : endOfRun(css, end + 1, isSpace);
+    const closed = close !== -1 && css.charAt(close) === ')';
+    return { address: closed ? css.slice(at + 1, end) : '', at: at + 1, closed, next: closed ? close + 1 : start };
+  }
+  const end = endOfRun(css, at, (character) => !isSpace(character) && !`"')`.includes(character));
+  const close = endOfRun(css, end, isSpace);
+  const closed = css.charAt(close) === ')';
+  const next = closed ? close + 1 : Math.max(start, end - CSS_URL_START.length);
+  return { address: css.slice(at, end), at, closed, next };
+}
+
+/** Where the run of characters that `isInRun` answers true for ends, from `start`. */
+function endOfRun(text: string, start: number, isInRun: (character: string) => boolean): number {
+  let end = start;
+  while (end < text.length && isInRun(text[end])) {
+    end += 1;
+  }
+  return end;
 }
 
 function underPath(value: string, found: FoundAddress[], site: SiteAddress): string {
@@ -279,7 +317,7 @@ function problemsIn({ name, line, attributes }: WrittenTag): HtmlProblem[] {
     problems.push({ kind: 'plaintext', line });
   }
   for (const attribute of attributes) {
-    if (EVENT_ATTRIBUTE.test(attribute.name)) {
+    if (isEventAttribute(attribute.name)) {
       problems.push({ kind: 'eventAttribute', line: attribute.line, attribute: attribute.name });
     } else if (attribute.name === 'srcdoc') {
       problems.push({ kind: 'srcdoc', line: attribute.line });
@@ -343,10 +381,7 @@ function readStyle(text: DefaultTreeAdapterTypes.TextNode, site: SiteAddress | n
     return { text, css: text.value, problems, warnings, files, fontFaces: [] };
   }
   const root = read.value;
-  const fontFaceRules: AtRule[] = [];
-  root.walkAtRules(/^font-face$/i, (rule) => {
-    fontFaceRules.push(rule);
-  });
+  const fontFaceRules = atRulesNamed(root, 'font-face');
   // Taken as written, before the path goes in: Vite puts it on a `static/` file in the page's stylesheet.
   const fontFaces = fontFaceRules.map(String);
   root.walkDecls((declaration) => {
@@ -364,14 +399,13 @@ function readStyle(text: DefaultTreeAdapterTypes.TextNode, site: SiteAddress | n
       declaration.value = shown;
     }
   });
-  // At-rule names are read in any case, as a browser reads them.
-  root.walkAtRules(/^import$/i, (rule) => {
+  for (const rule of atRulesNamed(root, 'import')) {
     warnings.push({ kind: 'importDropped', line: lineInFile(rule.source?.start?.line) });
     rule.remove();
-  });
+  }
   // Left as written: the customer's CSS is theirs to aim, and the warning says where the rule does nothing.
   root.walkRules((rule) => {
-    const atThePage = rule.selectors.filter((selector) => STARTS_AT_PAGE.test(selector));
+    const atThePage = rule.selectors.filter(startsAtPage);
     if (atThePage.length > 0) {
       warnings.push({
         kind: 'pageSelector',
@@ -386,9 +420,45 @@ function readStyle(text: DefaultTreeAdapterTypes.TextNode, site: SiteAddress | n
   return { text, css: root.toString(), problems, warnings, files, fontFaces };
 }
 
+/** The at-rules of this name, written in any case, as a browser reads them. */
+function atRulesNamed(root: Root, name: string): AtRule[] {
+  const rules: AtRule[] = [];
+  root.walkAtRules((rule) => {
+    if (rule.name.toLowerCase() === name) {
+      rules.push(rule);
+    }
+  });
+  return rules;
+}
+
+/** Whether a selector starts with a name of the page that ends there: `html.dark` does, and `html-card` does not. */
+function startsAtPage(selector: string): boolean {
+  return PAGE_SELECTORS.some((name) => {
+    const next = selector.charAt(name.length);
+    return startsWithIgnoringCase(selector, name) && !isLetter(next) && !isDigit(next) && next !== '_' && next !== '-';
+  });
+}
+
+// A handler is `on` and letters alone, so a custom element's `only-icons` is not taken for one.
+const isEventAttribute = (name: string): boolean =>
+  name.length > 'on'.length && name.startsWith('on') && [...name.slice('on'.length)].every(isLowerCaseLetter);
+
+/** Whether `text` has `start`, itself in lower case, at `at`, written in any case. */
+const startsWithIgnoringCase = (text: string, start: string, at = 0): boolean =>
+  text.slice(at, at + start.length).toLowerCase() === start;
+
+const isLowerCaseLetter = (character: string): boolean => character >= 'a' && character <= 'z';
+
+const isLetter = (character: string): boolean => isLowerCaseLetter(character) || (character >= 'A' && character <= 'Z');
+
+const isDigit = (character: string): boolean => character >= '0' && character <= '9';
+
+/** White space as JavaScript reads it, a line break included: what `trim()` takes from the ends of a text. */
+const isSpace = (character: string): boolean => character !== '' && character.trim() === '';
+
 /** An address as a browser reads it: tabs and line breaks dropped, then spaces and control characters around it. */
 function asRead(value: string): string {
-  const address = value.replace(/[\t\n\r]/g, '');
+  const address = value.replaceAll('\t', '').replaceAll('\n', '').replaceAll('\r', '');
   let [start, end] = [0, address.length];
   while (start < end && address[start] <= ' ') {
     start += 1;
@@ -400,10 +470,24 @@ function asRead(value: string): string {
 }
 
 // One leading slash; a browser reads `\` as `/` in a web address, and two as the start of another host's.
-const isPortalPath = (value: string): boolean => /^[/\\](?![/\\])/.test(asRead(value));
+const isPortalPath = (value: string): boolean => {
+  const address = asRead(value);
+  return isSlash(address.charAt(0)) && !isSlash(address.charAt(1));
+};
+
+const isSlash = (character: string): boolean => character === '/' || character === '\\';
 
 // Empty, `#…` and `?…` are this page by design, and a scheme or a leading slash reads the same from every page.
 const isRelativeAddress = (value: string): boolean => {
   const address = asRead(value);
-  return address !== '' && !/^([/\\#?]|[a-z][a-z\d+.-]*:)/i.test(address);
+  const first = address.charAt(0);
+  return address !== '' && !isSlash(first) && first !== '#' && first !== '?' && !hasScheme(address);
 };
+
+/** Whether an address starts with a scheme, as `https:` is: a letter, then letters, digits, `+`, `.` or `-`. */
+function hasScheme(address: string): boolean {
+  const colon = address.indexOf(':');
+  const isSchemeCharacter = (character: string) =>
+    isLetter(character) || isDigit(character) || '+.-'.includes(character);
+  return colon > 0 && isLetter(address.charAt(0)) && [...address.slice(1, colon)].every(isSchemeCharacter);
+}
