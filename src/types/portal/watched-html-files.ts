@@ -1,9 +1,7 @@
+import { FileWatch } from '../../infrastructure/file-watch-service.js';
 import { FilePath } from '../file/filePath.js';
 
-/** What it needs of a watch; the file watch service's own is not named from the types. */
-interface Watch {
-  close(): Promise<void>;
-}
+type Watch = Pick<FileWatch, 'close'>;
 
 /** The watches of the header and footer files, which follow `apimatic.json` as it names other files. */
 export class WatchedHtmlFiles {

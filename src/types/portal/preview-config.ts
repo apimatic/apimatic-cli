@@ -1,5 +1,6 @@
-import { PortalConfig } from './portal-config.js';
-import { HtmlNotice, PortalSettings } from './portal-source.js';
+import { isDeepStrictEqual } from 'node:util';
+import { MissingArtifacts } from './generated-pages.js';
+import { HtmlNotice, PortalSettings, PortalSourceProblem } from './portal-source.js';
 import { PreviewRefusal } from './preview-refusal.js';
 
 /** What to say of a save the preview accepts: whether it was applied, and the warnings it brings. */
@@ -9,12 +10,15 @@ export interface ConfigShown {
 }
 
 /** What the preview shows of a save's settings, and what it says of them. */
-type ShownSettings = Pick<PortalSettings, 'config' | 'htmlNotices'>;
+type ShownSettings = Pick<PortalSettings, 'htmlNotices' | 'staticFiles'>;
+
+// Each file of a Save All has a watch of its own, which reports its save a moment after the last one's.
+const ONE_SAVE_MS = 1000;
 
 /** A notice is given once, on the save that brings it about, rather than on every save after it. */
 export class PreviewConfig {
-  private shown: PortalConfig;
-  private notices: HtmlNotice[];
+  private shown: ShownSettings;
+  private told: { refusal: PortalSourceProblem | MissingArtifacts; at: number } | null = null;
   private readonly refusal = new PreviewRefusal();
 
   /**
@@ -22,16 +26,20 @@ export class PreviewConfig {
    * block that names a file in it was refused unless it was.
    */
   constructor(startup: ShownSettings, private readonly servesStatic: boolean) {
-    this.shown = startup.config;
-    this.notices = startup.htmlNotices;
+    this.shown = startup;
   }
 
-  public refuse(): void {
+  /** Records a refusal, and answers whether to tell it: the one a Save All brings about for each file is told once. */
+  public refuse(refusal: PortalSourceProblem | MissingArtifacts): boolean {
     this.refusal.refuse();
+    const toldForThisSave =
+      this.told !== null && Date.now() - this.told.at < ONE_SAVE_MS && isDeepStrictEqual(refusal, this.told.refusal);
+    this.told = { refusal, at: Date.now() };
+    return !toldForThisSave;
   }
 
-  public staticDirectoryNotServed(config: PortalConfig): boolean {
-    return !this.servesStatic && config.staticFiles().length > 0 && this.shown.staticFiles().length === 0;
+  public staticDirectoryNotServed(settings: ShownSettings): boolean {
+    return !this.servesStatic && settings.staticFiles.length > 0 && this.shown.staticFiles.length === 0;
   }
 
   /**
@@ -41,9 +49,10 @@ export class PreviewConfig {
    */
   public show(settings: ShownSettings, written: boolean): ConfigShown {
     const fixed = this.refusal.accept();
-    const notices = settings.htmlNotices.filter((notice) => !this.notices.some((given) => isSameNotice(notice, given)));
-    this.shown = settings.config;
-    this.notices = settings.htmlNotices;
+    const notices = settings.htmlNotices.filter(
+      (notice) => !this.shown.htmlNotices.some((given) => isSameNotice(notice, given))
+    );
+    this.shown = settings;
     return { applied: written || fixed, notices };
   }
 }

@@ -507,6 +507,21 @@ describe('PortalSourceContext', () => {
       ]);
     });
 
+    // The preview serves `static/` only when it was there at its start, so it asks what is loaded from it.
+    it('list the files of static/ that the block names and that they load', async () => {
+      writeConfig({ brand: { logo: 'static/logo.svg', header: 'components/header.html' } });
+      write('static/logo.svg', '<svg/>');
+      write('static/images/mark.png', 'x');
+      write('components/header.html', '<img src="/images/mark.png" alt="Acme">');
+
+      const { staticFiles } = (await resolve())._unsafeUnwrap();
+
+      expect(staticFiles.map((file) => file.relativeTo(new DirectoryPath(root)))).to.deep.equal([
+        'static/logo.svg',
+        'static/images/mark.png'
+      ]);
+    });
+
     // A mark left in would be a character before the first tag, which the page lays out as a line of text.
     it('are read past a byte-order mark', async () => {
       writeConfig({ brand: { header: 'components/header.html', footer: 'components/footer.html' } });

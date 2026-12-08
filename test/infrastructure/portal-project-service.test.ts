@@ -45,7 +45,8 @@ describe('PortalProjectService', () => {
     generatedPages,
     frame,
     htmlNotices: [],
-    fontFaces: []
+    fontFaces: [],
+    staticFiles: []
   });
 
   /** Every file in the generated directory, relative to it. */
@@ -64,6 +65,7 @@ describe('PortalProjectService', () => {
     frame: NO_FRAME,
     htmlNotices: [],
     fontFaces: [],
+    staticFiles: [],
     suggestedSite: null,
     specs: [
       {

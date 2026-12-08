@@ -328,10 +328,7 @@ export class PortalSourceContext {
     );
   }
 
-  /**
-   * `apimatic.json` alone, for `portal serve` to read on every edit and watch the files it names, accepted or not.
-   * `suggested` is what `resolve` found in the specifications, which are not read again: that needs a restart.
-   */
+  /** `apimatic.json` alone, for `portal serve` to read on every edit; `suggested` is what `resolve` found in the specs. */
   public async resolveConfig(suggested: SuggestedSite | null): Promise<Result<ConfigSettings, PortalSourceProblem>> {
     const document = await this.readConfigDocument();
     return document.andThen((read) => PortalSourceContext.parseSettings(read, suggested));
@@ -347,10 +344,11 @@ export class PortalSourceContext {
       .brandSettings()
       .htmlFiles()
       .map(({ file, settings }) => ({ named: file, settings, file: file.resolveIn(this.sourceDirectory) }));
+    const assets = config
+      .staticFiles()
+      .map((asset) => ({ setting: asset.settingPath(), file: asset.resolveIn(this.sourceDirectory) }));
     const named = [
-      ...config
-        .staticFiles()
-        .map((asset) => ({ setting: asset.settingPath(), file: asset.resolveIn(this.sourceDirectory) })),
+      ...assets,
       ...htmlFiles.flatMap(({ settings, file }) => settings.map((setting) => ({ setting, file })))
     ];
     // The block checks the shape of each path, not that the file is there: a missing logo is a broken image on every page.
@@ -393,8 +391,9 @@ export class PortalSourceContext {
             missing.length === 0 ? ok({ named: htmlFile, file, shown: html }) : err(missing)
         );
     });
+    const staticFiles = [...assets.map(({ file }) => file), ...loaded];
     return Result.combineWithAllErrors(accepted)
-      .map((shownParts) => PortalSourceContext.settingsOf(parsed, shownParts, build))
+      .map((shownParts) => PortalSourceContext.settingsOf(parsed, shownParts, staticFiles, build))
       .mapErr((findings): PortalSourceProblem => ({ kind: 'invalidHtml', findings: findings.flat() }));
   }
 
@@ -440,6 +439,7 @@ export class PortalSourceContext {
   private static settingsOf(
     { config, generatedPages }: ConfigSettings,
     parts: HtmlPart[],
+    staticFiles: FilePath[],
     build: PortalBuildOptions
   ): PortalSettings {
     const brand = config.brandSettings();
@@ -451,7 +451,8 @@ export class PortalSourceContext {
       frame: { header: shownAs(brand.headerFile()), footer: shownAs(brand.footerFile()) },
       htmlNotices: parts.flatMap(({ file, shown }) => shown.warnings.map((warning) => ({ ...warning, file }))),
       // Each once: a font the header and footer both declare is still one font.
-      fontFaces: [...new Set(parts.flatMap(({ shown }) => shown.fontFaces))]
+      fontFaces: [...new Set(parts.flatMap(({ shown }) => shown.fontFaces))],
+      staticFiles
     };
   }
 

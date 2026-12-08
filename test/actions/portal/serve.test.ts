@@ -1108,7 +1108,7 @@ describe('PortalServeAction', () => {
     // From `src`, which stays: the folder the file is in may be made after the setting, or taken away and made again.
     it('watches the file from src, with apimatic.json, and stops watching it when the preview stops', async () => {
       await whileServing(async () => {
-        expect([...watched.keys()]).to.deep.equal(['apimatic.json', 'header.html']);
+        expect([...watched.keys()]).to.have.members(['apimatic.json', 'header.html']);
         expect(watched.get('header.html')?.path).to.equal('components/header.html');
       });
 
@@ -1120,6 +1120,38 @@ describe('PortalServeAction', () => {
       await whileServing(async () => {
         expect(watched.get('apimatic.json')?.recheck.calledOnce).to.be.true;
         expect(watched.get('header.html')?.recheck.called).to.be.false;
+      });
+    });
+
+    // Each has a watch of its own, so a Save All is handled once for each file it saves.
+    it('tells a refusal once when apimatic.json is saved together with the file', async () => {
+      await whileServing(async () => {
+        await saveHeader('<nav>Acme</nav>\n<script>menu()</script>');
+        await saveConfig((config) => {
+          config.portal.site.name = 'Renamed API';
+        });
+
+        expect(prompts.configRejected.calledOnce).to.be.true;
+      });
+    });
+
+    // Vite reads its public directory once: an image in one made while the preview runs is not served.
+    it('says that a static directory made while it runs needs a restart, for a file the header loads', async () => {
+      const source = path.join(root, 'src');
+      fs.rmSync(path.join(source, 'static'), { recursive: true });
+      const configFile = path.join(source, 'apimatic.json');
+      const config = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+      config.portal.brand = { header: 'components/header.html' };
+      fs.writeFileSync(configFile, JSON.stringify(config));
+
+      await whileServing(async () => {
+        fs.mkdirSync(path.join(source, 'static', 'images'), { recursive: true });
+        fs.writeFileSync(path.join(source, 'static', 'images', 'mark.png'), 'x');
+
+        await saveHeader('<img src="/images/mark.png" alt="Acme">');
+
+        expect(prompts.staticDirectoryNotServed.calledOnce).to.be.true;
+        expect(appliedTo()).to.deep.equal(['header.html']);
       });
     });
 

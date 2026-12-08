@@ -62,6 +62,8 @@ export interface PortalSettings extends ConfigSettings {
   htmlNotices: HtmlNotice[];
   /** Both files' `@font-face` rules, each once, which the page's stylesheet declares. */
   fontFaces: string[];
+  /** The files of `static/` the block names, and those its header and footer load. */
+  staticFiles: FilePath[];
 }
 
 /** A validated portal source directory, ready to be built. */
