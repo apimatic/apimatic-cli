@@ -309,9 +309,6 @@ export function reportSourceProblem(problem: PortalSourceProblem, sourceDirector
       return;
     }
     case 'missingStaticFiles': {
-      // One sentence to a file, as a header or footer file's problems are told. The folder is the one whose
-      // `apimatic.json` names the file, so its name is enough. A file spelt in another case is there to see, so
-      // it is not told to be added.
       for (const { setting, file, foundAs } of problem.files) {
         const names = `${f.var(setting)} names ${relative(file, sourceDirectory)}`;
         log.error(

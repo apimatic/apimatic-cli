@@ -19,6 +19,7 @@ import {
   STATIC_DIRECTORY_NAME
 } from './project-layout.js';
 import { HtmlFile } from './portal/config/html-file.js';
+import { SiteAddress } from './portal/config/site-address.js';
 import { PLACEHOLDER_SITE, SiteConfig, SuggestedSite } from './portal/config/site-config.js';
 import { AcceptedContent, ContentFile, ContentTree, ReadPage } from './portal/content-tree.js';
 import { parseCustomHtml, ShownHtml } from './portal/custom-html.js';
@@ -35,7 +36,6 @@ import {
   HtmlFinding,
   MissingFile,
   MissingImage,
-  MissingStaticFile,
   PluginSettings,
   PortalBuildOptions,
   PortalScaffoldProblem,
@@ -110,6 +110,27 @@ interface HtmlPart {
   shown: ShownHtml;
 }
 
+/** A header or footer file the block names, where it is in `src`, and its contents or why they could not be read. */
+interface ReadHtmlFile {
+  named: HtmlFile;
+  settings: string[];
+  file: FilePath;
+  contents: Result<string, string>;
+}
+
+/** What a header or footer file comes to: what the portal shows of it, or why none, and the `static/` files it loads. */
+interface ReadHtmlPart extends Omit<ReadHtmlFile, 'contents'> {
+  shown: Result<ShownHtml, HtmlFinding[]>;
+  loads: { line: number; address: string; file: FilePath }[];
+}
+
+/** Why a file's contents are no HTML to read. */
+type UnshownHtml = { kind: 'unreadable'; reason: string } | { kind: 'notUtf8' } | { kind: 'empty' };
+
+/** How the build would miss `file`, spelt `found` on disk: not there, or there in another case; none when it is as spelt. */
+const missingAs = (file: FilePath, found: FilePath | null): MissingFile[] =>
+  found?.isEqual(file) ? [] : [{ file, foundAs: found }];
+
 /** The folders `APIMATIC-META.json` merges, in the order the platform merges them. */
 interface MergedFolders {
   metadata: FilePath;
@@ -181,11 +202,11 @@ export class PortalSourceContext {
     if (parsed.isErr()) {
       return err(parsed.error);
     }
-    const parts = await this.htmlParts(parsed.value.config);
-    if (parts.isErr()) {
-      return err(parts.error);
+    const resolved = await this.resolveSettings(parsed.value, build);
+    if (resolved.isErr()) {
+      return err(resolved.error);
     }
-    const settings = PortalSourceContext.settingsOf(parsed.value, parts.value, build);
+    const settings = resolved.value;
 
     const staticDirectory = (await this.fileService.directoryExists(this.staticDirectory))
       ? this.staticDirectory
@@ -321,63 +342,98 @@ export class PortalSourceContext {
     parsed: ConfigSettings,
     build: PortalBuildOptions
   ): Promise<Result<PortalSettings, PortalSourceProblem>> {
-    const parts = await this.htmlParts(parsed.config);
-    return parts.map((shown) => PortalSourceContext.settingsOf(parsed, shown, build));
-  }
-
-  /** The header and footer as the portal shows them, once every file the block names is on disk as spelt. */
-  private async htmlParts(config: PortalConfig): Promise<Result<HtmlPart[], PortalSourceProblem>> {
-    // The block checks the shape of each path, not that the file is there -- and a missing
-    // logo renders as a broken image on every page of a build that otherwise reports success.
-    const missingFiles = await this.missingStaticFiles(config);
+    const { config } = parsed;
+    const htmlFiles = config
+      .brandSettings()
+      .htmlFiles()
+      .map(({ file, settings }) => ({ named: file, settings, file: file.resolveIn(this.sourceDirectory) }));
+    const named = [
+      ...config
+        .staticFiles()
+        .map((asset) => ({ setting: asset.settingPath(), file: asset.resolveIn(this.sourceDirectory) })),
+      ...htmlFiles.flatMap(({ settings, file }) => settings.map((setting) => ({ setting, file })))
+    ];
+    // The block checks the shape of each path, not that the file is there: a missing logo is a broken image on every page.
+    const namedOnDisk = await this.fileService.spellingsOnDisk(
+      this.sourceDirectory,
+      named.map(({ file }) => file)
+    );
+    const missingFiles = named.flatMap(({ setting, file }, index) =>
+      missingAs(file, namedOnDisk[index]).map((missing) => ({ setting, ...missing }))
+    );
     if (missingFiles.length > 0) {
       return err({ kind: 'missingStaticFiles', files: missingFiles });
     }
-    const site = config.siteAddress();
-    const parts = await Promise.all(
-      config
-        .brandSettings()
-        .htmlFiles()
-        .map(async ({ file: named, settings }): Promise<Result<HtmlPart, HtmlFinding[]>> => {
-          const file = named.resolveIn(this.sourceDirectory);
-          let contents: string;
-          try {
-            contents = await this.fileService.getContents(file);
-          } catch (error) {
-            // Not thrown: a file listed but not opened, as a dangling link is, is a finding like any other.
-            return err([{ kind: 'unreadable', file, settings, reason: errorMessage(error) }]);
-          }
-          // Left in, the mark a Windows editor writes is a character before the part's first tag.
-          const html = stripByteOrderMark(contents);
-          // Bytes that are not UTF-8 are read as replacement characters, and UTF-16's zero bytes as NULs.
-          if (html.includes('\uFFFD') || html.includes('\u0000')) {
-            return err([{ kind: 'notUtf8', file, settings }]);
-          }
-          if (html.trim() === '') {
-            return err([{ kind: 'empty', file, settings }]);
-          }
-          const { shown, files } = parseCustomHtml(html, site);
-          // `static/` is copied to the root of the site, so a file the part loads is there, as spelt, or nowhere.
-          const missing = await Promise.all(
-            files.map(async ({ line, address }): Promise<HtmlFinding[]> => {
-              const path = requestedPath(address);
-              const missingFile = path.isErr()
-                ? null
-                : await this.missingFile(FilePath.resolve(this.staticDirectory, `.${path.value}`));
-              return missingFile === null
-                ? []
-                : [{ kind: 'missingFile', file, settings, line, address, missing: missingFile }];
-            })
-          );
-          const problems = shown.isErr() ? shown.error : [];
-          const findings = [...problems.map((problem) => ({ ...problem, file, settings })), ...missing.flat()];
-          return shown.isOk() && findings.length === 0 ? ok({ named, file, shown: shown.value }) : err(findings);
-        })
+
+    const read = await Promise.all(
+      htmlFiles.map(async (htmlFile): Promise<ReadHtmlFile> => {
+        // Not thrown: a file listed but not opened, as a dangling link is, is a finding like any other.
+        try {
+          return { ...htmlFile, contents: ok(await this.fileService.getContents(htmlFile.file)) };
+        } catch (error) {
+          return { ...htmlFile, contents: err(errorMessage(error)) };
+        }
+      })
     );
-    return Result.combineWithAllErrors(parts).mapErr((findings) => ({
-      kind: 'invalidHtml',
-      findings: findings.flat()
-    }));
+    const parts = read.map((each) => PortalSourceContext.htmlPart(each, config.siteAddress(), this.staticDirectory));
+    // `static/` is copied to the root of the site, so a file a part loads is there, as spelt, or nowhere.
+    const loaded = parts.flatMap(({ loads }) => loads.map(({ file }) => file));
+    const loadedOnDisk = await this.fileService.spellingsOnDisk(this.sourceDirectory, loaded);
+    const spelt = new Map(loaded.map((file, index) => [file.toString(), loadedOnDisk[index]]));
+    const accepted = parts.map(({ named: htmlFile, file, settings, shown, loads }) => {
+      const missing = loads.flatMap(({ line, address, file: loadedFile }) =>
+        missingAs(loadedFile, spelt.get(loadedFile.toString()) ?? null).map(
+          (missingFile): HtmlFinding => ({ kind: 'missingFile', file, settings, line, address, missing: missingFile })
+        )
+      );
+      return shown
+        .mapErr((problems) => [...problems, ...missing])
+        .andThen(
+          (html): Result<HtmlPart, HtmlFinding[]> =>
+            missing.length === 0 ? ok({ named: htmlFile, file, shown: html }) : err(missing)
+        );
+    });
+    return Result.combineWithAllErrors(accepted)
+      .map((shownParts) => PortalSourceContext.settingsOf(parsed, shownParts, build))
+      .mapErr((findings): PortalSourceProblem => ({ kind: 'invalidHtml', findings: findings.flat() }));
+  }
+
+  /** What a header or footer file's contents come to: what the portal shows of them, and the `static/` files they load. */
+  private static htmlPart(
+    { named, settings, file, contents }: ReadHtmlFile,
+    site: SiteAddress | null,
+    staticDirectory: DirectoryPath
+  ): ReadHtmlPart {
+    const refused = (finding: UnshownHtml): ReadHtmlPart => ({
+      named,
+      settings,
+      file,
+      shown: err([{ ...finding, file, settings }]),
+      loads: []
+    });
+    if (contents.isErr()) {
+      return refused({ kind: 'unreadable', reason: contents.error });
+    }
+    // Left in, the mark a Windows editor writes is a character before the part's first tag.
+    const html = stripByteOrderMark(contents.value);
+    // Bytes that are not UTF-8 are read as replacement characters, and UTF-16's zero bytes as NULs.
+    if (html.includes('\uFFFD') || html.includes('\u0000')) {
+      return refused({ kind: 'notUtf8' });
+    }
+    if (html.trim() === '') {
+      return refused({ kind: 'empty' });
+    }
+    const { shown, files } = parseCustomHtml(html, site);
+    return {
+      named,
+      settings,
+      file,
+      shown: shown.mapErr((problems) => problems.map((problem) => ({ ...problem, file, settings }))),
+      loads: files.flatMap(({ line, address }) => {
+        const path = requestedPath(address);
+        return path === null ? [] : [{ line, address, file: FilePath.resolve(staticDirectory, `.${path}`) }];
+      })
+    };
   }
 
   /** What the block and its header and footer come to; a file both settings name is shown as both. */
@@ -469,23 +525,9 @@ export class PortalSourceContext {
     return settings === 'plugin' ? { kind: 'bundled' } : null;
   }
 
-  private async missingStaticFiles(config: PortalConfig): Promise<MissingStaticFile[]> {
-    const htmlFiles = config.brandSettings().htmlFiles();
-    const missing = await Promise.all(
-      [...config.staticFiles(), ...htmlFiles.map(({ file }) => file)].map(
-        async (named): Promise<MissingStaticFile[]> => {
-          const missingFile = await this.missingFile(named.resolveIn(this.sourceDirectory));
-          return missingFile === null ? [] : [{ setting: named.settingPath(), ...missingFile }];
-        }
-      )
-    );
-    return missing.flat();
-  }
-
-  /** How the build would miss `file`: not there, or there in another case; null when it is there as spelt. */
   private async missingFile(file: FilePath): Promise<MissingFile | null> {
-    const found = await this.fileService.spelledOnDisk(this.sourceDirectory, file);
-    return found?.isEqual(file) ? null : { file, foundAs: found };
+    const [missing = null] = missingAs(file, await this.fileService.spelledOnDisk(this.sourceDirectory, file));
+    return missing;
   }
 
   /**

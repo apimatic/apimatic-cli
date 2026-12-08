@@ -531,10 +531,14 @@ describe('PortalSourceContext', () => {
       ]);
     });
 
-    it('are reported once when both settings name one file that is not on disk', async () => {
+    // Told of one alone, the user would remove it and meet the other on the next run.
+    it('are reported for each setting when both name one file that is not on disk', async () => {
       writeConfig({ brand: { header: 'components/part.html', footer: 'components/part.html' } });
 
-      expect(missingFiles(await resolve())).to.deep.equal([['portal.brand.header', 'components/part.html', null]]);
+      expect(missingFiles(await resolve())).to.deep.equal([
+        ['portal.brand.header', 'components/part.html', null],
+        ['portal.brand.footer', 'components/part.html', null]
+      ]);
     });
 
     it('are reported with their spelling on disk when only the case differs', async () => {

@@ -1,4 +1,3 @@
-import { Result } from 'neverthrow';
 import { withoutTrailing } from '../../utils/string-utils.js';
 import { STATIC_DIRECTORY_NAME } from '../project-layout.js';
 import { SiteAddress } from './config/site-address.js';
@@ -6,16 +5,17 @@ import { SiteAddress } from './config/site-address.js';
 // The browser resolves the address against some page of the portal; which one does not change its path.
 const ANY_PAGE = 'https://portal.invalid/';
 
-/** The path a browser asks for at an address into the portal: unescaped, its query, fragment and trailing `/` aside. */
-export const requestedPath = Result.fromThrowable((address: string) => {
-  const { pathname } = new URL(address, ANY_PAGE);
-  // A separator to one host and a character to another, so the address is no more read than a broken escape.
-  const escapes = pathname.toLowerCase();
-  if (escapes.includes('%2f') || escapes.includes('%5c')) {
-    throw new URIError(`'${address}' holds an escaped slash`);
+/** The path a browser asks for at an address into the portal; null where hosts differ, as on an escaped slash. */
+export function requestedPath(address: string): string | null {
+  try {
+    const { pathname } = new URL(address, ANY_PAGE);
+    const escapes = pathname.toLowerCase();
+    const escapesSlash = escapes.includes('%2f') || escapes.includes('%5c');
+    return escapesSlash ? null : withoutTrailing(decodeURIComponent(pathname), '/') || '/';
+  } catch {
+    return null;
   }
-  return withoutTrailing(decodeURIComponent(pathname), '/') || '/';
-});
+}
 
 /** `address` as it reads without the path the portal is served under, when it was written with that `path`. */
 export function withoutSitePath(address: string, site: SiteAddress | null): { path: string; fix: string } | null {
