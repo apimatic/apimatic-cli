@@ -33,6 +33,9 @@ import { PreparePortalProjectAction } from './prepare-project.js';
 
 export const DEFAULT_PORTAL_PORT = 23513;
 
+/** Begins a watch that runs `onChange` on each save, or answers why it could not begin. */
+type WatchStarter = (onChange: () => Promise<void>, onFailed: (reason: string) => void) => Result<FileWatch, string>;
+
 export class PortalServeAction {
   private readonly prompts: PortalServePrompts = new PortalServePrompts();
   private readonly networkService: NetworkService = new NetworkService();
@@ -195,8 +198,10 @@ export class PortalServeAction {
       (onChange, onFailed) =>
         this.fileWatchService.watch(sourceDirectory, new FileName(APIMATIC_CONFIG_FILE_NAME), onChange, onFailed)
     );
+    // Without a run at its start: a file is read after its watch begins, by the save that names it, or by the
+    // run the watch of `apimatic.json` makes at the start. A run of its own would tell a refusal a second time.
     const htmlWatches = new WatchedHtmlFiles((file) =>
-      this.startWatch(
+      this.openWatch(
         { kind: 'htmlFile', file },
         sourceDirectory,
         () => applyEdit({ kind: 'htmlFile', file }),
@@ -282,7 +287,19 @@ export class PortalServeAction {
     watched: WatchedSource,
     sourceDirectory: DirectoryPath,
     handle: () => Promise<void>,
-    watch: (onChange: () => Promise<void>, onFailed: (reason: string) => void) => Result<FileWatch, string>
+    watch: WatchStarter
+  ): FileWatch | undefined {
+    const started = this.openWatch(watched, sourceDirectory, handle, watch);
+    started?.recheck();
+    return started;
+  }
+
+  /** Runs `handle` on each save the watch reports, and says so when the watch cannot start. */
+  private openWatch(
+    watched: WatchedSource,
+    sourceDirectory: DirectoryPath,
+    handle: () => Promise<void>,
+    watch: WatchStarter
   ): FileWatch | undefined {
     // The watch drops whatever its handler throws, which would leave the preview stale without a word.
     const onChange = async () => {
@@ -297,7 +314,6 @@ export class PortalServeAction {
       this.prompts.notWatched(watched, started.error, sourceDirectory);
       return undefined;
     }
-    started.value.recheck();
     return started.value;
   }
 

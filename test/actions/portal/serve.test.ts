@@ -1028,8 +1028,8 @@ describe('PortalServeAction', () => {
   describe('re-applying a header file', () => {
     let projectDirectory: DirectoryPath;
     let headerFile: FilePath;
-    /** Each watched file's directory and save, by the file's name. */
-    let watched: Map<string, { directory: DirectoryPath; onChange: () => Promise<void> }>;
+    /** Each watched file's directory, its save, and the run it is asked for at its start, by the file's name. */
+    let watched: Map<string, { directory: DirectoryPath; onChange: () => Promise<void>; recheck: sinon.SinonStub }>;
     let headerWatched: Promise<void>;
     let closeHeaderWatch: sinon.SinonStub;
 
@@ -1094,12 +1094,13 @@ describe('PortalServeAction', () => {
       closeHeaderWatch = sinon.stub().resolves();
       headerWatched = new Promise((resolve) => {
         watch.callsFake((directory: DirectoryPath, fileName: FileName, onChange: () => Promise<void>) => {
-          watched.set(fileName.toString(), { directory, onChange });
+          const recheck = sinon.stub();
+          watched.set(fileName.toString(), { directory, onChange, recheck });
           if (fileName.toString() === 'header.html') {
             resolve();
-            return ok({ close: closeHeaderWatch, recheck: sinon.stub() });
+            return ok({ close: closeHeaderWatch, recheck });
           }
-          return ok({ close: sinon.stub().resolves(), recheck: sinon.stub() });
+          return ok({ close: sinon.stub().resolves(), recheck });
         });
       });
     });
@@ -1111,6 +1112,14 @@ describe('PortalServeAction', () => {
       });
 
       expect(closeHeaderWatch.calledBefore(prompts.stopping)).to.be.true;
+    });
+
+    // One run reads `apimatic.json` and the file it names, so the file's watch asks for none of its own.
+    it('checks both at the start with the one run the watch of apimatic.json makes', async () => {
+      await whileServing(async () => {
+        expect(watched.get('apimatic.json')?.recheck.calledOnce).to.be.true;
+        expect(watched.get('header.html')?.recheck.called).to.be.false;
+      });
     });
 
     it('shows a save, and names the file that was saved', async () => {
@@ -1173,6 +1182,9 @@ describe('PortalServeAction', () => {
 
         expect(prompts.configRejected.calledOnce).to.be.true;
         expect(prompts.configRejected.firstCall.args[0]).to.deep.include({ kind: 'missingStaticFiles' });
+        // The save that names the file reads it after its watch begins. A run at the watch's start would read it
+        // again, and tell the same refusal a second time.
+        expect(watched.get('nav.html')?.recheck.called).to.be.false;
         expect(closeHeaderWatch.calledOnce).to.be.true;
         expect(readFrame().header).to.equal('<nav>Acme</nav>');
 
