@@ -191,21 +191,22 @@ export class PortalServeAction {
       onApplied(settings);
     });
 
+    const configFile = new FilePath(sourceDirectory, new FileName(APIMATIC_CONFIG_FILE_NAME));
     const configWatch = this.startWatch(
       { kind: 'config' },
       sourceDirectory,
       () => applyEdit({ kind: 'config' }),
-      (onChange, onFailed) =>
-        this.fileWatchService.watch(sourceDirectory, new FileName(APIMATIC_CONFIG_FILE_NAME), onChange, onFailed)
+      (onChange, onFailed) => this.fileWatchService.watch(sourceDirectory, configFile, onChange, onFailed)
     );
     // Without a run at its start: a file is read after its watch begins, by the save that names it, or by the
     // run the watch of `apimatic.json` makes at the start. A run of its own would tell a refusal a second time.
+    // Watched from `src`: the folder a file is named in may be made after the setting, or made again.
     const htmlWatches = new WatchedHtmlFiles((file) =>
       this.openWatch(
         { kind: 'htmlFile', file },
         sourceDirectory,
         () => applyEdit({ kind: 'htmlFile', file }),
-        (onChange, onFailed) => this.fileWatchService.watch(file.directory(), file.name(), onChange, onFailed)
+        (onChange, onFailed) => this.fileWatchService.watch(sourceDirectory, file, onChange, onFailed)
       )
     );
     htmlWatches.follow(htmlFilesOf(source.config, sourceDirectory));

@@ -338,7 +338,7 @@ describe('PortalServeAction', () => {
       const configFile = path.join(source.toString(), 'apimatic.json');
       const config = JSON.parse(fs.readFileSync(configFile, 'utf8'));
       let saveConfig: (edited: object) => Promise<void> = async () => undefined;
-      watch.callsFake((_directory: DirectoryPath, _fileName: FileName, onChange: () => Promise<void>) => {
+      watch.callsFake((_directory: DirectoryPath, _file: FilePath, onChange: () => Promise<void>) => {
         saveConfig = async (edited) => {
           fs.writeFileSync(configFile, JSON.stringify(edited));
           await onChange();
@@ -649,12 +649,12 @@ describe('PortalServeAction', () => {
         watch.callsFake(
           (
             directory: DirectoryPath,
-            fileName: FileName,
+            file: FilePath,
             onChange: () => Promise<void>,
             onFailed: (reason: string) => void
           ) => {
             expect(directory.toString()).to.equal(source.toString());
-            expect(fileName.toString()).to.equal('apimatic.json');
+            expect(file.relativeTo(directory)).to.equal('apimatic.json');
             resolve({ onChange, onFailed });
             return ok({ close: closeWatch, recheck });
           }
@@ -1028,8 +1028,8 @@ describe('PortalServeAction', () => {
   describe('re-applying a header file', () => {
     let projectDirectory: DirectoryPath;
     let headerFile: FilePath;
-    /** Each watched file's directory, its save, and the run it is asked for at its start, by the file's name. */
-    let watched: Map<string, { directory: DirectoryPath; onChange: () => Promise<void>; recheck: sinon.SinonStub }>;
+    /** Each watched file's path from the directory it is watched from, its save, and the run asked for at its start. */
+    let watched: Map<string, { path: string; onChange: () => Promise<void>; recheck: sinon.SinonStub }>;
     let headerWatched: Promise<void>;
     let closeHeaderWatch: sinon.SinonStub;
 
@@ -1093,10 +1093,10 @@ describe('PortalServeAction', () => {
       watched = new Map();
       closeHeaderWatch = sinon.stub().resolves();
       headerWatched = new Promise((resolve) => {
-        watch.callsFake((directory: DirectoryPath, fileName: FileName, onChange: () => Promise<void>) => {
+        watch.callsFake((directory: DirectoryPath, file: FilePath, onChange: () => Promise<void>) => {
           const recheck = sinon.stub();
-          watched.set(fileName.toString(), { directory, onChange, recheck });
-          if (fileName.toString() === 'header.html') {
+          watched.set(file.name().toString(), { path: file.relativeTo(directory), onChange, recheck });
+          if (file.name().toString() === 'header.html') {
             resolve();
             return ok({ close: closeHeaderWatch, recheck });
           }
@@ -1105,10 +1105,11 @@ describe('PortalServeAction', () => {
       });
     });
 
-    it('watches the file with apimatic.json, and stops watching it when the preview stops', async () => {
+    // From `src`, which stays: the folder the file is in may be made after the setting, or taken away and made again.
+    it('watches the file from src, with apimatic.json, and stops watching it when the preview stops', async () => {
       await whileServing(async () => {
         expect([...watched.keys()]).to.deep.equal(['apimatic.json', 'header.html']);
-        expect(watched.get('header.html')?.directory.isEqual(headerFile.directory())).to.be.true;
+        expect(watched.get('header.html')?.path).to.equal('components/header.html');
       });
 
       expect(closeHeaderWatch.calledBefore(prompts.stopping)).to.be.true;

@@ -8,6 +8,7 @@ import sinon from 'sinon';
 import { FileWatch, FileWatchService, SETTLE_MS } from '../../src/infrastructure/file-watch-service';
 import { DirectoryPath } from '../../src/types/file/directoryPath';
 import { FileName } from '../../src/types/file/fileName';
+import { FilePath } from '../../src/types/file/filePath';
 
 /** Against the real filesystem: what matters is how the platform reports an editor's save. */
 describe('FileWatchService', () => {
@@ -42,8 +43,9 @@ describe('FileWatchService', () => {
     onFailed: (reason: string) => void = () => undefined,
     directory = root
   ) => {
+    const watched = new DirectoryPath(directory);
     watch = service
-      .watch(new DirectoryPath(directory), new FileName('apimatic.json'), onChange, onFailed)
+      .watch(watched, new FilePath(watched, new FileName('apimatic.json')), onChange, onFailed)
       ._unsafeUnwrap();
     await pause(SETTLE_MS * 2);
   };
@@ -257,9 +259,10 @@ describe('FileWatchService', () => {
   });
 
   it('says so when the directory cannot be watched', () => {
+    const missing = new DirectoryPath(path.join(root, 'missing'));
     const result = service.watch(
-      new DirectoryPath(path.join(root, 'missing')),
-      new FileName('apimatic.json'),
+      missing,
+      new FilePath(missing, new FileName('apimatic.json')),
       async () => {
         /* never called */
       },
@@ -267,6 +270,97 @@ describe('FileWatchService', () => {
     );
 
     expect(result.isErr()).to.be.true;
+  });
+
+  // `portal serve` watches a header or footer file from `src`: the folder `apimatic.json` names it in may be made
+  // after the setting is saved, and taken away and made again while the preview runs.
+  describe('a file in a folder below the directory', () => {
+    const folder = () => path.join(root, 'components');
+    const header = () => path.join(folder(), 'header.html');
+    let calls: number;
+
+    const watchBelow = async (relativePath = 'components/header.html') => {
+      calls = 0;
+      const directory = new DirectoryPath(root);
+      watch = service
+        .watch(
+          directory,
+          FilePath.resolve(directory, relativePath),
+          async () => {
+            calls += 1;
+          },
+          () => undefined
+        )
+        ._unsafeUnwrap();
+      await pause(SETTLE_MS * 2);
+    };
+
+    /** One step, then the count of reports it made once it had settled. */
+    const reportsFor = async (step: () => void) => {
+      const before = calls;
+      step();
+      await until(() => calls > before);
+      return calls - before;
+    };
+
+    it('reports a file made in a folder that was not there when the watch began', async () => {
+      await watchBelow();
+      await reportsFor(() => fs.mkdirSync(folder()));
+
+      const reports = await reportsFor(() => fs.writeFileSync(header(), '<nav>Acme</nav>'));
+
+      expect(reports).to.equal(1);
+    });
+
+    it('reports a file made two folders down, each made after the watch began', async () => {
+      const deep = path.join(root, 'parts', 'deep');
+      await watchBelow('parts/deep/header.html');
+      await reportsFor(() => fs.mkdirSync(deep, { recursive: true }));
+
+      const reports = await reportsFor(() => fs.writeFileSync(path.join(deep, 'header.html'), '<nav>Acme</nav>'));
+
+      expect(reports).to.equal(1);
+    });
+
+    // As a checkout or an unzipped folder leaves one: the file is there before its folder can be watched.
+    it('reports a file that comes with its folder', async () => {
+      const prepared = path.join(root, 'prepared');
+      fs.mkdirSync(prepared);
+      fs.writeFileSync(path.join(prepared, 'header.html'), '<nav>Acme</nav>');
+      await settled();
+      await watchBelow();
+
+      const reports = await reportsFor(() => fs.renameSync(prepared, folder()));
+
+      expect(reports).to.equal(1);
+    });
+
+    // The watch on the folder goes with it, and on Windows reports the folder itself without end until closed.
+    it('goes on reporting after the folder is taken away and made again', async () => {
+      fs.mkdirSync(folder());
+      fs.writeFileSync(header(), '<nav>Acme</nav>');
+      await settled();
+      await watchBelow();
+      await reportsFor(() => fs.rmSync(folder(), { recursive: true }));
+      await reportsFor(() => fs.mkdirSync(folder()));
+
+      const reports = await reportsFor(() => fs.writeFileSync(header(), '<nav>Acme, again</nav>'));
+
+      expect(reports).to.equal(1);
+    });
+
+    // Windows reports the folder changed, to the watch above it, for a save of any file in it.
+    it('reports no save of another file, in the folder or above it', async () => {
+      fs.mkdirSync(folder());
+      await settled();
+      await watchBelow();
+
+      fs.writeFileSync(path.join(folder(), 'footer.html'), '<p>(c) Acme</p>');
+      fs.writeFileSync(path.join(root, 'notes.md'), '# notes');
+      await settled();
+
+      expect(calls).to.equal(0);
+    });
   });
 
   // `portal serve` checks the content directory on any save in it, a page or a nav.json alike.
