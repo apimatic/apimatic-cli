@@ -27,6 +27,7 @@ import { FilePath } from '../../types/file/filePath.js';
 import {
   CONTENT_DIRECTORY_NAME,
   METADATA_FILE_NAME,
+  SOURCE_DIRECTORY_NAME,
   SPEC_DIRECTORY_NAME,
   SPEC_EXTENSIONS,
   STATIC_DIRECTORY_NAME
@@ -308,23 +309,17 @@ export function reportSourceProblem(problem: PortalSourceProblem, sourceDirector
       return;
     }
     case 'missingStaticFiles': {
-      const one = problem.files.length === 1;
-      const [subject, verb] = one ? ['A file', 'is'] : ['Files', 'are'];
-      const heading = `${subject} named in ${f.var(APIMATIC_CONFIG_FILE_NAME)} ${verb} not in ${f.path(
-        sourceDirectory
-      )}:`;
-      const lines = problem.files.map(
-        ({ setting, file, foundAs }) =>
-          `  • ${relative(file, sourceDirectory)}, named by ${f.var(setting)}` +
-          (foundAs === null ? '' : `, which is ${spelt(foundAs, sourceDirectory)}`)
-      );
-      log.error(heading);
-      log.message(lines.join('\n'));
-      log.message(
-        one
-          ? 'Add the file there, or remove the setting that names it.'
-          : 'Add each file there, or remove the setting that names it.'
-      );
+      // One sentence to a file, as a header or footer file's problems are told. The folder is the one whose
+      // `apimatic.json` names the file, so its name is enough. A file spelt in another case is there to see, so
+      // it is not told to be added.
+      for (const { setting, file, foundAs } of problem.files) {
+        const names = `${f.var(setting)} names ${relative(file, sourceDirectory)}`;
+        log.error(
+          foundAs === null
+            ? `${names}, which is not in ${f.var(SOURCE_DIRECTORY_NAME)}. Add the file, or remove the setting.`
+            : `${names}, which is ${spelt(foundAs, sourceDirectory)}.`
+        );
+      }
       reportSpellings(problem.files);
       return;
     }

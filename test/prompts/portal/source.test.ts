@@ -305,13 +305,15 @@ describe('reportSourceProblem', () => {
       source
     );
 
-    expect(printed()).to.contain("'static/Images/Logo.PNG'");
-    expect(printed()).to.contain("which is spelt '");
-    expect(printed()).to.contain("static/images/logo.png'");
-    expect(printed()).to.contain('Names are matched exactly');
+    // The file is there, so nothing says to add it.
+    expect(printed().split('\n')).to.deep.equal([
+      "'portal.brand.logo' names 'static/Images/Logo.PNG', which is spelt 'static/images/logo.png' on disk.",
+      'Names are matched exactly, as the servers a portal is published to match them, so write each name as the ' +
+        'file is spelt.'
+    ]);
   });
 
-  it('says nothing of spelling for a file that is not there at all', () => {
+  it('says in one sentence to a file which setting names a file that is not there, and what to do', () => {
     reportSourceProblem(
       {
         kind: 'missingStaticFiles',
@@ -320,14 +322,22 @@ describe('reportSourceProblem', () => {
             setting: 'portal.brand.favicon',
             file: new FilePath(source.join('static'), new FileName('favicon.ico')),
             foundAs: null
+          },
+          {
+            setting: 'portal.brand.header',
+            file: new FilePath(source.join('components'), new FileName('header.html')),
+            foundAs: null
           }
         ]
       },
       source
     );
 
-    expect(printed()).to.contain("'static/favicon.ico'");
-    expect(printed()).to.not.contain('spelt');
+    expect(printed().split('\n')).to.deep.equal([
+      "'portal.brand.favicon' names 'static/favicon.ico', which is not in 'src'. Add the file, or remove the setting.",
+      "'portal.brand.header' names 'components/header.html', which is not in 'src'. Add the file, or remove the " +
+        'setting.'
+    ]);
   });
 
   describe('images the build cannot find', () => {
