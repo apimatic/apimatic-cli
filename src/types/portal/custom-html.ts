@@ -3,6 +3,7 @@ import {
   defaultTreeAdapter,
   DefaultTreeAdapterMap,
   DefaultTreeAdapterTypes,
+  foreignContent,
   html,
   Parser,
   serialize,
@@ -101,6 +102,8 @@ const PAGE_SELECTORS = ['html', 'body', ':root'];
 interface WrittenTag {
   name: string;
   line: number;
+  // Not so for a tag read as SVG or MathML, where a name is that language's own: SVG has a `<title>`.
+  isHtml: boolean;
   attributes: { name: string; value: string; line: number }[];
 }
 
@@ -109,7 +112,9 @@ class StartTagRecorder extends Parser<DefaultTreeAdapterMap> {
   public readonly written: WrittenTag[] = [];
 
   public override onStartTag(token: Token.TagToken): void {
-    this.written.push(writtenTag(token));
+    // Asked before the tag is read, as parse5 does: a `<body>` in an `<svg>` ends it, and is read as HTML.
+    const isHtml = !this.shouldProcessStartTagTokenInForeignContent(token) || foreignContent.causesExit(token);
+    this.written.push(writtenTag(token, isHtml));
     super.onStartTag(token);
   }
 }
@@ -294,23 +299,24 @@ function underPath(value: string, found: FoundAddress[], site: SiteAddress): str
 const linesBefore = (text: string, at: number): number => text.slice(0, at).split('\n').length - 1;
 
 // Every token has a location, as the parse asks for them; the types allow none for parses that do not.
-function writtenTag({ tagName, attrs, location }: Token.TagToken): WrittenTag {
+function writtenTag({ tagName, attrs, location }: Token.TagToken, isHtml: boolean): WrittenTag {
   const line = location?.startLine ?? 1;
   return {
     name: tagName,
     line,
+    isHtml,
     attributes: attrs.map(({ name, value }) => ({ name, value, line: location?.attrs?.[name]?.startLine ?? line }))
   };
 }
 
 // Read from the tag as written, in any namespace: a `<script>` inside an inline `<svg>` runs as well.
-function problemsIn({ name, line, attributes }: WrittenTag): HtmlProblem[] {
+function problemsIn({ name, line, isHtml, attributes }: WrittenTag): HtmlProblem[] {
   const problems: HtmlProblem[] = [];
   if (name === 'script') {
     problems.push({ kind: 'script', line });
   }
   const tag = PAGE_TAGS.find((pageTag) => pageTag === name);
-  if (tag !== undefined) {
+  if (tag !== undefined && isHtml) {
     problems.push({ kind: 'pageTag', line, tag });
   }
   if (name === 'plaintext') {

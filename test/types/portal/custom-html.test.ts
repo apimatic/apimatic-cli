@@ -253,6 +253,26 @@ describe('parseCustomHtml', () => {
       ]);
     });
 
+    // SVG has a `<title>` of its own, which names the drawing: a logo exported from a design tool holds one.
+    it('takes no <title> of an inline SVG or of MathML for a tag of a page, and shows it', () => {
+      const logo = '<svg viewBox="0 0 24 24" role="img"><title>Acme</title><rect width="24" height="24"></rect></svg>';
+      const sum = '<math><title>Sum</title><mi>x</mi></math>';
+
+      expect(shown(logo)).to.equal(logo);
+      expect(shown(sum)).to.equal(sum);
+    });
+
+    it('refuses a tag of a page that a browser reads as HTML inside an inline SVG', () => {
+      expect(refused('<svg>\n<foreignObject>\n<title>Acme</title></foreignObject></svg>')).to.deep.equal([
+        { kind: 'pageTag', line: 3, tag: 'title' }
+      ]);
+      // A `<meta>` is not SVG's: it ends the drawing, and is read as the page's.
+      expect(refused('<svg>\n<meta charset="utf-8">\n<title>Acme</title></svg>')).to.deep.equal([
+        { kind: 'pageTag', line: 2, tag: 'meta' },
+        { kind: 'pageTag', line: 3, tag: 'title' }
+      ]);
+    });
+
     // Written back out with an end tag, which no browser takes as one: the rest of the page would be text.
     it('refuses a <plaintext>', () => {
       expect(refused('<p>(c) Acme</p>\n<plaintext>Terms')).to.deep.equal([{ kind: 'plaintext', line: 2 }]);
