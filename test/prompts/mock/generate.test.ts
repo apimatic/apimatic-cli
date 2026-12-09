@@ -2,6 +2,7 @@ import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { expect } from 'chai';
 import sinon from 'sinon';
+import { StubLoadFailure } from '../../../src/infrastructure/mock/stub-directory-service.js';
 import { ServiceError } from '../../../src/infrastructure/service-error.js';
 import { MockGeneratePrompts } from '../../../src/prompts/mock/generate.js';
 import { DirectoryPath } from '../../../src/types/file/directoryPath.js';
@@ -92,8 +93,19 @@ describe('MockGeneratePrompts', () => {
       expect(lines).to.deep.equal([
         "1 problem in the generated stub files, which 'apimatic mock serve' would refuse. " +
           "The stubs directory './stubs' was left as it was.",
-        'The stubs directory does not exist.'
+        'The downloaded stub files could not be read.'
       ]);
+    });
+
+    it('give the reason a download could not be read, when there is one', () => {
+      const failure: StubLoadFailure = {
+        kind: 'directory',
+        problem: { kind: 'unreadable', reason: 'EACCES: permission denied' }
+      };
+
+      const lines = written(() => prompts.stubProblems(failure, stubs));
+
+      expect(lines.slice(1)).to.deep.equal(['The downloaded stub files could not be read: EACCES: permission denied']);
     });
 
     it('file a schema that could not be read under the schema', () => {

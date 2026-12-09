@@ -1,18 +1,14 @@
 import { confirm, isCancel, log } from '@clack/prompts';
 import { Result } from 'neverthrow';
-import {
-  STUB_SCHEMA_FILE_NAME,
-  StubDirectoryProblem,
-  StubLoadFailure
-} from '../../infrastructure/mock/stub-directory-service.js';
+import { StubDirectoryProblem, StubLoadFailure } from '../../infrastructure/mock/stub-directory-service.js';
 import { ServiceError } from '../../infrastructure/service-error.js';
 import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { FileProblem } from '../../types/file/file-problem.js';
-import { FileProblems, problemsByFile } from '../../types/mock/stub-format/stub-problem.js';
 import { StubsReplaceProblem } from '../../types/stubs-context.js';
 import { plural } from '../../utils/string-utils.js';
 import { format as f } from '../format.js';
 import { notZippedForUpload, withSpinner } from '../prompt.js';
+import { describeLoadFailure, problemCount } from './stub-load.js';
 
 export class MockGeneratePrompts {
   public generateStubs(fn: Promise<Result<NodeJS.ReadableStream, ServiceError>>) {
@@ -71,12 +67,11 @@ export class MockGeneratePrompts {
 
   public stubProblems(failure: StubLoadFailure, stubsDirectory: DirectoryPath) {
     const serve = `'${f.cmdAlt('apimatic', 'mock', 'serve')}'`;
-    const count = failure.kind === 'stubFiles' ? failure.problems.length : 1;
     log.error(
-      `${plural(count, 'problem')} in the generated stub files, which ${serve} would refuse. ` +
+      `${plural(problemCount(failure), 'problem')} in the generated stub files, which ${serve} would refuse. ` +
         `The stubs directory ${f.relativePath(stubsDirectory)} was left as it was.`
     );
-    describeLoadFailure(failure).forEach((message) => log.message(message));
+    describeLoadFailure(failure, describeDownloadProblem).forEach((message) => log.message(message));
   }
 
   public noStubsGenerated(stubsDirectory: DirectoryPath) {
@@ -113,32 +108,13 @@ function describeReplaceProblem(problem: StubsReplaceProblem, stubsDirectory: Di
   }
 }
 
-function describeLoadFailure(failure: StubLoadFailure): string[] {
-  switch (failure.kind) {
-    case 'directory':
-      return [describeDirectoryProblem(failure.problem)];
-    case 'schemaUnreadable':
-      return [
-        underFile({ file: STUB_SCHEMA_FILE_NAME, lines: [`The stub schema could not be read: ${failure.reason}`] })
-      ];
-    case 'schemaRefused':
-      return [underFile({ file: STUB_SCHEMA_FILE_NAME, lines: [failure.message] })];
-    case 'stubFiles':
-      return problemsByFile(failure.problems).map(underFile);
-  }
-}
-
-function describeDirectoryProblem(problem: StubDirectoryProblem): string {
+/** The directory loaded here is the unpacked download, in a temporary folder, so it is never called the stubs directory. */
+function describeDownloadProblem(problem: StubDirectoryProblem): string[] {
   switch (problem.kind) {
     case 'missing':
-      return 'The stubs directory does not exist.';
     case 'notADirectory':
-      return 'This is a file; the stubs directory is the folder that holds the stub files.';
+      return ['The downloaded stub files could not be read.'];
     case 'unreadable':
-      return `The stubs directory could not be read: ${problem.reason}`;
+      return [`The downloaded stub files could not be read: ${problem.reason}`];
   }
-}
-
-function underFile({ file, lines }: FileProblems): string {
-  return [f.var(file), ...lines.map((line) => `  ${line}`)].join('\n');
 }

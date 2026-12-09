@@ -1,17 +1,13 @@
 import { log } from '@clack/prompts';
 import { Listen, ListenProblem } from '../../infrastructure/mock/listen.js';
 import { ListenRefusal } from '../../infrastructure/mock/listeners.js';
-import {
-  STUB_SCHEMA_FILE_NAME,
-  StubDirectoryProblem,
-  StubLoadFailure
-} from '../../infrastructure/mock/stub-directory-service.js';
+import { StubDirectoryProblem, StubLoadFailure } from '../../infrastructure/mock/stub-directory-service.js';
 import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { REQUEST_LOG_PATH } from '../../types/mock/routing/admin-api.js';
 import { LoggedRequest, Outcome } from '../../types/mock/routing/request-log.js';
-import { FileProblems, problemsByFile } from '../../types/mock/stub-format/stub-problem.js';
 import { plural } from '../../utils/string-utils.js';
 import { format as f } from '../format.js';
+import { describeLoadFailure, problemCount } from './stub-load.js';
 
 /** What a test harness looks for on stdout to learn where the mock listens. */
 export const URL_MARKER = 'MOCKSERVER_URL=';
@@ -52,9 +48,9 @@ export class MockServePrompts {
   }
 
   public stubProblems(failure: StubLoadFailure, stubsDirectory: DirectoryPath) {
-    const count = failure.kind === 'stubFiles' ? failure.problems.length : 1;
-    log.error(`${plural(count, 'problem')} in the stubs of ${f.path(stubsDirectory)}; the mock was not started.`);
-    describeLoadFailure(failure).forEach((message) => log.message(message));
+    const count = plural(problemCount(failure), 'problem');
+    log.error(`${count} in the stubs of ${f.path(stubsDirectory)}; the mock was not started.`);
+    describeLoadFailure(failure, describeStubsDirectoryProblem).forEach((message) => log.message(message));
   }
 
   public noStubsServed(stubsDirectory: DirectoryPath) {
@@ -78,23 +74,12 @@ export class MockServePrompts {
 }
 
 /** Only a problem of the directory itself names the flags: another directory would not mend a stub file. */
-function describeLoadFailure(failure: StubLoadFailure): string[] {
-  switch (failure.kind) {
-    case 'directory':
-      return [
-        describeDirectoryProblem(failure.problem),
-        `Pass the directory that holds your stub files as ${f.flag('stubs')}, ` +
-          `or a project with an API specification as ${f.flag('input')} to have them generated.`
-      ];
-    case 'schemaUnreadable':
-      return [
-        underFile({ file: STUB_SCHEMA_FILE_NAME, lines: [`The stub schema could not be read: ${failure.reason}`] })
-      ];
-    case 'schemaRefused':
-      return [underFile({ file: STUB_SCHEMA_FILE_NAME, lines: [failure.message] })];
-    case 'stubFiles':
-      return problemsByFile(failure.problems).map(underFile);
-  }
+function describeStubsDirectoryProblem(problem: StubDirectoryProblem): string[] {
+  return [
+    describeDirectoryProblem(problem),
+    `Pass the directory that holds your stub files as ${f.flag('stubs')}, ` +
+      `or a project with an API specification as ${f.flag('input')} to have them generated.`
+  ];
 }
 
 function describeRefusal(refusal: ListenRefusal): string {
@@ -121,10 +106,6 @@ function describeDirectoryProblem(problem: StubDirectoryProblem): string {
     case 'unreadable':
       return `The stubs directory could not be read: ${problem.reason}`;
   }
-}
-
-function underFile({ file, lines }: FileProblems): string {
-  return [f.var(file), ...lines.map((line) => `  ${line}`)].join('\n');
 }
 
 function outcomeText(outcome: Outcome): string {
