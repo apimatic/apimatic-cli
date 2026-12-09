@@ -3,7 +3,8 @@
 Status: **reviewed twice, ready to implement.**
 - The first review, on 2026-12-07 (issuecomment-7473854390): its changes are marked *(S1)* to *(S3)*, and the updated plan was posted as issuecomment-7474748716.
 - The second review, on 2026-12-08 (issuecomment-7513822685): its seven changes are marked *(R1)* to *(R7)*.
-- The reply to the second review was posted on 2026-12-08 (issuecomment-7514771361), and the branch `fix/portal-playground-data-clone-error` was moved to `dev` at `f706a68b` (2.4.0). Nothing is implemented yet.
+- The reply to the second review was posted on 2026-12-08 (issuecomment-7514771361), and the branch `fix/portal-playground-data-clone-error` was moved to `dev` at `f706a68b` (2.4.0).
+- Step 2, the fix, was done on 2026-12-09: its tests were written first and seen to fail, and a do-nothing plugin and one without `enforce: 'pre'` fail them too. Steps 3 to 6 are next.
 - The fix was tried as a spike on an npm install of the released 2.3.1, where it worked for both `portal generate` and `portal serve`.
 - The first version (2026-12-03) was summarised in issuecomment-7371252556.
 
@@ -186,7 +187,7 @@ Each step: test first, then the change, then checks (Prettier `--end-of-line aut
 1. **The reply and the branch.**
    - [x] Post the reply to the second review (2026-12-08, issuecomment-7514771361).
    - [x] Move the branch to `dev` at `f706a68b` (it had no commits).
-   - [ ] Commit this plan: `docs(plans): add the plan for the playground's DataCloneError`. The comment drafts stay untracked.
+   - [x] Commit this plan: `docs(plans): add the plan for the playground's DataCloneError` (2026-12-08). The comment drafts stay untracked.
 2. **The fix.** Section 5's tests 1–3 fail first, then changes 1–3 and 5–7 make them pass. The unit and e2e suites stay green. Commit `fix(portal): give the playground's example sampler fumadocs-openapi's copy of json-magic`.
 3. **The CI check.** Change 4, with section 5's test 4 run by hand. Commit `ci(portal): check that the npm-installed CLI builds a portal with one copy of json-magic`.
 4. **Verification.** Section 6, steps 1–4. Record the results here and tick the steps: commit `docs(plans): record the npm-install check of the json-magic fix`.

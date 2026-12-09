@@ -40,6 +40,8 @@ pnpm apimatic <command> -i <abs-path-to-dir-containing-src>   # -i: for commands
 
 If you hit `ERR_PNPM_PACKAGE_RECENTLY_PUBLISHED` adding a fresh release, either wait it out or run a one-off install with `pnpm install --config.minimumReleaseAge=0` (pnpm 11 has no `--ignore-minimum-release-age` flag; CI uses `--frozen-lockfile`, which bypasses the check entirely, so this only blocks manual `pnpm add` / `pnpm update`).
 
+`@fumadocs/json-schema`, the playground's example sampler, is pinned exactly so that a released CLI can't pick up a newer one, and the portal build gives it `fumadocs-openapi`'s copy of `@scalar/json-magic` (`portal-template/shared-json-magic.ts`, apimatic-io#2332). When you upgrade `fumadocs-openapi`, move the pin into its new range; a unit test fails until you do. A sampler on json-magic 0.19 or later brings undici 8, which needs Node 22.19, above the CLI's 22.14 floor, so decide the floor before taking one. After upgrading Fumadocs or json-magic, run the portal tests workflow on the branch: it installs the packed CLI with npm, as customers do.
+
 ## TypeScript toolchain — two compilers, on purpose
 
 `tsc` is **TypeScript 7** (the native compiler) and is what `build`, `build:watch` and
