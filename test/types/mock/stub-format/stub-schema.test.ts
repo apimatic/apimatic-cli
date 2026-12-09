@@ -1,8 +1,7 @@
 import { expect } from 'chai';
 import { readJson } from '../../../../src/types/mock/json/json-reader.js';
-import { problemLine } from '../../../../src/types/mock/stub-format/stub-problem.js';
 import { StubSchema } from '../../../../src/types/mock/stub-format/stub-schema.js';
-import { oauth2Stub, stubSchema, successStub } from '../../../helpers/mock-stubs.js';
+import { oauth2Stub, problemLine, stubSchema, successStub } from '../../../helpers/mock-stubs.js';
 
 const problems = (json: string) => stubSchema.problems(readJson(json)._unsafeUnwrap(), 'x.json');
 const lines = (json: string) => problems(json).map(problemLine);

@@ -3,13 +3,7 @@ import os from 'os';
 import { URL } from 'node:url';
 import { expect } from 'chai';
 import { fixedPlace } from '../../../src/infrastructure/mock/listen.js';
-import {
-  FREE_PORT_ATTEMPTS,
-  MockHost,
-  notListeningMessage,
-  StartResult
-} from '../../../src/infrastructure/mock/mock-host.js';
-import { describeProblems } from '../../../src/types/mock/stub-format/stub-problem.js';
+import { FREE_PORT_ATTEMPTS, MockHost, StartResult } from '../../../src/infrastructure/mock/mock-host.js';
 import { stubSetOf } from '../../../src/types/mock/stub-format/stub.js';
 import {
   hasIpv6Loopback,
@@ -204,12 +198,6 @@ describe('MockHost', () => {
 
       expect(response.status).to.equal(418);
     });
-
-    it('says what stopped it in one sentence that names the place', () => {
-      const message = notListeningMessage(fixedPlace('localhost', 4010), 'the port is already in use');
-
-      expect(message).to.equal('The mock could not start on http://localhost:4010: the port is already in use');
-    });
   });
 
   describe('the stubs', () => {
@@ -240,10 +228,7 @@ describe('MockHost', () => {
 
       const problems = result.kind === 'stubProblems' ? result.problems : [];
 
-      expect([
-        problems.map((problem) => problem.file),
-        describeProblems(problems).startsWith('2 problem(s) in the stubs:')
-      ]).to.deep.equal([['a.json', 'b.json'], true]);
+      expect(problems.map((problem) => problem.file)).to.deep.equal(['a.json', 'b.json']);
     });
   });
 

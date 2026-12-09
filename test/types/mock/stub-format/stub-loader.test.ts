@@ -5,13 +5,13 @@ import { writeJson } from '../../../../src/types/mock/json/json-writer.js';
 import { Instant } from '../../../../src/types/mock/stub-format/instant.js';
 import { pathsOf } from '../../../../src/types/mock/stub-format/oauth2-settings.js';
 import { isStubFileName, loadStubs } from '../../../../src/types/mock/stub-format/stub-loader.js';
-import { problemLine } from '../../../../src/types/mock/stub-format/stub-problem.js';
 import { chunksOf } from '../../../../src/types/mock/stub-format/stub-response.js';
 import { ValueRule } from '../../../../src/types/mock/stub-format/value-rule.js';
 import {
   errorStub,
   memberOf,
   oauth2Stub,
+  problemLine,
   problemsOf,
   ruleNamed,
   sampleError,

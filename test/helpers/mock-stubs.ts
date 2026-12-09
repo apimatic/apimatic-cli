@@ -16,6 +16,12 @@ export const stubSchema = StubSchema.read(
   JSON.parse(fs.readFileSync(path.join(process.cwd(), 'mock-stubs.schema.json'), 'utf8'))
 )._unsafeUnwrap();
 
+/** A problem on one line, which is how the loader and schema tests compare a list of them. */
+export function problemLine(problem: StubProblem): string {
+  const where = problem.stub === undefined ? problem.file : `${problem.file} [${problem.stub}]`;
+  return problem.path.length === 0 ? `${where}: ${problem.message}` : `${where} ${problem.path}: ${problem.message}`;
+}
+
 /** A stubs directory held in memory: each file's text, or its bytes when the encoding is what a test is about. */
 export type StubFiles = Record<string, string | Uint8Array>;
 

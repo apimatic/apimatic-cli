@@ -15,7 +15,7 @@ import { StubSet } from '../../types/mock/stub-format/stub.js';
 import { decodeUtf8 } from '../../types/mock/text/utf8.js';
 import { errorMessage } from '../../utils/error-utils.js';
 import { sleep } from '../timer-extensions.js';
-import { describeListen, fixedPlace, FixedPlace, Listen, LOCALHOST, originOf } from './listen.js';
+import { fixedPlace, FixedPlace, Listen, LOCALHOST, originOf } from './listen.js';
 import { addressesOf, busyReason, closed, Listening, listenOnAll } from './listeners.js';
 import { writePaced } from './paced-body.js';
 import { readBody } from './request-body.js';
@@ -52,10 +52,6 @@ export type StartResult =
   | { readonly kind: 'running'; readonly host: MockHost }
   | { readonly kind: 'stubProblems'; readonly problems: readonly StubProblem[] }
   | { readonly kind: 'notListening'; readonly where: Listen; readonly reason: string };
-
-export function notListeningMessage(where: Listen, reason: string): string {
-  return `The mock could not start on ${describeListen(where)}: ${reason}`;
-}
 
 /**
  * The running mock: plain `node:http` servers that hand every request to the `StubRouter` and

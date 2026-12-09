@@ -8,15 +8,3 @@ export interface StubProblem {
   readonly path: string;
   readonly message: string;
 }
-
-export function problemLine(problem: StubProblem): string {
-  const where = problem.stub === undefined ? problem.file : `${problem.file} [${problem.stub}]`;
-  return problem.path.length === 0 ? `${where}: ${problem.message}` : `${where} ${problem.path}: ${problem.message}`;
-}
-
-export function describeProblems(problems: readonly StubProblem[]): string {
-  return [
-    `${problems.length} problem(s) in the stubs:`,
-    ...problems.map((problem) => `  ${problemLine(problem)}`)
-  ].join('\n');
-}
