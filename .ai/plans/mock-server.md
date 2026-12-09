@@ -463,15 +463,64 @@ Phase 9:
   README does not have; with `FORCE_COLOR=1` and `NO_COLOR` unset it changed the `mock serve`
   section alone.
 
+Phase 10:
+
+- This phase answers the review of pull request 474. It moves code to one home and words to the
+  prompts; what a user reads changes in the four places marked below, and nowhere else.
+- `MockGenerateAction.execute` takes one `MockGenerateOptions` in place of three booleans in a
+  row, as `MockServeAction` has `MockServeOptions`.
+- `ProjectContext.stubsDirectory(written)` is the one home of the stubs directory. `--stubs` and
+  `--destination` are both trimmed and unquoted there. A value that names nothing, blank or quotes
+  alone, gives the default and never the working directory, which `mock generate` would empty.
+- `StubsContext.replaceWith` fails with a `StubsReplaceProblem` (`notEmptied` or `notWritten`), as
+  `PortalContext` has `PortalSaveProblem`. **A user reads one sentence more** where the new files
+  could not be written: the stub files the directory held were removed first.
+- `terminal.releaseInput()` and `terminal.interrupted()` take the place of `clearStandardInput` on
+  both serve actions and of `blockExecution` on both serve prompts, so `portal serve` changed with
+  `mock serve`. Waiting for a signal prints nothing and was never a prompt.
+- Three exports only tests used are gone: `notListeningMessage`, `describeProblems`, and
+  `problemLine`, which is a test helper now.
+- Infrastructure names a kind and the prompts word it. `StubDirectoryService.load` fails with a
+  `StubLoadFailure` (`directory`, `schemaUnreadable`, `schemaRefused`, `stubFiles`), `listenAt`
+  with a `ListenProblem`, and a bind or the probe before it with a `ListenRefusal`. Each prompt
+  reads its union with a `switch` that has no `default`, so a new kind fails the build. The
+  sentences moved word for word, and the `--stubs`/`--input` hint follows a directory kind alone,
+  with no path compared to tell one. One sentence went: "the host ... is not known". A bind
+  address is always an IP literal, so nothing could raise it.
+- `problemsByFile` in `stub-problem.ts` groups the problems and places each; both prompts print
+  what it returns. **A user reads** "serving 1 stub" and "1 problem" where it was `stub(s)` and
+  `problem(s)`. The `problem(s)` of the 418 report is the wire text the reference has and stays.
+- `ListenHost` owns the brackets of an IPv6 host, its canonical form and the origin. It lives in
+  `src/infrastructure/mock/listen-host.ts` and not in the core, because it needs `isIP` of
+  `node:net`, which the ESLint rule keeps out of `src/types/mock`.
+- **A user reads "missing or empty"** where the help, the warning and the docs said "holds no stub
+  files": `StubsContext.exists()` asks whether the directory is empty, hidden files aside, and that
+  check stays. A directory that holds only a `README.md` is therefore not filled; it is served as
+  no stubs, and a test pins that. The warning of a mock that starts with no stub says "holds no
+  stubs", since the schema lets a stub file hold an empty array.
+- **A user reads** that `--verbose` logs "every request that reached the stubs": a 400, a 413 and
+  the admin requests never did.
+- Every comment of more than one line under `src/infrastructure/mock` and `src/types/mock` is one
+  line of why, or gone. What was cut is kept nowhere else. The JavaScript `tsc --removeComments`
+  writes is the same before and after.
+- Two comments are answered by a reply and no change. `mock serve` keeps the generation of phase
+  9: the gateway route is released before the CLI build that carries it (section 7). And
+  `StubGenerationService` keeps its own upload and status fetch beside `PluginService`:
+  `.ai/skills/service.md` says the status fetch "is deliberately not shared".
+- Left as they are: the count bound of the request log, the reach of the regex ban, the array
+  assertions of the tests, the complexity of `StubSchema.ownFaults`, and `_httpMessage`.
+
 ## 7. Risks
 
 - `mock generate` has been run against codegen-v2's endpoint only on a local function app, not
   through the gateway. A difference the gateway makes in a route, the status answer or the zip is a
   change to `stub-generation-service.ts`; a difference in how a run is started or finished is more.
 - `mock serve` is shown and `mock generate` is not, yet since phase 9 the first calls the endpoint
-  of the second, for a project with an API specification and no stub files. Until the gateway route
-  exists that case ends with a failed call where it used to end with "The stubs directory does not
-  exist."; it also needs a login, which `mock serve` never needed before.
+  of the second, for a project with an API specification and a stubs directory that is missing or
+  empty. Until the gateway route exists that case ends with a failed call where it used to end with
+  "The stubs directory does not exist."; it also needs a login, which `mock serve` never needed
+  before. The order of release closes this: the gateway route (apimatic-io#2368) goes out first,
+  and the CLI build that carries `mock serve` after it.
 - Every SDK's CI needs Node and this CLI to run the mock, including SDKs in other languages. The
   core imports nothing from the CLI so that a package or binary of its own stays possible.
 - The 4010 default follows what generated SDK settings assume; `--port 0` is the hermetic choice.
