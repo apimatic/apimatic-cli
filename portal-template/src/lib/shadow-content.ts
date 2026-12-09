@@ -4,7 +4,7 @@ const STARTING_STYLES =
   ':host > [data-theme="dark"] { color-scheme: dark; } :host > [data-theme="light"] { color-scheme: light; }</style>';
 
 // Written into the root as text, so it reads nothing of this module; `document.currentScript` is null in a shadow root.
-function setMode(hostId: string): void {
+export function setMode(hostId: string): void {
   const root = document.getElementById(hostId)?.shadowRoot;
   const wrapper = root?.querySelector<HTMLElement>('[data-theme]');
   if (!root || !wrapper) return;
