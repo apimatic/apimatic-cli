@@ -1,6 +1,7 @@
 import { err, ok, Result } from 'neverthrow';
 import { FileService } from '../infrastructure/file-service.js';
 import { errorMessage } from '../utils/error-utils.js';
+import { removeQuotes } from '../utils/string-utils.js';
 import { ApimaticConfigContext } from './apimatic-config-context.js';
 import { DirectoryPath } from './file/directoryPath.js';
 import { FileName } from './file/fileName.js';
@@ -80,8 +81,10 @@ export class ProjectContext {
     return this.outputDirectory(OUTPUT_DIRECTORY_NAMES.plugin, destination);
   }
 
-  public stubsDirectory(destination?: string): DirectoryPath {
-    return this.outputDirectory(STUBS_DIRECTORY_NAME, destination);
+  /** A value that names nothing is no value: `mock generate` empties this directory, so it never reads as the working directory. */
+  public stubsDirectory(written?: string): DirectoryPath {
+    const named = removeQuotes(written?.trim() ?? '');
+    return named ? new DirectoryPath(named) : this.projectDirectory.join(STUBS_DIRECTORY_NAME);
   }
 
   public async sourceExists(): Promise<boolean> {

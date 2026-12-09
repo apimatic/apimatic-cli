@@ -48,6 +48,18 @@ describe('ProjectContext', () => {
       expect(project().stubsDirectory('mock/stubs').toString()).to.equal(path.resolve('mock', 'stubs'));
     });
 
+    it('reads a stubs directory as typed, without the spaces and quotes a shell may leave around it', () => {
+      for (const written of [' mock/stubs ', '"mock/stubs"', ` 'mock/stubs' `]) {
+        expect(project().stubsDirectory(written).toString()).to.equal(path.resolve('mock', 'stubs'));
+      }
+    });
+
+    it('takes a stubs directory that names nothing as none, since mock generate empties the one it is given', () => {
+      for (const written of ['', '  ', '""', ` '' `]) {
+        expect(project().stubsDirectory(written).toString()).to.equal(inProject('stubs'));
+      }
+    });
+
     it('takes the project from the input flag, or the directory it runs in without one', () => {
       expect(ProjectContext.at(projectDirectory).sourceDirectory().toString()).to.equal(inProject('src'));
       expect(ProjectContext.at(undefined).sourceDirectory().toString()).to.equal(path.resolve('src'));

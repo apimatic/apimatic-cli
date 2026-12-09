@@ -86,7 +86,7 @@ A stubs directory that holds no stub files is filled first, from the API specifi
     const action = new MockServeAction(this.getConfigDir(), commandMetadata, authKey);
     const result = await action.execute({
       project,
-      stubs: stubs === undefined ? project.stubsDirectory() : DirectoryPath.fromUserInput(stubs),
+      stubs: project.stubsDirectory(stubs),
       canAsk: terminal.isInteractive(),
       listen: listen.value,
       tokenLifetime: tokenTtl === undefined ? LIFETIME_FROM_STUB : lifetimeOfSeconds(tokenTtl),
