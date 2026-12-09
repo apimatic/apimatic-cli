@@ -218,7 +218,8 @@ function htmlNoticeSentence(notice: HtmlNotice, sourceDirectory: DirectoryPath):
     case 'pathInLink':
       return (
         `${at} ${f.var(notice.address)} already starts with the portal's path, ${f.var(notice.path)}, which the ` +
-        `build adds to every link into the portal. Write ${f.var(notice.fix)}.`
+        `build adds to every link into the portal, so it leads to ${f.var(`${notice.path}${notice.address}`)}. ` +
+        `If that is not the page you mean, write ${f.var(notice.fix)}.`
       );
   }
 }

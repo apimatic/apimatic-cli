@@ -853,7 +853,8 @@ describe('reportHtmlNotices', () => {
     ]);
   });
 
-  it('says which link holds the path the build adds, and how to write it', () => {
+  // The portal may have a page there, as an API reference under `/api` on a portal served at `/api`.
+  it('says where a link that holds the path the build adds leads, and how to write it without the path', () => {
     reportHtmlNotices(
       [
         {
@@ -870,7 +871,8 @@ describe('reportHtmlNotices', () => {
 
     expect(printed()).to.deep.equal([
       "'components/header.html', line 4: '/docs/guides/intro' already starts with the portal's path, '/docs', " +
-        "which the build adds to every link into the portal. Write '/guides/intro'."
+        "which the build adds to every link into the portal, so it leads to '/docs/docs/guides/intro'. If that is " +
+        "not the page you mean, write '/guides/intro'."
     ]);
   });
 
