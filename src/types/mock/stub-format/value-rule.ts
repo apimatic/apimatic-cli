@@ -1,11 +1,6 @@
 import { Instant } from './instant.js';
 
-/**
- * How one named value on the wire (a query parameter, header, cookie, form field or credential)
- * must look. A text rule expects the name to be sent exactly once, `each` as many times as it has
- * rules, `absent` not at all; `any`, which no stub file can spell, accepts whatever is sent.
- * Comparisons are by code unit, and there are no patterns, so a generator never escapes anything.
- */
+/** Comparisons are by code unit and there are no patterns, so a generator never escapes anything; `any` is the one rule no stub file can spell. */
 export type ValueRule =
   | { readonly kind: 'exact'; readonly value: string }
   | { readonly kind: 'each'; readonly rules: readonly ValueRule[] }

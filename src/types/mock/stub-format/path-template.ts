@@ -11,11 +11,7 @@ const EMPTY_SEGMENT =
   "A path has no empty segments ('//'); join a base path that ends in '/' to the operation path with one '/', " +
   'as an SDK does.';
 
-/**
- * A request path as a stub states it: literal segments plus `{name}` segments that match any one
- * segment. Success stubs normally use literal paths (the example's identifiers); error stubs use
- * templates, because a declared error looks the same for every identifier.
- */
+/** Success stubs normally state literal paths; error stubs use `{name}` segments, because a declared error looks the same for every identifier. */
 export class PathTemplate {
   public static readonly root = new PathTemplate([{ kind: 'literal', text: '' }]);
 
@@ -25,11 +21,7 @@ export class PathTemplate {
     this.segments = segments;
   }
 
-  /**
-   * Every fault of a template, so a stub author sees them all in one run. Only the text before a
-   * `?` or `#` is checked as segments, and a template without its leading `/` is checked as if it
-   * had one, so neither fault hides the others.
-   */
+  /** Segments are checked up to a `?` or `#`, and as if a missing leading `/` were there, so neither fault hides the others from a stub author. */
   public static problems(template: string): string[] {
     const marks = [template.indexOf('?'), template.indexOf('#')].filter((index) => index >= 0);
     const end = marks.length === 0 ? -1 : Math.min(...marks);

@@ -29,13 +29,7 @@ export function isStubFileName(name: string): boolean {
   return !name.startsWith('.') && asciiLowerCase(name).endsWith('.json');
 }
 
-/**
- * Reads the files in ordinal name order. Each must be UTF-8, parse strictly, satisfy the schema
- * and pass the rules beyond it; across files, names are unique, no two oauth2 stubs claim a path,
- * no endpoint stub sits on an oauth2 path and no error template comes before another operation's
- * more specific path. Every problem is collected, listed by file, then by the stub's position in
- * it (`/2` before `/10`), then by pointer.
- */
+/** Every problem of every file is collected and listed by file, then by the stub's position in it (`/2` before `/10`), then by pointer. */
 export function loadStubs(files: readonly StubFile[], schema: StubSchema): Result<StubSet, StubProblem[]> {
   const problems: StubProblem[] = [];
   const inOrder = [...files].sort((first, second) => compareOrdinal(first.name, second.name));
@@ -53,10 +47,7 @@ export function loadStubs(files: readonly StubFile[], schema: StubSchema): Resul
   return err(problems);
 }
 
-/**
- * A stub the schema refuses is reported and parsed no further, since the parser relies on the
- * shape; the file's other stubs are parsed and checked across files, so one run lists every problem.
- */
+/** A stub the schema refuses is parsed no further, since the parser relies on the shape; the file's other stubs are, so one run lists every problem. */
 function loadFile(file: StubFile, schema: StubSchema, problems: StubProblem[]): Located[] {
   const root = readFile(file);
   if (root.isErr()) {
@@ -146,13 +137,7 @@ function acrossFiles(stubs: readonly Located[]): StubProblem[] {
   return [...sameName, ...claimedTwice, ...servedByOAuth2, ...shadowed(errors)];
 }
 
-/**
- * The first matching stub answers, so an error template of one operation that comes first answers
- * the error tests of another operation whose path it also matches: `/v1/users/{user_id}` over
- * `/v1/users/me`. File order has to put the more specific path first, and it always can. Two paths
- * that match each other cannot be ordered apart, and two that merely overlap meet only on a
- * contrived identifier, so neither is refused.
- */
+/** The first matching stub answers, so an earlier error template takes another operation's error tests: `/v1/users/{user_id}` over `/v1/users/me`. */
 function shadowed(errors: readonly Located<ErrorStub>[]): StubProblem[] {
   return errors.flatMap((later, index) =>
     errors

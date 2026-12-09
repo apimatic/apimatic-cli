@@ -3,11 +3,7 @@ import { JsonValue } from '../json/json-value.js';
 import { Instant } from './instant.js';
 import { accepts, describeRule, ValueRule } from './value-rule.js';
 
-/**
- * A rule standing in for one value inside a JSON body: a one-property object whose name starts
- * with `$`, written on the expected side only. A request never carries one, so such an object on
- * the actual side is an ordinary object.
- */
+/** Written as a one-property object whose name starts with `$`, on the expected side only; the same object in a request is an ordinary object. */
 export type JsonRule =
   | { readonly kind: 'text'; readonly rule: ValueRule }
   | { readonly kind: 'instant'; readonly instant: Instant }
@@ -87,11 +83,7 @@ function dateTimeRule(name: string, text: string | undefined): JsonRuleReading {
     : { kind: 'found', rule: { kind: 'instant', instant } };
 }
 
-/**
- * An instant as a string in any spelling, or as a number of Unix seconds, which is how some
- * serializers write a date-time. A number is read for its value, so `1772355600.0` and
- * `1.7723556e9` are one second; one with a fraction of a second is none.
- */
+/** Some serializers write a date-time as a number of Unix seconds; it is read for its value, so `1772355600.0` and `1.7723556e9` are one second. */
 function spelledInstant(actual: JsonValue): Instant | undefined {
   if (actual.kind === 'string') {
     return Instant.parse(actual.value);

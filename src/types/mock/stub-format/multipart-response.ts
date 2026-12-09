@@ -4,11 +4,7 @@ import { contentBytes, MultipartResponse, ResponsePart } from './stub-response.j
 
 export const DEFAULT_BOUNDARY = 'mockserver-boundary';
 
-/**
- * The punctuation RFC 2046 section 5.1.1 allows that is also an RFC 9110 token character, so the
- * boundary goes out unquoted in the Content-Type parameter. The rest of its set would need quotes,
- * and a strict parser reads no media type without them.
- */
+/** The punctuation RFC 2046 section 5.1.1 allows that is also an RFC 9110 token character, so the boundary goes out unquoted in Content-Type. */
 export const BOUNDARY_PUNCTUATION = "'+_-.";
 
 const MAX_BOUNDARY_LENGTH = 70;

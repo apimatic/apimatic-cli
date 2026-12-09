@@ -1,7 +1,4 @@
-/**
- * One flow of the spec's oauth2 scheme, with the tokens it issues. The defaults are the fixed test
- * tokens a generated test is configured with.
- */
+/** One flow of the spec's oauth2 scheme; its tokens default to the fixed test tokens a generated test is configured with. */
 export type OAuth2Flow =
   | { readonly kind: 'clientCredentials'; readonly accessToken: string }
   | {
@@ -33,10 +30,7 @@ export const OAUTH2_DEFAULTS = {
   implicitAccessToken: 'im-access-token'
 } as const;
 
-/**
- * An OAuth2 authorization server the mock runs beside the API, described by one `oauth2` stub.
- * Schemes that name different token URLs get one stub, and one server, per token path.
- */
+/** An authorization server the mock runs beside the API; schemes that name different token URLs get one stub, and one server, per token path. */
 export interface OAuth2Settings {
   readonly tokenPath: string;
   /** In stub order, which is the order a refusal lists the offered grants in. */

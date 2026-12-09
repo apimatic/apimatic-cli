@@ -42,11 +42,7 @@ const KIND_RULE =
   "A stub of kind 'oauth2' has only 'oauth2'; any other kind has 'request' and 'response' and no 'oauth2'.";
 const SHOWN_VALUE_LENGTH = 40;
 
-/**
- * The JSON Schema every stub file must satisfy. ajv decides whether a file is valid; what is wrong
- * and where is read off the same schema here, because ajv lists the complaints of every branch of
- * a choice side by side and a stub author needs the one branch they meant.
- */
+/** ajv decides whether a file is valid; the faults are read off the same schema here, because ajv lists the complaints of every branch of a choice. */
 export class StubSchema {
   private readonly document: Schema;
   private readonly validate: ValidateFunction;
@@ -99,11 +95,7 @@ export class StubSchema {
   }
 }
 
-/**
- * Every broken rule under one value. A value of the wrong JSON type reports its type alone, since
- * the node's other rules describe the value it is not; a failed choice reports its closest branch
- * rather than every branch's complaint.
- */
+/** A value of the wrong JSON type reports its type alone, since the node's other rules describe the value it is not. */
 function faultsOf(root: Schema, schema: Schema, value: JsonValue, location: string): Fault[] {
   const referenced =
     typeof schema.$ref === 'string' ? faultsOf(root, resolved(root, schema.$ref), value, location) : [];
@@ -149,11 +141,7 @@ function choiceFaults(root: Schema, schema: Schema, value: JsonValue, location: 
   });
 }
 
-/**
- * A branch whose every fault says the value itself has the wrong JSON type comes last: the string
- * and null branches of a value fail that way with one fault, and would otherwise win against a
- * branch with one real mistake. Then the fewest faults, then the branch whose faults point deepest.
- */
+/** A branch failing on the value's own JSON type comes last; with its single fault it would otherwise beat a branch with one real mistake. */
 function closest(branches: Fault[][], location: string): Fault[] {
   const rank = (faults: Fault[]) => [
     faults.every((fault) => fault.keyword === 'type' && fault.location === location) ? 1 : 0,

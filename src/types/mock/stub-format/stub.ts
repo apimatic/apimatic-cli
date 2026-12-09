@@ -29,11 +29,7 @@ export interface SuccessStub extends Endpoint {
   readonly body: BodyExpectation;
 }
 
-/**
- * Served when the request matches the route, carries `Prefer: code=<status>` and asks for no other
- * operation or example. A declared error looks the same whatever the query string or body says, so
- * an error stub has neither.
- */
+/** Served on the route with `Prefer: code=<status>`; a declared error looks the same whatever the query string or body says, so it has neither. */
 export interface ErrorStub extends Endpoint {
   readonly kind: 'error';
 }
@@ -47,10 +43,7 @@ export interface OAuth2Stub extends Named {
 export type EndpointStub = SuccessStub | ErrorStub;
 export type Stub = EndpointStub | OAuth2Stub;
 
-/**
- * What identifies a request as aimed at an operation with valid credentials. Success and error
- * stubs share it; only success stubs go on to fix the query string and the body.
- */
+/** What identifies a request as aimed at an operation with valid credentials; only success stubs go on to fix the query string and the body. */
 export interface Route {
   readonly method: string;
   readonly path: PathTemplate;
@@ -67,11 +60,7 @@ export interface QueryExpectation {
   readonly mode: 'closed' | 'open';
 }
 
-/**
- * Which credentials a request must carry: any one of the sets satisfies it, and every credential
- * in a set must be present. This is the OR-of-ANDs shape of an OpenAPI security requirement,
- * carried in the stub so nothing reads the spec at run time. No sets means no credentials.
- */
+/** The OR-of-ANDs shape of an OpenAPI security requirement, carried in the stub so nothing reads the spec at run time; no sets means no credentials. */
 export interface AuthExpectation {
   readonly anyOf: readonly (readonly Credential[])[];
 }

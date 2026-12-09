@@ -7,11 +7,7 @@ export type ContentExpectation =
   | { readonly kind: 'text'; readonly text: string }
   | { readonly kind: 'bytes'; readonly bytes: Uint8Array };
 
-/**
- * What the request body must be. JSON is compared structurally, text by code unit and bytes one by
- * one; a form has a rule per field and no field the stub does not name; a multipart body has
- * exactly these parts, and a name sent more than once lists its parts in wire order.
- */
+/** A form has no field the stub does not name; a multipart body has exactly these parts, a repeated name listing its parts in wire order. */
 export type BodyExpectation =
   | { readonly kind: 'none' }
   | { readonly kind: 'any' }
