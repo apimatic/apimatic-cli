@@ -1,4 +1,3 @@
-import { once } from 'node:events';
 import { log } from '@clack/prompts';
 import { describeListen, Listen } from '../../infrastructure/mock/listen.js';
 import { DirectoryPath } from '../../types/file/directoryPath.js';
@@ -68,10 +67,6 @@ export class MockServePrompts {
 
   public stopping() {
     log.info('Stopping the mock.');
-  }
-
-  public async blockExecution() {
-    await Promise.race([once(process, 'SIGINT'), once(process, 'SIGTERM')]);
   }
 }
 

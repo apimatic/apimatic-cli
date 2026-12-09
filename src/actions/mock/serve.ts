@@ -65,9 +65,9 @@ export class MockServeAction {
         return ActionResult.failed();
       case 'running': {
         const { host } = started;
-        clearStandardInput();
+        terminal.releaseInput();
         // Before the origin is printed: a harness may stop the mock the moment it reads that line.
-        const interrupted = this.prompts.blockExecution();
+        const interrupted = terminal.interrupted();
         if (host.stubs.all.length === 0) {
           this.prompts.noStubsServed(stubs);
         }
@@ -79,12 +79,4 @@ export class MockServeAction {
       }
     }
   };
-}
-
-// Clack leaves stdin in raw mode, which swallows CTRL+C until it is released.
-function clearStandardInput() {
-  if (process.platform !== 'darwin' && terminal.isInteractive()) {
-    process.stdin.setRawMode(false);
-    process.stdin.pause();
-  }
 }

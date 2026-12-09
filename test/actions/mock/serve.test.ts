@@ -25,6 +25,7 @@ describe('MockServeAction', () => {
   let root: string;
   let prompts: sinon.SinonStubbedInstance<MockServePrompts>;
   let interrupt: () => void;
+  let interrupted: sinon.SinonStub;
 
   const optionsWith = (overrides: Partial<MockServeOptions> = {}): MockServeOptions => ({
     project: ProjectContext.in(new DirectoryPath(root)),
@@ -51,7 +52,7 @@ describe('MockServeAction', () => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'apimatic-mock-serve-'));
     fs.writeFileSync(path.join(root, 'a.json'), successStub());
     prompts = sinon.stub(MockServePrompts.prototype);
-    prompts.blockExecution.returns(
+    interrupted = sinon.stub(terminal, 'interrupted').returns(
       new Promise((resolve) => {
         interrupt = resolve;
       })
@@ -93,24 +94,19 @@ describe('MockServeAction', () => {
 
     await announced;
 
-    sinon.assert.callOrder(prompts.blockExecution, prompts.mockServed);
+    sinon.assert.callOrder(interrupted, prompts.mockServed);
     interrupt();
     await running;
   });
 
-  it('releases the keyboard before it waits to be stopped, since a spinner leaves it swallowing CTRL+C', async function () {
-    if (process.platform !== 'win32') this.skip();
-    const setRawMode = sinon.stub();
-    Object.defineProperty(process.stdin, 'setRawMode', { value: setRawMode, configurable: true });
-    sinon.stub(process.stdin, 'pause');
-    sinon.stub(terminal, 'isInteractive').returns(true);
+  it('releases the keyboard before it waits to be stopped, since a spinner leaves it swallowing CTRL+C', async () => {
+    const releaseInput = sinon.stub(terminal, 'releaseInput');
     const announced = served();
     const running = serve();
 
-    await announced.finally(() => Reflect.deleteProperty(process.stdin, 'setRawMode'));
+    await announced;
 
-    sinon.assert.callOrder(setRawMode, prompts.blockExecution);
-    expect(setRawMode.firstCall.args).to.deep.equal([false]);
+    sinon.assert.callOrder(releaseInput, interrupted);
     interrupt();
     await running;
   });
