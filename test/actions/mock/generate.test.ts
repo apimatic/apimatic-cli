@@ -320,8 +320,8 @@ describe('MockGenerateAction', () => {
 
     const result = await execute({ force: true, destination: notes });
 
-    const [directory, reason] = prompts.stubsNotWritten.firstCall.args;
-    expect([result.isFailed(), directory.toString(), reason.length > 0]).to.deep.equal([true, notes, true]);
+    const [directory, problem] = prompts.stubsNotWritten.firstCall.args;
+    expect([result.isFailed(), directory.toString(), problem.kind]).to.deep.equal([true, notes, 'notEmptied']);
     expect(fs.readFileSync(notes, 'utf8')).to.equal('kept by hand');
   });
 

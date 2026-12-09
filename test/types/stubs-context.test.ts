@@ -136,12 +136,25 @@ describe('StubsContext', () => {
       expect(held()).to.deep.equal(['01-listAccounts.json', 'nested/extra.json', 'oauth2.json']);
     });
 
-    it('answers why it could not, rather than throwing, when the stubs directory is a file', async () => {
+    it('answers that nothing was emptied, rather than throwing, when the stubs directory is a file', async () => {
       fs.writeFileSync(stubsDirectory, 'notes');
 
-      const replaced = await replace();
+      const problem = (await replace())._unsafeUnwrapErr();
 
-      expect([replaced.isErr(), fs.readFileSync(stubsDirectory, 'utf8')]).to.deep.equal([true, 'notes']);
+      expect([problem.kind, problem.reason.length > 0, fs.readFileSync(stubsDirectory, 'utf8')]).to.deep.equal([
+        'notEmptied',
+        true,
+        'notes'
+      ]);
+    });
+
+    it('answers that the new set was not written, with the last one already removed, when the download is gone', async () => {
+      write(stubsDirectory, '01-getHealth.json');
+      fs.rmSync(stubFiles, { recursive: true });
+
+      const problem = (await replace())._unsafeUnwrapErr();
+
+      expect([problem.kind, problem.reason.length > 0, held()]).to.deep.equal(['notWritten', true, []]);
     });
   });
 });

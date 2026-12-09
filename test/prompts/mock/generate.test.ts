@@ -138,10 +138,23 @@ describe('MockGeneratePrompts', () => {
     });
 
     it('names the stubs directory it could not write, and why', () => {
-      const lines = written(() => prompts.stubsNotWritten(stubs, "EEXIST: file already exists, mkdir 'stubs'"));
+      const lines = written(() =>
+        prompts.stubsNotWritten(stubs, { kind: 'notEmptied', reason: "EEXIST: file already exists, mkdir 'stubs'" })
+      );
 
       expect(lines).to.deep.equal([
         "The stubs could not be written to './stubs': EEXIST: file already exists, mkdir 'stubs'"
+      ]);
+    });
+
+    it('adds that the last set is gone, when the directory was emptied before the new one failed', () => {
+      const lines = written(() =>
+        prompts.stubsNotWritten(stubs, { kind: 'notWritten', reason: 'ENOSPC: no space left on device' })
+      );
+
+      expect(lines).to.deep.equal([
+        "The stubs could not be written to './stubs': ENOSPC: no space left on device",
+        'The stub files it held were removed first, so it now holds at most a part of the new ones.'
       ]);
     });
 

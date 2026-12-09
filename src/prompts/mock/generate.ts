@@ -4,6 +4,7 @@ import { ServiceError } from '../../infrastructure/service-error.js';
 import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { FileProblem } from '../../types/file/file-problem.js';
 import { StubProblem } from '../../types/mock/stub-format/stub-problem.js';
+import { StubsReplaceProblem } from '../../types/stubs-context.js';
 import { plural } from '../../utils/string-utils.js';
 import { format as f } from '../format.js';
 import { notZippedForUpload, withSpinner } from '../prompt.js';
@@ -84,8 +85,8 @@ export class MockGeneratePrompts {
     );
   }
 
-  public stubsNotWritten(stubsDirectory: DirectoryPath, reason: string) {
-    log.error(`The stubs could not be written to ${f.relativePath(stubsDirectory)}: ${reason}`);
+  public stubsNotWritten(stubsDirectory: DirectoryPath, problem: StubsReplaceProblem) {
+    log.error(describeReplaceProblem(problem, stubsDirectory));
   }
 
   public stubsGenerated(stubsDirectory: DirectoryPath, stubCount: number) {
@@ -98,6 +99,16 @@ export class MockGeneratePrompts {
     const command = f.cmdAlt('apimatic', 'mock', 'serve', '--stubs', quotedPath);
 
     log.message(`Run '${command}' to serve them.`);
+  }
+}
+
+function describeReplaceProblem(problem: StubsReplaceProblem, stubsDirectory: DirectoryPath): string {
+  const notWritten = `The stubs could not be written to ${f.relativePath(stubsDirectory)}: ${problem.reason}`;
+  switch (problem.kind) {
+    case 'notEmptied':
+      return notWritten;
+    case 'notWritten':
+      return `${notWritten}\nThe stub files it held were removed first, so it now holds at most a part of the new ones.`;
   }
 }
 
