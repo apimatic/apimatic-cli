@@ -2,10 +2,7 @@ import { isHighSurrogate } from '../text/characters.js';
 
 export type Where = 'method' | 'path' | 'query' | 'header' | 'cookie' | 'auth' | 'body' | 'part' | 'form';
 
-/**
- * How much of one value a report quotes. A value can hold a whole request body, and a miss keeps a
- * difference for every stub until the closest is found, so each is cut where it is made.
- */
+/** A value can hold a whole request body, and a miss keeps a difference for every stub until the closest is found, so each is cut where it is made. */
 export const ECHO_LIMIT = 10_000;
 
 /** One way a request differs from a stub, in the words a mismatch report prints. */

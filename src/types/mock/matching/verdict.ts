@@ -24,10 +24,7 @@ export type Miss =
 /** What the mock does with a request. The report takes a `Miss`, so it never has to reject an answer. */
 export type Verdict = Answer | Miss;
 
-/**
- * The first matching stub in file order wins, and no stub after it is examined. Only a miss diffs
- * every stub in full, to rank them and explain the closest one.
- */
+/** The first matching stub in file order wins; only a miss diffs every stub in full, to rank them and explain the closest one. */
 export function verdictOf(stubs: readonly EndpointStub[], request: RequestModel): Verdict {
   const match = stubs.find((stub) => answers(stub, request));
   if (match !== undefined) {
@@ -41,11 +38,7 @@ export function isAnswer(verdict: Verdict): verdict is Answer {
   return verdict.kind === 'matched' || verdict.kind === 'served';
 }
 
-/**
- * The response as sent to a request that arrived on this origin. Only a stub's answer resolves
- * {{origin}}: what the OAuth2 server composed echoes the client's own values, so a redirect_uri
- * holding the placeholder goes back in Location as sent.
- */
+/** Only a stub's answer resolves {{origin}}: the OAuth2 server echoes the client's own values, so a redirect_uri holding the placeholder goes back as sent. */
 export function responseOn(answer: Answer, origin: string): StubResponse {
   return answer.kind === 'matched' ? withOrigin(answer.stub.response, origin) : answer.response;
 }

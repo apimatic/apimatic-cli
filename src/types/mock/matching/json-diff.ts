@@ -5,20 +5,10 @@ import { writeJson } from '../json/json-writer.js';
 import { describeJsonRule, jsonRuleAccepts, readJsonRule } from '../stub-format/json-rule.js';
 import { Difference, Where } from './difference.js';
 
-/**
- * An object or array is written out once: a miss compares the request's one document with every
- * stub that expects JSON, and what it reports of the actual side is the same node each time.
- */
+/** A miss compares the request's one document with every stub that expects JSON, so an object or array is written out once. */
 const rendered = new WeakMap<JsonValue, string>();
 
-/**
- * Structural comparison of two JSON documents: same keys in any order, same values, same types.
- * Numbers compare by exact value, so `1.0` equals `1`, while `9007199254740993` stays apart from
- * `…992`; a string never equals a number, which is how a Money sent as `250.00` instead of
- * `"250.00"` is caught. A one-property `$` object on the expected side is a rule and decides for
- * itself. Differences carry a JSON pointer into the expected document; the root is the empty
- * pointer, since `/` would be the key `""`.
- */
+/** Numbers compare by exact value, so `1.0` equals `1`; a string never equals a number, which is how a Money sent as `250.00` instead of `"250.00"` is caught. */
 export function compareJson(expected: JsonValue, actual: JsonValue, where: Where = 'body', pointer = ''): Difference[] {
   const reading = expected.kind === 'object' ? readJsonRule(expected.members) : undefined;
   if (reading?.kind === 'found') {

@@ -18,11 +18,7 @@ const QUERY_DELIMITERS = '%&=#';
 /** What ends a path: a decoded `%3F` would otherwise read as the start of a query string; a `%` arrives escaped. */
 const PATH_DELIMITERS = '?#';
 
-/**
- * An incoming request as the matcher sees it: free of the HTTP server and already decoded, so the
- * same comparison serves the host, the mismatch report and the tests. Names are kept sorted, so
- * reports read the same on every run.
- */
+/** An incoming request free of the HTTP server and already decoded, so the same comparison serves the host, the mismatch report and the tests. */
 export class RequestModel {
   public readonly method: string;
   /** The path only, without the query string; each segment decoded, a `%` or `/` inside one kept as `%25` or `%2F`. */
@@ -67,10 +63,7 @@ export class RequestModel {
     return this.body.length > 0;
   }
 
-  /**
-   * The body read as JSON, once per request: a miss compares it with every stub that expects JSON,
-   * and a body of several MB read again for each of them would make the report late.
-   */
+  /** Read once per request: a miss compares the body with every stub that expects JSON, and several MB read again for each would make the report late. */
   public json(): Result<JsonValue, string> {
     this.jsonReading ??= readSentJson(this.body);
     return this.jsonReading;
@@ -87,11 +80,7 @@ export class RequestModel {
     return this.header('Content-Type')[0] ?? '';
   }
 
-  /**
-   * `GET /v1/accounts?limit=2`, as mismatch reports quote the request. The path, keys and values are
-   * shown decoded, with only the delimiters of their part of the URL escaped, so brackets and
-   * accents read as written.
-   */
+  /** `GET /v1/accounts?limit=2`, shown decoded with only the delimiters of each part of the URL escaped, so brackets and accents read as written. */
   public line(): string {
     const pairs = this.query.flatMap(({ name, values }) =>
       values.map((value) => `${escaped(name, QUERY_DELIMITERS)}=${escaped(value, QUERY_DELIMITERS)}`)

@@ -7,10 +7,6 @@ import { parsePreference } from './preference.js';
 import { NamedValues, RequestModel } from './request-model.js';
 import { checkValue, describeValues } from './value-check.js';
 
-/**
- * Every way the request fails the stub; none means the stub answers it. All stubs check the route
- * and the `Prefer` preference; success stubs also check the query string and the body.
- */
 export function differencesFrom(stub: EndpointStub, request: RequestModel): Difference[] {
   return [
     ...routeDifferences(stub.route, request),
@@ -19,10 +15,7 @@ export function differencesFrom(stub: EndpointStub, request: RequestModel): Diff
   ];
 }
 
-/**
- * Whether the stub answers the request. The body is read only when the route and the preference
- * already fit, so on the way to a match a stub of another route costs no parse.
- */
+/** The body is read only when the route and the preference already fit, so on the way to a match a stub of another route costs no parse. */
 export function answers(stub: EndpointStub, request: RequestModel): boolean {
   return (
     routeDifferences(stub.route, request).length === 0 &&
@@ -42,13 +35,7 @@ function routeDifferences(route: Route, request: RequestModel): Difference[] {
   ];
 }
 
-/**
- * A stub answers only the request that asks for it. An error stub needs its own code asked for; a
- * success stub tolerates its own, so a test can always send the status it expects. Without an
- * example preference every stub answers and file order decides; with one, only the stub of that
- * name does. With an operation preference only a stub of that operation answers, its name compared
- * as written.
- */
+/** An error stub needs its own code asked for; a success stub tolerates its own, so a test can always send the status it expects. */
 function preferenceDifferences(stub: EndpointStub, request: RequestModel): Difference[] {
   const asked = parsePreference(request.header('Prefer'));
   const status = stub.response.status;
@@ -93,11 +80,7 @@ function queryDifferences(query: QueryExpectation, auth: AuthExpectation, reques
   ];
 }
 
-/**
- * A query credential's key is the credential's while it holds that credential's value, and while
- * no credential set is satisfied, since the auth report then names it. Beside a set that
- * authenticates without it, an empty or stale `api_key` is an extra parameter.
- */
+/** An empty or stale `api_key` is an extra parameter only beside a credential set that authenticates without it; otherwise the auth report names it. */
 function belongsToAuth(auth: AuthExpectation, request: RequestModel, sent: NamedValues): boolean {
   return auth.anyOf
     .flat()
@@ -133,11 +116,7 @@ function credentialDifferences(credential: Credential, request: RequestModel): D
   );
 }
 
-/**
- * RFC 9110 section 11.1: the scheme that opens an Authorization value is case-insensitive, the
- * credentials after it are not. A scheme sent in another letter case is read in the stub's
- * spelling, so `bearer t` meets `Bearer t` while the token still compares exactly.
- */
+/** RFC 9110 section 11.1: the scheme that opens an Authorization value is case-insensitive, the credentials after it are not. */
 function schemeAsStubbed(credential: Credential, sent: string): string {
   const [scheme, rest] = splitAtFirstSpace(sent);
   const [stubbed, stubbedRest] = splitAtFirstSpace(openingOf(credential.rule));
