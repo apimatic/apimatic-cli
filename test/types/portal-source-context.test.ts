@@ -512,13 +512,18 @@ describe('PortalSourceContext', () => {
       writeConfig({ brand: { logo: 'static/logo.svg', header: 'components/header.html' } });
       write('static/logo.svg', '<svg/>');
       write('static/images/mark.png', 'x');
-      write('components/header.html', '<img src="/images/mark.png" alt="Acme">');
+      write('static/icons/sprite.svg', '<svg/>');
+      write(
+        'components/header.html',
+        '<img src="/images/mark.png" alt="Acme"><svg><use href="/icons/sprite.svg#menu"/></svg>'
+      );
 
       const { staticFiles } = (await resolve())._unsafeUnwrap();
 
       expect(staticFiles.map((file) => file.relativeTo(new DirectoryPath(root)))).to.deep.equal([
         'static/logo.svg',
-        'static/images/mark.png'
+        'static/images/mark.png',
+        'static/icons/sprite.svg'
       ]);
     });
 
@@ -600,7 +605,10 @@ describe('PortalSourceContext', () => {
           '<img src="/images/logo.png" alt="a">\n<img src="/images/my%20logo.png?v=2" alt="b">\n' +
             '<img src="/images/Logo.png" alt="c">'
         );
-        write('components/footer.html', '<style>\np { background: url(/images/none.png) }\n</style>');
+        write(
+          'components/footer.html',
+          '<style>\np { background: url(/images/none.png) }\n</style>\n<svg><image href="/images/gone.png"/></svg>'
+        );
 
         const problem = (await resolve())._unsafeUnwrapErr();
         if (problem.kind !== 'invalidHtml') {
@@ -619,7 +627,8 @@ describe('PortalSourceContext', () => {
           )
         ).to.deep.equal([
           [3, '/images/Logo.png', 'static/images/Logo.png', 'static/images/logo.png'],
-          [2, '/images/none.png', 'static/images/none.png', null]
+          [2, '/images/none.png', 'static/images/none.png', null],
+          [4, '/images/gone.png', 'static/images/gone.png', null]
         ]);
       });
 

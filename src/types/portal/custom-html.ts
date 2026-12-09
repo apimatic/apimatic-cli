@@ -90,6 +90,13 @@ const ADDRESS_ROLES = new Map<string, AddressRole>([
   ['poster', 'file']
 ]);
 
+// In a drawing, the `href` of these loads a file, as the `src` of an `<img>` does.
+const SVG_FILE_TAGS = new Set(['image', 'use', 'feImage']);
+
+// An animation in a drawing sets each of these values on its target, a link's `href` among them.
+const SVG_ANIMATION_TAGS = new Set(['set', 'animate']);
+const ANIMATED_VALUES = new Set(['to', 'from', 'by', 'values']);
+
 // Left out or refused, so their addresses are not spoken of.
 const UNSHOWN_TAGS = new Set(['link', 'base', 'script']);
 
@@ -110,7 +117,7 @@ const BARE_URL_ENDS = new Set([...WHITE_SPACE, ...QUOTES, ')']);
 
 /** An attribute of an element the portal shows: the tree's own, its name and line as written, and its addresses. */
 interface ReadAttribute {
-  tag: string;
+  element: DefaultTreeAdapterTypes.Element;
   attribute: Token.Attribute;
   written: string;
   line: number;
@@ -205,39 +212,45 @@ function attributesOf(element: DefaultTreeAdapterTypes.Element): ReadAttribute[]
   return element.attrs.map((attribute) => {
     const written = attribute.prefix ? `${attribute.prefix}:${attribute.name}` : attribute.name;
     return {
-      tag: element.tagName,
+      element,
       attribute,
       written,
       // parse5 keeps each attribute's place under its name as the tokenizer read it, in lower case.
       line: element.sourceCodeLocation?.attrs?.[written.toLowerCase()]?.startLine ?? lineOf(element),
-      addresses: UNSHOWN_TAGS.has(element.tagName) ? [] : addressesIn(element.tagName, attribute.name, attribute.value)
+      addresses: UNSHOWN_TAGS.has(element.tagName) ? [] : addressesIn(element, attribute)
     };
   });
 }
 
 const byLine = (left: { line: number }, right: { line: number }): number => left.line - right.line;
 
-function addressRole(tag: string, attribute: string): AddressRole | null {
+function addressRole(
+  { tagName, namespaceURI }: DefaultTreeAdapterTypes.Element,
+  attribute: string
+): AddressRole | null {
   // An `<iframe>` shows a page, as a link goes to one.
-  if (tag === 'iframe' && attribute === 'src') {
+  if (tagName === 'iframe' && attribute === 'src') {
     return 'destination';
   }
   // On any other tag `data` is the element's own to read, as on a custom one.
   if (attribute === 'data') {
-    return tag === 'object' ? 'file' : null;
+    return tagName === 'object' ? 'file' : null;
+  }
+  if (attribute === 'href' && namespaceURI === html.NS.SVG && SVG_FILE_TAGS.has(tagName)) {
+    return 'file';
   }
   return ADDRESS_ROLES.get(attribute) ?? null;
 }
 
-function addressesIn(tag: string, attribute: string, value: string): FoundAddress[] {
-  const role = addressRole(tag, attribute);
+function addressesIn(element: DefaultTreeAdapterTypes.Element, { name, value }: Token.Attribute): FoundAddress[] {
+  const role = addressRole(element, name);
   if (role !== null) {
     return [{ address: value, at: 0, role }];
   }
-  if (attribute === 'srcset') {
+  if (name === 'srcset') {
     return srcsetAddresses(value);
   }
-  return attribute === 'style' ? cssAddresses(value) : [];
+  return name === 'style' ? cssAddresses(value) : [];
 }
 
 /** Each candidate's address, as the HTML standard splits a `srcset`: a `data:` address may hold a comma. */
@@ -352,7 +365,7 @@ function tagProblems(element: DefaultTreeAdapterTypes.Element): HtmlProblem[] {
   ];
 }
 
-function attributeProblems({ tag, attribute, written, line }: ReadAttribute): HtmlProblem[] {
+function attributeProblems({ element, attribute, written, line }: ReadAttribute): HtmlProblem[] {
   // A handler is `on` and letters alone, so a custom element's `only-icons` is not taken for one.
   const afterOn = attribute.name.startsWith('on') ? [...attribute.name.slice('on'.length)] : [];
   if (afterOn.length > 0 && afterOn.every((character) => LETTERS.has(character))) {
@@ -361,8 +374,15 @@ function attributeProblems({ tag, attribute, written, line }: ReadAttribute): Ht
   if (attribute.name === 'srcdoc') {
     return [{ kind: 'srcdoc', line }];
   }
+  const isAnimated =
+    element.namespaceURI === html.NS.SVG &&
+    SVG_ANIMATION_TAGS.has(element.tagName) &&
+    ANIMATED_VALUES.has(attribute.name);
+  // `values` lists the addresses an animation goes through, with a `;` between them.
+  const addresses = isAnimated ? attribute.value.split(';') : [attribute.value];
   const runsScript =
-    addressRole(tag, attribute.name) !== null && asRead(attribute.value).toLowerCase().startsWith('javascript:');
+    (isAnimated || addressRole(element, attribute.name) !== null) &&
+    addresses.some((address) => asRead(address).toLowerCase().startsWith('javascript:'));
   return runsScript ? [{ kind: 'javascriptAddress', line, attribute: written }] : [];
 }
 

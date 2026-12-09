@@ -225,6 +225,23 @@ describe('parseCustomHtml', () => {
       ]);
     });
 
+    // An animation sets its value on the link it is written in, which a browser then follows on a click.
+    it('refuses a javascript: address that an animation in an inline SVG sets, and no other value of one', () => {
+      expect(
+        refused(
+          [
+            '<svg><a><set attributeName="href" to="javascript:go()"/><text>a</text></a></svg>',
+            '<svg><a><animate attributeName="href" values="#a; JavaScript:go()"/><text>b</text></a></svg>',
+            '<svg><circle r="4"><animate attributeName="r" values="4;8;4" from="4" to="8" by="1"/></circle></svg>',
+            '<set to="javascript:go()"></set>'
+          ].join('\n')
+        )
+      ).to.deep.equal([
+        { kind: 'javascriptAddress', line: 1, attribute: 'to' },
+        { kind: 'javascriptAddress', line: 2, attribute: 'values' }
+      ]);
+    });
+
     it('refuses the tags of a whole page, written anywhere', () => {
       const page = [
         '<!DOCTYPE html>',
@@ -528,6 +545,35 @@ describe('parseCustomHtml', () => {
         { line: 4, address: '/fonts/x.woff2' },
         { line: 6, address: '/files/chart.svg' }
       ]);
+    });
+
+    // In a drawing only an `<a>` is a link: an `<image>`, a `<use>` and an `<feImage>` load what their `href` names.
+    it('lists the file an inline SVG loads through an href, and puts it under the path with no word of a link', () => {
+      const parsed = parseCustomHtml(
+        [
+          '<svg><image href="/images/photo.png"/><use href="/icons/sprite.svg#menu"/><use href="#local"/></svg>',
+          '<svg><filter><feImage xlink:href="/images/noise.png"/></filter><a href="/guides"><text>x</text></a></svg>',
+          '<svg><image href="/docs/images/twice.png"/></svg><use href="/no-drawing.svg"></use>'
+        ].join('\n'),
+        docs
+      );
+
+      expect(parsed.files).to.deep.equal([
+        { line: 1, address: '/images/photo.png' },
+        { line: 1, address: '/icons/sprite.svg#menu' },
+        { line: 2, address: '/images/noise.png' },
+        { line: 3, address: '/docs/images/twice.png' }
+      ]);
+      expect(parsed.shown._unsafeUnwrap()).to.deep.include({
+        html: [
+          '<svg><image href="/docs/images/photo.png"></image><use href="/docs/icons/sprite.svg#menu"></use>' +
+            '<use href="#local"></use></svg>',
+          '<svg><filter><feImage xlink:href="/docs/images/noise.png"></feImage></filter>' +
+            '<a href="/docs/guides"><text>x</text></a></svg>',
+          '<svg><image href="/docs/docs/images/twice.png"></image></svg><use href="/docs/no-drawing.svg"></use>'
+        ].join('\n'),
+        warnings: []
+      });
     });
 
     // One run then reports a missing image beside the `<script>`, not after it is removed.
