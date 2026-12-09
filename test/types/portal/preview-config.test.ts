@@ -95,6 +95,18 @@ describe('PreviewConfig', () => {
 
       expect(preview.refuse(script(3))).to.equal(true);
     });
+
+    // An undo and a redo, or a format on save: the last word was that the edit was applied.
+    it('tells the same one again a moment later, once a save between them was accepted', () => {
+      const clock = sinon.useFakeTimers();
+      const preview = new PreviewConfig(shown(), false);
+      preview.refuse(script(3));
+      clock.tick(300);
+      preview.show(shown(), false);
+      clock.tick(300);
+
+      expect(preview.refuse(script(3))).to.equal(true);
+    });
   });
 
   describe("the header's and footer's warnings", () => {

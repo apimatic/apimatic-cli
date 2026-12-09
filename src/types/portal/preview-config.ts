@@ -42,13 +42,11 @@ export class PreviewConfig {
     return !this.servesStatic && settings.staticFiles.length > 0 && this.shown.staticFiles.length === 0;
   }
 
-  /**
-   * Records the edit as shown, and answers whether to say it was applied: a file fixed back to
-   * what the preview shows writes nothing, but the user was told it was refused, so hears that
-   * it is accepted again. The warnings are those not given before.
-   */
+  /** Whether to say the save was applied, as one that undoes a refused edit is, and the warnings not given before. */
   public show(settings: ShownSettings, written: boolean): ConfigShown {
     const fixed = this.refusal.accept();
+    // A refusal that follows is of a new save, however soon it comes.
+    this.told = null;
     const notices = settings.htmlNotices.filter(
       (notice) => !this.shown.htmlNotices.some((given) => isSameNotice(notice, given))
     );
