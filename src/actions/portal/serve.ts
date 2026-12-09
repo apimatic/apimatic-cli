@@ -96,11 +96,11 @@ export class PortalServeAction {
           await contentWatch?.close();
         };
 
-        this.clearStandardInput();
+        terminal.releaseInput();
 
         try {
           // Raced with the exit too: waiting only on the signal left a crashed server advertised as running.
-          const interrupted = this.prompts.blockExecution().then(() => ({ kind: 'interrupted' as const }));
+          const interrupted = terminal.interrupted().then(() => ({ kind: 'interrupted' as const }));
           const stopped = server.value.exited.then((output) => ({ kind: 'exited' as const, output }));
           const outcome = await Promise.race([interrupted, stopped]);
           // First, so a save still being handled is not reported after the preview says it stops.
@@ -260,13 +260,5 @@ export class PortalServeAction {
     }
     started.value.recheck();
     return started.value;
-  }
-
-  // Clack leaves stdin in raw mode, which swallows CTRL+C until it is released.
-  private clearStandardInput() {
-    if (process.platform !== 'darwin' && terminal.isInteractive()) {
-      process.stdin.setRawMode(false);
-      process.stdin.pause();
-    }
   }
 }
