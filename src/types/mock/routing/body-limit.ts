@@ -1,10 +1,6 @@
 import { isAllDigits } from '../text/characters.js';
 
-/**
- * The largest request body the mock reads. A mock has no use for a larger one, and a body is kept
- * as bytes, in the request log and quoted in a 418, so one without a bound would cost its size
- * several times over.
- */
+/** A body is kept as bytes, in the request log and quoted in a 418, so one without a bound would cost its size several times over. */
 export const MAX_BODY_BYTES = 30_000_000;
 
 const GROUP = 3;

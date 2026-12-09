@@ -6,12 +6,7 @@ import { Verdict } from '../matching/verdict.js';
 import { asciiLowerCase } from '../text/ascii.js';
 import { decodeUtf8 } from '../text/utf8.js';
 
-/**
- * How many requests the log keeps, oldest dropped first: enough for a retry test to count its
- * attempts, bounded so a long-lived mock does not grow without limit. The bound is a count, not
- * bytes: an entry holds its request's body once, up to the body limit, so a long-lived mock that
- * receives large bodies is cleared with DELETE /__admin/requests between suites.
- */
+/** Enough for a retry test to count its attempts, bounded so a long-lived mock does not grow without limit; the bound is a count, not bytes. */
 export const REQUEST_LOG_CAPACITY = 10_000;
 
 /** What came of a request: the stub that answered, an answer the OAuth2 server composed, or the summary of the 418 report. */
@@ -33,10 +28,7 @@ export interface LoggedRequest {
   readonly outcome: Outcome;
 }
 
-/**
- * The mock is stateless, so a retry test cannot get "429, then 200". It counts its attempts here
- * instead, by a marker of its own in a header, since other tests share the log.
- */
+/** The mock is stateless, so a retry test cannot get "429, then 200"; it counts its attempts here, by a marker of its own in a header. */
 export class RequestLog {
   private readonly capacity: number;
   private readonly added: (request: LoggedRequest) => void;
@@ -75,11 +67,7 @@ export function loggedRequest(request: RequestModel, verdict: Verdict): LoggedRe
   return { line: request.line(), method, path, query, headers, body, ...answerOf(verdict) };
 }
 
-/**
- * The log as GET /__admin/requests serves it. Header names are in lower case, so a harness in any
- * language finds `headers.prefer` whatever the client's spelling. A `mismatch` member is what
- * tells a miss from a 418 a stub declares.
- */
+/** Header names are in lower case, so a harness in any language finds `headers.prefer`; a `mismatch` member tells a miss from a 418 a stub declares. */
 export function requestLogJson(requests: readonly LoggedRequest[]): JsonValue {
   return jsonArray(
     requests.map((logged) =>

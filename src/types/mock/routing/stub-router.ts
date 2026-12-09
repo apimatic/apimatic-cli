@@ -4,10 +4,7 @@ import { Verdict, verdictOf } from '../matching/verdict.js';
 import { EndpointStub, StubSet } from '../stub-format/stub.js';
 import { LIFETIME_FROM_STUB, lifetimeOr, TokenLifetime } from './token-lifetime.js';
 
-/**
- * Decides every request: the host routes nothing itself, so what the HTTP server does is what the
- * tests of the matcher and of the OAuth2 server verify.
- */
+/** The host routes nothing itself, so what the HTTP server does is what the tests of the matcher and of the OAuth2 server verify. */
 export class StubRouter {
   private readonly endpoints: readonly EndpointStub[];
   /** In file order; the loader guarantees that no two claim a path, so the first to answer is the only one that would. */

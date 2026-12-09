@@ -7,12 +7,7 @@ export const REQUEST_LOG_PATH = `${ADMIN_PREFIX}/requests`;
 
 const ALLOWED = ['GET', 'DELETE'];
 
-/**
- * The mock's own API: the request log, read with GET and cleared with DELETE, and nothing else.
- * It answers before any stub and without credentials, so it offers no write beyond that clear and
- * nothing that reads a file or takes a pattern. Nothing for a path outside the prefix, which
- * leaves the request to the router.
- */
+/** The admin API answers before any stub and without credentials, so it offers no write beyond clearing the log and nothing that reads a file or takes a pattern. */
 export function adminAnswer(request: RequestModel, log: RequestLog): WireResponse | undefined {
   if (!isUnderAdminPrefix(request.path)) {
     return undefined;

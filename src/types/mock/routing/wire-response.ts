@@ -68,12 +68,7 @@ export function wireRefusal(status: number, reason: string, headers: readonly He
   );
 }
 
-/**
- * The length is stated from the bytes, so no body goes out chunked and a client reads the size of
- * a download from Content-Length. A HEAD answer states the length of the body it leaves out (RFC
- * 9110 section 9.3.2); a status that ends at its headers states none, and a length the stub states
- * itself, which the loader allows on a HEAD or a 304 alone, goes out as written.
- */
+/** The length is stated from the bytes, so no body goes out chunked; a HEAD answer states the length of the body it leaves out (RFC 9110 section 9.3.2). */
 function whole(status: number, headers: readonly Header[], bytes: Uint8Array, method: string): WireResponse {
   const stated = headers.some((header) => equalsIgnoringAsciiCase(header.name, CONTENT_LENGTH));
   const lengthless = stated || endsAtItsHeaders(status) || (isHead(method) && bytes.length === 0);

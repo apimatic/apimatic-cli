@@ -6,13 +6,7 @@ const MAX_PORT = 65_535;
 const NAME_MARKS = '-._';
 const IPV6_MARKS = ':.';
 
-/**
- * The origin a request arrived on, read from its Host header, for `{{origin}}` in a stub's headers:
- * the request's own origin, not the one the mock listens on, because behind a container's published
- * port the two differ. The default port is dropped, so a client whose base URL names no port gets
- * its own base URL back and a string comparison with it holds. Nothing when the header is missing,
- * sent twice, or names no host and port.
- */
+/** For `{{origin}}`: the request's own origin, not the one the mock listens on, because behind a container's published port the two differ. */
 export function requestOrigin(hostHeaders: readonly string[]): string | undefined {
   if (hostHeaders.length !== 1) {
     return undefined;

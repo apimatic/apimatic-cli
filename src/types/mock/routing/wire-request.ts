@@ -5,11 +5,7 @@ import { percentDecode } from '../text/percent.js';
 
 const AUTHORITY_MARK = '://';
 
-/**
- * A request as it came off the wire, turned into the matcher's: the method as sent, each path
- * segment percent-decoded once, the query decoded as a form encoder writes it, each header line on
- * its own so a header sent twice is seen twice, and the body's bytes as sent, never inflated.
- */
+/** Each header line stays on its own, so a header sent twice is seen twice, and the body's bytes are as sent, never inflated. */
 export function requestModelOf(
   method: string,
   target: string,
