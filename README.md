@@ -254,7 +254,7 @@ FLAGS
                            0; 0.0.0.0 in a container.
       --token-ttl=<value>  seconds the OAuth2 tokens live for, sent as expires_in; an oauth2 stub's own expiresIn by
                            default.
-      --verbose            log every request to stderr.
+      --verbose            log every request that reached the stubs to stderr.
 
 DESCRIPTION
   Serve a mock of your API from stub files, for SDK tests to run against.

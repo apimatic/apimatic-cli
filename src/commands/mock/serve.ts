@@ -61,7 +61,7 @@ A stubs directory that is missing or empty is filled first, from the API specifi
       min: 1
     }),
     verbose: Flags.boolean({
-      description: 'log every request to stderr.',
+      description: 'log every request that reached the stubs to stderr.',
       default: false
     }),
     ...FlagsProvider.input,

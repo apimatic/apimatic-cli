@@ -334,7 +334,7 @@ Phase 7:
   | `--host` | `localhost` or an IP address to listen on. An IP address needs a port other than `0`. Use `0.0.0.0` in a container. Defaults to `localhost`. |
   | `-s, --stubs` | Path to the directory containing the stub files. Defaults to `./stubs`. |
   | `--token-ttl` | Seconds the OAuth2 tokens live for, sent as `expires_in`. Defaults to an `oauth2` stub's own `expiresIn`. |
-  | `--verbose` | Log every request to stderr. |
+  | `--verbose` | Log every request that reached the stubs to stderr. |
   ```
 - Not run anywhere yet: exit 130 on a real SIGINT or SIGTERM (the gated end-to-end cases skip on
   Windows, the only platform tried so far; the CI matrix runs them).
