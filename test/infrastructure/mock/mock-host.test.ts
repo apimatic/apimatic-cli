@@ -3,10 +3,12 @@ import os from 'os';
 import { URL } from 'node:url';
 import { expect } from 'chai';
 import { fixedPlace } from '../../../src/infrastructure/mock/listen.js';
+import { ListenHost } from '../../../src/infrastructure/mock/listen-host.js';
 import { FREE_PORT_ATTEMPTS, MockHost, StartResult } from '../../../src/infrastructure/mock/mock-host.js';
 import { stubSetOf } from '../../../src/types/mock/stub-format/stub.js';
 import {
   hasIpv6Loopback,
+  listenHost,
   occupied,
   optionsFor,
   portOf,
@@ -61,7 +63,7 @@ describe('MockHost', () => {
     const holder = await occupied(host);
     const port = portOf(holder);
     await released(holder);
-    const result = await temp.tryStart({}, { listen: fixedPlace(host, port) });
+    const result = await temp.tryStart({}, { listen: fixedPlace(listenHost(host), port) });
     return result.kind === 'notListening' && attemptsLeft > 1
       ? startOnFixedPort(host, attemptsLeft - 1)
       : new TestMock(running(result));
@@ -160,7 +162,7 @@ describe('MockHost', () => {
 
     it('refuses a busy port, naming the origin, and tries no other', async () => {
       const port = await hold(IPV4);
-      const where = fixedPlace('localhost', port);
+      const where = fixedPlace(ListenHost.localhost, port);
 
       const result = await temp.tryStart({}, { listen: where });
 
@@ -174,7 +176,7 @@ describe('MockHost', () => {
     it('refuses localhost when the port is busy on the IPv6 loopback alone', async () => {
       const port = await hold(IPV6);
 
-      const result = await temp.tryStart({}, { listen: fixedPlace('localhost', port) });
+      const result = await temp.tryStart({}, { listen: fixedPlace(ListenHost.localhost, port) });
 
       expect(result.kind === 'notListening' && result.reason).to.equal(
         `the port is already in use (something answers at [::1]:${port})`
@@ -183,7 +185,7 @@ describe('MockHost', () => {
 
     it('binds 127.0.0.1 alone, so a port busy on the IPv6 loopback does not stop it', async () => {
       const port = await hold(IPV6);
-      const mock = new TestMock(running(await temp.tryStart({}, { listen: fixedPlace(IPV4, port) })));
+      const mock = new TestMock(running(await temp.tryStart({}, { listen: fixedPlace(listenHost(IPV4), port) })));
 
       const response = await mock.send(anything());
 
@@ -192,7 +194,7 @@ describe('MockHost', () => {
 
     it('binds ::1 alone, so a port busy on the IPv4 loopback does not stop the IPv6 one', async () => {
       const port = await hold(IPV4);
-      const mock = new TestMock(running(await temp.tryStart({}, { listen: fixedPlace(IPV6, port) })));
+      const mock = new TestMock(running(await temp.tryStart({}, { listen: fixedPlace(listenHost(IPV6), port) })));
 
       const response = await mock.send(anything());
 

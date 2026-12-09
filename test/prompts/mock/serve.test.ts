@@ -2,6 +2,7 @@ import { stripVTControlCharacters } from 'node:util';
 import { expect } from 'chai';
 import sinon from 'sinon';
 import { fixedPlace, FREE_PORT } from '../../../src/infrastructure/mock/listen.js';
+import { ListenHost } from '../../../src/infrastructure/mock/listen-host.js';
 import { StubDirectoryProblem, StubLoadFailure } from '../../../src/infrastructure/mock/stub-directory-service.js';
 import { MockServePrompts } from '../../../src/prompts/mock/serve.js';
 import { DirectoryPath } from '../../../src/types/file/directoryPath.js';
@@ -168,7 +169,7 @@ describe('MockServePrompts', () => {
 
   describe('a port it could not open', () => {
     for (const [what, where, named] of [
-      ['a fixed origin', fixedPlace('localhost', 4010), 'http://localhost:4010'],
+      ['a fixed origin', fixedPlace(ListenHost.localhost, 4010), 'http://localhost:4010'],
       ['a free port', FREE_PORT, 'a free port on localhost']
     ] as const) {
       it(`names ${what}, the reason and the flag that chooses another port`, () => {

@@ -9,6 +9,7 @@ import { err, ok } from 'neverthrow';
 import sinon from 'sinon';
 import { MockServeAction, MockServeOptions } from '../../../src/actions/mock/serve.js';
 import { fixedPlace, FREE_PORT } from '../../../src/infrastructure/mock/listen.js';
+import { ListenHost } from '../../../src/infrastructure/mock/listen-host.js';
 import { ServiceError } from '../../../src/infrastructure/service-error.js';
 import { StubGenerationService } from '../../../src/infrastructure/services/stub-generation-service.js';
 import { terminal } from '../../../src/infrastructure/terminal.js';
@@ -172,7 +173,7 @@ describe('MockServeAction', () => {
 
   it('says why it could not listen on a busy port and fails, trying no other', async () => {
     const holder = await occupied('127.0.0.1');
-    const where = fixedPlace('localhost', portOf(holder));
+    const where = fixedPlace(ListenHost.localhost, portOf(holder));
 
     const result = await serve({ listen: where }).finally(() => released(holder));
 

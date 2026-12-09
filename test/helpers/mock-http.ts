@@ -6,6 +6,7 @@ import os from 'node:os';
 import { URL } from 'node:url';
 import { inspect } from 'node:util';
 import { FREE_PORT } from '../../src/infrastructure/mock/listen.js';
+import { ListenHost } from '../../src/infrastructure/mock/listen-host.js';
 import { MockHost, MockHostOptions, StartResult } from '../../src/infrastructure/mock/mock-host.js';
 import { DirectoryPath } from '../../src/types/file/directoryPath.js';
 import { readJson } from '../../src/types/mock/json/json-reader.js';
@@ -216,6 +217,11 @@ export function hasIpv6Loopback(): boolean {
   return Object.values(os.networkInterfaces()).some((addresses) =>
     (addresses ?? []).some((each) => each.address === '::1')
   );
+}
+
+/** A host a test names as the flag would, which has to be one the mock can listen on. */
+export function listenHost(written: string): ListenHost {
+  return ListenHost.parse(written)._unsafeUnwrap();
 }
 
 /** The host of a start that had to succeed; a failed one throws what it came to. */

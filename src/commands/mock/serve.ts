@@ -1,6 +1,7 @@
 import { Command, Flags } from '@oclif/core';
 import { DEFAULT_MOCK_PORT, MockServeAction } from '../../actions/mock/serve.js';
-import { listenAt, LOCALHOST } from '../../infrastructure/mock/listen.js';
+import { listenAt } from '../../infrastructure/mock/listen.js';
+import { LOCALHOST } from '../../infrastructure/mock/listen-host.js';
 import { terminal } from '../../infrastructure/terminal.js';
 import { format, intro, outro } from '../../prompts/format.js';
 import { CommandMetadata } from '../../types/common/command-metadata.js';

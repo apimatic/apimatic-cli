@@ -1,36 +1,13 @@
 import { Server } from 'node:http';
-import { AddressInfo, connect, isIP } from 'node:net';
+import { AddressInfo, connect } from 'node:net';
 import { err, ok, Result } from 'neverthrow';
-import { LOCALHOST } from './listen.js';
+import { BindAddress, ListenHost } from './listen-host.js';
 
-const IPV4_LOOPBACK = '127.0.0.1';
-const IPV6_LOOPBACK = '::1';
 const PROBE_PATIENCE_MS = 500;
-
-/** An address to bind; one a machine may lack (the IPv6 loopback in a container) is skipped rather than refused. */
-interface BindAddress {
-  readonly address: string;
-  readonly required: boolean;
-}
 
 export interface Listening {
   readonly servers: readonly Server[];
   readonly port: number;
-}
-
-/**
- * `localhost` is both loopbacks on one port, since a client may resolve the name to either. Any
- * other host is bound as written: an IP literal as that address alone, a name as it resolves.
- */
-export function addressesOf(host: string): BindAddress[] {
-  if (host === LOCALHOST) {
-    return [
-      { address: IPV4_LOOPBACK, required: true },
-      { address: IPV6_LOOPBACK, required: false }
-    ];
-  }
-  const unbracketed = host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host;
-  return [{ address: unbracketed, required: true }];
 }
 
 /**
@@ -66,11 +43,10 @@ export async function listenOnAll(
  * port is asked instead.
  */
 export async function busyReason(addresses: readonly BindAddress[], port: number): Promise<string | undefined> {
-  for (const { address } of addresses.filter((each) => isIP(each.address) !== 0)) {
-    const probed = probeAddressOf(address);
+  for (const { address } of addresses) {
+    const probed = address.reachedThrough();
     if (await answersAt(probed, port)) {
-      const host = isIP(probed) === 6 ? `[${probed}]` : probed;
-      return `the port is already in use (something answers at ${host}:${port})`;
+      return `the port is already in use (something answers at ${probed.authority(port)})`;
     }
   }
   return undefined;
@@ -82,20 +58,20 @@ export function closed(server: Server): Promise<void> {
   });
 }
 
-function listenOn(server: Server, address: string, port: number): Promise<Result<number, NodeJS.ErrnoException>> {
+function listenOn(server: Server, address: ListenHost, port: number): Promise<Result<number, NodeJS.ErrnoException>> {
   return new Promise((resolve) => {
     const refused = (error: NodeJS.ErrnoException) => resolve(err(error));
     server.once('error', refused);
-    server.listen({ host: address, port, exclusive: true }, () => {
+    server.listen({ host: String(address), port, exclusive: true }, () => {
       server.off('error', refused);
       resolve(ok((server.address() as AddressInfo).port));
     });
   });
 }
 
-function answersAt(address: string, port: number): Promise<boolean> {
+function answersAt(address: ListenHost, port: number): Promise<boolean> {
   return new Promise((resolve) => {
-    const socket = connect({ host: address, port });
+    const socket = connect({ host: String(address), port });
     const settle = (answered: boolean) => {
       socket.destroy();
       resolve(answered);
@@ -106,19 +82,11 @@ function answersAt(address: string, port: number): Promise<boolean> {
   });
 }
 
-/** A listener on every interface is reached through the loopback of its family. */
-function probeAddressOf(address: string): string {
-  if (address === '0.0.0.0') {
-    return IPV4_LOOPBACK;
-  }
-  return address === '::' ? IPV6_LOOPBACK : address;
-}
-
 function isMissingAddress(error: NodeJS.ErrnoException): boolean {
   return error.code === 'EADDRNOTAVAIL' || error.code === 'EAFNOSUPPORT';
 }
 
-function reasonOf(error: NodeJS.ErrnoException, address: string): string {
+function reasonOf(error: NodeJS.ErrnoException, address: ListenHost): string {
   switch (error.code) {
     case 'EADDRINUSE':
       return 'the port is already in use';

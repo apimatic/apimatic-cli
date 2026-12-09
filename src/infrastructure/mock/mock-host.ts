@@ -14,8 +14,9 @@ import { StubSet } from '../../types/mock/stub-format/stub.js';
 import { decodeUtf8 } from '../../types/mock/text/utf8.js';
 import { errorMessage } from '../../utils/error-utils.js';
 import { sleep } from '../timer-extensions.js';
-import { fixedPlace, FixedPlace, Listen, LOCALHOST, originOf } from './listen.js';
-import { addressesOf, busyReason, closed, Listening, listenOnAll } from './listeners.js';
+import { FixedPlace, Listen } from './listen.js';
+import { ListenHost } from './listen-host.js';
+import { busyReason, closed, Listening, listenOnAll } from './listeners.js';
 import { writePaced } from './paced-body.js';
 import { readBody } from './request-body.js';
 import { StubDirectoryService, StubLoadFailure } from './stub-directory-service.js';
@@ -110,10 +111,10 @@ export class MockHost {
     if (opened.isErr()) {
       return { kind: 'notListening', where: listen, reason: opened.error };
     }
-    const place = listen.kind === 'fixed' ? listen : fixedPlace(LOCALHOST, opened.value.port);
+    const host = listen.kind === 'fixed' ? listen.host : ListenHost.localhost;
     return {
       kind: 'running',
-      host: new MockHost(originOf(place), stubs, opened.value.servers, exchanges, stopping)
+      host: new MockHost(host.origin(opened.value.port), stubs, opened.value.servers, exchanges, stopping)
     };
   }
 
@@ -134,15 +135,15 @@ export class MockHost {
 
 /** One try at the origin as given: a busy port is the answer there, never another port. */
 async function openFixed(create: () => Server, place: FixedPlace): Promise<Result<Listening, string>> {
-  const addresses = addressesOf(place.host);
+  const addresses = place.host.addresses();
   const busy = await busyReason(addresses, place.port);
   return busy === undefined ? listenOnAll(create, addresses, place.port) : err(busy);
 }
 
 async function openFree(create: () => Server, pick: () => number): Promise<Result<Listening, string>> {
-  let opened = await listenOnAll(create, addressesOf(LOCALHOST), pick());
+  let opened = await listenOnAll(create, ListenHost.localhost.addresses(), pick());
   for (let attempt = 1; attempt < FREE_PORT_ATTEMPTS && opened.isErr(); attempt++) {
-    opened = await listenOnAll(create, addressesOf(LOCALHOST), pick());
+    opened = await listenOnAll(create, ListenHost.localhost.addresses(), pick());
   }
   return opened;
 }
