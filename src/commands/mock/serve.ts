@@ -1,4 +1,4 @@
-import { Command, Flags } from '@oclif/core';
+import { Command, Errors, Flags } from '@oclif/core';
 import { DEFAULT_MOCK_PORT, MockServeAction } from '../../actions/mock/serve.js';
 import { listenAt } from '../../infrastructure/mock/listen.js';
 import { LOCALHOST } from '../../infrastructure/mock/listen-host.js';
@@ -13,6 +13,12 @@ import { ProjectContext } from '../../types/project-context.js';
 import { STUBS_DIRECTORY_NAME } from '../../types/project-layout.js';
 
 const defaultPortText = String(DEFAULT_MOCK_PORT);
+
+/** A blank value is a bad flag, which is exit code 2 here (docs/mock/generator-handoff.md); `FlagsProvider.nonEmpty` alone ends with 1. */
+const nonEmpty = (value: string): Promise<string> =>
+  FlagsProvider.nonEmpty(value).catch((error: Error) => {
+    throw new Errors.CLIError(error, { exit: 2 });
+  });
 
 export default class MockServe extends Command {
   static readonly summary = 'Serve a mock of your API from stub files, for SDK tests to run against.';
@@ -49,12 +55,12 @@ A stubs directory that is missing or empty is filled first, from the API specifi
     host: Flags.string({
       description: 'localhost or an IP address to listen on, which needs a port other than 0; 0.0.0.0 in a container.',
       default: LOCALHOST,
-      parse: FlagsProvider.nonEmpty
+      parse: nonEmpty
     }),
     stubs: Flags.string({
       char: 's',
       description: `[default: <input>/${STUBS_DIRECTORY_NAME}] path to the directory containing the stub files.`,
-      parse: FlagsProvider.nonEmpty
+      parse: nonEmpty
     }),
     'token-ttl': Flags.integer({
       description: "seconds the OAuth2 tokens live for, sent as expires_in; an oauth2 stub's own expiresIn by default.",

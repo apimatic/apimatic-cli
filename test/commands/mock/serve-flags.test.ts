@@ -1,3 +1,4 @@
+import { Errors } from '@oclif/core';
 import { expect } from 'chai';
 import MockServe from '../../../src/commands/mock/serve.js';
 import { flagParser } from '../flag-parser.js';
@@ -87,6 +88,20 @@ describe('mock serve flags', () => {
       const error = await rejects(argv);
 
       expect(error.message).to.contain(named);
+    });
+  }
+
+  for (const argv of [
+    ['--stubs', ''],
+    ['--stubs', ' '],
+    ['--host', ''],
+    ['--host', ' ']
+  ]) {
+    it(`ends with exit code 2, as any bad flag, for ${argv[0]} given ${JSON.stringify(argv[1])}`, async () => {
+      const error = await rejects(argv);
+
+      expect(error.message).to.contain('The value is empty');
+      expect((error as Errors.CLIError).oclif.exit).to.equal(2);
     });
   }
 });
