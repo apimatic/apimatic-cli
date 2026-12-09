@@ -12,6 +12,15 @@ import { StubsContext } from '../../types/stubs-context.js';
 import { TempContext } from '../../types/temp-context.js';
 import { ActionResult } from '../action-result.js';
 
+export interface MockGenerateOptions {
+  readonly project: ProjectContext;
+  readonly stubsDirectory: DirectoryPath;
+  readonly force: boolean;
+  readonly canAsk: boolean;
+  /** Whether the run ends by naming the command that serves the stubs; `mock serve` itself has no use for it. */
+  readonly suggestServe: boolean;
+}
+
 export class MockGenerateAction {
   private readonly prompts: MockGeneratePrompts = new MockGeneratePrompts();
   private readonly stubGenerationService: StubGenerationService = new StubGenerationService();
@@ -26,14 +35,8 @@ export class MockGenerateAction {
     this.authKey = authKey;
   }
 
-  /** `suggestServe` is whether the run ends by naming the command that serves the stubs; `mock serve` itself has no use for it. */
-  public readonly execute = async (
-    project: ProjectContext,
-    stubsDirectory: DirectoryPath,
-    force: boolean,
-    canAsk: boolean,
-    suggestServe: boolean
-  ): Promise<ActionResult> => {
+  public readonly execute = async (options: MockGenerateOptions): Promise<ActionResult> => {
+    const { project, stubsDirectory, force, canAsk, suggestServe } = options;
     const sourceDirectory = project.sourceDirectory();
     // The stubs directory is emptied before the stub files are written, so one holding the source would delete it.
     if (project.isSourceWithin(stubsDirectory)) {
