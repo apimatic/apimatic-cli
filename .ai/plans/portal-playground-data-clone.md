@@ -5,7 +5,8 @@ Status: **reviewed twice, ready to implement.**
 - The second review, on 2026-12-08 (issuecomment-7513822685): its seven changes are marked *(R1)* to *(R7)*.
 - The reply to the second review was posted on 2026-12-08 (issuecomment-7514771361), and the branch `fix/portal-playground-data-clone-error` was moved to `dev` at `f706a68b` (2.4.0).
 - Step 2, the fix, was done on 2026-12-09: its tests were written first and seen to fail, and a do-nothing plugin and one without `enforce: 'pre'` fail them too.
-- Step 3, the CI check, was done on 2026-12-09. Its shell was run as the workflow holds it, on an npm install of each CLI: the released 2.4.0 counts 2 marks and fails, the packed branch counts 1 and passes, and a portal with no mark fails with its own message. Steps 4 to 6 are next.
+- Step 3, the CI check, was done on 2026-12-09. Its shell was run as the workflow holds it, on an npm install of each CLI: the released 2.4.0 counts 2 marks and fails, the packed branch counts 1 and passes, and a portal with no mark fails with its own message.
+- Step 4, the verification, was done on 2026-12-09: every check passed on the npm-installed branch, and the released 2.4.0 still crashes on the same pages (section 6, Results). Steps 5 and 6 are next.
 - The fix was tried as a spike on an npm install of the released 2.3.1, where it worked for both `portal generate` and `portal serve`.
 - The first version (2026-12-03) was summarised in issuecomment-7371252556.
 
@@ -51,9 +52,9 @@ Status: **reviewed twice, ready to implement.**
 |---|---|---|---|
 | 2.0.0, 2.1.0, 2.2.0 | 12.1.1 (`^0.13.5`) | 0.2.0 (`^0.13.5`) | 0.13.4 at the top, two nested 0.13.5 copies |
 | 2.3.0, 2.3.1, installed before 2026-12-04 | 12.6.5 (`^0.19.0`) | 0.3.6 or 0.3.7 (`^0.19.0`) | 0.13.4 at the top, two nested 0.19.1 copies |
-| 2.3.0, 2.3.1 installed since 2026-12-04, and every 2.4.0 | 12.6.5 (`^0.19.0`) | 0.3.8, or 0.3.9 since 2026-12-07 (`^0.24.1`) | 0.13.4 at the top, nested 0.19.1 and 0.24.x |
+| 2.3.0, 2.3.1 installed since 2026-12-04, and every 2.4.0 | 12.6.5 (`^0.19.0`) | 0.3.8, 0.3.9 since 2026-12-07, or 0.3.10 since 2026-12-08 (`^0.24.1`) | 0.13.4 at the top, nested 0.19.1 and 0.24.x |
 
-Sampler releases: 0.3.5 on 2026-10-23, 0.3.6 on 11-21, 0.3.7 on 12-03, 0.3.8 on 12-04, 0.3.9 on 12-07. CLI releases: 2.3.0 on 11-24, 2.3.1 on 12-01, 2.4.0-beta.1 and 2.4.0 on 12-07.
+Sampler releases: 0.3.5 on 2026-10-23, 0.3.6 on 11-21, 0.3.7 on 12-03, 0.3.8 on 12-04, 0.3.9 on 12-07, 0.3.10 on 12-08. CLI releases: 2.3.0 on 11-24, 2.3.1 on 12-01, 2.4.0-beta.1 and 2.4.0 on 12-07.
 
 - **npm:** it keeps our pin at the top, so `fumadocs-openapi` and the sampler each get their own nested copy, and the sampler's `getRaw` doesn't recognise `fumadocs-openapi`'s proxies.
 - **pnpm** (`dev`, CI, our tests): the override `fumadocs-openapi>@scalar/json-magic: ^0.16.1` and the locked sampler 0.3.5 (`^0.16.1`) give **one** 0.16.1 copy. That's why our tests never saw the crash.
@@ -93,10 +94,11 @@ Sampler releases: 0.3.5 on 2026-10-23, 0.3.6 on 11-21, 0.3.7 on 12-03, 0.3.8 on 
   - 0.3.6 and 0.3.7 (json-magic 0.19) and 0.3.8 onward (0.24) all need undici 8, so Node 22.19.
   - npm keeps 0.3.5 at the top with the CLI's dependencies. Since `fumadocs-openapi` is pinned too, the two json-magic copies can only move by patch versions.
   - The plugin is still needed: npm still nests 0.19.1 for `fumadocs-openapi` and 0.16.1 for the sampler.
-  - **What the pin costs** *(R4)*: a fresh npm install of 2.4.0 gets sampler 0.3.9 today. The pin leaves these out (from the sampler's changelog), and QA should not read them as regressions:
+  - **What the pin costs** *(R4)*: a fresh npm install of 2.4.0 gets sampler 0.3.10 today (2026-12-09). The pin leaves these out (from the sampler's changelog), and QA should not read them as regressions:
     - 0.3.7: a `oneOf`/`anyOf` variant in the Schema UI takes its parent's `required` list; type labels get a `data-type` attribute;
     - 0.3.8: numbers sampled inside narrow `exclusiveMinimum`/`exclusiveMaximum` ranges; map samples respect `maxProperties`; a primitive `$ref` in `allOf` is sampled as its type; titled `type` arrays print as their types;
-    - 0.3.9: `const` values printed in type names.
+    - 0.3.9: `const` values printed in type names;
+    - 0.3.10: `matches()` no longer accepts a value that a schema shared by several union members rejects.
     - 0.3.6's "Fix playground crash on free-form JSON request bodies" is the #3883 changeset (same code as 0.3.5), so nothing is lost there.
   - It's still the right call: the CLI never tested those versions, and they need a newer Node.
 - **D7. Guard the outcome, not the mechanism.** The CI check counts the mark's copies in the page scripts of a portal built by the **npm-installed** CLI. It doesn't matter why a second copy appears.
@@ -180,6 +182,22 @@ Sampler releases: 0.3.5 on 2026-10-23, 0.3.6 on 11-21, 0.3.7 on 12-03, 0.3.8 on 
    - Delete the folder after the PR merges.
 4. **Compare with the released 2.4.0:** the same pages still crash, which shows the checks would catch the bug.
 5. **Regression gate:** `gh workflow run portal_tests.yml -R apimatic/apimatic-cli --ref fix/portal-playground-data-clone-error -f tests_ref=main`, on the user's go. It must fail nothing that dev's latest run passes, and the new json-magic step must pass.
+
+### Results (2026-12-09, steps 1–4)
+
+Each released or packed CLI was installed as CI installs it, `npm install -g --prefix <folder>`, on Windows with Node 24.14; the reference build ran from the repo. To keep Vite's log of a build that succeeds, which the CLI shows only for one that fails, each of those installs got one line in its compiled build service that writes the log to a file; it changes nothing that gets bundled. The scan opens every page, opens the playground and presses Send, with every outside request stubbed. The page scripts' marks were counted as the CI step counts them.
+
+| Build | npm tree (json-magic) | repro c01–c05, c10–c12 | controls c06–c09 | customer pages | marks |
+|---|---|---|---|---|---|
+| this branch, packed, under `generate` | 0.13.4 at the top; `fumadocs-openapi` 0.19.1; sampler 0.3.5 with 0.16.1 | ok | ok | 20 of 20 ok | 1 |
+| the same install, under `serve` | the same | ok | ok | – | 1 in the pre-bundled dependencies |
+| released 2.4.0 + the plugin alone (step 2) | `fumadocs-openapi` 0.19.1; sampler 0.3.10 with 0.24.3 | ok | ok | – | 1 |
+| released 2.4.0, as installed today (step 4) | the same | `DataCloneError` | ok | 20 of 20 `DataCloneError` | 2 |
+| `dev` from the repo (pnpm), for reference | one 0.16.1 | ok | ok | – | 1 |
+
+- **Prerender** *(R5)*: the branch's build log has no errors, prerenders the same 37 routes as the released 2.4.0 (the 17 pages the CLI reports, 16 Markdown copies, the app shell, `llms.txt`, `llms-full.txt` and `search.json`), and has the same seven warning lines, of three kinds (config imports without a file extension, CSS optimisation, chunk size). The prerendered text of the 12 case pages is identical to the build from the repo, where every package shares one copy.
+- **Customer pages** (D9): three portals, 1, 4 and 15 listed pages, built and scanned under `generate` only. They were built without their `languages` block, because the playground doesn't depend on it, and every listed page still crashes on 2.4.0, so the inputs reproduce the bug. One portal's documents declare no `servers`, so its Send goes to the page's own address; that request is the only one that fails, and it fails with a 404 from the local file server.
+- **Step 3's check** ran against the same installs: 2.4.0 counts 2 and fails, the branch counts 1 and passes.
 
 ## 7. Steps
 
