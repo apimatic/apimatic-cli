@@ -1,5 +1,6 @@
 import { log } from '@clack/prompts';
-import { describeListen, Listen } from '../../infrastructure/mock/listen.js';
+import { Listen, ListenProblem } from '../../infrastructure/mock/listen.js';
+import { ListenRefusal } from '../../infrastructure/mock/listeners.js';
 import {
   STUB_SCHEMA_FILE_NAME,
   StubDirectoryProblem,
@@ -14,6 +15,18 @@ import { format as f } from '../format.js';
 
 /** What a test harness looks for on stdout to learn where the mock listens. */
 export const URL_MARKER = 'MOCKSERVER_URL=';
+
+/** Plain text: the command hands it to oclif, which reports a flag before anything of clack's is printed. */
+export function describeListenProblem(problem: ListenProblem): string {
+  switch (problem.kind) {
+    case 'notAnAddress':
+      return `'${problem.written}' is neither localhost nor an IP address.`;
+    case 'zoneIndex':
+      return `'${problem.written}' has a zone index, which the mock's URL could not carry; give an IPv6 address without one.`;
+    case 'freePortOffLocalhost':
+      return `The host ${problem.host} needs a port other than 0: a free port is found on localhost alone.`;
+  }
+}
 
 export class MockServePrompts {
   /** Shown before the stubs are generated for a project that has none yet, which is what its developer would do next. */
@@ -51,8 +64,9 @@ export class MockServePrompts {
     log.warn(message);
   }
 
-  public notListening(where: Listen, reason: string) {
-    log.error(`The mock could not start on ${describeListen(where)}: ${reason}.`);
+  public notListening(where: Listen, refusal: ListenRefusal) {
+    const place = where.kind === 'fixed' ? where.host.origin(where.port) : 'a free port on localhost';
+    log.error(`The mock could not start on ${place}: ${describeRefusal(refusal)}.`);
     log.message(`Pass another ${f.flag('port')}, or ${f.flag('port', '0')} for a free one.`);
   }
 
@@ -83,6 +97,21 @@ function describeLoadFailure(failure: StubLoadFailure): string[] {
       return [underFile({ file: STUB_SCHEMA_FILE_NAME, lines: [failure.message] })];
     case 'stubFiles':
       return problemsByFile(failure.problems).map(underFile);
+  }
+}
+
+function describeRefusal(refusal: ListenRefusal): string {
+  switch (refusal.kind) {
+    case 'portInUse':
+      return 'the port is already in use';
+    case 'portAnswered':
+      return `the port is already in use (something answers at ${refusal.at.authority(refusal.port)})`;
+    case 'notAllowed':
+      return 'this process is not allowed to listen on the port';
+    case 'addressMissing':
+      return `this machine has no address ${refusal.address}`;
+    case 'other':
+      return refusal.message;
   }
 }
 

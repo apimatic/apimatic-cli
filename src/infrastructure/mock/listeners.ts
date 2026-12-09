@@ -10,6 +10,14 @@ export interface Listening {
   readonly port: number;
 }
 
+/** `portInUse` is the bind that was refused; `portAnswered` is the probe that found a listener before any bind. */
+export type ListenRefusal =
+  | { readonly kind: 'portInUse' }
+  | { readonly kind: 'portAnswered'; readonly at: ListenHost; readonly port: number }
+  | { readonly kind: 'notAllowed' }
+  | { readonly kind: 'addressMissing'; readonly address: ListenHost }
+  | { readonly kind: 'other'; readonly message: string };
+
 /**
  * Every address on one port, or none: the first bind settles the port (the system's choice when
  * `port` is 0) and the rest take the same one. A refusal closes what was opened and says why.
@@ -18,7 +26,7 @@ export async function listenOnAll(
   create: () => Server,
   addresses: readonly BindAddress[],
   port: number
-): Promise<Result<Listening, string>> {
+): Promise<Result<Listening, ListenRefusal>> {
   const servers: Server[] = [];
   let bound = port;
   for (const { address, required } of addresses) {
@@ -29,7 +37,7 @@ export async function listenOnAll(
       bound = listening.value;
     } else if (required || !isMissingAddress(listening.error)) {
       await Promise.all(servers.map(closed));
-      return err(reasonOf(listening.error, address));
+      return err(refusalOf(listening.error, address));
     }
   }
   return ok({ servers, port: bound });
@@ -42,11 +50,11 @@ export async function listenOnAll(
  * listeners to read, and binding every interface to find out would raise a firewall prompt, so the
  * port is asked instead.
  */
-export async function busyReason(addresses: readonly BindAddress[], port: number): Promise<string | undefined> {
+export async function busyRefusal(addresses: readonly BindAddress[], port: number): Promise<ListenRefusal | undefined> {
   for (const { address } of addresses) {
-    const probed = address.reachedThrough();
-    if (await answersAt(probed, port)) {
-      return `the port is already in use (something answers at ${probed.authority(port)})`;
+    const at = address.reachedThrough();
+    if (await answersAt(at, port)) {
+      return { kind: 'portAnswered', at, port };
     }
   }
   return undefined;
@@ -86,17 +94,15 @@ function isMissingAddress(error: NodeJS.ErrnoException): boolean {
   return error.code === 'EADDRNOTAVAIL' || error.code === 'EAFNOSUPPORT';
 }
 
-function reasonOf(error: NodeJS.ErrnoException, address: ListenHost): string {
+function refusalOf(error: NodeJS.ErrnoException, address: ListenHost): ListenRefusal {
   switch (error.code) {
     case 'EADDRINUSE':
-      return 'the port is already in use';
+      return { kind: 'portInUse' };
     case 'EACCES':
-      return 'this process is not allowed to listen on the port';
+      return { kind: 'notAllowed' };
     case 'EADDRNOTAVAIL':
-      return `this machine has no address ${address}`;
-    case 'ENOTFOUND':
-      return `the host ${address} is not known`;
+      return { kind: 'addressMissing', address };
     default:
-      return error.message;
+      return { kind: 'other', message: error.message };
   }
 }

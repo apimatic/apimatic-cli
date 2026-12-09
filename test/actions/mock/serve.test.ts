@@ -177,11 +177,11 @@ describe('MockServeAction', () => {
 
     const result = await serve({ listen: where }).finally(() => released(holder));
 
-    const [refusedAt, reason] = prompts.notListening.firstCall.args;
-    expect([result.isFailed(), refusedAt, reason.includes('already in use'), prompts.mockServed.called]).to.deep.equal([
+    const [refusedAt, refusal] = prompts.notListening.firstCall.args;
+    expect([result.isFailed(), refusedAt, refusal.kind, prompts.mockServed.called]).to.deep.equal([
       true,
       where,
-      true,
+      'portAnswered',
       false
     ]);
   });

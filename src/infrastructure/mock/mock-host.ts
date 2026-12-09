@@ -16,7 +16,7 @@ import { errorMessage } from '../../utils/error-utils.js';
 import { sleep } from '../timer-extensions.js';
 import { FixedPlace, Listen } from './listen.js';
 import { ListenHost } from './listen-host.js';
-import { busyReason, closed, Listening, listenOnAll } from './listeners.js';
+import { busyRefusal, closed, Listening, ListenRefusal, listenOnAll } from './listeners.js';
 import { writePaced } from './paced-body.js';
 import { readBody } from './request-body.js';
 import { StubDirectoryService, StubLoadFailure } from './stub-directory-service.js';
@@ -51,7 +51,7 @@ export interface MockHostOptions {
 export type StartResult =
   | { readonly kind: 'running'; readonly host: MockHost }
   | { readonly kind: 'stubProblems'; readonly failure: StubLoadFailure }
-  | { readonly kind: 'notListening'; readonly where: Listen; readonly reason: string };
+  | { readonly kind: 'notListening'; readonly refusal: ListenRefusal };
 
 /**
  * The running mock: plain `node:http` servers that hand every request to the `StubRouter` and
@@ -109,7 +109,7 @@ export class MockHost {
     const { listen } = options;
     const opened = listen.kind === 'fixed' ? await openFixed(create, listen) : await openFree(create, pick);
     if (opened.isErr()) {
-      return { kind: 'notListening', where: listen, reason: opened.error };
+      return { kind: 'notListening', refusal: opened.error };
     }
     const host = listen.kind === 'fixed' ? listen.host : ListenHost.localhost;
     return {
@@ -134,13 +134,13 @@ export class MockHost {
 }
 
 /** One try at the origin as given: a busy port is the answer there, never another port. */
-async function openFixed(create: () => Server, place: FixedPlace): Promise<Result<Listening, string>> {
+async function openFixed(create: () => Server, place: FixedPlace): Promise<Result<Listening, ListenRefusal>> {
   const addresses = place.host.addresses();
-  const busy = await busyReason(addresses, place.port);
+  const busy = await busyRefusal(addresses, place.port);
   return busy === undefined ? listenOnAll(create, addresses, place.port) : err(busy);
 }
 
-async function openFree(create: () => Server, pick: () => number): Promise<Result<Listening, string>> {
+async function openFree(create: () => Server, pick: () => number): Promise<Result<Listening, ListenRefusal>> {
   let opened = await listenOnAll(create, ListenHost.localhost.addresses(), pick());
   for (let attempt = 1; attempt < FREE_PORT_ATTEMPTS && opened.isErr(); attempt++) {
     opened = await listenOnAll(create, ListenHost.localhost.addresses(), pick());

@@ -4,6 +4,7 @@ import { listenAt } from '../../infrastructure/mock/listen.js';
 import { LOCALHOST } from '../../infrastructure/mock/listen-host.js';
 import { terminal } from '../../infrastructure/terminal.js';
 import { format, intro, outro } from '../../prompts/format.js';
+import { describeListenProblem } from '../../prompts/mock/serve.js';
 import { CommandMetadata } from '../../types/common/command-metadata.js';
 import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { FlagsProvider } from '../../types/flags-provider.js';
@@ -74,7 +75,7 @@ A stubs directory that holds no stub files is filled first, from the API specifi
 
     const listen = listenAt(host.trim(), port);
     if (listen.isErr()) {
-      this.error(listen.error, { exit: 2 });
+      this.error(describeListenProblem(listen.error), { exit: 2 });
     }
 
     const project = ProjectContext.at(input);

@@ -61,7 +61,7 @@ export class MockServeAction {
         this.prompts.stubProblems(started.failure, stubs);
         return ActionResult.failed();
       case 'notListening':
-        this.prompts.notListening(started.where, started.reason);
+        this.prompts.notListening(listen, started.refusal);
         return ActionResult.failed();
       case 'running': {
         const { host } = started;

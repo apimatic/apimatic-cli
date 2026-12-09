@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { describeListen, fixedPlace, FREE_PORT, listenAt } from '../../../src/infrastructure/mock/listen.js';
+import { fixedPlace, FREE_PORT, listenAt } from '../../../src/infrastructure/mock/listen.js';
 import { ListenHost } from '../../../src/infrastructure/mock/listen-host.js';
 import { listenHost } from '../../helpers/mock-http.js';
 
@@ -19,18 +19,6 @@ describe('Listen', () => {
       expect(place).to.deep.equal({ kind: 'fixed', host: ListenHost.localhost, port });
     });
   }
-
-  it('names a fixed place by its origin', () => {
-    const named = describeListen(fixedPlace(listenHost('::1'), 4010));
-
-    expect(named).to.equal('http://[::1]:4010');
-  });
-
-  it('names a free port as one, since no port was asked for', () => {
-    const named = describeListen(FREE_PORT);
-
-    expect(named).to.equal('a free port on localhost');
-  });
 });
 
 describe('listenAt', () => {
@@ -64,7 +52,7 @@ describe('listenAt', () => {
     it(`refuses the host '${host}', which is neither localhost nor an IP address`, () => {
       const listen = listenAt(host, 4010);
 
-      expect(listen._unsafeUnwrapErr()).to.equal(`'${host}' is neither localhost nor an IP address.`);
+      expect(listen._unsafeUnwrapErr()).to.deep.equal({ kind: 'notAnAddress', written: host });
     });
   }
 
@@ -72,22 +60,15 @@ describe('listenAt', () => {
     it(`refuses the IPv6 address ${host}, whose zone index no URL can carry`, () => {
       const listen = listenAt(host, 4010);
 
-      expect(listen._unsafeUnwrapErr()).to.equal(
-        `'${host}' has a zone index, which the mock's URL could not carry; give an IPv6 address without one.`
-      );
+      expect(listen._unsafeUnwrapErr()).to.deep.equal({ kind: 'zoneIndex', written: host });
     });
   }
 
-  for (const [host, shown] of [
-    ['0.0.0.0', '0.0.0.0'],
-    ['[::1]', '::1']
-  ]) {
+  for (const host of ['0.0.0.0', '[::1]']) {
     it(`refuses port 0 on ${host}, since a free port is found on localhost alone`, () => {
       const listen = listenAt(host, 0);
 
-      expect(listen._unsafeUnwrapErr()).to.equal(
-        `The host ${shown} needs a port other than 0: a free port is found on localhost alone.`
-      );
+      expect(listen._unsafeUnwrapErr()).to.deep.equal({ kind: 'freePortOffLocalhost', host: listenHost(host) });
     });
   }
 });

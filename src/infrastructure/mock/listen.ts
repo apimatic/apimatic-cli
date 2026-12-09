@@ -1,5 +1,5 @@
 import { err, ok, Result } from 'neverthrow';
-import { ListenHost } from './listen-host.js';
+import { ListenHost, ListenHostProblem } from './listen-host.js';
 
 const MAX_PORT = 65_535;
 
@@ -23,25 +23,19 @@ export function fixedPlace(host: ListenHost, port: number): FixedPlace {
   return { kind: 'fixed', host, port };
 }
 
+/** A host that is none carries what was written, brackets and all, since that is what its reader typed. */
+export type ListenProblem =
+  | { readonly kind: ListenHostProblem; readonly written: string }
+  | { readonly kind: 'freePortOffLocalhost'; readonly host: ListenHost };
+
 /** The place a host and a port name together, as the command's flags give them. */
-export function listenAt(written: string, port: number): Result<Listen, string> {
+export function listenAt(written: string, port: number): Result<Listen, ListenProblem> {
   const host = ListenHost.parse(written);
   if (host.isErr()) {
-    return err(
-      host.error === 'zoneIndex'
-        ? `'${written}' has a zone index, which the mock's URL could not carry; give an IPv6 address without one.`
-        : `'${written}' is neither localhost nor an IP address.`
-    );
+    return err({ kind: host.error, written });
   }
   if (host.value === ListenHost.localhost) {
     return ok(port === 0 ? FREE_PORT : fixedPlace(host.value, port));
   }
-  return port === 0
-    ? err(`The host ${host.value} needs a port other than 0: a free port is found on localhost alone.`)
-    : ok(fixedPlace(host.value, port));
-}
-
-/** How a start-up message names the place: the origin when it is fixed, otherwise the fact that any free port would have done. */
-export function describeListen(listen: Listen): string {
-  return listen.kind === 'fixed' ? listen.host.origin(listen.port) : 'a free port on localhost';
+  return port === 0 ? err({ kind: 'freePortOffLocalhost', host: host.value }) : ok(fixedPlace(host.value, port));
 }

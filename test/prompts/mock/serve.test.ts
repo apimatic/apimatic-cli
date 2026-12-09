@@ -1,13 +1,15 @@
 import { stripVTControlCharacters } from 'node:util';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { fixedPlace, FREE_PORT } from '../../../src/infrastructure/mock/listen.js';
+import { fixedPlace, FREE_PORT, ListenProblem } from '../../../src/infrastructure/mock/listen.js';
 import { ListenHost } from '../../../src/infrastructure/mock/listen-host.js';
+import { ListenRefusal } from '../../../src/infrastructure/mock/listeners.js';
 import { StubDirectoryProblem, StubLoadFailure } from '../../../src/infrastructure/mock/stub-directory-service.js';
-import { MockServePrompts } from '../../../src/prompts/mock/serve.js';
+import { describeListenProblem, MockServePrompts } from '../../../src/prompts/mock/serve.js';
 import { DirectoryPath } from '../../../src/types/file/directoryPath.js';
 import { LoggedRequest, loggedRequest } from '../../../src/types/mock/routing/request-log.js';
 import { StubRouter } from '../../../src/types/mock/routing/stub-router.js';
+import { listenHost } from '../../helpers/mock-http.js';
 import { TestRequest } from '../../helpers/mock-requests.js';
 import { oauth2Stub, stubsOf, successStub } from '../../helpers/mock-stubs.js';
 
@@ -170,15 +172,77 @@ describe('MockServePrompts', () => {
   describe('a port it could not open', () => {
     for (const [what, where, named] of [
       ['a fixed origin', fixedPlace(ListenHost.localhost, 4010), 'http://localhost:4010'],
+      ['an IPv6 origin, in brackets', fixedPlace(listenHost('::1'), 4010), 'http://[::1]:4010'],
       ['a free port', FREE_PORT, 'a free port on localhost']
     ] as const) {
       it(`names ${what}, the reason and the flag that chooses another port`, () => {
-        const lines = written(process.stdout, () => prompts.notListening(where, 'the port is already in use'));
+        const lines = written(process.stdout, () => prompts.notListening(where, { kind: 'portInUse' }));
 
         expect(lines).to.deep.equal([
           `The mock could not start on ${named}: the port is already in use.`,
           'Pass another --port, or --port=0 for a free one.'
         ]);
+      });
+    }
+
+    const refusals: [string, ListenRefusal, string][] = [
+      [
+        'something that answers on the IPv4 loopback',
+        { kind: 'portAnswered', at: listenHost('127.0.0.1'), port: 4010 },
+        'the port is already in use (something answers at 127.0.0.1:4010)'
+      ],
+      [
+        'something that answers on the IPv6 loopback, in brackets',
+        { kind: 'portAnswered', at: listenHost('::1'), port: 4010 },
+        'the port is already in use (something answers at [::1]:4010)'
+      ],
+      ['a port it may not open', { kind: 'notAllowed' }, 'this process is not allowed to listen on the port'],
+      [
+        'an address the machine lacks',
+        { kind: 'addressMissing', address: listenHost('192.0.2.1') },
+        'this machine has no address 192.0.2.1'
+      ],
+      [
+        'an IPv6 address the machine lacks, as it was bound',
+        { kind: 'addressMissing', address: listenHost('[2001:DB8::1]') },
+        'this machine has no address 2001:db8::1'
+      ],
+      ['any other refusal, in the words of the system', { kind: 'other', message: 'listen EINVAL' }, 'listen EINVAL']
+    ];
+
+    for (const [what, refusal, reason] of refusals) {
+      it(`gives ${what} as the reason`, () => {
+        const lines = written(process.stdout, () =>
+          prompts.notListening(fixedPlace(ListenHost.localhost, 4010), refusal)
+        );
+
+        expect(lines[0]).to.equal(`The mock could not start on http://localhost:4010: ${reason}.`);
+      });
+    }
+  });
+
+  describe('a host or port the flags could not name a place with', () => {
+    const problems: [string, ListenProblem, string][] = [
+      [
+        'a host that is no address, as it was typed',
+        { kind: 'notAnAddress', written: '[::1]:80' },
+        "'[::1]:80' is neither localhost nor an IP address."
+      ],
+      [
+        'an address with a zone index, as it was typed',
+        { kind: 'zoneIndex', written: '[fe80::1%1]' },
+        "'[fe80::1%1]' has a zone index, which the mock's URL could not carry; give an IPv6 address without one."
+      ],
+      [
+        'port 0 on a host other than localhost',
+        { kind: 'freePortOffLocalhost', host: listenHost('[::1]') },
+        'The host ::1 needs a port other than 0: a free port is found on localhost alone.'
+      ]
+    ];
+
+    for (const [what, problem, sentence] of problems) {
+      it(`says what is wrong with ${what}, in plain text for oclif to print`, () => {
+        expect(describeListenProblem(problem)).to.equal(sentence);
       });
     }
   });

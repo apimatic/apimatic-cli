@@ -139,8 +139,8 @@ describe('MockHost', () => {
 
       const result = await MockHost.serve(stubsOf({}), optionsFor(temp.directory()), pick);
 
-      expect([result.kind === 'notListening' && result.reason, picks.length]).to.deep.equal([
-        'the port is already in use',
+      expect([result.kind === 'notListening' && result.refusal, picks.length]).to.deep.equal([
+        { kind: 'portInUse' },
         FREE_PORT_ATTEMPTS
       ]);
     });
@@ -160,16 +160,14 @@ describe('MockHost', () => {
       });
     }
 
-    it('refuses a busy port, naming the origin, and tries no other', async () => {
+    it('refuses a busy port, naming where something answers, and tries no other', async () => {
       const port = await hold(IPV4);
-      const where = fixedPlace(ListenHost.localhost, port);
 
-      const result = await temp.tryStart({}, { listen: where });
+      const result = await temp.tryStart({}, { listen: fixedPlace(ListenHost.localhost, port) });
 
       expect(result).to.deep.equal({
         kind: 'notListening',
-        where,
-        reason: `the port is already in use (something answers at 127.0.0.1:${port})`
+        refusal: { kind: 'portAnswered', at: listenHost(IPV4), port }
       });
     });
 
@@ -178,9 +176,11 @@ describe('MockHost', () => {
 
       const result = await temp.tryStart({}, { listen: fixedPlace(ListenHost.localhost, port) });
 
-      expect(result.kind === 'notListening' && result.reason).to.equal(
-        `the port is already in use (something answers at [::1]:${port})`
-      );
+      expect(result.kind === 'notListening' && result.refusal).to.deep.equal({
+        kind: 'portAnswered',
+        at: listenHost(IPV6),
+        port
+      });
     });
 
     it('binds 127.0.0.1 alone, so a port busy on the IPv6 loopback does not stop it', async () => {
