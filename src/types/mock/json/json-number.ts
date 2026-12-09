@@ -4,21 +4,14 @@ interface CanonicalNumber {
   readonly exponent: bigint;
 }
 
-/**
- * Whether two JSON numbers are one value, decided on their text: a double rounds
- * `9007199254740993` to its neighbour and `1e-30` towards nothing, so no number type is asked.
- */
+/** Decided on the text: a double rounds `9007199254740993` to its neighbour and `1e-30` towards nothing, so no number type is asked. */
 export function sameNumber(first: string, second: string): boolean {
   const one = canonical(first);
   const other = canonical(second);
   return one.negative === other.negative && one.digits === other.digits && one.exponent === other.exponent;
 }
 
-/**
- * The sign, the significant digits and the exponent that puts the point before the first of them:
- * `-120.50e1`, `-1205` and `-0.1205E+4` are all (negative, 1205, 4). Zero is one form under any
- * sign or spelling. The exponent is a bigint because JSON puts no bound on it.
- */
+/** `-120.50e1`, `-1205` and `-0.1205E+4` are all (negative, 1205, 4); the exponent is a bigint because JSON puts no bound on it. */
 function canonical(number: string): CanonicalNumber {
   const negative = number.startsWith('-');
   const unsigned = negative ? number.slice(1) : number;
@@ -37,11 +30,7 @@ function canonical(number: string): CanonicalNumber {
 /** A decimal number holds 28 digits for certain; nothing the mock reads as a whole number is longer. */
 const MAX_WHOLE_DIGITS = 28;
 
-/**
- * The number written as plain digits when it is a whole number, whatever its spelling: `200.0`
- * and `2e2` are 200, as JSON Schema counts them. Nothing for a number with a fraction, or one
- * too long to be a status, a count or a second.
- */
+/** `200.0` and `2e2` are 200, as JSON Schema counts them; nothing for a fraction, or for a number too long to be a status, a count or a second. */
 export function wholeNumberText(number: string): string | undefined {
   const { negative, digits, exponent } = canonical(number);
   if (digits.length === 0) {

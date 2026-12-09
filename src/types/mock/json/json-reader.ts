@@ -27,11 +27,7 @@ interface Cursor {
 
 class JsonFault extends Error {}
 
-/**
- * RFC 8259 and no more. `JSON.parse` keeps the last of two equal keys, rounds a number to a
- * double and lets a lone surrogate through; a strict server refuses the first and the last, and
- * the second would change what a stub serves.
- */
+/** RFC 8259 and no more: `JSON.parse` keeps the last of two equal keys, rounds a number to a double and lets a lone surrogate through. */
 export function readJson(text: string): Result<JsonValue, string> {
   return read({ text, handWritten: false, position: 0 });
 }
