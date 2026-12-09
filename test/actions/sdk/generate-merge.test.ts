@@ -17,6 +17,7 @@ import { GitContext } from '../../../src/types/git-context.js';
 import { ProjectContext } from '../../../src/types/project-context.js';
 import { GENERATED_MARKER, YOURS_MARKER } from '../../../src/types/sdk/conflict-markers.js';
 import { Language, Stability } from '../../../src/types/sdk/generate.js';
+import { TestsChoice } from '../../../src/types/sdk/tests-choice.js';
 import { GenerationRecord, recordContents } from '../../../src/types/sdk/generation-record.js';
 import { kinds } from '../../helpers/merge.js';
 import { Files, stubSdkGeneration, writeFiles } from '../../helpers/sdk-generation.js';
@@ -71,14 +72,23 @@ describe('GenerateAction (sdk) — a regeneration merges', () => {
 
   const execute = async (
     files: Files,
-    options: { force?: boolean; canAsk?: boolean; gitInit?: boolean; stability?: Stability } = {}
+    options: {
+      force?: boolean;
+      canAsk?: boolean;
+      gitInit?: boolean;
+      stability?: Stability;
+      language?: Language;
+      includeTests?: boolean;
+    } = {}
   ) => {
     await generates(files);
+    const language = options.language ?? Language.PYTHON;
     return new GenerateAction(new DirectoryPath(root), COMMAND_METADATA, 'auth-key').execute(
       ProjectContext.in(new DirectoryPath(root)),
       sdk(),
-      Language.PYTHON,
+      language,
       options.stability ?? Stability.STABLE,
+      TestsChoice.for(language, options.includeTests ?? false),
       options.force ?? false,
       options.canAsk ?? true,
       options.gitInit ?? false
@@ -130,6 +140,32 @@ describe('GenerateAction (sdk) — a regeneration merges', () => {
     expect(listed(files.kept)).to.deep.equal(['notes.txt']);
     expect(base()).to.deep.equal(await pristine());
     expect((await describeCommit(sdk(), base()!)).parents).to.deep.equal([first]);
+  });
+
+  it('adds the tests project with --include-tests and removes it without, keeping your edit to the SDK', async () => {
+    const SDK: Files = { 'Acme.slnx': '<Solution />', 'src/Acme/Book.cs': 'public sealed class Book;\n' };
+    const TESTS: Files = { 'global.json': '{}', 'tests/Acme.Tests/BookTests.cs': 'public sealed class BookTests;\n' };
+    const WITH_TESTS: Files = { ...SDK, 'Acme.slnx': '<Solution with tests />', ...TESTS };
+    const csharp = { language: Language.CSHARP };
+    expect((await execute(SDK, { ...csharp, gitInit: true })).isSuccess()).to.be.true;
+    write({ 'src/Acme/Book.cs': '// mine\npublic sealed class Book;\n' });
+
+    expect((await execute(WITH_TESTS, { ...csharp, includeTests: true })).isSuccess()).to.be.true;
+
+    expect(generateSdk.lastCall.args[3]).to.be.true;
+    expect(read('tests/Acme.Tests/BookTests.cs')).to.equal('public sealed class BookTests;\n');
+    expect(read('Acme.slnx')).to.equal('<Solution with tests />');
+    expect(read('src/Acme/Book.cs')).to.equal('// mine\npublic sealed class Book;\n');
+    expect(listed(sdkMerged().lastCall.args[1].added)).to.have.members(Object.keys(TESTS));
+
+    expect((await execute(SDK, csharp)).isSuccess()).to.be.true;
+
+    expect(generateSdk.lastCall.args[3]).to.be.false;
+    expect(fs.existsSync(at('tests/Acme.Tests/BookTests.cs'))).to.be.false;
+    expect(fs.existsSync(at('global.json'))).to.be.false;
+    expect(read('Acme.slnx')).to.equal('<Solution />');
+    expect(read('src/Acme/Book.cs')).to.equal('// mine\npublic sealed class Book;\n');
+    expect(listed(sdkMerged().lastCall.args[1].removed)).to.have.members(Object.keys(TESTS));
   });
 
   it('refuses without a terminal, naming the conflicts, and writes nothing', async () => {

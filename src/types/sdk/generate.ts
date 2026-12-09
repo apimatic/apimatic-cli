@@ -1,4 +1,5 @@
 import { NonEmptyArray } from '../utils.js';
+import { listedInProse } from '../../utils/string-utils.js';
 export enum Language {
   CSHARP = 'csharp',
   JAVA = 'java',
@@ -111,6 +112,13 @@ export const PORTAL_LANGUAGES: readonly Language[] = [
   Language.JAVA
 ];
 
+export const LANGUAGES_WITH_TESTS: readonly Language[] = [Language.CSHARP];
+
+/** Whether the generator can render a tests project for the language. */
+export function hasTests(language: Language): boolean {
+  return LANGUAGES_WITH_TESTS.includes(language);
+}
+
 export function codegenOptionsFor(language: Language): readonly CodegenOption[] {
   return CODEGEN_OPTIONS[language] ?? [];
 }
@@ -130,6 +138,11 @@ export function defaultStability(language: Language): Stability {
  */
 export function languageLabel(language: string): string {
   return LANGUAGE_NAMES[language as Language] ?? language;
+}
+
+/** Languages as a sentence names them: `C#`, `C# and Java`, `C#, Java and Python`. */
+export function languagesInProse(languages: readonly Language[]): string {
+  return listedInProse(languages.map(languageLabel));
 }
 
 /** A language as a checklist offers it: one with no stable generator says so, which its name alone does not. */
