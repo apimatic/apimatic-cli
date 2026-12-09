@@ -4,8 +4,7 @@ import type { Plugin } from 'vite';
 
 const MAGIC_PROXY = '@scalar/json-magic/magic-proxy';
 
-// `getRaw` knows only the proxies its own copy of json-magic made. Under npm the example sampler gets a copy of
-// its own, and the playground then clones a proxy (apimatic-io#2332).
+// Under npm the sampler has its own json-magic, whose `getRaw` misses fumadocs-openapi's proxies (apimatic-io#2332).
 export function sharedJsonMagic(portalProjectDirectory: string): Plugin {
   const fumadocsOpenapi = fs.realpathSync.native(
     path.join(portalProjectDirectory, 'node_modules', 'fumadocs-openapi', 'package.json')
