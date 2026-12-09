@@ -2,11 +2,6 @@ import { Difference, Where } from '../matching/difference.js';
 import { RequestModel, valuesOf } from '../matching/request-model.js';
 import { checkValue, describeValues } from '../matching/value-check.js';
 
-/**
- * The parameters of an OAuth2 request read by name as no, one or more values: the query of an
- * authorization request, the form of a token request, or the headers of either. Each check yields
- * the one difference a rejection lists, or nothing.
- */
 export class Fields {
   private readonly where: Where;
   private readonly lookup: (name: string) => readonly string[];
@@ -16,12 +11,7 @@ export class Fields {
     this.lookup = lookup;
   }
 
-  /**
-   * RFC 6749 sections 3.1 and 3.2: "Parameters sent without a value MUST be treated as if they were
-   * omitted from the request", so a name sent only empty reads as absent everywhere at once: an
-   * empty scope grants every declared scope, and an empty client_secret beside a Basic header is no
-   * second credential. Headers are not parameters and keep theirs.
-   */
+  /** RFC 6749 sections 3.1 and 3.2: a parameter sent without a value is treated as omitted, so a name sent only empty reads as absent everywhere at once. */
   public static query(request: RequestModel): Fields {
     return new Fields('query', (name) => request.queryValues(name).filter((value) => value.length > 0));
   }

@@ -22,11 +22,7 @@ export function challengeOf(verifier: string): string {
   return createHash('sha256').update(verifier, 'ascii').digest('base64url');
 }
 
-/**
- * The format comes before the hash: a helper that makes a verifier too short (a GUID's 32 hex
- * digits) or in standard base64 hashes it consistently, so only the format refuses it, as strict
- * servers do (RFC 7636 section 4.1).
- */
+/** A verifier too short or in standard base64 still hashes to its challenge, so only the format refuses it, as strict servers do (RFC 7636 section 4.1). */
 export function expectVerifier(form: Fields, challenge: string): Difference[] {
   const sent = form.values('code_verifier');
   if (sent.length !== 1) {

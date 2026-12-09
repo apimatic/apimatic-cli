@@ -27,15 +27,7 @@ const MAX_REFRESH_NUMBER = 2_147_483_646;
 
 type AuthorizationCodeFlow = Extract<OAuth2Flow, { kind: 'authorizationCode' }>;
 
-/**
- * The authorization server an `oauth2` stub describes, served on the mock's origin at the stub's
- * token path and at the authorize path of each redirecting flow. It is stateless: the
- * authorization code carries the PKCE challenge, the granted scope and the redirect URI, and
- * refresh tokens are numbered, so refresh token n yields access and refresh token n + 1. A replayed
- * refresh token or code is therefore accepted. A wrong request is refused with the same 418 report
- * the stubs use rather than an RFC 6749 error body, so a generated test fails with the reason
- * spelled out instead of a bare "invalid_client".
- */
+/** Stateless, so a replayed code or refresh token is accepted; a refusal is the stubs' 418 report, not an RFC 6749 error body, so a failing test shows the reason. */
 export class OAuth2Server {
   private readonly settings: OAuth2Settings;
 
@@ -65,11 +57,7 @@ export class OAuth2Server {
   }
 }
 
-/**
- * Auto-consent: a request that passes every check is redirected at once. The response type picks
- * the flow among those at this path; the checks every flow shares come first in a refusal, the
- * flow's own after them.
- */
+/** Auto-consent: a request that passes every check is redirected at once; a refusal lists the checks every flow shares before the flow's own. */
 function consent(settings: OAuth2Settings, query: Fields, flows: readonly RedirectingFlow[]): Verdict {
   const scope = requestedScope(settings, query);
   const redirectUri = query.text('redirect_uri');
@@ -119,23 +107,14 @@ function consent(settings: OAuth2Settings, query: Fields, flows: readonly Redire
   );
 }
 
-/**
- * The consent redirect. The authorization-code flow puts the code in the query (RFC 6749 section
- * 4.1.2); the implicit flow puts the token in the fragment (section 4.2.2), which a user agent
- * keeps from the server the URI names.
- */
+/** The code goes in the query (RFC 6749 section 4.1.2) and the implicit token in the fragment (section 4.2.2), which a user agent keeps from the server. */
 function redirect(redirectUri: string, separator: string, parameters: readonly (readonly [string, string])[]): Verdict {
   const encoded = parameters.map(([name, value]) => `${name}=${percentEncode(value)}`).join('&');
   const headers = [{ name: 'Location', value: `${redirectUri}${separator}${encoded}` }];
   return { kind: 'served', response: { status: 302, headers, body: { kind: 'empty' } } };
 }
 
-/**
- * The redirect URI is echoed into Location as sent, so it must be one a header carries intact:
- * printable ASCII without a space; no fragment, which RFC 6749 section 3.1.2 forbids and which
- * would swallow the code; and no file path, which one OS would read as a URI and another not. A
- * private-use scheme (RFC 8252, `com.example.app:/cb`) passes.
- */
+/** The redirect URI is echoed into Location as sent, so it is printable ASCII with no space, no fragment (RFC 6749 section 3.1.2) and no file path. */
 function isRedirectUri(value: string): boolean {
   const colon = value.indexOf(':');
   const scheme = value.slice(0, Math.max(colon, 0));
@@ -193,12 +172,7 @@ function grant(settings: OAuth2Settings, request: RequestModel): Verdict {
   return { kind: 'rejected', what: TOKEN_REQUEST, differences: [form.wrong('grant_type', expected)] };
 }
 
-/**
- * The code must be one this server issued, the verifier must hash to its challenge, and the
- * redirect URI must be the one it was issued for. A code whose scope the stub does not declare was
- * not issued here, whatever its shape: the consent endpoint refuses such a scope, so only a
- * hand-built code carries one.
- */
+/** A code whose scope the stub does not declare was not issued here: the consent endpoint refuses such a scope, so only a hand-built code carries one. */
 function authorizationCodeGrant(
   settings: OAuth2Settings,
   form: Fields,
@@ -228,10 +202,7 @@ function authorizationCodeGrant(
   );
 }
 
-/**
- * RFC 6749 section 6: a refresh may narrow the scope but names declared scopes only. The server
- * keeps no record of what the code granted, so the refreshed token leaves the scope out.
- */
+/** RFC 6749 section 6 lets a refresh narrow the scope; the server keeps no record of what the code granted, so the refreshed token leaves the scope out. */
 function refreshTokenGrant(
   settings: OAuth2Settings,
   form: Fields,
@@ -272,21 +243,13 @@ function expectClientSecret(settings: OAuth2Settings, client: ClientAuthenticati
   return checkValue('auth', 'client_secret', { kind: 'exact', value: settings.clientSecret }, client.secret);
 }
 
-/**
- * A public client proves itself with PKCE alone; a secret it does send must still be right. An
- * empty secret is none (RFC 6749 section 2.3.1 lets a client omit an empty one), whether a Basic
- * header carries it (`id:`) or the form, where an empty parameter is already left out.
- */
+/** A public client proves itself with PKCE alone, but a secret it does send must be right; an empty one is none (RFC 6749 section 2.3.1). */
 function expectClientSecretIfSent(settings: OAuth2Settings, client: ClientAuthentication): Difference[] {
   const none = client.secret.length === 0 || (client.secret.length === 1 && client.secret[0] === '');
   return none ? [] : expectClientSecret(settings, client);
 }
 
-/**
- * Declared scopes only, in one parameter: a repeat read as absent would grant every declared
- * scope. RFC 6749 section 3.3 has no empty scope token, so a leading, trailing or doubled space
- * names an undeclared scope, the empty one.
- */
+/** A repeated scope parameter read as absent would grant every declared scope; RFC 6749 section 3.3 has no empty token, so a stray space names an undeclared one. */
 function expectDeclaredScopes(settings: OAuth2Settings, fields: Fields): Difference[] {
   const sent = fields.values('scope');
   if (sent.length >= 2) {
