@@ -11,6 +11,7 @@ import {
   TreeAdapter
 } from 'parse5';
 import { AtRule, CssSyntaxError, parse as parseCss, Root } from 'postcss';
+import valueParser from 'postcss-value-parser';
 import { withoutTrailing } from '../../utils/string-utils.js';
 import { SiteAddress } from './config/site-address.js';
 
@@ -100,8 +101,6 @@ const ANIMATED_VALUES = new Set(['to', 'from', 'by', 'values']);
 // Left out or refused, so their addresses are not spoken of.
 const UNSHOWN_TAGS = new Set(['link', 'base', 'script']);
 
-const CSS_URL_START = 'url(';
-
 // A selector that starts at the page: nothing in a shadow root is the page's `html`, its `body` or its root.
 const PAGE_SELECTORS = ['html', 'body', ':root'];
 
@@ -112,8 +111,8 @@ const SCHEME_CHARACTERS = new Set([...LETTERS, ...'0123456789+.-']);
 const SLASHES = new Set('/\\');
 // As CSS and HTML read it: a non-breaking space is part of an address.
 const WHITE_SPACE = new Set(' \t\n\r\f');
-const QUOTES = new Set(`"'`);
-const BARE_URL_ENDS = new Set([...WHITE_SPACE, ...QUOTES, ')']);
+// CSS reads a `url()` written bare as no address once it holds one of these.
+const NOT_IN_BARE_URL = new Set([...WHITE_SPACE, '"', "'", '(']);
 
 /** An attribute of an element the portal shows: the tree's own, its name and line as written, and its addresses. */
 interface ReadAttribute {
@@ -272,64 +271,26 @@ function srcsetAddresses(value: string): FoundAddress[] {
   return found;
 }
 
-/** What a `url(` holds, and where the search for the next goes on: after one that is whole, inside one that is not. */
-type CssUrl = { kind: 'address'; address: string; at: number; next: number } | { kind: 'none'; next: number };
-
-/** Each `url()` as CSS writes one: in double quotes, in single quotes, or bare. An empty one holds no address. */
+// A string's address starts after its quote. Bare, the parser reads it as one word only when `url` is in lower case.
 function cssAddresses(css: string): FoundAddress[] {
   const found: FoundAddress[] = [];
-  let at = 0;
-  while (at < css.length) {
-    if (!startsWithIgnoringCase(css, CSS_URL_START, at)) {
-      at = afterStringOrComment(css, at);
-      continue;
+  valueParser(css).walk((node) => {
+    if (node.type !== 'function' || node.value.toLowerCase() !== 'url' || node.unclosed || node.nodes.length === 0) {
+      return;
     }
-    const start = endOfRun(css, at + CSS_URL_START.length, isSpace);
-    const url = QUOTES.has(css.charAt(start)) ? quotedUrl(css, start) : bareUrl(css, start);
-    if (url.kind === 'address') {
-      found.push({ address: url.address, at: url.at, role: 'file' });
+    const [first] = node.nodes;
+    const isString = first.type === 'string';
+    const at = first.sourceIndex + (isString ? 1 : 0);
+    const end = isString ? at + first.value.length : node.nodes[node.nodes.length - 1].sourceEndIndex;
+    const address = css.slice(at, end);
+    const holdsOneAddress = isString
+      ? node.nodes.length === 1
+      : endOfRun(address, 0, (character) => !NOT_IN_BARE_URL.has(character)) === address.length;
+    if (holdsOneAddress && address !== '') {
+      found.push({ address, at, role: 'file' });
     }
-    at = Math.max(url.next, at + CSS_URL_START.length);
-  }
+  });
   return found;
-}
-
-/** Where the string or comment that starts at `at` ends, as a `url(` in one is text; else the next character. */
-function afterStringOrComment(css: string, at: number): number {
-  if (css.startsWith('/*', at)) {
-    const close = css.indexOf('*/', at + 2);
-    return close === -1 ? css.length : close + 2;
-  }
-  if (!QUOTES.has(css.charAt(at))) {
-    return at + 1;
-  }
-  let end = at + 1;
-  while (end < css.length && css.charAt(end) !== css.charAt(at)) {
-    // A backslash takes the character after it, so an escaped quote does not close the string.
-    end += css.charAt(end) === '\\' ? 2 : 1;
-  }
-  return end + 1;
-}
-
-function quotedUrl(css: string, open: number): CssUrl {
-  const close = css.indexOf(css.charAt(open), open + 1);
-  const end = close === -1 ? -1 : endOfRun(css, close + 1, isSpace);
-  if (end === -1 || css.charAt(end) !== ')') {
-    return { kind: 'none', next: open };
-  }
-  const address = css.slice(open + 1, close);
-  return address === '' ? { kind: 'none', next: end + 1 } : { kind: 'address', address, at: open + 1, next: end + 1 };
-}
-
-function bareUrl(css: string, start: number): CssUrl {
-  const end = endOfRun(css, start, (character) => !BARE_URL_ENDS.has(character));
-  const close = endOfRun(css, end, isSpace);
-  if (css.charAt(close) !== ')') {
-    // Passed over, but for a `url(` that ends where it does: one further in would run to the same end.
-    return { kind: 'none', next: end - CSS_URL_START.length };
-  }
-  const address = css.slice(start, end);
-  return address === '' ? { kind: 'none', next: close + 1 } : { kind: 'address', address, at: start, next: close + 1 };
 }
 
 /** Where the run of characters that `isInRun` answers true for ends, from `start`. */
@@ -489,13 +450,10 @@ function atRulesNamed(root: Root, name: string): AtRule[] {
 /** Whether a selector starts with a name of the page that ends there: `html.dark` does, and `html-card` does not. */
 function startsAtPage(selector: string): boolean {
   return PAGE_SELECTORS.some(
-    (name) => startsWithIgnoringCase(selector, name) && !NAME_CHARACTERS.has(selector.charAt(name.length))
+    (name) =>
+      selector.slice(0, name.length).toLowerCase() === name && !NAME_CHARACTERS.has(selector.charAt(name.length))
   );
 }
-
-/** Whether `text` has `start`, itself in lower case, at `at`, written in any case. */
-const startsWithIgnoringCase = (text: string, start: string, at = 0): boolean =>
-  text.slice(at, at + start.length).toLowerCase() === start;
 
 const isSpace = (character: string): boolean => WHITE_SPACE.has(character);
 

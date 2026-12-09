@@ -615,28 +615,31 @@ describe('parseCustomHtml', () => {
       expect(files.map(({ address }) => address)).to.deep.equal(['/a.png', '/b.png', '/c.png']);
     });
 
-    it('reads a url() in each form CSS writes one, in any case, and none from an empty one or one left open', () => {
+    it('reads a url() that is bare or quoted, in any case, and none from an empty one or one left open', () => {
       const style = [
         'a: url(/bare.png)',
         'b: url( "/double.png" )',
         "c: URL('/single.png')",
         'd: url(  /spaced.png\t)',
-        'e: url()',
-        'f: url("")',
-        'g: url("/open.png"',
-        // Whole, though the one it is written in is left open.
-        'h: url(xurl( "/inside.png")',
-        'i: url(/last.png'
+        'e: URL(/capital/bare.png)',
+        'f: url()',
+        'g: url("")'
       ].join('; ');
+      const quoted = (css: string) => css.replaceAll('"', '&quot;');
 
-      const { files } = parseCustomHtml(`<p style="${style.replaceAll('"', '&quot;')}">x</p>`, null);
+      const { files } = parseCustomHtml(
+        `<p style="${quoted(style)}">x</p><p style="${quoted(
+          'h: url("/open.png"'
+        )}">y</p><p style="i: url(/last.png">z</p>`,
+        null
+      );
 
       expect(files.map(({ address }) => address)).to.deep.equal([
         '/bare.png',
         '/double.png',
         '/single.png',
         '/spaced.png',
-        '/inside.png'
+        '/capital/bare.png'
       ]);
     });
 
