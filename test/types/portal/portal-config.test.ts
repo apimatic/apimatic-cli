@@ -283,20 +283,19 @@ describe('PortalConfig', () => {
 
         const refusal = (value: unknown) => errorsOf({ brand: { [part]: value } });
 
-        it('says what the setting holds, and how to show none, for anything but a path', () => {
+        it('says what the setting holds for anything but a path', () => {
           for (const value of [7, null, {}, [], true, '', '   ']) {
             expect(refusal(value), JSON.stringify(value)).to.deep.equal([
-              `'portal.brand.${part}' must be the path of an HTML file, for example 'components/${part}.html'. To ` +
-                'show none, remove the setting.'
+              `'portal.brand.${part}' must be the path of an HTML file, for example 'components/${part}.html'.`
             ]);
           }
         });
 
-        it('says the HTML goes in a file, for a value that is HTML or a web address', () => {
+        it('says the setting holds a path, for a value that is HTML or a web address', () => {
           for (const value of ['<div>Acme</div>', 'https://acme.com/partials/part.html', '//acme.com/part.html']) {
             expect(refusal(value), value).to.deep.equal([
-              `'portal.brand.${part}' takes the path of a file, not HTML or a web address. Put the HTML in a file ` +
-                `in 'src' and name the file, for example 'components/${part}.html'.`
+              `'portal.brand.${part}' must be the path of an HTML file, not HTML or a web address, for example ` +
+                `'components/${part}.html'.`
             ]);
           }
         });
@@ -313,8 +312,7 @@ describe('PortalConfig', () => {
 
           for (const value of refused) {
             expect(refusal(value), value).to.deep.equal([
-              `'portal.brand.${part}' must be a path inside 'src', written from 'src' with no leading slash, for ` +
-                `example 'components/${part}.html'.`
+              `'portal.brand.${part}' must be a path relative to 'src', for example 'components/${part}.html'.`
             ]);
           }
         });
@@ -332,13 +330,13 @@ describe('PortalConfig', () => {
 
           for (const [value, folder] of refused) {
             expect(refusal(value), value).to.deep.equal([
-              `'portal.brand.${part}' names a file in '${folder}', a folder the portal reads in its own way. Move ` +
-                `the file to another folder of 'src', for example 'components/${part}.html'.`
+              `'portal.brand.${part}' cannot name a file in '${folder}'. Move the file to another folder in 'src', ` +
+                `for example 'components/${part}.html'.`
             ]);
           }
         });
 
-        it('gives the rule the path keeps for any other: a file that is not .html, a folder, a blank name', () => {
+        it('says what the setting holds for any other: a file that is not .html, a folder, a blank name', () => {
           const refused = [
             'part.htm',
             'components/part.md',
@@ -351,8 +349,7 @@ describe('PortalConfig', () => {
 
           for (const value of refused) {
             expect(refusal(value), value).to.deep.equal([
-              `'portal.brand.${part}' must be a path relative to 'src' ending in '.html', outside 'static', 'spec' ` +
-                `and 'content', for example 'components/${part}.html'.`
+              `'portal.brand.${part}' must be the path of an HTML file, for example 'components/${part}.html'.`
             ]);
           }
         });

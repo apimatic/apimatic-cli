@@ -80,14 +80,13 @@ describe('reportSourceProblem', () => {
 
     expect(error.callCount).to.equal(3);
     expect(printed().split('\n')).to.deep.equal([
-      "'components/footer.html' is empty. Give it content, or remove 'portal.brand.footer'.",
-      "'components/header.html' is not UTF-8 text, so every page would show it garbled. Save it as UTF-8: " +
-        `Notepad's "Unicode" and the '>' of Windows PowerShell 5 write UTF-16.`,
-      "'components/footer.html', named by 'portal.brand.footer', could not be read: EBUSY: resource busy, open 'x'."
+      "'components/footer.html' is empty. Add HTML to it, or remove 'portal.brand.footer'.",
+      "'components/header.html' is not UTF-8 text. Save it as UTF-8.",
+      "'components/footer.html' could not be read: EBUSY: resource busy, open 'x'."
     ]);
   });
 
-  it('says where each refused tag or attribute is written, one line each, and what to do instead', () => {
+  it('says where each refused tag or attribute is written, one line each, and how to add behavior once', () => {
     const header = new FilePath(source.join('components'), new FileName('header.html'));
     const settings = ['portal.brand.header'];
     reportSourceProblem(
@@ -107,19 +106,17 @@ describe('reportSourceProblem', () => {
     );
 
     expect(error.callCount).to.equal(6);
+    expect(message.callCount).to.equal(1);
     expect(printed().split('\n')).to.deep.equal([
-      "'components/header.html', line 1: '<html>' is not allowed, as the file is a piece of a page, not a whole " +
-        'page. Remove the tag.',
-      "'components/header.html', line 7: the 'onclick' attribute is not allowed. Attach the behaviour from a " +
-        "script in 'portal.scripts'.",
-      "'components/header.html', line 9: 'href' holds a 'javascript:' address, which is not allowed. Attach the " +
-        "behaviour from a script in 'portal.scripts'.",
-      "'components/header.html', line 10: 'srcdoc' is not allowed, as the page it holds can run scripts. Give the " +
-        "'<iframe>' a 'src' address instead.",
-      "'components/header.html', line 12: '<script>' is not allowed in a header or footer file. List the script in " +
-        "'portal.scripts' instead.",
-      "'components/header.html', line 14: '<plaintext>' is not allowed, as everything after it on the page would " +
-        "show as text. Use '<pre>' instead."
+      "'components/header.html', line 1: '<html>' is not allowed. Remove the tag.",
+      "'components/header.html', line 7: 'onclick' is not allowed.",
+      "'components/header.html', line 9: 'javascript:' in 'href' is not allowed.",
+      "'components/header.html', line 10: 'srcdoc' is not allowed. Give the '<iframe>' a 'src' instead.",
+      "'components/header.html', line 12: '<script>' is not allowed.",
+      "'components/header.html', line 14: '<plaintext>' is not allowed. Use '<pre>' instead.",
+      // Once for the handler, the address and the script.
+      "To add behavior, move the code to a script in 'static' and list it in 'portal.scripts'. See " +
+        'https://docs.apimatic.io/v4/generate-developer-portals/custom-header-and-footer/#add-behavior-with-a-script.'
     ]);
   });
 
@@ -158,30 +155,33 @@ describe('reportSourceProblem', () => {
 
     expect(printed()).to.equal(
       [
-        "'components/footer.html', line 6: the CSS cannot be read (Missed semicolon). Correct the CSS on this line.",
-        "'static/css/site.css', line 2: the CSS cannot be read (Unclosed block). Correct the CSS on this line.",
+        "'components/footer.html', line 6: the CSS could not be parsed: Missed semicolon.",
+        "'static/css/site.css', line 2: the CSS could not be parsed: Unclosed block.",
         "'static/css/site.css' could not be read: EACCES: permission denied."
       ].join('\n')
     );
   });
 
-  it('says which address has no leading slash, why that matters, and the two ways to write it', () => {
+  it('says which address has no leading slash and the two ways to write it, and why that matters once', () => {
     const header = new FilePath(source.join('components'), new FileName('header.html'));
+    const settings = ['portal.brand.header'];
     reportSourceProblem(
       {
         kind: 'invalidHtml',
         stylesheets: [],
         problems: [
-          { kind: 'relativeAddress', line: 9, address: 'pricing.html', file: header, settings: ['portal.brand.header'] }
+          { kind: 'relativeAddress', line: 9, address: 'pricing.html', file: header, settings },
+          { kind: 'relativeAddress', line: 10, address: 'www.acme.com/contact', file: header, settings }
         ]
       },
       source
     );
 
-    expect(printed()).to.equal(
-      "'components/header.html', line 9: 'pricing.html' has no leading slash, so it would point somewhere else on " +
-        "every page. Start it with '/', or write the full 'https://' address."
-    );
+    expect(printed().split('\n')).to.deep.equal([
+      "'components/header.html', line 9: 'pricing.html' must start with '/' or 'https://'.",
+      "'components/header.html', line 10: 'www.acme.com/contact' must start with '/' or 'https://'.",
+      'The header and footer are on every page, so a relative address would lead somewhere different on each.'
+    ]);
   });
 
   it('names the address to write for one that names the static folder', () => {
@@ -214,10 +214,9 @@ describe('reportSourceProblem', () => {
     );
 
     expect(printed().split('\n')).to.deep.equal([
-      "'components/header.html', line 1: 'static/images/logo.png' names the 'static' folder, whose files are " +
-        "served from the portal's root. Write '/images/logo.png'.",
-      "'components/header.html', line 2: '/static/images/logo.png' names the 'static' folder, whose files are " +
-        "served from the portal's root. Write '/images/logo.png'."
+      "'components/header.html', line 1: 'static/images/logo.png' should be '/images/logo.png'.",
+      "'components/header.html', line 2: '/static/images/logo.png' should be '/images/logo.png'.",
+      "Files in 'static' are served from the portal's root."
     ]);
   });
 
@@ -235,7 +234,7 @@ describe('reportSourceProblem', () => {
             kind: 'missingFile',
             line: 2,
             address: '/images/none.png',
-            missing: { file: new FilePath(images, new FileName('none.png')), foundAs: null },
+            missing: new FilePath(images, new FileName('none.png')),
             file: header,
             settings
           },
@@ -243,10 +242,7 @@ describe('reportSourceProblem', () => {
             kind: 'missingFile',
             line: 3,
             address: '/images/Logo.png',
-            missing: {
-              file: new FilePath(images, new FileName('Logo.png')),
-              foundAs: new FilePath(images, new FileName('logo.png'))
-            },
+            missing: new FilePath(images, new FileName('Logo.png')),
             file: header,
             settings
           }
@@ -256,12 +252,10 @@ describe('reportSourceProblem', () => {
     );
 
     expect(printed().split('\n')).to.deep.equal([
-      "'components/header.html', line 2: '/images/none.png', but there is no 'static/images/none.png'.",
-      "'components/header.html', line 3: '/images/Logo.png', but the file is spelt 'static/images/logo.png' on " +
-        'disk.',
-      // Once for all of them, in the words a misspelt logo or page image is told in.
-      'Names are matched exactly, as the servers a portal is published to match them, so write each name as the ' +
-        'file is spelt.'
+      "'components/header.html', line 2: '/images/none.png' was not found at 'static/images/none.png'.",
+      "'components/header.html', line 3: '/images/Logo.png' was not found at 'static/images/Logo.png'.",
+      // Once for all of them, as for a logo or a page image the build cannot find.
+      'Paths are case-sensitive.'
     ]);
   });
 
@@ -282,49 +276,20 @@ describe('reportSourceProblem', () => {
     );
 
     expect(printed().split('\n')).to.deep.equal([
-      "'components/part.html' is empty. Give it content, or remove 'portal.brand.header' and 'portal.brand.footer'.",
-      "'components/part.html', named by 'portal.brand.header' and 'portal.brand.footer', could not be read: EACCES."
+      "'components/part.html' is empty. Add HTML to it, or remove 'portal.brand.header' and 'portal.brand.footer'.",
+      "'components/part.html' could not be read: EACCES."
     ]);
   });
 
-  it('names a file spelt in another case on disk, and why that matters', () => {
-    const images = source.join('static').join('images');
+  it('says in one sentence to a file a setting names that the build cannot find, and what to do', () => {
     reportSourceProblem(
       {
         kind: 'missingStaticFiles',
         files: [
-          {
-            setting: 'portal.brand.logo',
-            file: new FilePath(source.join('static').join('Images'), new FileName('Logo.PNG')),
-            foundAs: new FilePath(images, new FileName('logo.png'))
-          }
-        ]
-      },
-      source
-    );
-
-    // The file is there, so nothing says to add it.
-    expect(printed().split('\n')).to.deep.equal([
-      "'portal.brand.logo' names 'static/Images/Logo.PNG', which is spelt 'static/images/logo.png' on disk.",
-      'Names are matched exactly, as the servers a portal is published to match them, so write each name as the ' +
-        'file is spelt.'
-    ]);
-  });
-
-  it('says in one sentence to a file which setting names a file that is not there, and what to do', () => {
-    reportSourceProblem(
-      {
-        kind: 'missingStaticFiles',
-        files: [
-          {
-            setting: 'portal.brand.favicon',
-            file: new FilePath(source.join('static'), new FileName('favicon.ico')),
-            foundAs: null
-          },
+          { setting: 'portal.brand.favicon', file: new FilePath(source.join('static'), new FileName('favicon.ico')) },
           {
             setting: 'portal.brand.header',
-            file: new FilePath(source.join('components'), new FileName('header.html')),
-            foundAs: null
+            file: new FilePath(source.join('components'), new FileName('header.html'))
           }
         ]
       },
@@ -332,9 +297,9 @@ describe('reportSourceProblem', () => {
     );
 
     expect(printed().split('\n')).to.deep.equal([
-      "'portal.brand.favicon' names 'static/favicon.ico', which is not in 'src'. Add the file, or remove the setting.",
-      "'portal.brand.header' names 'components/header.html', which is not in 'src'. Add the file, or remove the " +
-        'setting.'
+      "'static/favicon.ico' was not found in 'src'. Add the file, or remove 'portal.brand.favicon'.",
+      "'components/header.html' was not found in 'src'. Add the file, or remove 'portal.brand.header'.",
+      'Paths are case-sensitive.'
     ]);
   });
 
@@ -343,54 +308,39 @@ describe('reportSourceProblem', () => {
     const images = source.join('static').join('images');
     const page = new FilePath(content, new FileName('index.md'));
 
-    it('names each by its page and line, with where the build looked and the spelling on disk', () => {
+    it('names each by its page and line, with where the build looked, and that case matters', () => {
       reportContent({
         kind: 'missingImages',
         images: [
-          {
-            file: page,
-            line: 4,
-            address: '/images/Logo.png',
-            missing: {
-              file: new FilePath(images, new FileName('Logo.png')),
-              foundAs: new FilePath(images, new FileName('logo.png'))
-            }
-          },
+          { file: page, line: 4, address: '/images/Logo.png', missing: new FilePath(images, new FileName('Logo.png')) },
           {
             file: page,
             line: 6,
             address: './missing.png',
-            missing: { file: new FilePath(content, new FileName('missing.png')), foundAs: null }
+            missing: new FilePath(content, new FileName('missing.png'))
           },
           { file: page, line: 8, address: '../secret.png', missing: null }
         ]
       });
 
       expect(printed()).to.contain(
-        "'content/index.md', line 4: '/images/Logo.png', but the file is spelt 'static/images/logo.png' on disk"
+        "'content/index.md', line 4: '/images/Logo.png' was not found at 'static/images/Logo.png'"
       );
       expect(printed()).to.contain(
-        "'content/index.md', line 6: './missing.png', but there is no 'content/missing.png'"
+        "'content/index.md', line 6: './missing.png' was not found at 'content/missing.png'"
       );
       expect(printed()).to.contain("'content/index.md', line 8: '../secret.png' points outside 'content'");
-      expect(printed()).to.contain('Names are matched exactly');
+      expect(printed()).to.contain('Paths are case-sensitive.');
     });
 
-    it('says nothing of spelling when no image is there in another case', () => {
+    it('says nothing of case for an image the build never looks for', () => {
       reportContent({
         kind: 'missingImages',
-        images: [
-          {
-            file: page,
-            line: 4,
-            address: './missing.png',
-            missing: { file: new FilePath(content, new FileName('missing.png')), foundAs: null }
-          }
-        ]
+        images: [{ file: page, line: 8, address: '../secret.png', missing: null }]
       });
 
-      expect(printed()).to.contain('there is no');
-      expect(printed()).to.not.contain('spelt');
+      expect(printed()).to.contain('points outside');
+      expect(printed()).to.not.contain('case-sensitive');
     });
   });
 
@@ -601,28 +551,12 @@ describe('reportSourceProblem', () => {
       });
     });
 
-    it('names a file referred to that is not there, and where a reference is resolved from', () => {
-      reportSourceProblem(
-        { kind: 'missingSpecReference', missing: { file: pet, foundAs: null }, referencedBy: api },
-        source
-      );
+    it('names a file referred to that is not there, where a reference is resolved from, and that case matters', () => {
+      reportSourceProblem({ kind: 'missingSpecReference', missing: pet, referencedBy: api }, source);
 
       expect(printed()).to.equal(
         "'spec/api.yaml' refers to 'spec/schemas/Pet.json', but there is no such file.\n" +
-          "A '$ref' names a file from the folder of the file it is written in."
-      );
-    });
-
-    it('names a file referred to that is there in another case, as it is spelt', () => {
-      const lowerCase = new FilePath(spec.join('schemas'), new FileName('pet.json'));
-
-      reportSourceProblem(
-        { kind: 'missingSpecReference', missing: { file: lowerCase, foundAs: pet }, referencedBy: api },
-        source
-      );
-
-      expect(printed()).to.equal(
-        "'spec/api.yaml' refers to 'spec/schemas/pet.json', but the file is spelt 'spec/schemas/Pet.json' on disk."
+          "A '$ref' names a file from the folder of the file it is written in. Paths are case-sensitive."
       );
     });
 
@@ -801,18 +735,24 @@ describe('reportHtmlNotices', () => {
   const source = new DirectoryPath('project').join('src');
   const header = new FilePath(source.join('components'), new FileName('header.html'));
   let warn: sinon.SinonStub;
+  let message: sinon.SinonStub;
 
   beforeEach(() => {
     warn = sinon.stub(log, 'warn');
+    message = sinon.stub(log, 'message');
   });
 
   afterEach(() => {
     sinon.restore();
   });
 
-  const printed = () => warn.getCalls().map((call) => stripVTControlCharacters(String(call.args[0])));
+  const printed = () =>
+    [...warn.getCalls(), ...message.getCalls()].map((call) => stripVTControlCharacters(String(call.args[0])));
 
-  it('says where each <link> left out was, what is missing, and where a web font is explained', () => {
+  const WEB_FONT_HINT =
+    'For a web font, see https://docs.apimatic.io/v4/generate-developer-portals/custom-header-and-footer/#use-a-web-font.';
+
+  it('says where each <link> left out was and which stylesheet is used, and where a web font is explained once', () => {
     reportHtmlNotices(
       [
         { kind: 'linkDropped', line: 3, file: header },
@@ -822,32 +762,47 @@ describe('reportHtmlNotices', () => {
     );
 
     expect(printed()).to.deep.equal([
-      "'components/header.html', line 3: '<link>' was left out, so what it loads is missing. Link a stylesheet saved in " +
-        "'static' with an address that starts with '/', or put the CSS in a '<style>' block. For a web font, see " +
-        'https://docs.apimatic.io/v4/generate-developer-portals/custom-header-and-footer/#use-a-web-font.',
-      "'components/header.html', line 4: '<link>' was left out, so what it loads is missing. Link a stylesheet saved in " +
-        "'static' with an address that starts with '/', or put the CSS in a '<style>' block. For a web font, see " +
-        'https://docs.apimatic.io/v4/generate-developer-portals/custom-header-and-footer/#use-a-web-font.'
+      "'components/header.html', line 3: '<link>' is ignored. Only a stylesheet saved in 'static' and linked with " +
+        "an address that starts with '/' is used.",
+      "'components/header.html', line 4: '<link>' is ignored. Only a stylesheet saved in 'static' and linked with " +
+        "an address that starts with '/' is used.",
+      WEB_FONT_HINT
     ]);
   });
 
-  it('says where each @import left out was, what is missing, and where a web font is explained', () => {
-    reportHtmlNotices([{ kind: 'importDropped', line: 2, file: header }], source);
+  it('says where each @import left out was, what to do, and where a web font is explained, once with a <link>', () => {
+    const stylesheet = new FilePath(source.join('static').join('css'), new FileName('site.css'));
+    reportHtmlNotices(
+      [
+        { kind: 'importDropped', line: 2, file: header },
+        { kind: 'linkDropped', line: 5, file: header },
+        { kind: 'importDropped', line: 1, file: stylesheet }
+      ],
+      source
+    );
 
     expect(printed()).to.deep.equal([
-      "'components/header.html', line 2: '@import' was left out, so what it loads is missing. Copy the CSS it " +
-        'loads in its place. For a web font, see ' +
-        'https://docs.apimatic.io/v4/generate-developer-portals/custom-header-and-footer/#use-a-web-font.'
+      "'components/header.html', line 2: '@import' is ignored. Copy the CSS it imports in its place.",
+      "'components/header.html', line 5: '<link>' is ignored. Only a stylesheet saved in 'static' and linked with " +
+        "an address that starts with '/' is used.",
+      "'static/css/site.css', line 1: '@import' is ignored. Copy the CSS it imports in its place.",
+      WEB_FONT_HINT
     ]);
   });
 
-  it('says which selector names the page, that it matches nothing, and what to write instead', () => {
-    reportHtmlNotices([{ kind: 'pageSelector', line: 3, selector: 'html, body', file: header }], source);
+  it('says which selector matches nothing, and what to write instead once', () => {
+    reportHtmlNotices(
+      [
+        { kind: 'pageSelector', line: 3, selector: 'html, body', file: header },
+        { kind: 'pageSelector', line: 8, selector: ':root', file: header }
+      ],
+      source
+    );
 
     expect(printed()).to.deep.equal([
-      "'components/header.html', line 3: 'html, body' names the page, which the CSS of a header or footer does not " +
-        "reach, so it matches nothing. Write ':host' for the header or footer itself, and '.dark' at the start " +
-        'of a dark rule.'
+      "'components/header.html', line 3: 'html, body' matches nothing in a header or footer.",
+      "'components/header.html', line 8: ':root' matches nothing in a header or footer.",
+      "Use ':host' for the header or footer itself, and start a dark-mode rule with '.dark'."
     ]);
   });
 
@@ -868,9 +823,8 @@ describe('reportHtmlNotices', () => {
     );
 
     expect(printed()).to.deep.equal([
-      "'components/header.html', line 4: '/docs/guides/intro' already starts with the portal's path, '/docs', " +
-        "which the build adds to every link into the portal, so it leads to '/docs/docs/guides/intro'. If that is " +
-        "not the page you mean, write '/guides/intro'."
+      "'components/header.html', line 4: '/docs/guides/intro' leads to '/docs/docs/guides/intro', as the build adds " +
+        "'/docs' to every link into the portal. To link to '/docs/guides/intro', write '/guides/intro'."
     ]);
   });
 
@@ -878,6 +832,7 @@ describe('reportHtmlNotices', () => {
     reportHtmlNotices([], source);
 
     expect(warn.called).to.be.false;
+    expect(message.called).to.be.false;
   });
 });
 

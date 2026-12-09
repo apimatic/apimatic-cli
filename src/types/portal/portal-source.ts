@@ -116,18 +116,9 @@ export type PortalScaffoldProblem =
   // `reason` is the message of whatever the file service raised, which nothing here can narrow.
   | { kind: 'sourceUnwritable'; reason: string };
 
-/** A file the build reads and cannot find. */
-export interface MissingFile {
+/** A file `apimatic.json` names, by the setting that names it, which the build would not find as spelt. */
+export interface MissingStaticFile {
   file: FilePath;
-  /**
-   * The same file in another case, when there is one. Found here because Windows and macOS
-   * ignore case, but a link in it 404s on the hosts portals are published to, which do not.
-   */
-  foundAs: FilePath | null;
-}
-
-/** A file `apimatic.json` names, by the setting that names it. */
-export interface MissingStaticFile extends MissingFile {
   setting: string;
 }
 
@@ -154,8 +145,8 @@ export interface MissingLoadedFile {
   file: FilePath;
   line: number;
   address: string;
-  /** Null for an image beside its page that points out of `content/`'s copy, which the build never looks for. */
-  missing: MissingFile | null;
+  /** Where the build looks for it; null for an image beside its page that points out of `content/`'s copy. */
+  missing: FilePath | null;
 }
 
 /** Why `content/` cannot be built; each variant maps to its own message. */
@@ -193,7 +184,7 @@ export type PortalSourceProblem =
   // Every problem found in `content/`, so that one run lists all that a build would refuse.
   | { kind: 'invalidContent'; problems: ContentProblem[] }
   | { kind: 'unreadableSpec'; file: FilePath; referencedBy: FilePath | null; reason: UnreadableSpecReason }
-  | { kind: 'missingSpecReference'; missing: MissingFile; referencedBy: FilePath }
+  | { kind: 'missingSpecReference'; missing: FilePath; referencedBy: FilePath }
   | { kind: 'unresolvableSpecReference'; reference: UnresolvableReference }
   | { kind: 'unreadableMetadata'; file: FilePath }
   // Its `folders` are not read unless a metadata file merges them, and `api transform` writes into one of its own.

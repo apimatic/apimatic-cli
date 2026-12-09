@@ -84,18 +84,13 @@ describe('PortalSourceContext', () => {
     return problems[0];
   };
 
-  /** Each file the block names that is not on disk: its setting, its path, and its spelling on disk in another case. */
-  const missingFiles = (result: Result<unknown, PortalSourceProblem>): [string, string, string | null][] => {
+  /** Each file the block names that is not on disk as spelt: its setting and its path. */
+  const missingFiles = (result: Result<unknown, PortalSourceProblem>): [string, string][] => {
     const problem = result._unsafeUnwrapErr();
     if (problem.kind !== 'missingStaticFiles') {
       throw new Error(`expected missing static files, got ${JSON.stringify(problem)}`);
     }
-    const relative = (file: FilePath) => file.relativeTo(new DirectoryPath(root));
-    return problem.files.map(({ setting, file, foundAs }) => [
-      setting,
-      relative(file),
-      foundAs === null ? null : relative(foundAs)
-    ]);
+    return problem.files.map(({ setting, file }) => [setting, file.relativeTo(new DirectoryPath(root))]);
   };
 
   beforeEach(() => {
@@ -316,7 +311,7 @@ describe('PortalSourceContext', () => {
     it('reports a configured logo that is not on disk', async () => {
       writeConfig({ brand: { logo: 'static/images/logo.png' } });
 
-      expect(missingFiles(await resolve())).to.deep.equal([['portal.brand.logo', 'static/images/logo.png', null]]);
+      expect(missingFiles(await resolve())).to.deep.equal([['portal.brand.logo', 'static/images/logo.png']]);
     });
 
     it('reports every missing file at once, each with the setting that names it', async () => {
@@ -326,21 +321,19 @@ describe('PortalSourceContext', () => {
       write('static/light.svg', 'x');
 
       expect(missingFiles(await resolve())).to.deep.equal([
-        ['portal.brand.logo.dark', 'static/dark.svg', null],
-        ['portal.brand.favicon', 'static/favicon.ico', null]
+        ['portal.brand.logo.dark', 'static/dark.svg'],
+        ['portal.brand.favicon', 'static/favicon.ico']
       ]);
     });
 
     // Windows and macOS open `logo.png` for `Logo.PNG`, and the site then 404s on a host that
     // does not, so every name on the way is matched exactly.
-    it('reports a file spelt in another case, with its spelling on disk', async () => {
+    it('reports a file spelt in another case as missing', async () => {
       writeConfig({ brand: { logo: 'static/Images/Logo.PNG', favicon: 'static/favicon.ico' } });
       write('static/images/logo.png', 'x');
       write('static/favicon.ico', 'x');
 
-      expect(missingFiles(await resolve())).to.deep.equal([
-        ['portal.brand.logo', 'static/Images/Logo.PNG', 'static/images/logo.png']
-      ]);
+      expect(missingFiles(await resolve())).to.deep.equal([['portal.brand.logo', 'static/Images/Logo.PNG']]);
     });
 
     it('reports a listed script file that is not on disk, or is spelt in another case, by the entry that names it', async () => {
@@ -356,8 +349,8 @@ describe('PortalSourceContext', () => {
       write('static/js/chat.js', 'x');
 
       expect(missingFiles(await resolve())).to.deep.equal([
-        ['portal.scripts[1].src', 'static/js/setup.js', null],
-        ['portal.scripts[2].src', 'static/js/Widget.js', 'static/js/widget.js']
+        ['portal.scripts[1].src', 'static/js/setup.js'],
+        ['portal.scripts[2].src', 'static/js/Widget.js']
       ]);
     });
 
@@ -563,9 +556,9 @@ describe('PortalSourceContext', () => {
       });
 
       expect(missingFiles(await resolve())).to.deep.equal([
-        ['portal.brand.logo', 'static/logo.svg', null],
-        ['portal.brand.header', 'components/header.html', null],
-        ['portal.brand.footer', 'components/footer.html', null]
+        ['portal.brand.logo', 'static/logo.svg'],
+        ['portal.brand.header', 'components/header.html'],
+        ['portal.brand.footer', 'components/footer.html']
       ]);
     });
 
@@ -574,19 +567,19 @@ describe('PortalSourceContext', () => {
       writeConfig({ brand: { header: 'components/part.html', footer: 'components/part.html' } });
 
       expect(missingFiles(await resolve())).to.deep.equal([
-        ['portal.brand.header', 'components/part.html', null],
-        ['portal.brand.footer', 'components/part.html', null]
+        ['portal.brand.header', 'components/part.html'],
+        ['portal.brand.footer', 'components/part.html']
       ]);
     });
 
-    it('are reported with their spelling on disk when only the case differs', async () => {
+    it('are reported as missing when only the case differs', async () => {
       writeConfig({ brand: { header: 'components/header.html', footer: 'components/footer.html' } });
       write('Components/Header.html', '<nav>Acme</nav>');
       write('Components/footer.html', '<p>Acme</p>');
 
       expect(missingFiles(await resolve())).to.deep.equal([
-        ['portal.brand.header', 'components/header.html', 'Components/Header.html'],
-        ['portal.brand.footer', 'components/footer.html', 'Components/footer.html']
+        ['portal.brand.header', 'components/header.html'],
+        ['portal.brand.footer', 'components/footer.html']
       ]);
     });
 
@@ -656,18 +649,13 @@ describe('PortalSourceContext', () => {
         expect(
           problem.problems.map((found) =>
             found.kind === 'missingFile'
-              ? [
-                  found.line,
-                  found.address,
-                  found.missing?.file.relativeTo(new DirectoryPath(root)),
-                  found.missing?.foundAs?.relativeTo(new DirectoryPath(root)) ?? null
-                ]
+              ? [found.line, found.address, found.missing?.relativeTo(new DirectoryPath(root))]
               : found.kind
           )
         ).to.deep.equal([
-          [3, '/images/Logo.png', 'static/images/Logo.png', 'static/images/logo.png'],
-          [2, '/images/none.png', 'static/images/none.png', null],
-          [4, '/images/gone.png', 'static/images/gone.png', null]
+          [3, '/images/Logo.png', 'static/images/Logo.png'],
+          [2, '/images/none.png', 'static/images/none.png'],
+          [4, '/images/gone.png', 'static/images/gone.png']
         ]);
       });
 
@@ -814,7 +802,7 @@ describe('PortalSourceContext', () => {
       writeConfig({ site: { name: 'Calc' }, brand: { favicon: 'static/favicon.ico' } });
 
       expect(missingFiles(await reload(null, { analytics: true }))).to.deep.equal([
-        ['portal.brand.favicon', 'static/favicon.ico', null]
+        ['portal.brand.favicon', 'static/favicon.ico']
       ]);
     });
 
@@ -880,7 +868,7 @@ describe('PortalSourceContext', () => {
 
       for (const analytics of [false, true]) {
         expect(missingFiles(await reload(null, { analytics })), `${analytics}`).to.deep.equal([
-          ['portal.scripts[0].src', 'static/js/counter.js', null]
+          ['portal.scripts[0].src', 'static/js/counter.js']
         ]);
       }
     });
@@ -896,7 +884,7 @@ describe('PortalSourceContext', () => {
 
       expect(reloaded.frame.html).to.deep.equal({ header: '<nav>Acme Inc.</nav>', footer: null });
       expect(missingFiles(await reload(null, { analytics: true }))).to.deep.equal([
-        ['portal.brand.header', 'components/header.html', null]
+        ['portal.brand.header', 'components/header.html']
       ]);
     });
 
@@ -913,7 +901,7 @@ describe('PortalSourceContext', () => {
       throw new Error(`expected a file the specifications are read from, got ${JSON.stringify(problem)}`);
     }
     const relative = (file: FilePath) => file.relativeTo(new DirectoryPath(root));
-    const file = problem.kind === 'missingSpecReference' ? problem.missing.file : problem.file;
+    const file = problem.kind === 'missingSpecReference' ? problem.missing : problem.file;
     return [problem.kind, relative(file), problem.referencedBy === null ? null : relative(problem.referencedBy)];
   };
 
@@ -1523,7 +1511,7 @@ describe('PortalSourceContext', () => {
     });
 
     // As a file system that matches case, which the build may run on, would miss it.
-    it('names the file a missing reference is spelt as on disk, in another case', async () => {
+    it('names a missing reference as written when the file is on disk in another case', async () => {
       writeSpec({ Pet: { $ref: './schemas/pet.yaml' } });
       write('spec/schemas/Pet.yaml', 'type: object\n');
       const named = sinon.match((file: FilePath) => file.toString() === path.join(root, 'spec', 'schemas', 'pet.yaml'));
@@ -1537,27 +1525,25 @@ describe('PortalSourceContext', () => {
       const problem = (await resolve())._unsafeUnwrapErr();
 
       expect(specProblem(problem)).to.deep.equal(['missingSpecReference', 'spec/schemas/pet.yaml', 'spec/api.json']);
-      expect(
-        problem.kind === 'missingSpecReference' && problem.missing.foundAs?.relativeTo(new DirectoryPath(root))
-      ).to.equal('spec/schemas/Pet.yaml');
     });
 
     // Read here on a file system that ignores case, as Windows and macOS do; a build on Linux would miss it.
     it('refuses a file or a folder named in another case than on disk, wherever it reads', async () => {
       write('spec/schemas/Pet.yaml', 'type: object\n');
-      const foundAs = async () => {
-        const problem = (await resolve())._unsafeUnwrapErr();
-        expect(specProblem(problem)[0]).to.equal('missingSpecReference');
-        return problem.kind === 'missingSpecReference'
-          ? problem.missing.foundAs?.relativeTo(new DirectoryPath(root))
-          : null;
-      };
 
       writeSpec({ Pet: { $ref: './schemas/pet.yaml' } });
-      expect(await foundAs()).to.equal('spec/schemas/Pet.yaml');
+      expect(specProblem((await resolve())._unsafeUnwrapErr())).to.deep.equal([
+        'missingSpecReference',
+        'spec/schemas/pet.yaml',
+        'spec/api.json'
+      ]);
 
       writeSpec({ Pet: { $ref: './Schemas/Pet.yaml' } });
-      expect(await foundAs()).to.equal('spec/schemas/Pet.yaml');
+      expect(specProblem((await resolve())._unsafeUnwrapErr())).to.deep.equal([
+        'missingSpecReference',
+        'spec/Schemas/Pet.yaml',
+        'spec/api.json'
+      ]);
     });
 
     // As a name stored in another Unicode form, or a folder that cannot be listed, is.
@@ -2579,7 +2565,7 @@ describe('PortalSourceContext', () => {
       write('content/guides/diagram.png', 'png');
     });
 
-    /** Each missing image: its page and line, as written, where it was looked for and what is there instead. */
+    /** Each missing image: its page and line, as written, and where it was looked for. */
     const missingImages = async () => {
       const problem = contentProblem((await resolve())._unsafeUnwrapErr());
       if (problem.kind !== 'missingImages') {
@@ -2589,8 +2575,7 @@ describe('PortalSourceContext', () => {
       return problem.images.map(({ file, line, address, missing }) => [
         `${relative(file)}:${line}`,
         address,
-        relative(missing?.file ?? null),
-        relative(missing?.foundAs ?? null)
+        relative(missing)
       ]);
     };
 
@@ -2613,17 +2598,17 @@ describe('PortalSourceContext', () => {
       );
 
       expect(await missingImages()).to.deep.equal([
-        ['content/guides/index.md:5', '/images/missing.png', 'static/images/missing.png', null],
-        ['content/guides/index.md:7', './missing.png', 'content/guides/missing.png', null]
+        ['content/guides/index.md:5', '/images/missing.png', 'static/images/missing.png'],
+        ['content/guides/index.md:7', './missing.png', 'content/guides/missing.png']
       ]);
     });
 
     // Found by this machine's file system, and lost by a build on one that matches case.
-    it('names the spelling on disk of an image written in another case', async () => {
+    it('refuses an image written in another case than on disk', async () => {
       write('content/index.md', page('Home') + '![Logo](/images/Logo.png)\n');
 
       expect(await missingImages()).to.deep.equal([
-        ['content/index.md:4', '/images/Logo.png', 'static/images/Logo.png', 'static/images/logo.png']
+        ['content/index.md:4', '/images/Logo.png', 'static/images/Logo.png']
       ]);
     });
 
@@ -2632,7 +2617,7 @@ describe('PortalSourceContext', () => {
       write('content/index.md', page('Home') + '![Logo](/images/logo.png)\n');
 
       expect(await missingImages()).to.deep.equal([
-        ['content/index.md:4', '/images/logo.png', 'static/images/logo.png', null]
+        ['content/index.md:4', '/images/logo.png', 'static/images/logo.png']
       ]);
     });
 
@@ -2642,8 +2627,8 @@ describe('PortalSourceContext', () => {
       write('content/index.md', page('Home') + '![Logo](../static/images/logo.png)\n\n![Sketch](.drafts/sketch.png)\n');
 
       expect(await missingImages()).to.deep.equal([
-        ['content/index.md:4', '../static/images/logo.png', null, null],
-        ['content/index.md:6', '.drafts/sketch.png', null, null]
+        ['content/index.md:4', '../static/images/logo.png', null],
+        ['content/index.md:6', '.drafts/sketch.png', null]
       ]);
     });
 
@@ -2657,7 +2642,7 @@ describe('PortalSourceContext', () => {
       write('content/index.mdx', page('Home') + '<Callout>\n\n![Logo](/images/missing.png)\n\n</Callout>\n');
 
       expect(await missingImages()).to.deep.equal([
-        ['content/index.mdx:6', '/images/missing.png', 'static/images/missing.png', null]
+        ['content/index.mdx:6', '/images/missing.png', 'static/images/missing.png']
       ]);
     });
 
@@ -2669,7 +2654,7 @@ describe('PortalSourceContext', () => {
       );
 
       expect(await missingImages()).to.deep.equal([
-        ['content/guides/index.mdx:8', './missing.png', 'content/guides/missing.png', null]
+        ['content/guides/index.mdx:8', './missing.png', 'content/guides/missing.png']
       ]);
     });
 

@@ -291,7 +291,7 @@ describe('PortalServePrompts', () => {
         expect(said).to.deep.equal(["Applied the changes to 'components/header.html'."]);
         expect(warn.calledOnce).to.be.true;
         expect(stripVTControlCharacters(String(warn.firstCall.args[0]))).to.match(
-          /^'components\/header.html', line 2: '<link>' was left out/
+          /^'components\/header.html', line 2: '<link>' is ignored/
         );
       } finally {
         warn.restore();

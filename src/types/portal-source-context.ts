@@ -29,7 +29,6 @@ import { NAVIGATION_FILE_NAME, TOKENS } from './portal/portal-navigation.js';
 import {
   ConfigSettings,
   ContentProblem,
-  MissingFile,
   MissingLoadedFile,
   PluginSettings,
   PortalBuildOptions,
@@ -97,10 +96,6 @@ interface ReadSpecs {
   specs: PortalSpec[];
   suggested: SuggestedSite;
 }
-
-/** How the build would miss `file`, spelt `found` on disk: not there, or there in another case; none when it is as spelt. */
-const missingAs = (file: FilePath, found: FilePath | null): MissingFile[] =>
-  found?.isEqual(file) ? [] : [{ file, foundAs: found }];
 
 /** The folders `APIMATIC-META.json` merges, in the order the platform merges them. */
 interface MergedFolders {
@@ -283,9 +278,9 @@ export class PortalSourceContext {
           missing.push({ file: page, line, address: url, missing: null });
           continue;
         }
-        const missingFile = await this.missingFile(file);
-        if (missingFile !== null) {
-          missing.push({ file: page, line, address: url, missing: missingFile });
+        const found = await this.fileService.spelledOnDisk(this.sourceDirectory, file);
+        if (!found?.isEqual(file)) {
+          missing.push({ file: page, line, address: url, missing: file });
         }
       }
     }
@@ -323,9 +318,7 @@ export class PortalSourceContext {
       this.sourceDirectory,
       named.map(({ file }) => file)
     );
-    const missingFiles = named.flatMap(({ setting, file }, index) =>
-      missingAs(file, namedOnDisk[index]).map((missing) => ({ setting, ...missing }))
-    );
+    const missingFiles = named.filter(({ file }, index) => !namedOnDisk[index]?.isEqual(file));
     if (missingFiles.length > 0) {
       return err({ kind: 'missingStaticFiles', files: missingFiles });
     }
@@ -435,11 +428,6 @@ export class PortalSourceContext {
       return { kind: 'hosted', url };
     }
     return settings === 'plugin' ? { kind: 'bundled' } : null;
-  }
-
-  private async missingFile(file: FilePath): Promise<MissingFile | null> {
-    const [missing = null] = missingAs(file, await this.fileService.spelledOnDisk(this.sourceDirectory, file));
-    return missing;
   }
 
   /**
@@ -807,12 +795,12 @@ export class PortalSourceContext {
     const files = referenced.map(({ file }) => file);
     const spelt = await this.fileService.spellingsOnDisk(this.sourceDirectory, files);
     // Null outside `src/`, whose folders are not the user's, or in no listing, as a name in another Unicode form is.
-    const index = spelt.findIndex((foundAs, at) => foundAs !== null && !foundAs.isEqual(files[at]));
+    const index = spelt.findIndex((found, at) => found !== null && !found.isEqual(files[at]));
     if (index === -1) {
       return undefined;
     }
     const { file, referencedBy } = referenced[index];
-    return { kind: 'missingSpecReference', missing: { file, foundAs: spelt[index] }, referencedBy };
+    return { kind: 'missingSpecReference', missing: file, referencedBy };
   }
 
   private async readDocument(
@@ -825,9 +813,7 @@ export class PortalSourceContext {
     } catch (error) {
       const reason = await this.whyUnread(file, error);
       if (reason.kind === 'gone' && referencedBy !== null) {
-        // Null only for a name listed but not there as a file, as a dangling link is.
-        const missing = (await this.missingFile(file)) ?? { file, foundAs: null };
-        return err({ kind: 'missingSpecReference', missing, referencedBy });
+        return err({ kind: 'missingSpecReference', missing: file, referencedBy });
       }
       return err({ kind: 'unreadableSpec', file, referencedBy, reason });
     }

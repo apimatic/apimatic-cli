@@ -9,7 +9,6 @@ import {
   ContentProblem,
   HtmlFileNotice,
   HtmlFileProblem,
-  MissingFile,
   MissingLoadedFile,
   MissingStaticFile,
   PortalSourceProblem,
@@ -33,7 +32,7 @@ import {
   STATIC_DIRECTORY_NAME
 } from '../../types/project-layout.js';
 import { format as f } from '../format.js';
-import { WEB_FONT_RECIPE_URL } from './links.js';
+import { SCRIPT_RECIPE_URL, WEB_FONT_RECIPE_URL } from './links.js';
 
 const TITLE_EXAMPLE = ['---', 'title: Getting started', '---'].join('\n');
 
@@ -65,16 +64,15 @@ const listed = (files: FilePath[], sourceDirectory: DirectoryPath): string =>
 export const sharedLines = <Key>(claims: Shared<Key>[], sourceDirectory: DirectoryPath): string =>
   claims.map(({ key, files }) => `  • ${f.var(String(key))}: ${listed(files, sourceDirectory)}`).join('\n');
 
-const spelt = (found: FilePath, sourceDirectory: DirectoryPath): string =>
-  `spelt ${relative(found, sourceDirectory)} on disk`;
+// Windows and macOS find `Logo.png` as `logo.png`, and the hosts a portal is published to do not.
+const CASE_HINT = 'Paths are case-sensitive.';
 
-// Found by this machine's file system, which ignores case, and lost by the host.
-function reportSpellings(files: MissingFile[]): void {
-  if (files.some(({ foundAs }) => foundAs !== null)) {
-    log.message(
-      'Names are matched exactly, as the servers a portal is published to match them, so write each name as the ' +
-        'file is spelt.'
-    );
+/** Each hint once, under all the messages it covers. */
+function reportHints(hints: (string | null)[]): void {
+  for (const hint of new Set(hints)) {
+    if (hint !== null) {
+      log.message(hint);
+    }
   }
 }
 
@@ -122,27 +120,18 @@ function unreadableBecause(reason: UnreadableSpecReason): string {
   }
 }
 
-const attachFromScript = (): string => `Attach the behaviour from a script in ${f.var(SCRIPTS_SETTING)}.`;
-
-const leftOut = (at: string, tag: string, instead: string): string =>
-  `${at} ${f.var(tag)} was left out, so what it loads is missing. ${instead} For a web font, see ` +
-  `${f.link(WEB_FONT_RECIPE_URL)}.`;
-
 const settingNames = ({ settings }: HtmlFileProblem): string =>
   listedInProse(settings.map((setting) => f.var(setting)));
 
-// Said the same of an image a page shows and of a file a header or footer loads.
+// Said the same of an image a page shows and of a file a header, a footer or a stylesheet loads.
 function missingLoadedFile(
   { file, line, address, missing }: MissingLoadedFile,
   sourceDirectory: DirectoryPath
 ): string {
   const where = `${relative(file, sourceDirectory)}, line ${line}: ${f.var(address)}`;
-  if (missing === null) {
-    return `${where} points outside ${f.var(CONTENT_DIRECTORY_NAME)}, or into a folder the build skips`;
-  }
-  return missing.foundAs === null
-    ? `${where}, but there is no ${relative(missing.file, sourceDirectory)}`
-    : `${where}, but the file is ${spelt(missing.foundAs, sourceDirectory)}`;
+  return missing === null
+    ? `${where} points outside ${f.var(CONTENT_DIRECTORY_NAME)}, or into a folder the build skips`
+    : `${where} was not found at ${relative(missing, sourceDirectory)}`;
 }
 
 function htmlProblemSentence(problem: HtmlFileProblem, sourceDirectory: DirectoryPath): string {
@@ -150,56 +139,59 @@ function htmlProblemSentence(problem: HtmlFileProblem, sourceDirectory: Director
   const at = 'line' in problem ? `${file}, line ${problem.line}:` : file;
   switch (problem.kind) {
     case 'empty':
-      return `${file} is empty. Give it content, or remove ${settingNames(problem)}.`;
+      return `${file} is empty. Add HTML to it, or remove ${settingNames(problem)}.`;
     case 'notUtf8':
-      return (
-        `${file} is not UTF-8 text, so every page would show it garbled. Save it as UTF-8: Notepad's "Unicode" and ` +
-        `the ${f.var('>')} of Windows PowerShell 5 write UTF-16.`
-      );
+      return `${file} is not UTF-8 text. Save it as UTF-8.`;
     case 'unreadable':
-      return `${file}, named by ${settingNames(problem)}, could not be read: ${problem.reason}.`;
-    case 'script':
-      return (
-        `${at} ${f.var('<script>')} is not allowed in a header or footer file. List the script in ` +
-        `${f.var(SCRIPTS_SETTING)} instead.`
-      );
-    case 'eventAttribute':
-      return `${at} the ${f.var(problem.attribute)} attribute is not allowed. ${attachFromScript()}`;
-    case 'srcdoc':
-      return (
-        `${at} ${f.var('srcdoc')} is not allowed, as the page it holds can run scripts. Give the ` +
-        `${f.var('<iframe>')} a ${f.var('src')} address instead.`
-      );
-    case 'javascriptAddress':
-      return (
-        `${at} ${f.var(problem.attribute)} holds a ${f.var('javascript:')} address, which is not allowed. ` +
-        attachFromScript()
-      );
-    case 'pageTag': {
-      const tag = f.var(`<${problem.tag}>`);
-      return `${at} ${tag} is not allowed, as the file is a piece of a page, not a whole page. Remove the tag.`;
-    }
-    case 'plaintext':
-      return (
-        `${at} ${f.var('<plaintext>')} is not allowed, as everything after it on the page would show as text. Use ` +
-        `${f.var('<pre>')} instead.`
-      );
-    case 'unreadableCss':
-      return `${at} the CSS cannot be read (${problem.reason}). Correct the CSS on this line.`;
     case 'unreadableStylesheet':
       return `${file} could not be read: ${problem.reason}.`;
+    case 'script':
+      return `${at} ${f.var('<script>')} is not allowed.`;
+    case 'eventAttribute':
+      return `${at} ${f.var(problem.attribute)} is not allowed.`;
+    case 'javascriptAddress':
+      return `${at} ${f.var('javascript:')} in ${f.var(problem.attribute)} is not allowed.`;
+    case 'srcdoc':
+      return `${at} ${f.var('srcdoc')} is not allowed. Give the ${f.var('<iframe>')} a ${f.var('src')} instead.`;
+    case 'pageTag':
+      return `${at} ${f.var(`<${problem.tag}>`)} is not allowed. Remove the tag.`;
+    case 'plaintext':
+      return `${at} ${f.var('<plaintext>')} is not allowed. Use ${f.var('<pre>')} instead.`;
+    case 'unreadableCss':
+      return `${at} the CSS could not be parsed: ${problem.reason}.`;
     case 'relativeAddress':
-      return (
-        `${at} ${f.var(problem.address)} has no leading slash, so it would point somewhere else on every page. ` +
-        `Start it with ${f.var('/')}, or write the full ${f.var('https://')} address.`
-      );
+      return `${at} ${f.var(problem.address)} must start with ${f.var('/')} or ${f.var('https://')}.`;
     case 'staticFolderAddress':
-      return (
-        `${at} ${f.var(problem.address)} names the ${f.var(STATIC_DIRECTORY_NAME)} folder, whose files are served ` +
-        `from the portal's root. Write ${f.var(problem.served)}.`
-      );
+      return `${at} ${f.var(problem.address)} should be ${f.var(problem.served)}.`;
     case 'missingFile':
       return `${missingLoadedFile(problem, sourceDirectory)}.`;
+  }
+}
+
+function htmlProblemHint(problem: HtmlFileProblem): string | null {
+  switch (problem.kind) {
+    case 'script':
+    case 'eventAttribute':
+    case 'javascriptAddress':
+      return (
+        `To add behavior, move the code to a script in ${f.var(STATIC_DIRECTORY_NAME)} and list it in ` +
+        `${f.var(SCRIPTS_SETTING)}. See ${f.link(SCRIPT_RECIPE_URL)}.`
+      );
+    case 'relativeAddress':
+      return 'The header and footer are on every page, so a relative address would lead somewhere different on each.';
+    case 'staticFolderAddress':
+      return `Files in ${f.var(STATIC_DIRECTORY_NAME)} are served from the portal's root.`;
+    case 'missingFile':
+      return CASE_HINT;
+    case 'empty':
+    case 'notUtf8':
+    case 'unreadable':
+    case 'unreadableStylesheet':
+    case 'srcdoc':
+    case 'pageTag':
+    case 'plaintext':
+    case 'unreadableCss':
+      return null;
   }
 }
 
@@ -207,26 +199,34 @@ function htmlNoticeSentence(notice: HtmlFileNotice, sourceDirectory: DirectoryPa
   const at = `${relative(notice.file, sourceDirectory)}, line ${notice.line}:`;
   switch (notice.kind) {
     case 'linkDropped':
-      return leftOut(
-        at,
-        '<link>',
-        `Link a stylesheet saved in ${f.var(STATIC_DIRECTORY_NAME)} with an address that starts with ${f.var('/')}, ` +
-          `or put the CSS in a ${f.var('<style>')} block.`
+      return (
+        `${at} ${f.var('<link>')} is ignored. Only a stylesheet saved in ${f.var(STATIC_DIRECTORY_NAME)} and linked ` +
+        `with an address that starts with ${f.var('/')} is used.`
       );
     case 'importDropped':
-      return leftOut(at, '@import', 'Copy the CSS it loads in its place.');
+      return `${at} ${f.var('@import')} is ignored. Copy the CSS it imports in its place.`;
     case 'pageSelector':
-      return (
-        `${at} ${f.var(notice.selector)} names the page, which the CSS of a header or footer does not reach, so ` +
-        `it matches nothing. Write ${f.var(':host')} for the header or footer itself, and ${f.var('.dark')} ` +
-        `at the start of a dark rule.`
-      );
+      return `${at} ${f.var(notice.selector)} matches nothing in a header or footer.`;
     case 'pathInLink':
       return (
-        `${at} ${f.var(notice.address)} already starts with the portal's path, ${f.var(notice.path)}, which the ` +
-        `build adds to every link into the portal, so it leads to ${f.var(notice.path + notice.address)}. ` +
-        `If that is not the page you mean, write ${f.var(notice.fix)}.`
+        `${at} ${f.var(notice.address)} leads to ${f.var(notice.path + notice.address)}, as the build adds ` +
+        `${f.var(notice.path)} to every link into the portal. To link to ${f.var(notice.address)}, write ` +
+        `${f.var(notice.fix)}.`
       );
+  }
+}
+
+function htmlNoticeHint(notice: HtmlFileNotice): string | null {
+  switch (notice.kind) {
+    case 'linkDropped':
+    case 'importDropped':
+      return `For a web font, see ${f.link(WEB_FONT_RECIPE_URL)}.`;
+    case 'pageSelector': {
+      const host = f.var(':host');
+      return `Use ${host} for the header or footer itself, and start a dark-mode rule with ${f.var('.dark')}.`;
+    }
+    case 'pathInLink':
+      return null;
   }
 }
 
@@ -257,24 +257,20 @@ function reportEmptyMergedFolders(metadata: FilePath, folders: DirectoryPath[], 
 }
 
 function reportMissingStaticFiles(files: MissingStaticFile[], sourceDirectory: DirectoryPath): void {
-  for (const { setting, file, foundAs } of files) {
-    const names = `${f.var(setting)} names ${relative(file, sourceDirectory)}`;
+  for (const { setting, file } of files) {
     log.error(
-      foundAs === null
-        ? `${names}, which is not in ${f.var(SOURCE_DIRECTORY_NAME)}. Add the file, or remove the setting.`
-        : `${names}, which is ${spelt(foundAs, sourceDirectory)}.`
+      `${relative(file, sourceDirectory)} was not found in ${f.var(SOURCE_DIRECTORY_NAME)}. Add the file, or ` +
+        `remove ${f.var(setting)}.`
     );
   }
-  reportSpellings(files);
+  log.message(CASE_HINT);
 }
 
 function reportHtmlProblems(problems: HtmlFileProblem[], sourceDirectory: DirectoryPath): void {
   for (const problem of problems) {
     log.error(htmlProblemSentence(problem, sourceDirectory));
   }
-  reportSpellings(
-    problems.flatMap((problem) => (problem.kind === 'missingFile' && problem.missing !== null ? [problem.missing] : []))
-  );
+  reportHints(problems.map(htmlProblemHint));
 }
 
 /**
@@ -307,15 +303,9 @@ export function reportSourceProblem(problem: PortalSourceProblem, sourceDirector
       return;
     }
     case 'missingSpecReference': {
-      const { file, foundAs } = problem.missing;
       const referencedBy = relative(problem.referencedBy, sourceDirectory);
-      const refersTo = `${referencedBy} refers to ${relative(file, sourceDirectory)}`;
-      if (foundAs !== null) {
-        log.error(`${refersTo}, but the file is ${spelt(foundAs, sourceDirectory)}.`);
-        return;
-      }
-      log.error(`${refersTo}, but there is no such file.`);
-      log.message(`A ${f.var('$ref')} names a file from the folder of the file it is written in.`);
+      log.error(`${referencedBy} refers to ${relative(problem.missing, sourceDirectory)}, but there is no such file.`);
+      log.message(`A ${f.var('$ref')} names a file from the folder of the file it is written in. ${CASE_HINT}`);
       return;
     }
     case 'unresolvableSpecReference': {
@@ -463,7 +453,7 @@ function reportMissingImages(images: MissingLoadedFile[], sourceDirectory: Direc
     `An image written as ${f.var('/images/logo.png')} is read from ${staticPath(sourceDirectory)}, and any ` +
       `other from beside its page in ${contentPath(sourceDirectory)}.`
   );
-  reportSpellings(images.flatMap(({ missing }) => (missing === null ? [] : [missing])));
+  reportHints(images.map(({ missing }) => (missing === null ? null : CASE_HINT)));
 }
 
 function reportReservedAddresses(pages: ReservedAddressPage[], sourceDirectory: DirectoryPath): void {
@@ -501,6 +491,7 @@ export function reportHtmlNotices(notices: HtmlFileNotice[], sourceDirectory: Di
   for (const notice of notices) {
     log.warn(htmlNoticeSentence(notice, sourceDirectory));
   }
+  reportHints(notices.map(htmlNoticeHint));
 }
 
 export function reportShadowedFiles(shadowed: FileName[]): void {

@@ -90,7 +90,7 @@ describe('ContentTree', () => {
       file: inContent('index.md'),
       line: 3,
       address: '/images/logo.png',
-      missing: { file: new FilePath(source.join('static', 'images'), new FileName('logo.png')), foundAs: null }
+      missing: new FilePath(source.join('static', 'images'), new FileName('logo.png'))
     };
 
     const problems = tree.check({ pages, navigationFiles, missingImages: [image] }, [], GENERATED)._unsafeUnwrapErr();

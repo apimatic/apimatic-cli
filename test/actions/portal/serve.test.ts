@@ -494,7 +494,7 @@ describe('PortalServeAction', () => {
         await saved();
 
         const [problem] = prompts.specRejected.firstCall.args;
-        expect(problem.kind === 'missingSpecReference' && problem.missing.file.relativeTo(source)).to.equal(
+        expect(problem.kind === 'missingSpecReference' && problem.missing.relativeTo(source)).to.equal(
           'spec/schemas/Pet.yaml'
         );
       });
@@ -872,8 +872,8 @@ describe('PortalServeAction', () => {
         const [problem, directory] = prompts.configRejected.firstCall.args;
         expect(problem.kind).to.equal('missingStaticFiles');
         const files = problem.kind === 'missingStaticFiles' ? problem.files : [];
-        expect(files.map(({ setting, file, foundAs }) => [setting, file.relativeTo(source), foundAs])).to.deep.equal([
-          ['portal.brand.favicon', 'static/missing.ico', null]
+        expect(files.map(({ setting, file }) => [setting, file.relativeTo(source)])).to.deep.equal([
+          ['portal.brand.favicon', 'static/missing.ico']
         ]);
         expect(directory.toString()).to.equal(source.toString());
         expect([readProject('portal.identity.json'), readProject('src/styles/theme.css')]).to.deep.equal(before);

@@ -87,7 +87,7 @@ describe('FrameFiles', () => {
         settings: ['portal.brand.header'],
         line: 2,
         address: '/B.png',
-        missing: { file: inStatic('B.png'), foundAs: inStatic('b.png') }
+        missing: inStatic('B.png')
       },
       {
         kind: 'missingFile',
@@ -95,7 +95,7 @@ describe('FrameFiles', () => {
         settings: ['portal.brand.header'],
         line: 3,
         address: '/c.png',
-        missing: { file: inStatic('c.png'), foundAs: null }
+        missing: inStatic('c.png')
       }
     ]);
   });
@@ -270,7 +270,7 @@ describe('FrameFiles', () => {
           settings: ['portal.brand.header'],
           line: 1,
           address: '../images/bar.png',
-          missing: { file: inStatic('images/bar.png'), foundAs: null }
+          missing: inStatic('images/bar.png')
         }
       ]);
     });
@@ -296,7 +296,7 @@ describe('FrameFiles', () => {
           settings: ['portal.brand.header'],
           line: 1,
           address: '/css/none.css',
-          missing: { file: inStatic('css/none.css'), foundAs: null }
+          missing: inStatic('css/none.css')
         }
       ]);
       expect(asSpelt(locked)._unsafeUnwrapErr()).to.deep.equal([

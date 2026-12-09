@@ -93,13 +93,12 @@ export class FrameFiles {
     // `static/` is copied to the root of the site, so a file loaded from it is there, as spelt, or nowhere.
     const notFound = (loads: Load[], settings: string[]): HtmlFileProblem[] =>
       loads.flatMap(({ file, line, address, loaded }): HtmlFileProblem[] => {
-        const foundAs = spelt.get(loaded.toString()) ?? null;
-        if (foundAs?.isEqual(loaded)) {
+        if (spelt.get(loaded.toString())?.isEqual(loaded)) {
           return [];
         }
-        const served = foundAs === null ? withoutStaticFolder(address) : null;
+        const served = withoutStaticFolder(address);
         return served === null
-          ? [{ kind: 'missingFile', file, settings, line, address, missing: { file: loaded, foundAs } }]
+          ? [{ kind: 'missingFile', file, settings, line, address, missing: loaded }]
           : [{ kind: 'staticFolderAddress', file, settings, line, address, served }];
       });
     const parts = this.parts.map((part) => {
