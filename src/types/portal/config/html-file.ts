@@ -1,7 +1,12 @@
 import { err, ok } from 'neverthrow';
 import { DirectoryPath } from '../../file/directoryPath.js';
 import { FilePath } from '../../file/filePath.js';
-import { CONTENT_DIRECTORY_NAME, SPEC_DIRECTORY_NAME, STATIC_DIRECTORY_NAME } from '../../project-layout.js';
+import {
+  CONTENT_DIRECTORY_NAME,
+  SOURCE_DIRECTORY_NAME,
+  SPEC_DIRECTORY_NAME,
+  STATIC_DIRECTORY_NAME
+} from '../../project-layout.js';
 import { isPlainName, Parsed, sourcePathNames } from './fields.js';
 
 /** The folders of `src` the build already reads in a way of its own. */
@@ -23,26 +28,39 @@ export class HtmlFile {
   /** Each of the likeliest mistakes is told in its own words; any other, by the rule the path keeps. */
   public static parse(value: unknown, path: string): Parsed<HtmlFile> {
     const notAnHtmlFile = `'${path}' must be the path of an HTML file.`;
-    if (typeof value !== 'string' || value.trim() === '') {
+    if (typeof value !== 'string') {
       return err([notAnHtmlFile]);
     }
     const written = value.trim();
+    if (written === '') {
+      return err([`'${path}' is empty.`]);
+    }
     if (isHtmlOrWebAddress(written)) {
       return err([`'${path}' must be a file path, not HTML or a URL.`]);
     }
+    if (written.startsWith('/') || written.startsWith('\\')) {
+      return err([`'${path}' must not start with '/'.`]);
+    }
     const names = sourcePathNames(written);
     // A colon names a drive on Windows, where the path would then leave `src` as `..` does.
-    if (names[0] === '' || names.some((name) => name === '..' || name.includes(':'))) {
-      return err([`'${path}' must be relative to 'src'.`]);
+    if (names[0] === '..' || names.some((name) => name.includes(':'))) {
+      return err([`'${path}' can't leave 'src'.`]);
     }
-    // In any case: Windows and macOS open `Static/` as `static/`.
-    const takenFolder = TAKEN_FOLDERS.find((folder) => folder === names[0].toLowerCase());
+    // In any case: Windows and macOS open `Src/` as `src/`, and `Static/` as `static/`.
+    const first = names[0].toLowerCase();
+    if (first === SOURCE_DIRECTORY_NAME) {
+      return err([`'${path}' must not start with '${SOURCE_DIRECTORY_NAME}/'.`]);
+    }
+    const takenFolder = TAKEN_FOLDERS.find((folder) => folder === first);
     if (takenFolder !== undefined) {
       return err([`'${path}' can't be in '${takenFolder}'. Use another folder.`]);
     }
     const relativePath = names.join('/');
-    if (!names.every(isPlainName) || !relativePath.toLowerCase().endsWith('.html')) {
+    if (!names.every(isPlainName)) {
       return err([notAnHtmlFile]);
+    }
+    if (!relativePath.toLowerCase().endsWith('.html')) {
+      return err([`'${path}' must end in '.html'.`]);
     }
     return ok(new HtmlFile(relativePath, path));
   }

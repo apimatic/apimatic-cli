@@ -68,29 +68,18 @@ describe('PreviewConfig', () => {
       expect(preview.show(shown([], [link(1), link(4)]), true).notices).to.be.empty;
     });
 
-    it('takes two on one line for two when they are of different selectors or links', () => {
+    it('takes two on one line for two when they are of different selectors', () => {
       const selector = (name: string): HtmlFileNotice => ({
         kind: 'pageSelector',
         line: 2,
         selector: name,
         file: header
       });
-      const inPath = (address: string): HtmlFileNotice => ({
-        kind: 'pathInLink',
-        line: 3,
-        address,
-        path: '/docs',
-        fix: address.slice('/docs'.length),
-        file: header
-      });
-      const preview = new PreviewConfig(shown([], [selector('body'), inPath('/docs/pricing')]), false);
+      const preview = new PreviewConfig(shown([], [selector('body')]), false);
 
-      expect(
-        preview.show(
-          shown([], [selector('body'), selector(':root'), inPath('/docs/pricing'), inPath('/docs/terms')]),
-          true
-        ).notices
-      ).to.deep.equal([selector(':root'), inPath('/docs/terms')]);
+      expect(preview.show(shown([], [selector('body'), selector(':root')]), true).notices).to.deep.equal([
+        selector(':root')
+      ]);
     });
 
     it('gives one again once a save has taken it away and another brings it back', () => {

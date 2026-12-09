@@ -176,19 +176,31 @@ describe('parseCustomHtml', () => {
     it('reports only the <script> of a file that also holds a <link> and an @import', () => {
       expect(
         refused('<link rel="stylesheet" href="/site.css">\n<style>@import "/x.css";</style>\n<script>menu()</script>')
-      ).to.deep.equal([{ kind: 'script', line: 3 }]);
+      ).to.deep.equal([{ kind: 'script', line: 3, loadsFile: false }]);
     });
   });
 
   describe('what it refuses, each with the line it is written on', () => {
     it('refuses a <script>, in an inline SVG and a <template> as well', () => {
       expect(refused('<nav>\n  <a href="/">Home</a>\n<script>menu()</script>\n</nav>')).to.deep.equal([
-        { kind: 'script', line: 3 }
+        { kind: 'script', line: 3, loadsFile: false }
       ]);
       expect(refused('<svg viewBox="0 0 1 1">\n<script>draw()</script>\n</svg>')).to.deep.equal([
-        { kind: 'script', line: 2 }
+        { kind: 'script', line: 2, loadsFile: false }
       ]);
-      expect(refused('<template>\n\n<script>later()</script></template>')).to.deep.equal([{ kind: 'script', line: 3 }]);
+      expect(refused('<template>\n\n<script>later()</script></template>')).to.deep.equal([
+        { kind: 'script', line: 3, loadsFile: false }
+      ]);
+    });
+
+    // A script file already, which `portal.scripts` loads instead.
+    it('tells a <script> that loads a file from one that holds its code', () => {
+      expect(
+        refused('<script src="https://acme.com/js/menu.js"></script>\n<script src="/js/nav.js" defer></script>')
+      ).to.deep.equal([
+        { kind: 'script', line: 1, loadsFile: true },
+        { kind: 'script', line: 2, loadsFile: true }
+      ]);
     });
 
     it('refuses an on... attribute in any case, on the line of the attribute', () => {
@@ -241,8 +253,8 @@ describe('parseCustomHtml', () => {
     // Two scripts on a line are one thing to fix there.
     it('reports two <script>s on one line once, and each of two on two lines', () => {
       expect(refused('<script>a()</script><script>b()</script>\n<script>c()</script>')).to.deep.equal([
-        { kind: 'script', line: 1 },
-        { kind: 'script', line: 2 }
+        { kind: 'script', line: 1, loadsFile: false },
+        { kind: 'script', line: 2, loadsFile: false }
       ]);
     });
 
@@ -368,7 +380,7 @@ describe('parseCustomHtml', () => {
         { kind: 'pageTag', line: 1, tag: 'body' },
         { kind: 'eventAttribute', line: 2, attribute: 'onclick' },
         { kind: 'unreadableCss', line: 3, reason: 'Unknown word color' },
-        { kind: 'script', line: 4 }
+        { kind: 'script', line: 4, loadsFile: false }
       ]);
     });
 
@@ -406,22 +418,20 @@ describe('parseCustomHtml', () => {
       ]);
     });
 
-    // Written as `brand.logo` names an image, from `src`: the address to write is known.
-    it('refuses an address that names the static folder, with the address the file is served at', () => {
+    // Written as `brand.logo` names an image, from `src`, it is an address with no leading slash like any other.
+    it('refuses an address that names the static folder as it refuses any other with no leading slash', () => {
       expect(
         refused(
           [
             '<img src="static/images/logo.png" alt="Acme">',
             '<style>',
             '.bar { background: url("static/bar.png") }',
-            '</style>',
-            '<a href="static-site/index.html">Site</a>'
+            '</style>'
           ].join('\n')
         )
       ).to.deep.equal([
-        { kind: 'staticFolderAddress', line: 1, address: 'static/images/logo.png' },
-        { kind: 'staticFolderAddress', line: 3, address: 'static/bar.png' },
-        { kind: 'relativeAddress', line: 5, address: 'static-site/index.html' }
+        { kind: 'relativeAddress', line: 1, address: 'static/images/logo.png' },
+        { kind: 'relativeAddress', line: 3, address: 'static/bar.png' }
       ]);
     });
 
@@ -506,42 +516,12 @@ describe('parseCustomHtml', () => {
       expect(under('https://example.com/docs', html)).to.equal(html);
     });
 
-    // The path is the portal's to add, so written in a link it is there twice. Where a link leads is not judged.
-    it('warns of a link, a form and an <iframe> written with the path, and of no file or full address', () => {
-      const parsed = parseCustomHtml(
-        [
-          '<a href="/guides/intro">Intro</a> <a href="/docs/guides/intro">Intro</a>',
-          '<form action="/docs/search"><button formaction=" /docs/send ">Send</button></form>',
-          '<template><a href="/docs/later">Later</a></template><svg><a xlink:href="/docs/icons"><text>x</text></a></svg>',
-          '<a href="https://example.com/docs/x">Site</a> <img src="/docs/logo.png" alt="Acme">',
-          '<link rel="stylesheet" href="/docs/site.css"><iframe src="/docs/status"></iframe>'
-        ].join('\n'),
-        SiteAddress.parse('https://example.com/docs', 'portal.site.url')._unsafeUnwrap()
-      ).shown._unsafeUnwrap();
+    // Where a link leads is the customer's to check, the path the portal is served at in it as well.
+    it('says nothing of where a link leads, even one written with the path the portal is served at', () => {
+      const html = '<a href="/docs/guides/intro">Intro</a>\n<form action="/docs/search"></form>';
+      const docs = SiteAddress.parse('https://example.com/docs', 'portal.site.url')._unsafeUnwrap();
 
-      const inPath = (line: number, address: string, fix: string) => ({
-        kind: 'pathInLink',
-        line,
-        address,
-        path: '/docs',
-        fix
-      });
-      expect(parsed.notices).to.deep.equal([
-        inPath(1, '/docs/guides/intro', '/guides/intro'),
-        inPath(2, '/docs/search', '/search'),
-        inPath(2, '/docs/send', '/send'),
-        inPath(3, '/docs/later', '/later'),
-        inPath(3, '/docs/icons', '/icons'),
-        inPath(5, '/docs/status', '/status')
-      ]);
-    });
-
-    it('has no such warning for a portal at the root of its host', () => {
-      const html = '<a href="/docs/guides/intro">Intro</a>';
-      const atRoot = SiteAddress.parse('https://docs.example.com', 'portal.site.url')._unsafeUnwrap();
-
-      expect(parse(html)._unsafeUnwrap().notices).to.be.empty;
-      expect(parseCustomHtml(html, atRoot).shown._unsafeUnwrap().notices).to.be.empty;
+      expect(parseCustomHtml(html, docs).shown._unsafeUnwrap().notices).to.be.empty;
     });
 
     it('leaves a link into a portal at the root of its host as written', () => {
@@ -628,7 +608,7 @@ describe('parseCustomHtml', () => {
     it('lists them for a file it refuses as well', () => {
       const parsed = parseCustomHtml('<script>menu()</script>\n<img src="/images/none.png" alt="Acme">', null);
 
-      expect(parsed.shown._unsafeUnwrapErr()).to.deep.equal([{ kind: 'script', line: 1 }]);
+      expect(parsed.shown._unsafeUnwrapErr()).to.deep.equal([{ kind: 'script', line: 1, loadsFile: false }]);
       expect(parsed.files).to.deep.equal([{ line: 2, address: '/images/none.png' }]);
     });
 
@@ -855,12 +835,12 @@ describe('parseCustomHtml', () => {
       expect(parsed.files).to.deep.equal([{ line: 1, address: '/css/none.css' }]);
     });
 
-    it('refuses a stylesheet linked with no leading slash, with the address to write for one in the static folder', () => {
+    it('refuses a stylesheet linked with no leading slash, one in the static folder as well', () => {
       expect(
         refused('<link rel="stylesheet" href="css/site.css">\n<link rel="stylesheet" href="static/css/menu.css">')
       ).to.deep.equal([
         { kind: 'relativeAddress', line: 1, address: 'css/site.css' },
-        { kind: 'staticFolderAddress', line: 2, address: 'static/css/menu.css' }
+        { kind: 'relativeAddress', line: 2, address: 'static/css/menu.css' }
       ]);
     });
 

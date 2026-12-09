@@ -14,7 +14,7 @@ import { AtRule, CssSyntaxError, parse as parseCss, Root } from 'postcss';
 import valueParser from 'postcss-value-parser';
 import { withoutTrailing } from '../../utils/string-utils.js';
 import { SiteAddress } from './config/site-address.js';
-import { addressFromRoot, namesStaticFolder } from './portal-addresses.js';
+import { addressFromRoot } from './portal-addresses.js';
 
 // parse5 makes no element of these three in a piece of a page, and one of the other three.
 const TRACELESS_PAGE_TAGS = ['html', 'head', 'body'] as const;
@@ -23,7 +23,8 @@ const PAGE_ELEMENTS = ['meta', 'title', 'base'] as const;
 export type PageTag = (typeof TRACELESS_PAGE_TAGS)[number] | (typeof PAGE_ELEMENTS)[number];
 
 export type HtmlProblem =
-  | { kind: 'script'; line: number }
+  // `loadsFile` for one with a `src`, a script file already, which `portal.scripts` loads instead.
+  | { kind: 'script'; line: number; loadsFile: boolean }
   | { kind: 'eventAttribute'; line: number; attribute: string }
   | { kind: 'srcdoc'; line: number }
   | { kind: 'javascriptAddress'; line: number; attribute: string }
@@ -31,17 +32,13 @@ export type HtmlProblem =
   | { kind: 'plaintext'; line: number }
   // `reason` is postcss's, such as 'Missed semicolon'.
   | { kind: 'unreadableCss'; line: number; reason: string }
-  | { kind: 'relativeAddress'; line: number; address: string }
-  // Written from `src`, as `brand.logo` names an image.
-  | { kind: 'staticFolderAddress'; line: number; address: string };
+  | { kind: 'relativeAddress'; line: number; address: string };
 
 export type HtmlNotice =
   | { kind: 'linkDropped'; line: number }
   | { kind: 'importDropped'; line: number }
   // `selector` holds the rule's selectors that start at the page alone: a pasted reset lists dozens of others.
-  | { kind: 'pageSelector'; line: number; selector: string }
-  // A link written with the path the portal is served under, which the build adds again; `fix` is the link without it.
-  | { kind: 'pathInLink'; line: number; address: string; path: string; fix: string };
+  | { kind: 'pageSelector'; line: number; selector: string };
 
 /** An address into the portal, as written, before the path the portal is served under is added. */
 export interface WrittenAddress {
@@ -152,11 +149,10 @@ export function parseCustomHtml(
   const addresses = attributes.flatMap(({ attribute, line, addresses: found }) =>
     found.map((each) => ({ ...each, line: line + linesBefore(attribute.value, each.at) }))
   );
-  const inPortal = (role: AddressRole): WrittenAddress[] =>
-    addresses
-      .filter((found) => found.role === role && isPortalPath(found.address))
-      .map(({ line, address }) => ({ line, address: asRead(address) }));
-  const files = distinct([...inPortal('file'), ...stylesheets, ...styles.flatMap((style) => style.files)]).sort(byLine);
+  const loaded = addresses
+    .filter((found) => found.role === 'file' && isPortalPath(found.address))
+    .map(({ line, address }) => ({ line, address: asRead(address) }));
+  const files = distinct([...loaded, ...stylesheets, ...styles.flatMap((style) => style.files)]).sort(byLine);
   const problems = distinct([
     ...tracelessPageTags,
     ...elements.flatMap((each) => [...tagProblems(each.element), ...each.attributes.flatMap(attributeProblems)]),
@@ -191,12 +187,7 @@ export function parseCustomHtml(
     ...links
       .filter(({ stylesheet }) => stylesheet === null || !isPortalPath(stylesheet.address))
       .map(({ element }): HtmlNotice => ({ kind: 'linkDropped', line: lineOf(element) })),
-    ...styles.flatMap((style) => style.notices),
-    // Where a link leads is the customer's to check; the path is the portal's, and written in it is there twice.
-    ...inPortal('destination').flatMap(({ line, address }): HtmlNotice[] => {
-      const written = site?.pathWrittenIn(address) ?? null;
-      return written === null ? [] : [{ kind: 'pathInLink', line, address, ...written }];
-    })
+    ...styles.flatMap((style) => style.notices)
   ]).sort(byLine);
   const shown = {
     html: serialize(fragment, { treeAdapter: WITHOUT_LINKS, scriptingEnabled: false }),
@@ -387,11 +378,7 @@ function replaced(value: string, found: FoundAddress[], instead: (address: strin
 const underPath = (value: string, found: FoundAddress[], site: SiteAddress): string =>
   replaced(value, found, (address) => (isPortalPath(address) ? site.pathOf(asRead(address)) : null));
 
-const relativeAddress = (line: number, address: string): HtmlProblem => ({
-  kind: namesStaticFolder(address) ? 'staticFolderAddress' : 'relativeAddress',
-  line,
-  address
-});
+const relativeAddress = (line: number, address: string): HtmlProblem => ({ kind: 'relativeAddress', line, address });
 
 const linesBefore = (text: string, at: number): number => text.slice(0, at).split('\n').length - 1;
 
@@ -400,7 +387,9 @@ function tagProblems(element: DefaultTreeAdapterTypes.Element): HtmlProblem[] {
   const line = lineOf(element);
   const pageTag = PAGE_ELEMENTS.find((tag) => tag === element.tagName && element.namespaceURI === html.NS.HTML);
   return [
-    ...(element.tagName === 'script' ? [{ kind: 'script' as const, line }] : []),
+    ...(element.tagName === 'script'
+      ? [{ kind: 'script' as const, line, loadsFile: element.attrs.some(({ name }) => name === 'src') }]
+      : []),
     ...(pageTag === undefined ? [] : [{ kind: 'pageTag' as const, line, tag: pageTag }]),
     ...(element.tagName === 'plaintext' ? [{ kind: 'plaintext' as const, line }] : [])
   ];

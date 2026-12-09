@@ -1,5 +1,4 @@
 import { withoutTrailing } from '../../utils/string-utils.js';
-import { STATIC_DIRECTORY_NAME } from '../project-layout.js';
 
 // The browser resolves an address that starts with a slash against some page of the portal; which one does not matter.
 const ANY_PAGE = 'https://portal.invalid/';
@@ -27,12 +26,4 @@ export function addressFromRoot(address: string, from: string): string | null {
   } catch {
     return null;
   }
-}
-
-/** Whether `address` names a file of `static/` from `src`, with the folder in front, as `brand.logo` names an image. */
-export function namesStaticFolder(address: string): boolean {
-  const fromSource = address.startsWith('/') ? address.slice(1) : address;
-  const rest = fromSource.slice(STATIC_DIRECTORY_NAME.length);
-  // A file in the folder: `static/` alone names none, and `static-site/` is another folder.
-  return fromSource.startsWith(STATIC_DIRECTORY_NAME) && rest.startsWith('/') && rest.length > 1;
 }

@@ -102,7 +102,8 @@ describe('reportSourceProblem', () => {
           { kind: 'eventAttribute', line: 7, attribute: 'onclick', file: header, settings },
           { kind: 'javascriptAddress', line: 9, attribute: 'href', file: header, settings },
           { kind: 'srcdoc', line: 10, file: header, settings },
-          { kind: 'script', line: 12, file: header, settings },
+          { kind: 'script', line: 12, loadsFile: false, file: header, settings },
+          { kind: 'script', line: 13, loadsFile: true, file: header, settings },
           { kind: 'plaintext', line: 14, file: header, settings }
         ]
       },
@@ -118,6 +119,7 @@ describe('reportSourceProblem', () => {
       "  line 9: 'javascript:' links are not allowed. Put the code in a separate script file.",
       "  line 10: 'srcdoc' is not allowed. Use 'src' instead.",
       "  line 12: '<script>' is not allowed. Put the code in a separate script file.",
+      "  line 13: '<script>' is not allowed. List it in 'portal.scripts'.",
       "  line 14: '<plaintext>' is not allowed. Use '<pre>' instead.",
       SEE_THE_DOCS
     ]);
@@ -172,30 +174,6 @@ describe('reportSourceProblem', () => {
       "  line 9: 'pricing.html' is not a full address.",
       "  line 10: 'www.acme.com/contact' is not a full address.",
       "Hint: start with 'https://' for another site, or '/' for a page of this portal.",
-      SEE_THE_DOCS
-    ]);
-  });
-
-  it('says an address that names the static folder was not found, and how to write it once', () => {
-    const header = new FilePath(source.join('components'), new FileName('header.html'));
-    const settings = ['portal.brand.header'];
-    reportSourceProblem(
-      {
-        kind: 'invalidHtml',
-        stylesheets: [],
-        problems: [
-          { kind: 'staticFolderAddress', line: 1, address: 'static/images/logo.png', file: header, settings },
-          { kind: 'staticFolderAddress', line: 2, address: '/static/images/logo.png', file: header, settings }
-        ]
-      },
-      source
-    );
-
-    expect(printed().split('\n')).to.deep.equal([
-      'components/header.html',
-      "  line 1: 'static/images/logo.png' was not found.",
-      "  line 2: '/static/images/logo.png' was not found.",
-      "Hint: start the address with '/' and leave out 'static'.",
       SEE_THE_DOCS
     ]);
   });
@@ -792,28 +770,6 @@ describe('reportHtmlNotices', () => {
       "  line 3: 'html, body' has no effect here. Use ':host' instead.",
       "  line 7: 'html.dark .band' has no effect here. Start it with '.dark' instead.",
       "  line 8: ':root' has no effect here. Use ':host' instead."
-    ]);
-  });
-
-  // The portal may have a page there, as an API reference under `/api` on a portal served at `/api`.
-  it('says where a link that holds the path the build adds leads, and how to write it without the path', () => {
-    reportHtmlNotices(
-      [
-        {
-          kind: 'pathInLink',
-          line: 4,
-          address: '/docs/guides/intro',
-          path: '/docs',
-          fix: '/guides/intro',
-          file: header
-        }
-      ],
-      source
-    );
-
-    expect(printed()).to.deep.equal([
-      'components/header.html',
-      "  line 4: '/docs/guides/intro' leads to '/docs/docs/guides/intro'. Write '/guides/intro'."
     ]);
   });
 

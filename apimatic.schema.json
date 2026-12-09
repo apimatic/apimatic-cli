@@ -40,8 +40,8 @@
     },
     "htmlPath": {
       "type": "string",
-      "description": "A path relative to 'src' ending in '.html', outside 'static', 'spec' and 'content'.",
-      "pattern": "^\\s*(?!\\s)(?:\\.[\\\\/])?(?!(?:[sS][tT][aA][tT][iI][cC]|[sS][pP][eE][cC]|[cC][oO][nN][tT][eE][nN][tT])[\\\\/])(?:(?!\\.{1,2}[\\\\/])[^\\\\/:]*[^\\\\/:\\s][^\\\\/:]*[\\\\/])*[^\\\\/:]*\\.[hH][tT][mM][lL]\\s*$"
+      "description": "A path relative to 'src', without 'src/' in front, ending in '.html', outside 'static', 'spec' and 'content'.",
+      "pattern": "^\\s*(?!\\s)(?:\\.[\\\\/])?(?!(?:[sS][tT][aA][tT][iI][cC]|[sS][pP][eE][cC]|[cC][oO][nN][tT][eE][nN][tT]|[sS][rR][cC])[\\\\/])(?:(?!\\.{1,2}[\\\\/])[^\\\\/:]*[^\\\\/:\\s][^\\\\/:]*[\\\\/])*[^\\\\/:]*\\.[hH][tT][mM][lL]\\s*$"
     },
     "httpsAddress": {
       "type": "string",

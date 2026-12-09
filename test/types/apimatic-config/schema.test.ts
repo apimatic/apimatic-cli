@@ -273,6 +273,9 @@ describe('apimatic.schema.json', () => {
         [`a ${part} inside spec`, { brand: { [part]: 'spec\\x.html' } }],
         [`a ${part} inside content`, { brand: { [part]: 'content/x.html' } }],
         [`a ${part} that leaves src`, { brand: { [part]: '../part.html' } }],
+        // Written from the project rather than from src, it names `src/src/…`.
+        [`a ${part} written with src in front`, { brand: { [part]: 'src/components/part.html' } }],
+        [`a ${part} written with Src in front, past a leading dot`, { brand: { [part]: './Src\\part.html' } }],
         [
           `a ${part} that reaches static through a parent segment`,
           { brand: { [part]: 'components/../static/x.html' } }

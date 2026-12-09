@@ -3,6 +3,7 @@ import { APIMATIC_CONFIG_FILE_NAME } from '../../types/apimatic-config/document.
 import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { listedInProse } from '../../utils/string-utils.js';
 import { ContentNotices, NoTabsListed } from '../../types/portal/content-notices.js';
+import { SCRIPTS_SETTING } from '../../types/portal/portal-config.js';
 import { API_REFERENCE_TOKEN, NAVIGATION_FILE_NAME, TabEntry } from '../../types/portal/portal-navigation.js';
 import {
   ContentProblem,
@@ -158,7 +159,9 @@ function htmlProblemSentence(problem: HtmlFileProblem): string {
     case 'unreadableStylesheet':
       return `could not be read: ${problem.reason}.`;
     case 'script':
-      return `${f.var('<script>')} is not allowed. ${SCRIPT_FIX}`;
+      return problem.loadsFile
+        ? `${f.var('<script>')} is not allowed. List it in ${f.var(SCRIPTS_SETTING)}.`
+        : `${f.var('<script>')} is not allowed. ${SCRIPT_FIX}`;
     case 'eventAttribute':
       return `${f.var(problem.attribute)} is not allowed. ${SCRIPT_FIX}`;
     case 'javascriptAddress':
@@ -173,8 +176,6 @@ function htmlProblemSentence(problem: HtmlFileProblem): string {
       return `CSS error: ${problem.reason}.`;
     case 'relativeAddress':
       return `${f.var(problem.address)} is not a full address.`;
-    case 'staticFolderAddress':
-      return `${f.var(problem.address)} was not found.`;
     case 'missingFile':
       return missingLoadedFile(problem);
   }
@@ -184,8 +185,6 @@ function htmlProblemHint(problem: HtmlFileProblem): string | null {
   switch (problem.kind) {
     case 'relativeAddress':
       return `start with ${f.var('https://')} for another site, or ${f.var('/')} for a page of this portal.`;
-    case 'staticFolderAddress':
-      return `start the address with ${f.var('/')} and leave out ${f.var(STATIC_DIRECTORY_NAME)}.`;
     case 'missingFile':
       return CASE_HINT;
     case 'empty':
@@ -213,8 +212,6 @@ function htmlNoticeSentence(notice: HtmlFileNotice): string {
       return notice.selector.includes('.dark')
         ? `${f.var(notice.selector)} has no effect here. Start it with ${f.var('.dark')} instead.`
         : `${f.var(notice.selector)} has no effect here. Use ${f.var(':host')} instead.`;
-    case 'pathInLink':
-      return `${f.var(notice.address)} leads to ${f.var(notice.path + notice.address)}. Write ${f.var(notice.fix)}.`;
   }
 }
 
@@ -224,7 +221,6 @@ function htmlNoticeHint(notice: HtmlFileNotice): string | null {
       return `save the stylesheet in ${f.var(STATIC_FROM_ROOT)} and link it as ${f.var('/css/site.css')}.`;
     case 'importDropped':
     case 'pageSelector':
-    case 'pathInLink':
       return null;
   }
 }

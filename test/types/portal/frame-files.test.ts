@@ -121,7 +121,7 @@ describe('FrameFiles', () => {
   });
 
   // Looked up as written, `/static/logo.png` is `static/static/logo.png`, which is not there.
-  it('tells apart a missing file whose address names the static folder', () => {
+  it('refuses a file whose address names the static folder as missing, as any other', () => {
     const files = read(
       { header: BOTH.header },
       { 'components/header.html': '<img src="/static/logo.png" alt="Acme">' }
@@ -129,11 +129,12 @@ describe('FrameFiles', () => {
 
     expect(files.shown([null])._unsafeUnwrapErr()).to.deep.equal([
       {
-        kind: 'staticFolderAddress',
+        kind: 'missingFile',
         file: FilePath.resolve(source, 'components/header.html'),
         settings: ['portal.brand.header'],
         line: 1,
-        address: '/static/logo.png'
+        address: '/static/logo.png',
+        missing: inStatic('static/logo.png')
       }
     ]);
   });

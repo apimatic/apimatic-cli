@@ -283,11 +283,14 @@ describe('PortalConfig', () => {
 
         const refusal = (value: unknown) => errorsOf({ brand: { [part]: value } });
 
-        it('says what the setting holds for anything but a path', () => {
-          for (const value of [7, null, {}, [], true, '', '   ']) {
+        it('says what the setting holds for anything but text, and that a blank one is empty', () => {
+          for (const value of [7, null, {}, [], true]) {
             expect(refusal(value), JSON.stringify(value)).to.deep.equal([
               `'portal.brand.${part}' must be the path of an HTML file.`
             ]);
+          }
+          for (const value of ['', '   ']) {
+            expect(refusal(value), JSON.stringify(value)).to.deep.equal([`'portal.brand.${part}' is empty.`]);
           }
         });
 
@@ -299,18 +302,22 @@ describe('PortalConfig', () => {
           }
         });
 
-        it('says the path is written from src, for one that starts with a slash or a drive, or climbs out', () => {
-          const refused = [
-            '/components/part.html',
-            '\\components\\part.html',
-            'C:\\site\\part.html',
-            'C:part.html',
-            '../part.html',
-            'components/../static/part.html'
-          ];
+        it('says the path does not start with a slash', () => {
+          for (const value of ['/components/part.html', '\\components\\part.html']) {
+            expect(refusal(value), value).to.deep.equal([`'portal.brand.${part}' must not start with '/'.`]);
+          }
+        });
 
-          for (const value of refused) {
-            expect(refusal(value), value).to.deep.equal([`'portal.brand.${part}' must be relative to 'src'.`]);
+        it('says the path cannot leave src, for one with a drive or that climbs out', () => {
+          for (const value of ['C:\\site\\part.html', 'C:part.html', '../part.html', './../part.html']) {
+            expect(refusal(value), value).to.deep.equal([`'portal.brand.${part}' can't leave 'src'.`]);
+          }
+        });
+
+        // Written from the project rather than from src, it names `src/src/…`; in any case, as Windows and macOS read it.
+        it('says the path does not start with src/', () => {
+          for (const value of ['src/components/part.html', './Src\\part.html', 'SRC/part.html']) {
+            expect(refusal(value), value).to.deep.equal([`'portal.brand.${part}' must not start with 'src/'.`]);
           }
         });
 
@@ -332,15 +339,19 @@ describe('PortalConfig', () => {
           }
         });
 
-        it('says what the setting holds for any other: a file that is not .html, a folder, a blank name', () => {
+        it('says the file ends in .html, for one that does not', () => {
+          for (const value of ['part.htm', 'components/part.md', 'components']) {
+            expect(refusal(value), value).to.deep.equal([`'portal.brand.${part}' must end in '.html'.`]);
+          }
+        });
+
+        it('says what the setting holds for any other: a folder, a blank name, a dot or two in the middle', () => {
           const refused = [
-            'part.htm',
-            'components/part.md',
-            'components',
             'components/',
             'components//part.html',
             'components/ /part.html',
-            'components/./part.html'
+            'components/./part.html',
+            'components/../static/part.html'
           ];
 
           for (const value of refused) {

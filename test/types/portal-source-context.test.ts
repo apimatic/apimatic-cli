@@ -431,7 +431,7 @@ describe('PortalSourceContext', () => {
     });
 
     // Where a link leads is the customer's to check: one to a page that is not there is not spoken of.
-    it('have a warning for a link written with the path site.url names, and none for where a link leads', async () => {
+    it('have no warning for where a link leads, even one written with the path site.url names', async () => {
       writeConfig({
         site: { url: 'https://example.com/docs' },
         brand: { header: 'components/header.html', footer: 'components/footer.html' }
@@ -451,10 +451,7 @@ describe('PortalSourceContext', () => {
 
       expect(
         notices.map(({ kind, line, file }) => [kind, line, file.relativeTo(new DirectoryPath(root))])
-      ).to.deep.equal([
-        ['linkDropped', 1, 'components/header.html'],
-        ['pathInLink', 3, 'components/header.html']
-      ]);
+      ).to.deep.equal([['linkDropped', 1, 'components/header.html']]);
     });
 
     it('have no notice when nothing was left out of them', async () => {

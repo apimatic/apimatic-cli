@@ -12,7 +12,7 @@ import {
   ShownStylesheet,
   WrittenAddress
 } from './custom-html.js';
-import { namesStaticFolder, requestedPath } from './portal-addresses.js';
+import { requestedPath } from './portal-addresses.js';
 import { PortalConfig } from './portal-config.js';
 import { HtmlFileNotice, HtmlFileProblem, HtmlFrame, NamedHtmlFile } from './portal-source.js';
 
@@ -92,14 +92,11 @@ export class FrameFiles {
     const spelt = new Map(this.loadedFiles().map((file, index) => [file.toString(), onDisk[index]]));
     // `static/` is copied to the root of the site, so a file loaded from it is there, as spelt, or nowhere.
     const notFound = (loads: Load[], settings: string[]): HtmlFileProblem[] =>
-      loads.flatMap(({ file, line, address, loaded }): HtmlFileProblem[] => {
-        if (spelt.get(loaded.toString())?.isEqual(loaded)) {
-          return [];
-        }
-        return namesStaticFolder(address)
-          ? [{ kind: 'staticFolderAddress', file, settings, line, address }]
-          : [{ kind: 'missingFile', file, settings, line, address, missing: loaded }];
-      });
+      loads.flatMap(({ file, line, address, loaded }): HtmlFileProblem[] =>
+        spelt.get(loaded.toString())?.isEqual(loaded)
+          ? []
+          : [{ kind: 'missingFile', file, settings, line, address, missing: loaded }]
+      );
     const parts = this.parts.map((part) => {
       const missing = notFound(part.loads, part.settings);
       return part.shown

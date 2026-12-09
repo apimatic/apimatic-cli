@@ -120,32 +120,4 @@ describe('SiteAddress', () => {
       }
     });
   });
-
-  describe('pathWrittenIn', () => {
-    it('is the path the build adds and the link without it, for a link written with the path', () => {
-      const docs = address('https://example.com/docs');
-
-      expect(docs.pathWrittenIn('/docs/guides/intro#install')).to.deep.equal({
-        path: '/docs',
-        fix: '/guides/intro#install'
-      });
-      expect(docs.pathWrittenIn('/docs')).to.deep.equal({ path: '/docs', fix: '/' });
-      expect(docs.pathWrittenIn('/docs?q=x')).to.deep.equal({ path: '/docs', fix: '/?q=x' });
-      expect(address('https://example.com/docs/v2').pathWrittenIn('/docs/v2/guides')).to.deep.equal({
-        path: '/docs/v2',
-        fix: '/guides'
-      });
-    });
-
-    it('is none for a link that only starts with the same letters, or does not hold the path', () => {
-      const docs = address('https://example.com/docs');
-
-      expect(docs.pathWrittenIn('/docsguides/intro')).to.be.null;
-      expect(docs.pathWrittenIn('/guides/intro')).to.be.null;
-    });
-
-    it('is none for a portal at the root of its host', () => {
-      expect(address('https://docs.example.com').pathWrittenIn('/docs/guides/intro')).to.be.null;
-    });
-  });
 });
