@@ -594,6 +594,23 @@ describe('parseCustomHtml', () => {
       ]);
     });
 
+    // `content: "see url(x)"` is text; read as an address with no leading slash, it failed the build.
+    it('reads no url() written in a string or a comment, in a style attribute and a <style> block alike', () => {
+      const css = [
+        'content: "see url(a.png)"',
+        "content: 'url(b.png)'",
+        'content: "an \\" escaped quote, then url(c.png)"',
+        '/* url(d.png) */ background: url(/real.png)'
+      ].join('; ');
+
+      for (const html of [`<p style="${css.replaceAll('"', '&quot;')}">x</p>`, `<style>.a { ${css} }</style>`]) {
+        const parsed = parseCustomHtml(html, null);
+
+        expect(parsed.shown.isOk(), html).to.be.true;
+        expect(parsed.files.map(({ address }) => address)).to.deep.equal(['/real.png']);
+      }
+    });
+
     // CSS and HTML take a space, a tab and a line break for white space, and no other character.
     it('takes a non-breaking space for a part of an address, as a browser does', () => {
       const space = String.fromCharCode(0xa0);

@@ -268,7 +268,7 @@ function cssAddresses(css: string): FoundAddress[] {
   let at = 0;
   while (at < css.length) {
     if (!startsWithIgnoringCase(css, CSS_URL_START, at)) {
-      at += 1;
+      at = afterStringOrComment(css, at);
       continue;
     }
     const start = endOfRun(css, at + CSS_URL_START.length, isSpace);
@@ -279,6 +279,23 @@ function cssAddresses(css: string): FoundAddress[] {
     at = Math.max(url.next, at + CSS_URL_START.length);
   }
   return found;
+}
+
+/** Where the string or comment that starts at `at` ends, as a `url(` in one is text; else the next character. */
+function afterStringOrComment(css: string, at: number): number {
+  if (css.startsWith('/*', at)) {
+    const close = css.indexOf('*/', at + 2);
+    return close === -1 ? css.length : close + 2;
+  }
+  if (!QUOTES.has(css.charAt(at))) {
+    return at + 1;
+  }
+  let end = at + 1;
+  while (end < css.length && css.charAt(end) !== css.charAt(at)) {
+    // A backslash takes the character after it, so an escaped quote does not close the string.
+    end += css.charAt(end) === '\\' ? 2 : 1;
+  }
+  return end + 1;
 }
 
 function quotedUrl(css: string, open: number): CssUrl {
