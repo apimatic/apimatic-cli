@@ -2,6 +2,7 @@ import { stripVTControlCharacters } from 'node:util';
 import { expect } from 'chai';
 import sinon from 'sinon';
 import { fixedPlace, FREE_PORT } from '../../../src/infrastructure/mock/listen.js';
+import { StubDirectoryProblem, StubLoadFailure } from '../../../src/infrastructure/mock/stub-directory-service.js';
 import { MockServePrompts } from '../../../src/prompts/mock/serve.js';
 import { DirectoryPath } from '../../../src/types/file/directoryPath.js';
 import { LoggedRequest, loggedRequest } from '../../../src/types/mock/routing/request-log.js';
@@ -58,11 +59,19 @@ describe('MockServePrompts', () => {
     it('lists them by file, each with its stub and pointer, under their count', () => {
       const lines = written(process.stdout, () =>
         prompts.stubProblems(
-          [
-            { file: 'a.json', path: '', message: 'Not valid JSON.' },
-            { file: 'b.json', stub: 'listAccounts 200', path: '/0/response/status', message: 'Must be 200 to 599.' },
-            { file: 'b.json', path: '/1/name', message: 'Missing.' }
-          ],
+          {
+            kind: 'stubFiles',
+            problems: [
+              { file: 'a.json', path: '', message: 'Not valid JSON.' },
+              {
+                file: 'b.json',
+                stub: 'listAccounts 200',
+                path: '/0/response/status',
+                message: 'Must be 200 to 599.'
+              },
+              { file: 'b.json', path: '/1/name', message: 'Missing.' }
+            ]
+          },
           stubs
         )
       );
@@ -77,25 +86,64 @@ describe('MockServePrompts', () => {
       ]);
     });
 
-    it('does not repeat the directory for a problem of the directory itself, and names the flags to pass', () => {
-      const lines = written(process.stdout, () =>
-        prompts.stubProblems(
-          [{ file: stubs.toString(), path: '', message: 'The stubs directory does not exist.' }],
-          stubs
-        )
-      );
+    const ofTheDirectory: [string, StubDirectoryProblem, string][] = [
+      ['that is not there', { kind: 'missing' }, 'The stubs directory does not exist.'],
+      [
+        'that is a file',
+        { kind: 'notADirectory' },
+        'This is a file; the stubs directory is the folder that holds the stub files.'
+      ],
+      [
+        'that may not be listed',
+        { kind: 'unreadable', reason: 'EACCES: permission denied' },
+        'The stubs directory could not be read: EACCES: permission denied'
+      ]
+    ];
 
-      expect(lines).to.deep.equal([
-        `1 problem(s) in the stubs of '${stubs}'; the mock was not started.`,
-        'The stubs directory does not exist.',
-        'Pass the directory that holds your stub files as --stubs, ' +
-          'or a project with an API specification as --input to have them generated.'
-      ]);
-    });
+    for (const [what, problem, sentence] of ofTheDirectory) {
+      it(`does not repeat a directory ${what}, and names the flags to pass`, () => {
+        const lines = written(process.stdout, () => prompts.stubProblems({ kind: 'directory', problem }, stubs));
+
+        expect(lines).to.deep.equal([
+          `1 problem(s) in the stubs of '${stubs}'; the mock was not started.`,
+          sentence,
+          'Pass the directory that holds your stub files as --stubs, ' +
+            'or a project with an API specification as --input to have them generated.'
+        ]);
+      });
+    }
+
+    const ofTheSchema: [string, StubLoadFailure, string][] = [
+      [
+        'that could not be read',
+        { kind: 'schemaUnreadable', reason: 'ENOENT: no such file' },
+        '  The stub schema could not be read: ENOENT: no such file'
+      ],
+      [
+        'that the loader refuses',
+        { kind: 'schemaRefused', message: 'The stub schema is not a JSON object.' },
+        '  The stub schema is not a JSON object.'
+      ]
+    ];
+
+    for (const [what, failure, sentence] of ofTheSchema) {
+      it(`files a schema ${what} under the schema, and names no flag, since no directory would mend it`, () => {
+        const lines = written(process.stdout, () => prompts.stubProblems(failure, stubs));
+
+        expect(lines).to.deep.equal([
+          `1 problem(s) in the stubs of '${stubs}'; the mock was not started.`,
+          "'mock-stubs.schema.json'",
+          sentence
+        ]);
+      });
+    }
 
     it('names no flag for the problems of stub files, which another directory would not mend', () => {
       const lines = written(process.stdout, () =>
-        prompts.stubProblems([{ file: 'a.json', path: '', message: 'Not valid JSON.' }], stubs)
+        prompts.stubProblems(
+          { kind: 'stubFiles', problems: [{ file: 'a.json', path: '', message: 'Not valid JSON.' }] },
+          stubs
+        )
       );
 
       expect(lines.some((line) => line.includes('--stubs'))).to.be.false;

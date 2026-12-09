@@ -160,11 +160,11 @@ describe('MockServeAction', () => {
 
     const result = await serve();
 
-    const [problems, directory] = prompts.stubProblems.firstCall.args;
+    const [failure, directory] = prompts.stubProblems.firstCall.args;
     expect([
       result.isFailed(),
       result.getExitCode(),
-      problems.map((problem) => problem.file),
+      failure.kind === 'stubFiles' && failure.problems.map((problem) => problem.file),
       directory,
       prompts.mockServed.called
     ]).to.deep.equal([true, 1, ['b.json'], new DirectoryPath(root), false]);
@@ -326,13 +326,13 @@ describe('MockServeAction', () => {
       it('fails as it did when the directory is not there, uploading nothing', async () => {
         const result = await serveProject();
 
-        const [problems] = prompts.stubProblems.firstCall.args;
-        expect([
-          result.isFailed(),
-          problems.map((problem) => problem.message),
-          prompts.stubsMissing.called,
-          generateStubs.called
-        ]).to.deep.equal([true, ['The stubs directory does not exist.'], false, false]);
+        const [failure] = prompts.stubProblems.firstCall.args;
+        expect([result.isFailed(), failure, prompts.stubsMissing.called, generateStubs.called]).to.deep.equal([
+          true,
+          { kind: 'directory', problem: { kind: 'missing' } },
+          false,
+          false
+        ]);
       });
 
       it('serves no stub as it did when the directory is empty, uploading nothing', async () => {

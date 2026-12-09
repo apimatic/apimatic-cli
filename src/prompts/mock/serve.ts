@@ -1,5 +1,10 @@
 import { log } from '@clack/prompts';
 import { describeListen, Listen } from '../../infrastructure/mock/listen.js';
+import {
+  STUB_SCHEMA_FILE_NAME,
+  StubDirectoryProblem,
+  StubLoadFailure
+} from '../../infrastructure/mock/stub-directory-service.js';
 import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { REQUEST_LOG_PATH } from '../../types/mock/routing/admin-api.js';
 import { LoggedRequest, Outcome } from '../../types/mock/routing/request-log.js';
@@ -32,20 +37,10 @@ export class MockServePrompts {
     );
   }
 
-  public stubProblems(problems: readonly StubProblem[], stubsDirectory: DirectoryPath) {
-    log.error(`${problems.length} problem(s) in the stubs of ${f.path(stubsDirectory)}; the mock was not started.`);
-    for (const file of new Set(problems.map((problem) => problem.file))) {
-      const lines = problems.filter((problem) => problem.file === file).map(located);
-      // A problem of the directory itself names the directory, which the line above has just shown.
-      const heading = file === stubsDirectory.toString() ? [] : [f.var(file)];
-      log.message([...heading, ...lines.map((line) => (heading.length === 0 ? line : `  ${line}`))].join('\n'));
-    }
-    if (problems.some((problem) => problem.file === stubsDirectory.toString())) {
-      const message =
-        `Pass the directory that holds your stub files as ${f.flag('stubs')}, ` +
-        `or a project with an API specification as ${f.flag('input')} to have them generated.`;
-      log.message(message);
-    }
+  public stubProblems(failure: StubLoadFailure, stubsDirectory: DirectoryPath) {
+    const count = failure.kind === 'stubFiles' ? failure.problems.length : 1;
+    log.error(`${count} problem(s) in the stubs of ${f.path(stubsDirectory)}; the mock was not started.`);
+    describeLoadFailure(failure).forEach((message) => log.message(message));
   }
 
   public noStubsServed(stubsDirectory: DirectoryPath) {
@@ -68,6 +63,41 @@ export class MockServePrompts {
   public stopping() {
     log.info('Stopping the mock.');
   }
+}
+
+/** Only a problem of the directory itself names the flags: another directory would not mend a stub file. */
+function describeLoadFailure(failure: StubLoadFailure): string[] {
+  switch (failure.kind) {
+    case 'directory':
+      return [
+        describeDirectoryProblem(failure.problem),
+        `Pass the directory that holds your stub files as ${f.flag('stubs')}, ` +
+          `or a project with an API specification as ${f.flag('input')} to have them generated.`
+      ];
+    case 'schemaUnreadable':
+      return [underFile(STUB_SCHEMA_FILE_NAME, [`The stub schema could not be read: ${failure.reason}`])];
+    case 'schemaRefused':
+      return [underFile(STUB_SCHEMA_FILE_NAME, [failure.message])];
+    case 'stubFiles':
+      return [...new Set(failure.problems.map((problem) => problem.file))].map((file) =>
+        underFile(file, failure.problems.filter((problem) => problem.file === file).map(located))
+      );
+  }
+}
+
+function describeDirectoryProblem(problem: StubDirectoryProblem): string {
+  switch (problem.kind) {
+    case 'missing':
+      return 'The stubs directory does not exist.';
+    case 'notADirectory':
+      return 'This is a file; the stubs directory is the folder that holds the stub files.';
+    case 'unreadable':
+      return `The stubs directory could not be read: ${problem.reason}`;
+  }
+}
+
+function underFile(file: string, lines: readonly string[]): string {
+  return [f.var(file), ...lines.map((line) => `  ${line}`)].join('\n');
 }
 
 function located(problem: StubProblem): string {

@@ -1,5 +1,10 @@
 import { confirm, isCancel, log } from '@clack/prompts';
 import { Result } from 'neverthrow';
+import {
+  STUB_SCHEMA_FILE_NAME,
+  StubDirectoryProblem,
+  StubLoadFailure
+} from '../../infrastructure/mock/stub-directory-service.js';
 import { ServiceError } from '../../infrastructure/service-error.js';
 import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { FileProblem } from '../../types/file/file-problem.js';
@@ -64,18 +69,14 @@ export class MockGeneratePrompts {
     log.error(`${ServiceError.InvalidResponse.errorMessage}\n${problem.reason}`);
   }
 
-  /** A problem of the download as a whole names the temporary folder it was unpacked into, which says nothing to a reader. */
-  public stubProblems(problems: readonly StubProblem[], download: DirectoryPath, stubsDirectory: DirectoryPath) {
+  public stubProblems(failure: StubLoadFailure, stubsDirectory: DirectoryPath) {
     const serve = `'${f.cmdAlt('apimatic', 'mock', 'serve')}'`;
+    const count = failure.kind === 'stubFiles' ? failure.problems.length : 1;
     log.error(
-      `${plural(problems.length, 'problem')} in the generated stub files, which ${serve} would refuse. ` +
+      `${plural(count, 'problem')} in the generated stub files, which ${serve} would refuse. ` +
         `The stubs directory ${f.relativePath(stubsDirectory)} was left as it was.`
     );
-    for (const file of new Set(problems.map((problem) => problem.file))) {
-      const lines = problems.filter((problem) => problem.file === file).map(located);
-      const heading = file === download.toString() ? [] : [f.var(file)];
-      log.message([...heading, ...lines.map((line) => (heading.length === 0 ? line : `  ${line}`))].join('\n'));
-    }
+    describeLoadFailure(failure).forEach((message) => log.message(message));
   }
 
   public noStubsGenerated(stubsDirectory: DirectoryPath) {
@@ -110,6 +111,36 @@ function describeReplaceProblem(problem: StubsReplaceProblem, stubsDirectory: Di
     case 'notWritten':
       return `${notWritten}\nThe stub files it held were removed first, so it now holds at most a part of the new ones.`;
   }
+}
+
+function describeLoadFailure(failure: StubLoadFailure): string[] {
+  switch (failure.kind) {
+    case 'directory':
+      return [describeDirectoryProblem(failure.problem)];
+    case 'schemaUnreadable':
+      return [underFile(STUB_SCHEMA_FILE_NAME, [`The stub schema could not be read: ${failure.reason}`])];
+    case 'schemaRefused':
+      return [underFile(STUB_SCHEMA_FILE_NAME, [failure.message])];
+    case 'stubFiles':
+      return [...new Set(failure.problems.map((problem) => problem.file))].map((file) =>
+        underFile(file, failure.problems.filter((problem) => problem.file === file).map(located))
+      );
+  }
+}
+
+function describeDirectoryProblem(problem: StubDirectoryProblem): string {
+  switch (problem.kind) {
+    case 'missing':
+      return 'The stubs directory does not exist.';
+    case 'notADirectory':
+      return 'This is a file; the stubs directory is the folder that holds the stub files.';
+    case 'unreadable':
+      return `The stubs directory could not be read: ${problem.reason}`;
+  }
+}
+
+function underFile(file: string, lines: readonly string[]): string {
+  return [f.var(file), ...lines.map((line) => `  ${line}`)].join('\n');
 }
 
 function located(problem: StubProblem): string {

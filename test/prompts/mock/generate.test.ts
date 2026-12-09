@@ -49,7 +49,6 @@ describe('MockGeneratePrompts', () => {
   });
 
   describe('stub files mock serve would refuse', () => {
-    const download = new DirectoryPath('downloaded');
     const problems: StubProblem[] = [
       {
         file: '02-getAccount.json',
@@ -67,7 +66,7 @@ describe('MockGeneratePrompts', () => {
     ];
 
     it('are counted, with what became of the stubs directory', () => {
-      const lines = written(() => prompts.stubProblems(problems, download, stubs));
+      const lines = written(() => prompts.stubProblems({ kind: 'stubFiles', problems }, stubs));
 
       expect(lines.slice(0, 1)).to.deep.equal([
         "3 problems in the generated stub files, which 'apimatic mock serve' would refuse. " +
@@ -76,7 +75,7 @@ describe('MockGeneratePrompts', () => {
     });
 
     it('are listed under the file each is in, with its stub and where in the file', () => {
-      const lines = written(() => prompts.stubProblems(problems, download, stubs));
+      const lines = written(() => prompts.stubProblems({ kind: 'stubFiles', problems }, stubs));
 
       expect(lines.slice(1)).to.deep.equal([
         "'02-getAccount.json'",
@@ -87,12 +86,25 @@ describe('MockGeneratePrompts', () => {
       ]);
     });
 
-    it('do not name the temporary folder a problem of the whole download is filed under', () => {
-      const missing = [{ file: download.toString(), path: '', message: 'The stubs directory does not exist.' }];
+    it('name no folder for a problem of the whole download, which was unpacked into a temporary one', () => {
+      const lines = written(() => prompts.stubProblems({ kind: 'directory', problem: { kind: 'missing' } }, stubs));
 
-      const lines = written(() => prompts.stubProblems(missing, download, stubs));
+      expect(lines).to.deep.equal([
+        "1 problem in the generated stub files, which 'apimatic mock serve' would refuse. " +
+          "The stubs directory './stubs' was left as it was.",
+        'The stubs directory does not exist.'
+      ]);
+    });
 
-      expect(lines.slice(1)).to.deep.equal(['The stubs directory does not exist.']);
+    it('file a schema that could not be read under the schema', () => {
+      const lines = written(() =>
+        prompts.stubProblems({ kind: 'schemaUnreadable', reason: 'ENOENT: no such file' }, stubs)
+      );
+
+      expect(lines.slice(1)).to.deep.equal([
+        "'mock-stubs.schema.json'",
+        '  The stub schema could not be read: ENOENT: no such file'
+      ]);
     });
   });
 

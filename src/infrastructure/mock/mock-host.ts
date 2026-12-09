@@ -10,7 +10,6 @@ import { StubRouter } from '../../types/mock/routing/stub-router.js';
 import { TokenLifetime } from '../../types/mock/routing/token-lifetime.js';
 import { headerValues, requestModelOf } from '../../types/mock/routing/wire-request.js';
 import { wireRefusal, WireResponse } from '../../types/mock/routing/wire-response.js';
-import { StubProblem } from '../../types/mock/stub-format/stub-problem.js';
 import { StubSet } from '../../types/mock/stub-format/stub.js';
 import { decodeUtf8 } from '../../types/mock/text/utf8.js';
 import { errorMessage } from '../../utils/error-utils.js';
@@ -19,7 +18,7 @@ import { fixedPlace, FixedPlace, Listen, LOCALHOST, originOf } from './listen.js
 import { addressesOf, busyReason, closed, Listening, listenOnAll } from './listeners.js';
 import { writePaced } from './paced-body.js';
 import { readBody } from './request-body.js';
-import { StubDirectoryService } from './stub-directory-service.js';
+import { StubDirectoryService, StubLoadFailure } from './stub-directory-service.js';
 
 /**
  * How often a free port is tried: the port the system chose on one loopback can be held by
@@ -50,7 +49,7 @@ export interface MockHostOptions {
 /** What starting the mock came to: a running host, or one of the two failures a harness tells apart. */
 export type StartResult =
   | { readonly kind: 'running'; readonly host: MockHost }
-  | { readonly kind: 'stubProblems'; readonly problems: readonly StubProblem[] }
+  | { readonly kind: 'stubProblems'; readonly failure: StubLoadFailure }
   | { readonly kind: 'notListening'; readonly where: Listen; readonly reason: string };
 
 /**
@@ -82,7 +81,7 @@ export class MockHost {
   /** Loads the stubs and listens; each expected failure is a case of the result, never an exception. */
   public static async start(options: MockHostOptions): Promise<StartResult> {
     const stubs = await new StubDirectoryService().load(options.stubs);
-    return stubs.isErr() ? { kind: 'stubProblems', problems: stubs.error } : MockHost.serve(stubs.value, options);
+    return stubs.isErr() ? { kind: 'stubProblems', failure: stubs.error } : MockHost.serve(stubs.value, options);
   }
 
   /**

@@ -297,9 +297,12 @@ describe('MockGenerateAction', () => {
 
       const result = await execute({ force: true });
 
-      const [problems] = prompts.stubProblems.firstCall.args;
+      const [failure] = prompts.stubProblems.firstCall.args;
       expect(result.isFailed()).to.be.true;
-      expect(problems.map((problem) => problem.file)).to.deep.equal(['03-getHealth.json', '04-broken.json']);
+      expect(failure.kind === 'stubFiles' && failure.problems.map((problem) => problem.file)).to.deep.equal([
+        '03-getHealth.json',
+        '04-broken.json'
+      ]);
       expect(held()).to.deep.equal(Object.keys(OLD_SET));
     });
 

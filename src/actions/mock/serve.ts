@@ -58,7 +58,7 @@ export class MockServeAction {
 
     switch (started.kind) {
       case 'stubProblems':
-        this.prompts.stubProblems(started.problems, stubs);
+        this.prompts.stubProblems(started.failure, stubs);
         return ActionResult.failed();
       case 'notListening':
         this.prompts.notListening(started.where, started.reason);

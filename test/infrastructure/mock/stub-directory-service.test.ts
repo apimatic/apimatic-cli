@@ -2,7 +2,12 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { expect } from 'chai';
-import { StubDirectoryService } from '../../../src/infrastructure/mock/stub-directory-service.js';
+import sinon from 'sinon';
+import { envInfo } from '../../../src/infrastructure/env-info.js';
+import {
+  STUB_SCHEMA_FILE_NAME,
+  StubDirectoryService
+} from '../../../src/infrastructure/mock/stub-directory-service.js';
 import { DirectoryPath } from '../../../src/types/file/directoryPath.js';
 import { sampleFiles } from '../../helpers/mock-sample.js';
 import { successStub } from '../../helpers/mock-stubs.js';
@@ -18,6 +23,7 @@ describe('StubDirectoryService', () => {
   });
 
   afterEach(() => {
+    sinon.restore();
     fs.rmSync(root, { recursive: true, force: true });
   });
 
@@ -81,22 +87,19 @@ describe('StubDirectoryService', () => {
     write('b.json', successStub());
     write('c.json', '');
 
-    const loaded = await load();
+    const failure = (await load())._unsafeUnwrapErr();
 
-    expect(loaded._unsafeUnwrapErr().map((problem) => `${problem.file} ${problem.path}`.trimEnd())).to.deep.equal([
+    const problems = failure.kind === 'stubFiles' ? failure.problems : [];
+    expect(problems.map((problem) => `${problem.file} ${problem.path}`.trimEnd())).to.deep.equal([
       'b.json /0/name',
       'c.json'
     ]);
   });
 
-  it('says a directory that is not there does not exist', async () => {
-    const missing = path.join(root, 'missing');
+  it('answers that a directory that is not there is missing', async () => {
+    const loaded = await load(path.join(root, 'missing'));
 
-    const loaded = await load(missing);
-
-    expect(loaded._unsafeUnwrapErr()).to.deep.equal([
-      { file: new DirectoryPath(missing).toString(), path: '', message: 'The stubs directory does not exist.' }
-    ]);
+    expect(loaded._unsafeUnwrapErr()).to.deep.equal({ kind: 'directory', problem: { kind: 'missing' } });
   });
 
   it('reports a directory it may not list as a problem of the directory', async function () {
@@ -107,21 +110,61 @@ describe('StubDirectoryService', () => {
     write('a.json', successStub());
     fs.chmodSync(root, 0o000);
 
-    const loaded = await load().finally(() => fs.chmodSync(root, 0o700));
+    const failure = (await load().finally(() => fs.chmodSync(root, 0o700)))._unsafeUnwrapErr();
 
-    expect(loaded._unsafeUnwrapErr().map((problem) => [problem.file, problem.path])).to.deep.equal([
-      [new DirectoryPath(root).toString(), '']
+    const problem = failure.kind === 'directory' ? failure.problem : undefined;
+    expect([problem?.kind, problem?.kind === 'unreadable' && problem.reason.length > 0]).to.deep.equal([
+      'unreadable',
+      true
     ]);
-    expect(loaded._unsafeUnwrapErr()[0].message).to.include('The stubs directory could not be read: ');
   });
 
-  it('says so when it is given a stub file in place of its directory', async () => {
+  it('answers that it was given a file when a stub file stands in place of its directory', async () => {
     write('a.json', successStub());
 
     const loaded = await load(path.join(root, 'a.json'));
 
-    expect(loaded._unsafeUnwrapErr().map((problem) => problem.message)).to.deep.equal([
-      'This is a file; the stubs directory is the folder that holds the stub files.'
-    ]);
+    expect(loaded._unsafeUnwrapErr()).to.deep.equal({ kind: 'directory', problem: { kind: 'notADirectory' } });
+  });
+
+  describe('the schema the CLI ships', () => {
+    const shipping = (schema?: string) => {
+      const packageRoot = path.join(root, 'package');
+      fs.mkdirSync(packageRoot);
+      if (schema !== undefined) {
+        fs.writeFileSync(path.join(packageRoot, STUB_SCHEMA_FILE_NAME), schema);
+      }
+      sinon.stub(envInfo, 'packageRoot').returns(new DirectoryPath(packageRoot));
+    };
+
+    it('is a failure of its own when it is not there, whatever the directory holds', async () => {
+      shipping();
+
+      const failure = (await load())._unsafeUnwrapErr();
+
+      expect([failure.kind, failure.kind === 'schemaUnreadable' && failure.reason.length > 0]).to.deep.equal([
+        'schemaUnreadable',
+        true
+      ]);
+    });
+
+    it('is a failure of its own when it is no JSON', async () => {
+      shipping('{');
+
+      const failure = (await load())._unsafeUnwrapErr();
+
+      expect(failure.kind).to.equal('schemaUnreadable');
+    });
+
+    it('is refused in the words of the schema reader when it is no schema', async () => {
+      shipping('[]');
+
+      const loaded = await load();
+
+      expect(loaded._unsafeUnwrapErr()).to.deep.equal({
+        kind: 'schemaRefused',
+        message: 'The stub schema is not a JSON object.'
+      });
+    });
   });
 });

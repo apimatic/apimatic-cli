@@ -86,7 +86,7 @@ export class MockGenerateAction {
       const stubFiles = download.value.join(STUB_FILES_IN_DOWNLOAD);
       const loaded = await this.stubDirectoryService.load(stubFiles);
       if (loaded.isErr()) {
-        this.prompts.stubProblems(loaded.error, stubFiles, stubsDirectory);
+        this.prompts.stubProblems(loaded.error, stubsDirectory);
         return ActionResult.failed();
       }
       const stubCount = loaded.value.all.length;

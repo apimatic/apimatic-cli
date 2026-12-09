@@ -226,7 +226,8 @@ describe('MockHost', () => {
         'b.json': errorStub({ status: 200 })
       });
 
-      const problems = result.kind === 'stubProblems' ? result.problems : [];
+      const problems =
+        result.kind === 'stubProblems' && result.failure.kind === 'stubFiles' ? result.failure.problems : [];
 
       expect(problems.map((problem) => problem.file)).to.deep.equal(['a.json', 'b.json']);
     });
