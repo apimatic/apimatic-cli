@@ -33,16 +33,7 @@ type StartWatch = (notify: () => void, fail: (error: unknown) => void) => () => 
 export class FileWatchService {
   public constructor(private readonly platform: NodeJS.Platform = process.platform) {}
 
-  /**
-   * Calls `onChange` once each save of the file has settled, and never twice at once. Saves
-   * that land while one is being handled are handled once more when it finishes, however many
-   * there were, since that one read of the file sees them all. Its folder is watched rather
-   * than the file, because an editor that saves by renaming a new file over the old one leaves
-   * a watch on the file itself watching nothing. The file is in `directory`, which stays, or in
-   * a folder below it, which need not: one made, taken away or renamed on the way to the file
-   * is reported as a save of it. A watch that fails once running reports nothing further, and
-   * says why through `onFailed`.
-   */
+  /** Calls `onChange` once per settled save of `file`, one at a time; a folder below `directory` may come and go. */
   public watch(
     directory: DirectoryPath,
     file: FilePath,
@@ -149,10 +140,7 @@ function settledWatch(
   });
 }
 
-/**
- * One watch per folder from `root` down to the file that `names` lead to, each for the name after it: a folder
- * taken away takes its watch with it, and only the folder above hears it made again.
- */
+/** One watch per folder from `root` to the file `names` lead to: only the folder above hears one made again. */
 function watchEachFolderTo(
   root: string,
   names: string[],
