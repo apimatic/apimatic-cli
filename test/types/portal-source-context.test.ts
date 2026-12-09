@@ -416,7 +416,7 @@ describe('PortalSourceContext', () => {
         'components/header.html',
         '<nav>Acme</nav>\n<link rel="stylesheet" href="https://fonts.example/inter.css">'
       );
-      write('components/footer.html', '<link rel="stylesheet" href="/site.css"><p>(c) Acme</p>');
+      write('components/footer.html', '<link rel="stylesheet" href="https://acme.com/site.css"><p>(c) Acme</p>');
 
       const settings = (await resolve())._unsafeUnwrap();
 
@@ -453,7 +453,7 @@ describe('PortalSourceContext', () => {
       write(
         'components/header.html',
         [
-          '<link rel="stylesheet" href="/site.css">',
+          '<link rel="stylesheet" href="https://acme.com/site.css">',
           '<a href="/guides/intro">Intro</a> <a href="/pricing">Pricing</a>',
           '<a href="/docs/guides/intro">Intro again</a>'
         ].join('\n')
@@ -479,7 +479,10 @@ describe('PortalSourceContext', () => {
 
     it('may be one file, which is then shown in both places and spoken of once', async () => {
       writeConfig({ brand: { header: 'components/part.html', footer: 'components/part.html' } });
-      write('components/part.html', '<p>Acme</p><link rel="stylesheet" href="/site.css"><a href="/terms">Terms</a>');
+      write(
+        'components/part.html',
+        '<p>Acme</p><link rel="stylesheet" href="https://acme.com/site.css"><a href="/terms">Terms</a>'
+      );
 
       const settings = (await resolve())._unsafeUnwrap();
 
@@ -524,6 +527,22 @@ describe('PortalSourceContext', () => {
         'static/images/mark.png',
         'static/icons/sprite.svg'
       ]);
+    });
+
+    it('show the CSS of a stylesheet they link from static/ in its place, which is not loaded from static/', async () => {
+      writeConfig({ site: { url: 'https://example.com/docs' }, brand: { header: 'components/header.html' } });
+      write('static/css/site.css', '.bar { background: url(../images/bar.png) }');
+      write('static/images/bar.png', 'x');
+      write('components/header.html', '<link rel="stylesheet" href="/css/site.css"><nav class="bar">Acme</nav>');
+
+      const settings = (await resolve())._unsafeUnwrap();
+      const fromSource = (files: FilePath[]) => files.map((file) => file.relativeTo(new DirectoryPath(root)));
+
+      expect(settings.frame.html.header).to.equal(
+        '<style>.bar { background: url(/docs/images/bar.png) }</style><nav class="bar">Acme</nav>'
+      );
+      expect(fromSource(settings.frame.stylesheets)).to.deep.equal(['static/css/site.css']);
+      expect(fromSource(settings.filesFromStatic)).to.deep.equal(['static/images/bar.png']);
     });
 
     // A mark left in would be a character before the first tag, which the page lays out as a line of text.
@@ -593,6 +612,27 @@ describe('PortalSourceContext', () => {
         fs.mkdirSync(path.dirname(path.join(root, relative)), { recursive: true });
         fs.writeFileSync(path.join(root, relative), bytes);
       };
+
+      // The preview watches them, so a save that fixes one, or makes one that is missing, is heard.
+      it('refuses a stylesheet they link that is not there or cannot be read, naming every one they link', async () => {
+        writeConfig({ brand: { header: BOTH.header } });
+        write('static/css/site.css', '.bar { color: red');
+        write(
+          'components/header.html',
+          '<link rel="stylesheet" href="/css/site.css"><link rel="stylesheet" href="/css/none.css"><nav>Acme</nav>'
+        );
+
+        const resolved = await resolve();
+
+        expect(htmlProblems(resolved)).to.deep.equal([
+          ['missingFile', 'portal.brand.header', 'components/header.html'],
+          ['unreadableCss', 'portal.brand.header', 'static/css/site.css']
+        ]);
+        const problem = resolved._unsafeUnwrapErr();
+        expect(
+          problem.kind === 'invalidHtml' && problem.stylesheets.map((file) => file.relativeTo(new DirectoryPath(root)))
+        ).to.deep.equal(['static/css/site.css', 'static/css/none.css']);
+      });
 
       // `static/` is copied to the root of the site, and the hosts portals go to match names exactly.
       it('refuses a file loaded from the root that static/ does not hold as spelt', async () => {

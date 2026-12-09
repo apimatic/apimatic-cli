@@ -14,7 +14,7 @@ import { AtRule, CssSyntaxError, parse as parseCss, Root } from 'postcss';
 import valueParser from 'postcss-value-parser';
 import { withoutTrailing } from '../../utils/string-utils.js';
 import { SiteAddress } from './config/site-address.js';
-import { withoutStaticFolder } from './portal-addresses.js';
+import { addressFromRoot, withoutStaticFolder } from './portal-addresses.js';
 
 // parse5 makes no element of these three in a piece of a page, and one of the other three.
 const TRACELESS_PAGE_TAGS = ['html', 'head', 'body'] as const;
@@ -60,6 +60,19 @@ export interface ShownHtml {
 export interface ParsedHtml {
   shown: Result<ShownHtml, HtmlProblem[]>;
   /** Images and the like, to be looked up in `static/` whether or not it has problems. */
+  files: WrittenAddress[];
+  /** The stylesheets it links from `static/`, which `files` holds too: the CSS of each is shown in its place. */
+  stylesheets: WrittenAddress[];
+}
+
+export interface ShownStylesheet {
+  css: string;
+  notices: HtmlNotice[];
+  fontFaces: string[];
+}
+
+export interface ParsedStylesheet {
+  shown: Result<ShownStylesheet, HtmlProblem[]>;
   files: WrittenAddress[];
 }
 
@@ -116,14 +129,26 @@ interface ReadAttribute {
   addresses: FoundAddress[];
 }
 
-export function parseCustomHtml(contents: string, site: SiteAddress | null): ParsedHtml {
+/** `cssOf` answers the CSS to show for a stylesheet linked at an address into the portal; else the link is left out. */
+export function parseCustomHtml(
+  contents: string,
+  site: SiteAddress | null,
+  cssOf: (address: string) => string | null = () => null
+): ParsedHtml {
   const { fragment, tracelessPageTags } = parseFragment(contents);
   const nodes = descendantsOf(fragment);
   const elements = nodes
     .filter((node) => defaultTreeAdapter.isElementNode(node))
     .map((element) => ({ element, attributes: attributesOf(element) }));
   const attributes = elements.flatMap((each) => each.attributes);
-  const styles = nodes.filter(isStyleText).map((text) => readStyle(text, site));
+  const styles = nodes
+    .filter(isStyleText)
+    .map((text) => ({ text, ...readCss(text.value, text.sourceCodeLocation?.startLine ?? 1, site, null) }));
+  const links = elements
+    .filter(({ element }) => element.tagName === 'link')
+    .map((each) => ({ element: each.element, stylesheet: stylesheetLink(each) }));
+  const linkedStylesheets = links.flatMap(({ stylesheet }) => (stylesheet === null ? [] : [stylesheet]));
+  const stylesheets = linkedStylesheets.filter(({ address }) => isPortalPath(address));
   const addresses = attributes.flatMap(({ attribute, line, addresses: found }) =>
     found.map((each) => ({ ...each, line: line + linesBefore(attribute.value, each.at) }))
   );
@@ -131,17 +156,17 @@ export function parseCustomHtml(contents: string, site: SiteAddress | null): Par
     addresses
       .filter((found) => found.role === role && isPortalPath(found.address))
       .map(({ line, address }) => ({ line, address: asRead(address) }));
-  const files = distinct([...inPortal('file'), ...styles.flatMap((style) => style.files)]).sort(byLine);
+  const files = distinct([...inPortal('file'), ...stylesheets, ...styles.flatMap((style) => style.files)]).sort(byLine);
   const problems = distinct([
     ...tracelessPageTags,
     ...elements.flatMap((each) => [...tagProblems(each.element), ...each.attributes.flatMap(attributeProblems)]),
-    ...addresses
+    ...[...addresses, ...linkedStylesheets]
       .filter(({ address }) => isRelativeAddress(address))
       .map(({ line, address }) => relativeAddress(line, asRead(address))),
     ...styles.flatMap((style) => style.problems)
   ]).sort(byLine);
   if (problems.length > 0) {
-    return { shown: err(problems), files };
+    return { shown: err(problems), files, stylesheets };
   }
   for (const { text, css } of styles) {
     text.value = css;
@@ -151,9 +176,20 @@ export function parseCustomHtml(contents: string, site: SiteAddress | null): Par
       attribute.value = underPath(attribute.value, found, site);
     }
   }
+  // In the link's place, so the rules after it still win, as they would over the stylesheet it loads.
+  for (const { element, stylesheet } of links) {
+    const css = stylesheet !== null && isPortalPath(stylesheet.address) ? cssOf(stylesheet.address) : null;
+    const parent = defaultTreeAdapter.getParentNode(element);
+    if (css !== null && parent !== null) {
+      const style = defaultTreeAdapter.createElement('style', html.NS.HTML, []);
+      defaultTreeAdapter.insertText(style, withoutStyleEnd(css));
+      defaultTreeAdapter.insertBefore(parent, style, element);
+      defaultTreeAdapter.detachNode(element);
+    }
+  }
   const notices = distinct([
-    ...elements
-      .filter(({ element }) => element.tagName === 'link')
+    ...links
+      .filter(({ stylesheet }) => stylesheet === null || !isPortalPath(stylesheet.address))
       .map(({ element }): HtmlNotice => ({ kind: 'linkDropped', line: lineOf(element) })),
     ...styles.flatMap((style) => style.notices),
     // Where a link leads is the customer's to check; the path is the portal's, and written in it is there twice.
@@ -167,7 +203,17 @@ export function parseCustomHtml(contents: string, site: SiteAddress | null): Par
     notices,
     fontFaces: styles.flatMap((style) => style.fontFaces)
   };
-  return { shown: ok(shown), files };
+  return { shown: ok(shown), files, stylesheets };
+}
+
+/** A stylesheet a header or footer file links from `static/`, as the page holds it; `from` is the address it is at. */
+export function parseStylesheet(contents: string, from: string, site: SiteAddress | null): ParsedStylesheet {
+  const { css, problems, notices, files, fontFaces } = readCss(contents, 1, site, from);
+  const shown: Result<ShownStylesheet, HtmlProblem[]> =
+    problems.length > 0
+      ? err(distinct(problems).sort(byLine))
+      : ok({ css, notices: distinct(notices).sort(byLine), fontFaces });
+  return { shown, files: distinct(files).sort(byLine) };
 }
 
 function parseFragment(contents: string): {
@@ -210,6 +256,39 @@ function attributesOf(element: DefaultTreeAdapterTypes.Element): ReadAttribute[]
       addresses: UNSHOWN_TAGS.has(element.tagName) ? [] : addressesIn(element, attribute)
     };
   });
+}
+
+/** Where a `<link>` that a browser applies as a stylesheet is written: its `rel` holds `stylesheet` and not `alternate`. */
+function stylesheetLink({
+  element,
+  attributes
+}: {
+  element: DefaultTreeAdapterTypes.Element;
+  attributes: ReadAttribute[];
+}): WrittenAddress | null {
+  const named = (name: string) => attributes.find(({ written }) => written === name);
+  const rel = named('rel')?.attribute.value.toLowerCase() ?? '';
+  const words = new Set(
+    [...rel]
+      .map((character) => (isSpace(character) ? ' ' : character))
+      .join('')
+      .split(' ')
+  );
+  const href = named('href');
+  const applies = element.namespaceURI === html.NS.HTML && words.has('stylesheet') && !words.has('alternate');
+  return applies && href !== undefined ? { line: href.line, address: asRead(href.attribute.value) } : null;
+}
+
+// A `</style` in one of its strings or comments would close the block; CSS reads `\/` as `/`.
+function withoutStyleEnd(css: string): string {
+  const lower = css.toLowerCase();
+  let written = '';
+  let from = 0;
+  for (let at = lower.indexOf('</style'); at !== -1; at = lower.indexOf('</style', from)) {
+    written += `${css.slice(from, at)}<\\/`;
+    from = at + '</'.length;
+  }
+  return written + css.slice(from);
 }
 
 const byLine = (left: { line: number }, right: { line: number }): number => left.line - right.line;
@@ -297,16 +376,16 @@ function endOfRun(text: string, start: number, isInRun: (character: string) => b
   return end;
 }
 
-function underPath(value: string, found: FoundAddress[], site: SiteAddress): string {
-  return found
-    .filter(({ address }) => isPortalPath(address))
-    .reverse()
-    .reduce(
-      (text, { address, at }) =>
-        `${text.slice(0, at)}${site.pathOf(asRead(address))}${text.slice(at + address.length)}`,
-      value
-    );
+/** `value` with each found address that `instead` answers for written as its answer. */
+function replaced(value: string, found: FoundAddress[], instead: (address: string) => string | null): string {
+  return [...found].reverse().reduce((text, { address, at }) => {
+    const written = instead(address);
+    return written === null ? text : `${text.slice(0, at)}${written}${text.slice(at + address.length)}`;
+  }, value);
 }
+
+const underPath = (value: string, found: FoundAddress[], site: SiteAddress): string =>
+  replaced(value, found, (address) => (isPortalPath(address) ? site.pathOf(asRead(address)) : null));
 
 function relativeAddress(line: number, address: string): HtmlProblem {
   const served = withoutStaticFolder(address);
@@ -358,7 +437,7 @@ const isStyleText = (node: DefaultTreeAdapterTypes.Node): node is DefaultTreeAda
   node.parentNode.tagName === 'style';
 
 // Anything but a syntax error is a fault of ours, not of the customer's CSS.
-const readCss = Result.fromThrowable(parseCss, (error): CssSyntaxError => {
+const parsedCss = Result.fromThrowable(parseCss, (error): CssSyntaxError => {
   if (error instanceof CssSyntaxError) {
     return error;
   }
@@ -371,8 +450,7 @@ function withoutHidingMarks(css: string): string {
   return opened.trimEnd().endsWith('-->') ? opened.slice(0, opened.lastIndexOf('-->')) : opened;
 }
 
-interface ReadStyle {
-  text: DefaultTreeAdapterTypes.TextNode;
+interface ReadCss {
   css: string;
   problems: HtmlProblem[];
   notices: HtmlNotice[];
@@ -380,36 +458,51 @@ interface ReadStyle {
   fontFaces: string[];
 }
 
-function readStyle(text: DefaultTreeAdapterTypes.TextNode, site: SiteAddress | null): ReadStyle {
-  // postcss counts lines from the start of the block; the customer counts them from the start of the file.
-  const lineInFile = (line = 1): number => (text.sourceCodeLocation?.startLine ?? 1) + line - 1;
+/** CSS as the page holds it, written from line `firstLine` of its file; `from` is where a linked stylesheet is. */
+function readCss(written: string, firstLine: number, site: SiteAddress | null, from: string | null): ReadCss {
+  // postcss counts lines from the start of the CSS; the customer counts them from the start of the file.
+  const lineInFile = (line = 1): number => firstLine + line - 1;
   const problems: HtmlProblem[] = [];
   const notices: HtmlNotice[] = [];
   const files: WrittenAddress[] = [];
-  const read = readCss(withoutHidingMarks(text.value));
+  const read = parsedCss(withoutHidingMarks(written));
   if (read.isErr()) {
     problems.push({ kind: 'unreadableCss', line: lineInFile(read.error.line), reason: read.error.reason });
-    return { text, css: text.value, problems, notices, files, fontFaces: [] };
+    return { css: written, problems, notices, files, fontFaces: [] };
   }
   const root = read.value;
   const fontFaceRules = atRulesNamed(root, 'font-face');
-  // Taken as written, before the path goes in: Vite puts it on a `static/` file in the page's stylesheet.
-  const fontFaces = fontFaceRules.map(String);
   root.walkDecls((declaration) => {
     const found = cssAddresses(declaration.value);
     for (const { address, at } of found) {
       const line = lineInFile(declaration.source?.start?.line) + linesBefore(declaration.value, at);
-      if (isRelativeAddress(address)) {
+      if (isRelativeAddress(address) && from === null) {
         problems.push(relativeAddress(line, asRead(address)));
-      } else if (isPortalPath(address)) {
+      } else if (isPortalPath(address) || isRelativeAddress(address)) {
         files.push({ line, address: asRead(address) });
       }
     }
-    const shown = site === null ? declaration.value : underPath(declaration.value, found, site);
-    if (shown !== declaration.value) {
-      declaration.value = shown;
+    // A stylesheet's addresses resolve against the stylesheet, and in the page they would resolve against the page.
+    const fromRoot =
+      from === null
+        ? declaration.value
+        : replaced(declaration.value, found, (address) =>
+            isRelativeAddress(address) ? addressFromRoot(asRead(address), from) : null
+          );
+    if (fromRoot !== declaration.value) {
+      declaration.value = fromRoot;
     }
   });
+  // Taken before the path goes in: Vite puts it on a `static/` file in the page's stylesheet.
+  const fontFaces = fontFaceRules.map(String);
+  if (site !== null) {
+    root.walkDecls((declaration) => {
+      const shown = underPath(declaration.value, cssAddresses(declaration.value), site);
+      if (shown !== declaration.value) {
+        declaration.value = shown;
+      }
+    });
+  }
   for (const rule of atRulesNamed(root, 'import')) {
     notices.push({ kind: 'importDropped', line: lineInFile(rule.source?.start?.line) });
     rule.remove();
@@ -428,7 +521,7 @@ function readStyle(text: DefaultTreeAdapterTypes.TextNode, site: SiteAddress | n
   for (const rule of fontFaceRules) {
     rule.remove();
   }
-  return { text, css: root.toString(), problems, notices, files, fontFaces };
+  return { css: root.toString(), problems, notices, files, fontFaces };
 }
 
 function atRulesNamed(root: Root, name: string): AtRule[] {

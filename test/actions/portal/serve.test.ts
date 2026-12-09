@@ -1213,10 +1213,30 @@ describe('PortalServeAction', () => {
 
     it('gives the notices a save brings with it', async () => {
       await whileServing(async () => {
-        await saveHeader('<link rel="stylesheet" href="/site.css">\n<nav>Acme</nav>');
+        await saveHeader('<link rel="stylesheet" href="https://acme.com/site.css">\n<nav>Acme</nav>');
 
         const [shown] = prompts.configShown.lastCall.args;
         expect(shown.notices.map(({ kind, line }) => [kind, line])).to.deep.equal([['linkDropped', 1]]);
+      });
+    });
+
+    // A save that fixes a stylesheet, or makes one that is missing, is heard only if the stylesheet is followed.
+    it('follows a stylesheet the header links, though a build refuses it, and shows a save of it', async () => {
+      await whileServing(async () => {
+        const stylesheet = path.join(source.toString(), 'static', 'css', 'site.css');
+        fs.mkdirSync(path.dirname(stylesheet), { recursive: true });
+        fs.writeFileSync(stylesheet, '.bar { color: red');
+
+        await saveHeader('<link rel="stylesheet" href="/css/site.css"><nav class="bar">Acme</nav>');
+
+        expect(prompts.configRejected.calledOnce).to.be.true;
+        expect(followed()).to.deep.equal(['apimatic.json', 'components/header.html', 'static/css/site.css']);
+
+        fs.writeFileSync(stylesheet, '.bar { color: red }');
+        await saved('static/css/site.css');
+
+        expect(readFrame().header).to.equal('<style>.bar { color: red }</style><nav class="bar">Acme</nav>');
+        expect(appliedTo()).to.deep.equal([['site.css']]);
       });
     });
 

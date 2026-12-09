@@ -63,6 +63,7 @@ describe('reportSourceProblem', () => {
     reportSourceProblem(
       {
         kind: 'invalidHtml',
+        stylesheets: [],
         problems: [
           { kind: 'empty', file: footer, settings: ['portal.brand.footer'] },
           { kind: 'notUtf8', file: header, settings: ['portal.brand.header'] },
@@ -92,6 +93,7 @@ describe('reportSourceProblem', () => {
     reportSourceProblem(
       {
         kind: 'invalidHtml',
+        stylesheets: [],
         problems: [
           { kind: 'pageTag', line: 1, tag: 'html', file: header, settings },
           { kind: 'eventAttribute', line: 7, attribute: 'onclick', file: header, settings },
@@ -121,17 +123,32 @@ describe('reportSourceProblem', () => {
     ]);
   });
 
-  it("says where CSS that cannot be read is written, with postcss's reason", () => {
+  it("says where CSS that cannot be read is written, in a file or a stylesheet it links, with postcss's reason", () => {
     const footer = new FilePath(source.join('components'), new FileName('footer.html'));
+    const stylesheet = new FilePath(source.join('static').join('css'), new FileName('site.css'));
     reportSourceProblem(
       {
         kind: 'invalidHtml',
+        stylesheets: [stylesheet],
         problems: [
           {
             kind: 'unreadableCss',
             line: 6,
             reason: 'Missed semicolon',
             file: footer,
+            settings: ['portal.brand.footer']
+          },
+          {
+            kind: 'unreadableCss',
+            line: 2,
+            reason: 'Unclosed block',
+            file: stylesheet,
+            settings: ['portal.brand.footer']
+          },
+          {
+            kind: 'unreadableStylesheet',
+            reason: 'EACCES: permission denied',
+            file: stylesheet,
             settings: ['portal.brand.footer']
           }
         ]
@@ -140,8 +157,11 @@ describe('reportSourceProblem', () => {
     );
 
     expect(printed()).to.equal(
-      "'components/footer.html', line 6: the CSS in this '<style>' block cannot be read (Missed semicolon). " +
-        'Correct the CSS on this line.'
+      [
+        "'components/footer.html', line 6: the CSS cannot be read (Missed semicolon). Correct the CSS on this line.",
+        "'static/css/site.css', line 2: the CSS cannot be read (Unclosed block). Correct the CSS on this line.",
+        "'static/css/site.css' could not be read: EACCES: permission denied."
+      ].join('\n')
     );
   });
 
@@ -150,6 +170,7 @@ describe('reportSourceProblem', () => {
     reportSourceProblem(
       {
         kind: 'invalidHtml',
+        stylesheets: [],
         problems: [
           { kind: 'relativeAddress', line: 9, address: 'pricing.html', file: header, settings: ['portal.brand.header'] }
         ]
@@ -169,6 +190,7 @@ describe('reportSourceProblem', () => {
     reportSourceProblem(
       {
         kind: 'invalidHtml',
+        stylesheets: [],
         problems: [
           {
             kind: 'staticFolderAddress',
@@ -207,6 +229,7 @@ describe('reportSourceProblem', () => {
     reportSourceProblem(
       {
         kind: 'invalidHtml',
+        stylesheets: [],
         problems: [
           {
             kind: 'missingFile',
@@ -249,6 +272,7 @@ describe('reportSourceProblem', () => {
     reportSourceProblem(
       {
         kind: 'invalidHtml',
+        stylesheets: [],
         problems: [
           { kind: 'empty', file: part, settings },
           { kind: 'unreadable', file: part, settings, reason: 'EACCES' }
@@ -798,11 +822,11 @@ describe('reportHtmlNotices', () => {
     );
 
     expect(printed()).to.deep.equal([
-      "'components/header.html', line 3: '<link>' was left out, so what it loads is missing. Put CSS in a '<style>' " +
-        'block in this file. For a web font, see ' +
+      "'components/header.html', line 3: '<link>' was left out, so what it loads is missing. Link a stylesheet saved in " +
+        "'static' with an address that starts with '/', or put the CSS in a '<style>' block. For a web font, see " +
         'https://docs.apimatic.io/v4/generate-developer-portals/custom-header-and-footer/#use-a-web-font.',
-      "'components/header.html', line 4: '<link>' was left out, so what it loads is missing. Put CSS in a '<style>' " +
-        'block in this file. For a web font, see ' +
+      "'components/header.html', line 4: '<link>' was left out, so what it loads is missing. Link a stylesheet saved in " +
+        "'static' with an address that starts with '/', or put the CSS in a '<style>' block. For a web font, see " +
         'https://docs.apimatic.io/v4/generate-developer-portals/custom-header-and-footer/#use-a-web-font.'
     ]);
   });
@@ -812,7 +836,7 @@ describe('reportHtmlNotices', () => {
 
     expect(printed()).to.deep.equal([
       "'components/header.html', line 2: '@import' was left out, so what it loads is missing. Copy the CSS it " +
-        "loads into this '<style>' block. For a web font, see " +
+        'loads in its place. For a web font, see ' +
         'https://docs.apimatic.io/v4/generate-developer-portals/custom-header-and-footer/#use-a-web-font.'
     ]);
   });

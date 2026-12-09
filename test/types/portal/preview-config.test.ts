@@ -10,7 +10,7 @@ describe('PreviewConfig', () => {
   const logo = new FilePath(source.join('static'), new FileName('logo.png'));
   const shown = (filesFromStatic: FilePath[] = [], notices: HtmlFileNotice[] = []) => ({
     filesFromStatic,
-    frame: { html: { header: null, footer: null }, notices, fontFaces: [] }
+    frame: { html: { header: null, footer: null }, notices, fontFaces: [], stylesheets: [] }
   });
 
   describe('a static file loaded while the static directory is not served', () => {

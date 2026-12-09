@@ -170,8 +170,11 @@ export class PortalServeAction {
       return undefined;
     }
     const watch = started.value;
+    // Known once the header and footer are read: until then, the stylesheets they linked when last read.
+    let stylesheets = source.frame.stylesheets;
     const follow = (htmlFiles: NamedHtmlFile[]) => {
-      for (const { file, reason } of watch.follow([configFile, ...htmlFiles.map((each) => each.file)])) {
+      const files = [configFile, ...htmlFiles.map((each) => each.file), ...stylesheets];
+      for (const { file, reason } of watch.follow(files)) {
         this.prompts.notWatched({ kind: 'files', files: [file] }, reason, sourceDirectory);
       }
     };
@@ -184,6 +187,12 @@ export class PortalServeAction {
       // Before its files are read: one a build refuses is fixed by a save of its own, which has to be heard.
       follow(parsed.value.htmlFiles);
       const reloaded = await sourceContext.resolveSettings(parsed.value, build);
+      // A stylesheet a build refuses, or one not there yet, is fixed by a save of its own as well.
+      stylesheets = reloaded.match(
+        (read) => read.frame.stylesheets,
+        (problem) => (problem.kind === 'invalidHtml' ? problem.stylesheets : stylesheets)
+      );
+      follow(parsed.value.htmlFiles);
       if (reloaded.isErr()) {
         refuse(reloaded.error);
         return;

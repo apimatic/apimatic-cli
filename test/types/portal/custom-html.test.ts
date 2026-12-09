@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 import { SiteAddress } from '../../../src/types/portal/config/site-address';
-import { HtmlProblem, parseCustomHtml } from '../../../src/types/portal/custom-html';
+import { HtmlProblem, parseCustomHtml, parseStylesheet } from '../../../src/types/portal/custom-html';
 import { underBase } from '../../../portal-template/src/lib/base-path';
 
 describe('parseCustomHtml', () => {
@@ -50,14 +50,14 @@ describe('parseCustomHtml', () => {
   });
 
   describe('what it leaves out', () => {
-    it("leaves out every <link>, a font service's and a site stylesheet alike, each with its line", () => {
+    it("leaves out a <link> to another host's stylesheet, and one that is no stylesheet, each with its line", () => {
       const parsed = parse(
         [
           '<link rel="preconnect" href="https://fonts.googleapis.com">',
           '<link href="https://fonts.googleapis.com/css2?family=Inter&display=swap" rel="stylesheet">',
           '<style>.bar { font-family: Inter, system-ui, sans-serif; }</style>',
-          '<nav class="bar">Acme<link rel="stylesheet" href="/css/site.css"></nav>',
-          '<template><link rel="stylesheet" href="/css/menu.css"></template>'
+          '<nav class="bar">Acme<link rel="icon" href="/favicon.png"></nav>',
+          '<template><link rel="alternate stylesheet" href="/css/dark.css"></template>'
         ].join('\n')
       )._unsafeUnwrap();
 
@@ -76,7 +76,7 @@ describe('parseCustomHtml', () => {
     it('leaves out every @import, in any case, each with its line in the file, and the rest of the block as it was', () => {
       const parsed = parse(
         [
-          '<link rel="stylesheet" href="/css/site.css"><nav class="bar">Acme</nav>',
+          '<link rel="stylesheet" href="https://acme.com/css/site.css"><nav class="bar">Acme</nav>',
           '<p>(c)</p><style>@import url(https://fonts.googleapis.com/css2?family=Inter);',
           '@IMPORT "/css/site.css" screen;',
           '/* @import "kept.css"; */',
@@ -442,7 +442,7 @@ describe('parseCustomHtml', () => {
         '<a href="https://example.com/pricing">Pricing</a><a href="//cdn.example.com/x">CDN</a>',
         '<a href="mailto:hi@example.com">Mail</a><a href="tel:+15550100">Call</a><a href="data:text/plain,x">Data</a>',
         '<a href="/guides/intro">Intro</a><form action="/search"></form>',
-        '<link rel="stylesheet" href="css/site.css">'
+        '<link rel="preconnect" href="fonts.example.com">'
       ].join('\n');
 
       expect(parse(html).isOk()).to.be.true;
@@ -532,7 +532,6 @@ describe('parseCustomHtml', () => {
         inPath(2, '/docs/send', '/send'),
         inPath(3, '/docs/later', '/later'),
         inPath(3, '/docs/icons', '/icons'),
-        { kind: 'linkDropped', line: 5 },
         inPath(5, '/docs/status', '/status')
       ]);
     });
@@ -794,5 +793,145 @@ describe('parseCustomHtml', () => {
     it('has none for a file without one', () => {
       expect(parse('<style>.bar { font-family: Georgia, serif; }</style>')._unsafeUnwrap().fontFaces).to.be.empty;
     });
+  });
+
+  describe('the stylesheets it links from static/', () => {
+    const docs = SiteAddress.parse('https://example.com/docs', 'portal.site.url')._unsafeUnwrap();
+    const sheets: Record<string, string> = {
+      '/css/site.css': '.bar { color: red }',
+      '/css/menu.css': '.menu { gap: 1rem }'
+    };
+    const cssOf = (address: string): string | null => sheets[address] ?? null;
+
+    // In the link's place, a rule written after the link still wins over the stylesheet's.
+    it("shows each stylesheet's CSS in the place of its <link>, in a <template> as well, with no warning", () => {
+      const parsed = parseCustomHtml(
+        [
+          '<style>.bar { color: blue }</style><link rel="stylesheet" href="/css/site.css">',
+          '<nav class="bar">Acme</nav><template><link rel="stylesheet" href="/css/menu.css"></template>'
+        ].join('\n'),
+        docs,
+        cssOf
+      );
+
+      expect(parsed.shown._unsafeUnwrap()).to.deep.equal({
+        html: [
+          '<style>.bar { color: blue }</style><style>.bar { color: red }</style>',
+          '<nav class="bar">Acme</nav><template><style>.menu { gap: 1rem }</style></template>'
+        ].join('\n'),
+        notices: [],
+        fontFaces: []
+      });
+      expect(parsed.stylesheets).to.deep.equal([
+        { line: 1, address: '/css/site.css' },
+        { line: 2, address: '/css/menu.css' }
+      ]);
+      expect(parsed.files).to.deep.equal(parsed.stylesheets);
+    });
+
+    it('takes a <link> for a stylesheet as a browser does: stylesheet among the words of its rel, in any case', () => {
+      const parsed = parseCustomHtml(
+        [
+          '<link rel=" StyleSheet " href="/css/site.css">',
+          '<link rel="alternate stylesheet" href="/css/menu.css">',
+          '<link href="/css/menu.css">'
+        ].join('\n'),
+        null,
+        cssOf
+      );
+
+      expect(parsed.stylesheets).to.deep.equal([{ line: 1, address: '/css/site.css' }]);
+      expect(parsed.shown._unsafeUnwrap().notices).to.deep.equal([
+        { kind: 'linkDropped', line: 2 },
+        { kind: 'linkDropped', line: 3 }
+      ]);
+    });
+
+    // The build says why there is none: the file is missing, or cannot be read or shown.
+    it('leaves out a stylesheet it is given no CSS for, with no warning, and still lists it as a file', () => {
+      const parsed = parseCustomHtml('<link rel="stylesheet" href="/css/none.css"><p>x</p>', null);
+
+      expect(parsed.shown._unsafeUnwrap()).to.deep.equal({ html: '<p>x</p>', notices: [], fontFaces: [] });
+      expect(parsed.files).to.deep.equal([{ line: 1, address: '/css/none.css' }]);
+    });
+
+    it('refuses a stylesheet linked with no leading slash, with the address to write for one in the static folder', () => {
+      expect(
+        refused('<link rel="stylesheet" href="css/site.css">\n<link rel="stylesheet" href="static/css/menu.css">')
+      ).to.deep.equal([
+        { kind: 'relativeAddress', line: 1, address: 'css/site.css' },
+        { kind: 'staticFolderAddress', line: 2, address: 'static/css/menu.css', served: '/css/menu.css' }
+      ]);
+    });
+
+    // CSS reads `\/` as `/`, so the string says what it said.
+    it('keeps a </style> in the CSS from closing the block it is shown in', () => {
+      const parsed = parseCustomHtml(
+        '<link rel="stylesheet" href="/css/site.css">',
+        null,
+        () => '.a::after { content: "</STYLE><b>" }'
+      );
+
+      expect(parsed.shown._unsafeUnwrap().html).to.equal('<style>.a::after { content: "<\\/STYLE><b>" }</style>');
+    });
+  });
+});
+
+describe('parseStylesheet', () => {
+  const docs = SiteAddress.parse('https://example.com/docs', 'portal.site.url')._unsafeUnwrap();
+
+  // A browser resolves a stylesheet's addresses against the stylesheet; shown in a page, they would resolve against it.
+  it('writes each address into the portal from its root and under the path, resolving one against the stylesheet', () => {
+    const parsed = parseStylesheet(
+      [
+        '.a { background: url(../images/a.png) }',
+        '.b { background: url("b.png?v=2#x") }',
+        '.c { background: url(/images/c.png), url(https://cdn.example.com/c.png), url(data:image/png;base64,AA==) }'
+      ].join('\n'),
+      '/css/site.css',
+      docs
+    );
+
+    expect(parsed.shown._unsafeUnwrap().css).to.equal(
+      [
+        '.a { background: url(/docs/images/a.png) }',
+        '.b { background: url("/docs/css/b.png?v=2#x") }',
+        '.c { background: url(/docs/images/c.png), url(https://cdn.example.com/c.png), url(data:image/png;base64,AA==) }'
+      ].join('\n')
+    );
+    expect(parsed.files).to.deep.equal([
+      { line: 1, address: '../images/a.png' },
+      { line: 2, address: 'b.png?v=2#x' },
+      { line: 3, address: '/images/c.png' }
+    ]);
+  });
+
+  it('moves each @font-face out with its address from the portal root, before the path, which the page adds', () => {
+    const parsed = parseStylesheet(
+      '@font-face { font-family: Acme; src: url(../fonts/acme.woff2) format("woff2"); }\n.bar { font-family: Acme }',
+      '/css/site.css',
+      docs
+    );
+
+    expect(parsed.shown._unsafeUnwrap()).to.deep.equal({
+      css: '.bar { font-family: Acme }',
+      notices: [],
+      fontFaces: ['@font-face { font-family: Acme; src: url(/fonts/acme.woff2) format("woff2"); }']
+    });
+    expect(parsed.files).to.deep.equal([{ line: 1, address: '../fonts/acme.woff2' }]);
+  });
+
+  it('warns of an @import and a rule on :root, and refuses CSS it cannot read, each with its line in the stylesheet', () => {
+    const read = (css: string) => parseStylesheet(css, '/css/site.css', null).shown;
+
+    expect(
+      read('.a { color: red }\n@import "/css/more.css";\n:root { --brand: red }')._unsafeUnwrap().notices
+    ).to.deep.equal([
+      { kind: 'importDropped', line: 2 },
+      { kind: 'pageSelector', line: 3, selector: ':root' }
+    ]);
+    expect(read('.a { color: red }\n.b { color: red')._unsafeUnwrapErr()).to.deep.equal([
+      { kind: 'unreadableCss', line: 2, reason: 'Unclosed block' }
+    ]);
   });
 });

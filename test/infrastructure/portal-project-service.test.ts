@@ -28,7 +28,7 @@ import { Language } from '../../src/types/sdk/generate';
 const NO_ARTIFACTS = PortalArtifacts.none();
 
 const NO_FRAME: PortalFrame = { header: null, footer: null };
-const framed = (html: PortalFrame = NO_FRAME): HtmlFrame => ({ html, notices: [], fontFaces: [] });
+const framed = (html: PortalFrame = NO_FRAME): HtmlFrame => ({ html, notices: [], fontFaces: [], stylesheets: [] });
 
 describe('PortalProjectService', () => {
   const service = new PortalProjectService();

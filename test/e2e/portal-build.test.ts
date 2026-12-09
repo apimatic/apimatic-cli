@@ -886,6 +886,16 @@ const stylesheetOf = (output: DirectoryPath) => {
     );
   });
 
+  // The fixture's footer links a stylesheet from `static/`, which the page never asks for.
+  it('shows the CSS of the stylesheet the footer links from static/ in the place of its <link>', () => {
+    const footer = shadowRootOf(read('index.html'), 'portalFooter');
+
+    expect(footer).to.not.contain('<link');
+    expect(footer).to.match(
+      /<style>footer a \{\s*color: var\(--portal-primary\);\s*\}\s*<\/style>\s*<style>\s*footer \{/
+    );
+  });
+
   // In the page's stylesheet, where a `:host` rule of the customer's does not undo it.
   it('cuts a header or footer wider than the screen at its edge', () => {
     expect(stylesheetOf(portal.output())).to.match(/#portalHeader,#portalFooter\{[^}]*overflow-x:clip/);

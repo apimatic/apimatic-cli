@@ -29,13 +29,17 @@ export type PluginSettings = 'none' | SomePluginSettings;
 /** The plugin settings of a file that holds at least one. */
 export type SomePluginSettings = 'plugin' | 'portal.pluginUrl' | 'both';
 
-/** Why a header or footer file cannot be shown, in the file `settings` name; each kind maps to its own message. */
+/**
+ * Why a header or footer file cannot be shown, in `file`: the file `settings` name, or a stylesheet it links from
+ * `static/`. Each kind maps to its own message.
+ */
 export type HtmlFileProblem = { file: FilePath; settings: string[] } & (
   | { kind: 'empty' }
   // A UTF-16 file, as Notepad's "Unicode" and Windows PowerShell 5's `>` write, is one.
   | { kind: 'notUtf8' }
   // `reason` is the message of whatever the file service raised, which nothing here can narrow.
   | { kind: 'unreadable'; reason: string }
+  | { kind: 'unreadableStylesheet'; reason: string }
   | ({ kind: 'missingFile' } & MissingLoadedFile)
   | HtmlProblem
 );
@@ -57,10 +61,12 @@ export interface PortalFrame {
 
 export interface HtmlFrame {
   html: PortalFrame;
-  /** Both files', header first. */
+  /** Both files', header first, then their stylesheets'. */
   notices: HtmlFileNotice[];
   /** Both files' `@font-face` rules, each once, which the page's stylesheet declares. */
   fontFaces: string[];
+  /** The stylesheets they link from `static/`, which `portal serve` watches with them. */
+  stylesheets: FilePath[];
 }
 
 /** What `apimatic.json` says on its own, before the header and footer files it names are read. */
@@ -200,5 +206,5 @@ export type PortalSourceProblem =
   | { kind: 'severalSpecsInFolder'; folder: DirectoryPath; files: FilePath[] }
   | { kind: 'noOpenApiSpec'; conversion: SpecConversion }
   | { kind: 'missingStaticFiles'; files: MissingStaticFile[] }
-  // Every problem in both files, so one run lists all that a build would refuse.
-  | { kind: 'invalidHtml'; problems: HtmlFileProblem[] };
+  // Every problem in both files, so one run lists all that a build would refuse; `portal serve` watches `stylesheets`.
+  | { kind: 'invalidHtml'; problems: HtmlFileProblem[]; stylesheets: FilePath[] };

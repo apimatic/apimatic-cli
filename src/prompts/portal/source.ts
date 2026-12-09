@@ -185,10 +185,9 @@ function htmlProblemSentence(problem: HtmlFileProblem, sourceDirectory: Director
         `${f.var('<pre>')} instead.`
       );
     case 'unreadableCss':
-      return (
-        `${at} the CSS in this ${f.var('<style>')} block cannot be read (${problem.reason}). Correct the CSS on ` +
-        `this line.`
-      );
+      return `${at} the CSS cannot be read (${problem.reason}). Correct the CSS on this line.`;
+    case 'unreadableStylesheet':
+      return `${file} could not be read: ${problem.reason}.`;
     case 'relativeAddress':
       return (
         `${at} ${f.var(problem.address)} has no leading slash, so it would point somewhere else on every page. ` +
@@ -208,9 +207,14 @@ function htmlNoticeSentence(notice: HtmlFileNotice, sourceDirectory: DirectoryPa
   const at = `${relative(notice.file, sourceDirectory)}, line ${notice.line}:`;
   switch (notice.kind) {
     case 'linkDropped':
-      return leftOut(at, '<link>', `Put CSS in a ${f.var('<style>')} block in this file.`);
+      return leftOut(
+        at,
+        '<link>',
+        `Link a stylesheet saved in ${f.var(STATIC_DIRECTORY_NAME)} with an address that starts with ${f.var('/')}, ` +
+          `or put the CSS in a ${f.var('<style>')} block.`
+      );
     case 'importDropped':
-      return leftOut(at, '@import', `Copy the CSS it loads into this ${f.var('<style>')} block.`);
+      return leftOut(at, '@import', 'Copy the CSS it loads in its place.');
     case 'pageSelector':
       return (
         `${at} ${f.var(notice.selector)} names the page, which the CSS of a header or footer does not reach, so ` +

@@ -11,22 +11,34 @@ describe('FrameFiles', () => {
   const staticDirectory = source.join('static');
   const inStatic = (relative: string) => FilePath.resolve(staticDirectory, relative);
 
-  /** The files a block names, read as `contents` gives each: text, bytes, or why it could not be read. */
+  /**
+   * The files a block names and the stylesheets they link, read as `contents` gives each from `src`: text, bytes, or
+   * why it could not be read. One `contents` leaves out is not there.
+   */
   const read = (brand: object, contents: Record<string, string | Uint8Array | Error>): FrameFiles => {
-    const config = PortalConfig.fromBlock({ site: { name: 'Acme', url: 'https://example.com/docs' }, brand }, null);
+    const config = PortalConfig.fromBlock(
+      { site: { name: 'Acme', url: 'https://example.com/docs' }, brand },
+      null
+    )._unsafeUnwrap();
+    const bytesOf = (file: FilePath): Result<Uint8Array, string> => {
+      const given = contents[file.relativeTo(source)] ?? new Error('ENOENT: no such file or directory');
+      return given instanceof Error ? err(given.message) : ok(typeof given === 'string' ? Buffer.from(given) : given);
+    };
     const files = config
-      ._unsafeUnwrap()
       .brandSettings()
       .htmlFiles()
       .map(({ file: named, settings }) => {
         const file = named.resolveIn(source);
-        const given = contents[file.relativeTo(source)];
-        const bytes: Result<Uint8Array, string> =
-          given instanceof Error ? err(given.message) : ok(typeof given === 'string' ? Buffer.from(given) : given);
-        return { named, settings, file, contents: bytes };
+        return { named, settings, file, contents: bytesOf(file) };
       });
-    return FrameFiles.read(config._unsafeUnwrap(), files, staticDirectory);
+    const stylesheets = FrameFiles.linkedStylesheets(files, staticDirectory).map((file) => ({
+      file,
+      contents: bytesOf(file)
+    }));
+    return FrameFiles.read(config, files, stylesheets, staticDirectory);
   };
+  /** As shown with every file they load from `static/` there as spelt. */
+  const asSpelt = (files: FrameFiles) => files.shown(files.loadedFiles());
   const BOTH = { header: 'components/header.html', footer: 'components/footer.html' };
   const problemsOf = (files: FrameFiles, onDisk: (FilePath | null)[] = []) =>
     files
@@ -85,6 +97,26 @@ describe('FrameFiles', () => {
         address: '/c.png',
         missing: { file: inStatic('c.png'), foundAs: null }
       }
+    ]);
+  });
+
+  it('tells the problems of a file in the order of their lines, a missing file among them', () => {
+    const files = read(
+      { header: BOTH.header },
+      {
+        'components/header.html':
+          '<nav>Acme</nav>\n<img src="/logo.png" alt="Acme">\n<a href="pricing.html">Pricing</a>'
+      }
+    );
+
+    expect(
+      files
+        .shown([null])
+        ._unsafeUnwrapErr()
+        .map((problem) => [problem.kind, 'line' in problem && problem.line])
+    ).to.deep.equal([
+      ['missingFile', 2],
+      ['relativeAddress', 3]
     ]);
   });
 
@@ -152,7 +184,7 @@ describe('FrameFiles', () => {
     const acme = '@font-face { font-family: Acme; src: url(https://cdn.example.com/acme.woff2); }';
     const files = read(BOTH, {
       'components/header.html': `<style>${acme}</style><nav>Acme</nav>`,
-      'components/footer.html': `<link rel="stylesheet" href="/site.css"><style>${acme}</style><p>(c)</p>`
+      'components/footer.html': `<link rel="stylesheet" href="https://acme.com/site.css"><style>${acme}</style><p>(c)</p>`
     });
 
     const frame = files.shown([])._unsafeUnwrap();
@@ -161,5 +193,123 @@ describe('FrameFiles', () => {
     expect(frame.notices.map(({ kind, file }) => [kind, file.relativeTo(source)])).to.deep.equal([
       ['linkDropped', 'components/footer.html']
     ]);
+  });
+
+  describe('the stylesheets they link from static/', () => {
+    const site = 'static/css/site.css';
+
+    it('shows the CSS of a stylesheet both files link in each, read once, and gives it for portal serve to watch', () => {
+      const files = read(BOTH, {
+        'components/header.html': '<link rel="stylesheet" href="/css/site.css"><nav class="bar">Acme</nav>',
+        'components/footer.html': '<link rel="stylesheet" href="/css/./site.css"><p class="bar">(c)</p>',
+        [site]: '.bar { color: red }'
+      });
+
+      const frame = asSpelt(files)._unsafeUnwrap();
+
+      expect(frame.html).to.deep.equal({
+        header: '<style>.bar { color: red }</style><nav class="bar">Acme</nav>',
+        footer: '<style>.bar { color: red }</style><p class="bar">(c)</p>'
+      });
+      expect(frame.stylesheets).to.deep.equal([inStatic('css/site.css')]);
+    });
+
+    it("gives a stylesheet's notices and fonts with its own file and lines, and looks up what it loads beside it", () => {
+      const files = read(BOTH, {
+        'components/header.html': '<link rel="stylesheet" href="/css/site.css"><nav>Acme</nav>',
+        'components/footer.html': '<link rel="stylesheet" href="/css/site.css"><p>(c)</p>',
+        [site]: [
+          '@font-face { font-family: Acme; src: url(../fonts/acme.woff2); }',
+          ':root { --brand: red }',
+          '.bar { background: url(bar.png) }'
+        ].join('\n')
+      });
+
+      const frame = asSpelt(files)._unsafeUnwrap();
+
+      expect(files.loadedFiles().map((file) => file.relativeTo(source))).to.deep.equal([
+        site,
+        site,
+        'static/fonts/acme.woff2',
+        'static/css/bar.png'
+      ]);
+      expect(frame.fontFaces).to.deep.equal(['@font-face { font-family: Acme; src: url(/fonts/acme.woff2); }']);
+      expect(frame.notices).to.deep.equal([
+        { kind: 'pageSelector', line: 2, selector: ':root', file: inStatic('css/site.css') }
+      ]);
+    });
+
+    it('refuses what a stylesheet loads and static/ does not hold, and CSS it cannot read, once for both files', () => {
+      const files = read(BOTH, {
+        'components/header.html': '<link rel="stylesheet" href="/css/site.css"><nav>Acme</nav>',
+        'components/footer.html': '<link rel="stylesheet" href="/css/site.css"><p>(c)</p>',
+        [site]: '.bar { background: url(../images/bar.png) }\n.b { color: red'
+      });
+
+      expect(files.shown([inStatic('css/site.css'), inStatic('css/site.css'), null])._unsafeUnwrapErr()).to.deep.equal([
+        {
+          kind: 'unreadableCss',
+          file: inStatic('css/site.css'),
+          settings: ['portal.brand.header', 'portal.brand.footer'],
+          line: 2,
+          reason: 'Unclosed block'
+        }
+      ]);
+
+      const missing = read(
+        { header: BOTH.header },
+        {
+          'components/header.html': '<link rel="stylesheet" href="/css/site.css"><nav>Acme</nav>',
+          [site]: '.bar { background: url(../images/bar.png) }'
+        }
+      );
+      expect(missing.shown([inStatic('css/site.css'), null])._unsafeUnwrapErr()).to.deep.equal([
+        {
+          kind: 'missingFile',
+          file: inStatic('css/site.css'),
+          settings: ['portal.brand.header'],
+          line: 1,
+          address: '../images/bar.png',
+          missing: { file: inStatic('images/bar.png'), foundAs: null }
+        }
+      ]);
+    });
+
+    it('refuses a stylesheet that is not there where it is linked, and one there that cannot be read or is not UTF-8', () => {
+      const header = (href: string) => ({
+        'components/header.html': `<link rel="stylesheet" href="${href}"><nav>Acme</nav>`
+      });
+      const absent = read({ header: BOTH.header }, header('/css/none.css'));
+      const locked = read(
+        { header: BOTH.header },
+        { ...header('/css/site.css'), [site]: new Error('EACCES: permission denied') }
+      );
+      const latin1 = read(
+        { header: BOTH.header },
+        { ...header('/css/site.css'), [site]: Buffer.from([0x2e, 0x61, 0xe9]) }
+      );
+
+      expect(absent.shown([null])._unsafeUnwrapErr()).to.deep.equal([
+        {
+          kind: 'missingFile',
+          file: FilePath.resolve(source, 'components/header.html'),
+          settings: ['portal.brand.header'],
+          line: 1,
+          address: '/css/none.css',
+          missing: { file: inStatic('css/none.css'), foundAs: null }
+        }
+      ]);
+      expect(asSpelt(locked)._unsafeUnwrapErr()).to.deep.equal([
+        {
+          kind: 'unreadableStylesheet',
+          file: inStatic('css/site.css'),
+          settings: ['portal.brand.header'],
+          reason: 'EACCES: permission denied'
+        }
+      ]);
+      expect(asSpelt(latin1)._unsafeUnwrapErr()).to.deep.equal([
+        { kind: 'notUtf8', file: inStatic('css/site.css'), settings: ['portal.brand.header'] }
+      ]);
+    });
   });
 });

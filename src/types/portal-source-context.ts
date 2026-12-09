@@ -330,17 +330,22 @@ export class PortalSourceContext {
       return err({ kind: 'missingStaticFiles', files: missingFiles });
     }
 
+    const bytesOf = async (file: FilePath): Promise<Result<Uint8Array, string>> => {
+      // Not thrown: a file listed but not opened, as a dangling link is, is a problem like any other.
+      try {
+        return ok(await this.fileService.getBytes(file));
+      } catch (error) {
+        return err(errorMessage(error));
+      }
+    };
     const read = await Promise.all(
-      htmlFiles.map(async (htmlFile): Promise<ReadHtmlFile> => {
-        // Not thrown: a file listed but not opened, as a dangling link is, is a problem like any other.
-        try {
-          return { ...htmlFile, contents: ok(await this.fileService.getBytes(htmlFile.file)) };
-        } catch (error) {
-          return { ...htmlFile, contents: err(errorMessage(error)) };
-        }
-      })
+      htmlFiles.map(
+        async (htmlFile): Promise<ReadHtmlFile> => ({ ...htmlFile, contents: await bytesOf(htmlFile.file) })
+      )
     );
-    const frameFiles = FrameFiles.read(config, read, this.staticDirectory);
+    const linked = FrameFiles.linkedStylesheets(read, this.staticDirectory);
+    const stylesheets = await Promise.all(linked.map(async (file) => ({ file, contents: await bytesOf(file) })));
+    const frameFiles = FrameFiles.read(config, read, stylesheets, this.staticDirectory);
     const loaded = frameFiles.loadedFiles();
     return frameFiles
       .shown(await this.fileService.spellingsOnDisk(this.sourceDirectory, loaded))
@@ -348,9 +353,13 @@ export class PortalSourceContext {
         ...parsed,
         config: build.analytics ? config : config.withoutAnalytics(),
         frame,
-        filesFromStatic: [...assets.map(({ file }) => file), ...loaded]
+        // A stylesheet is shown in the page, not loaded from `static/` by it.
+        filesFromStatic: [
+          ...assets.map(({ file }) => file),
+          ...loaded.filter((file) => !linked.some((stylesheet) => stylesheet.isEqual(file)))
+        ]
       }))
-      .mapErr((problems): PortalSourceProblem => ({ kind: 'invalidHtml', problems }));
+      .mapErr((problems): PortalSourceProblem => ({ kind: 'invalidHtml', problems, stylesheets: linked }));
   }
 
   private async readConfigDocument(): Promise<Result<ApimaticConfigDocument, PortalSourceProblem>> {
