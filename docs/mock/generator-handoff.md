@@ -20,7 +20,7 @@ apimatic mock serve [--port 4010] [--host localhost] [--stubs ./stubs] [--token-
 | `--input`, `-i` | the project directory, whose `src` holds the API specification; the working directory unless given |
 | `--auth-key`, `-k` | an authentication key in place of the saved login, for the one case that calls the API |
 
-The last two serve an API project, not an SDK. Where the stubs directory holds no stub files and `src/spec` of the input directory holds an API specification, the command says so, generates the stub files as `apimatic mock generate` does ([section 6](#6-the-endpoint-apimatic-mock-generate-calls)) and then serves them. An SDK repository has no API specification there, so its tests never reach this: the mock serves what `--stubs` names and calls nothing.
+The last two serve an API project, not an SDK. Where the stubs directory is missing or empty and `src/spec` of the input directory holds an API specification, the command says so, generates the stub files as `apimatic mock generate` does ([section 6](#6-the-endpoint-apimatic-mock-generate-calls)) and then serves them. An SDK repository has no API specification there, so its tests never reach this: the mock serves what `--stubs` names and calls nothing.
 
 The stub format is the contract between the generator and the mock: [stub-format.md](stub-format.md), enforced by [`mock-stubs.schema.json`](../../mock-stubs.schema.json) and the loader's rules.
 
@@ -212,7 +212,7 @@ For anything built against `mock-server-poc-v4`. The stub format, the 418 report
 
 `apimatic mock generate` fetches the stub files of a project: it sends the project's build, waits for the run, downloads the stub files and replaces the stubs directory with them, where `apimatic mock serve` reads them. The command is built and hidden, and is shown once this endpoint is live behind the gateway. codegen-v2 has built the contract below (its ADR-0050, on its branch `feat/mock-endpoint`), which has the shape of `/plugin`, and the CLI has been run against it on a local function app. Everything the contract fixes is in one file of the CLI, `src/infrastructure/services/stub-generation-service.ts`.
 
-`apimatic mock serve` makes the same calls before it starts, for a project whose stubs directory holds no stub files ([section 1](#1-the-mock-ships-in-the-cli)). Until the endpoint is live behind the gateway, that one case ends with a failed call and no mock.
+`apimatic mock serve` makes the same calls before it starts, for a project whose stubs directory is missing or empty ([section 1](#1-the-mock-ships-in-the-cli)). Until the endpoint is live behind the gateway, that one case ends with a failed call and no mock.
 
 | Call | The CLI sends | The CLI expects |
 |---|---|---|

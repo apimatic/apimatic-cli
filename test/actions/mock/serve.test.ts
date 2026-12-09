@@ -186,7 +186,7 @@ describe('MockServeAction', () => {
     ]);
   });
 
-  describe('a stubs directory that holds no stub files', () => {
+  describe('a stubs directory that is missing or empty', () => {
     let projectDirectory: string;
     let stubsDirectory: string;
     let generatePrompts: sinon.SinonStubbedInstance<MockGeneratePrompts>;
@@ -313,6 +313,24 @@ describe('MockServeAction', () => {
       await announced;
 
       expect([prompts.stubsMissing.called, generateStubs.called]).to.deep.equal([false, false]);
+      interrupt();
+      await running;
+    });
+
+    it('is not filled when it holds a file that is no stub file: it is served as no stubs, with a warning', async () => {
+      write(path.join(stubsDirectory, 'README.md'), '# stubs');
+      const announced = served();
+      const running = serveProject();
+
+      await announced;
+
+      expect([
+        prompts.stubsMissing.called,
+        generateStubs.called,
+        prompts.noStubsServed.calledOnce,
+        prompts.mockServed.firstCall.args[2],
+        fs.readdirSync(stubsDirectory)
+      ]).to.deep.equal([false, false, true, 0, ['README.md']]);
       interrupt();
       await running;
     });

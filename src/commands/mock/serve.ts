@@ -23,7 +23,7 @@ A line holding 'MOCKSERVER_URL=<origin>' is printed once the mock listens; a tes
 
 A busy port is an error, never replaced by another one. Use only the fixed test credentials of the stubs with the mock: it echoes what a request presented.
 
-A stubs directory that holds no stub files is filled first, from the API specification in the 'src' directory of the input directory, which needs you to be logged in. Without an API specification there, nothing is generated.`;
+A stubs directory that is missing or empty is filled first, from the API specification in the 'src' directory of the input directory, which needs you to be logged in. Without an API specification there, nothing is generated.`;
 
   static readonly cmdTxt = format.cmd('apimatic', 'mock', 'serve');
 

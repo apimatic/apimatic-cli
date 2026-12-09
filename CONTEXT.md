@@ -85,7 +85,7 @@ A JSON array of stubs, by convention one file per operation, checked against `mo
 _Avoid_: Mapping file, mock file
 
 **Stubs directory**:
-The directory whose top-level `*.json` files `mock serve` loads, in file-name order: `--stubs`, else `stubs` in the project directory, which is the working directory unless `--input` names another. `mock generate` replaces its contents: `--destination`, else the same `stubs`. `mock serve` fills a stubs directory that holds no stub files in the same way before it starts, where the project has an API specification; without one it generates nothing.
+The directory whose top-level `*.json` files `mock serve` loads, in file-name order: `--stubs`, else `stubs` in the project directory, which is the working directory unless `--input` names another. `mock generate` replaces its contents: `--destination`, else the same `stubs`. `mock serve` fills a stubs directory that is missing or empty, hidden files aside, in the same way before it starts, where the project has an API specification; without one it generates nothing. One that holds other files but no stub file is served as no stubs.
 _Avoid_: Stubs folder, data directory, mock directory
 
 **Miss**:

@@ -32,8 +32,8 @@ export class MockServePrompts {
   /** Shown before the stubs are generated for a project that has none yet, which is what its developer would do next. */
   public stubsMissing(stubsDirectory: DirectoryPath, sourceDirectory: DirectoryPath) {
     const message =
-      `The stubs directory ${f.relativePath(stubsDirectory)} holds no stub files, ` +
-      `so they are generated from ${f.relativePath(sourceDirectory)} before the mock starts.`;
+      `The stubs directory ${f.relativePath(stubsDirectory)} is missing or empty, ` +
+      `so its stub files are generated from ${f.relativePath(sourceDirectory)} before the mock starts.`;
     log.warn(message);
   }
 
@@ -58,10 +58,7 @@ export class MockServePrompts {
   }
 
   public noStubsServed(stubsDirectory: DirectoryPath) {
-    const message =
-      `The stubs directory ${f.relativePath(stubsDirectory)} holds no stub files, ` +
-      `so every request is answered 418.`;
-    log.warn(message);
+    log.warn(`The stubs directory ${f.relativePath(stubsDirectory)} holds no stubs, so every request is answered 418.`);
   }
 
   public notListening(where: Listen, refusal: ListenRefusal) {

@@ -54,12 +54,13 @@ describe('MockServePrompts', () => {
     expect(lines[1]).to.equal(`The mock is running at http://localhost:4010, serving 1 stub from '${stubs}'.`);
   });
 
-  describe('a stubs directory that holds no stub files', () => {
-    it('warns that they are generated from the source before the mock starts', () => {
+  describe('a stubs directory that is missing or empty', () => {
+    it('warns that its stub files are generated from the source before the mock starts', () => {
       const lines = written(process.stdout, () => prompts.stubsMissing(stubs, new DirectoryPath('src')));
 
       expect(lines).to.deep.equal([
-        "The stubs directory './stubs' holds no stub files, so they are generated from './src' before the mock starts."
+        "The stubs directory './stubs' is missing or empty, " +
+          "so its stub files are generated from './src' before the mock starts."
       ]);
     });
   });
@@ -163,9 +164,7 @@ describe('MockServePrompts', () => {
     it('warns that every request is answered 418', () => {
       const lines = written(process.stdout, () => prompts.noStubsServed(stubs));
 
-      expect(lines).to.deep.equal([
-        "The stubs directory './stubs' holds no stub files, so every request is answered 418."
-      ]);
+      expect(lines).to.deep.equal(["The stubs directory './stubs' holds no stubs, so every request is answered 418."]);
     });
   });
 
