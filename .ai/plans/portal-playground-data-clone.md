@@ -4,7 +4,8 @@ Status: **reviewed twice, ready to implement.**
 - The first review, on 2026-12-07 (issuecomment-7473854390): its changes are marked *(S1)* to *(S3)*, and the updated plan was posted as issuecomment-7474748716.
 - The second review, on 2026-12-08 (issuecomment-7513822685): its seven changes are marked *(R1)* to *(R7)*.
 - The reply to the second review was posted on 2026-12-08 (issuecomment-7514771361), and the branch `fix/portal-playground-data-clone-error` was moved to `dev` at `f706a68b` (2.4.0).
-- Step 2, the fix, was done on 2026-12-09: its tests were written first and seen to fail, and a do-nothing plugin and one without `enforce: 'pre'` fail them too. Steps 3 to 6 are next.
+- Step 2, the fix, was done on 2026-12-09: its tests were written first and seen to fail, and a do-nothing plugin and one without `enforce: 'pre'` fail them too.
+- Step 3, the CI check, was done on 2026-12-09. Its shell was run as the workflow holds it, on an npm install of each CLI: the released 2.4.0 counts 2 marks and fails, the packed branch counts 1 and passes, and a portal with no mark fails with its own message. Steps 4 to 6 are next.
 - The fix was tried as a spike on an npm install of the released 2.3.1, where it worked for both `portal generate` and `portal serve`.
 - The first version (2026-12-03) was summarised in issuecomment-7371252556.
 
@@ -132,9 +133,9 @@ Sampler releases: 0.3.5 on 2026-10-23, 0.3.6 on 11-21, 0.3.7 on 12-03, 0.3.8 on 
 3. **`package.json`:** `@fumadocs/json-schema` at exactly `0.3.5` in `dependencies` (D6). Update `pnpm-lock.yaml`.
 4. **`.github/workflows/portal_tests.yml`, the `artifacts` job:**
    - its sparse checkout adds `test/resources/portal-inputs/without-sdks` next to `.github` *(R6)*;
-   - after the suite's step (`if: ${{ !cancelled() }}`, so both always run), a step **"artifacts — one copy of json-magic in the page scripts"**:
+   - after the suite's step (`if: ${{ !cancelled() && steps.setup.outcome == 'success' }}`, so it runs after a failed suite too, but not without a CLI), a step **"artifacts — one copy of json-magic in the page scripts"**:
      - runs `apimatic portal generate` on the fixture with the CLI that `build-cli` installed with npm and the setup restored;
-     - counts the mark over every emitted `.js` file (the playground's code sits in a split chunk), matching any quote: `Symbol\(["'`]isMagicProxy["'`]\)` *(R2)*;
+     - counts the mark over every emitted `.js` file (the playground's code sits in a split chunk), matching any quote with any one character: `Symbol\(.isMagicProxy.\)` *(R2)*;
      - fails with a `::error::` naming the count and this issue unless the total is exactly 1. A count of 0 also fails: it means json-magic renamed its mark.
    - The count depends on what gets bundled, not on the spec, so no new fixture is needed. Without SDKs the build needs no SDK generation (checked on `dev`: one mark, in that chunk).
 5. **`pnpm-workspace.yaml`:** one sentence in the json-magic override's comment: the portal build gives the sampler `fumadocs-openapi`'s copy (`portal-template/shared-json-magic.ts`), so the override isn't what keeps the playground working.

@@ -143,19 +143,23 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
-      # Only for .github/actions — the suite itself is checked out by the
-      # setup, into tests/. Into cli/, not the workspace root: a sparse
-      # checkout still brings the repo's root files, and pnpm, run in tests/,
-      # would find the CLI's pnpm-workspace.yaml above it and install the
-      # CLI's dependencies instead of the suite's.
+      # For .github/actions and the portal the json-magic step builds — the
+      # suite itself is checked out by the setup, into tests/. Into cli/, not
+      # the workspace root: a sparse checkout still brings the repo's root
+      # files, and pnpm, run in tests/, would find the CLI's
+      # pnpm-workspace.yaml above it and install the CLI's dependencies
+      # instead of the suite's.
       - name: checkout cli workflows
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
           path: cli
-          sparse-checkout: .github
+          sparse-checkout: |
+            .github
+            test/resources/portal-inputs/without-sdks
 
-      - uses: ./cli/.github/actions/portal-tests-setup
+      - id: setup
+        uses: ./cli/.github/actions/portal-tests-setup
         with:
           tests-ref: ${{ inputs.tests_ref || 'main' }}
           cli-cache-key: ${{ needs.build-cli.outputs.cache-key }}
@@ -165,6 +169,29 @@ jobs:
       - name: artifacts — produced vs declared
         working-directory: tests
         run: pnpm test:artifacts
+
+      # A second copy of @scalar/json-magic in the page scripts crashes the
+      # playground on every page whose request has an object or list example
+      # (apimatic-io#2332). npm can install one where our pnpm tests never
+      # see it, so this counts json-magic's proxy mark in a portal built by
+      # the npm-installed CLI, over every script, since the playground sits
+      # in a chunk of its own. Runs after a failed suite too.
+      - name: artifacts — one copy of json-magic in the page scripts
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        shell: bash
+        run: |
+          apimatic portal generate --input cli/test/resources/portal-inputs/without-sdks --destination json-magic-portal
+          marks=$(grep -rhoE --include='*.js' 'Symbol\(.isMagicProxy.\)' json-magic-portal | wc -l)
+          case "$marks" in
+            1)
+              echo "The page scripts hold one copy of json-magic." ;;
+            0)
+              echo "::error::No page script marks json-magic's proxies with Symbol('isMagicProxy') any more, so this step can't count the copies: update it to json-magic's new mark."
+              exit 1 ;;
+            *)
+              echo "::error::The page scripts hold $marks copies of @scalar/json-magic, so the playground crashes on pages whose request has an object or list example (apimatic-io#2332)."
+              exit 1 ;;
+          esac
 
       - name: upload playwright report
         if: ${{ !cancelled() }}
