@@ -103,10 +103,7 @@ export class PortalServePrompts {
     log.message(KEPT_UNTIL_FIXED);
   }
 
-  public contentShown({ fixed, notices }: ContentShown, sourceDirectory: DirectoryPath) {
-    if (fixed) {
-      this.fixed({ kind: 'content' }, sourceDirectory);
-    }
+  public contentShown({ notices }: ContentShown, sourceDirectory: DirectoryPath) {
     reportContentNotices(notices, sourceDirectory);
   }
 
@@ -115,10 +112,7 @@ export class PortalServePrompts {
     log.message('The preview shows what it can still read until you fix this.');
   }
 
-  public specsShown({ fixed, change }: SpecsShown, sourceDirectory: DirectoryPath) {
-    if (fixed) {
-      this.fixed({ kind: 'spec' }, sourceDirectory);
-    }
+  public specsShown({ change }: SpecsShown, sourceDirectory: DirectoryPath) {
     if (change === null) {
       return;
     }
@@ -178,10 +172,6 @@ export class PortalServePrompts {
 
   public async blockExecution() {
     await Promise.race([once(process, 'SIGINT'), once(process, 'SIGTERM')]);
-  }
-
-  private fixed(watched: WatchedSource, sourceDirectory: DirectoryPath) {
-    log.success(`${describeWatched(watched, sourceDirectory).name} is fixed; a build would accept it again.`);
   }
 }
 

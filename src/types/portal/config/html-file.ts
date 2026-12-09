@@ -17,6 +17,18 @@ const WEB_ADDRESS_STARTS = ['//', 'http://', 'https://'];
 const isHtmlOrWebAddress = (written: string): boolean =>
   written.includes('<') || WEB_ADDRESS_STARTS.some((start) => written.toLowerCase().startsWith(start));
 
+/** Whether a `..` among the names climbs above the folder they start in, as in `../x` or `a/../../x`. */
+function climbsOut(names: string[]): boolean {
+  let depth = 0;
+  for (const name of names) {
+    depth += name === '..' ? -1 : Number(isPlainName(name));
+    if (depth < 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /** A file of HTML the block names inside `src`, which the portal shows as its header or its footer. */
 export class HtmlFile {
   private constructor(
@@ -43,8 +55,8 @@ export class HtmlFile {
     }
     const names = sourcePathNames(written);
     // A colon names a drive on Windows, where the path would then leave `src` as `..` does.
-    if (names[0] === '..' || names.some((name) => name.includes(':'))) {
-      return err([`'${path}' can't leave 'src'.`]);
+    if (climbsOut(names) || names.some((name) => name.includes(':'))) {
+      return err([`'${path}' must be inside 'src'.`]);
     }
     // In any case: Windows and macOS open `Src/` as `src/`, and `Static/` as `static/`.
     const first = names[0].toLowerCase();

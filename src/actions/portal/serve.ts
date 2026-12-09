@@ -242,7 +242,6 @@ export class PortalServeAction {
     const check = async () => {
       const checked = await sourceContext.resolveContent(source.specs, generatedPages());
       if (checked.isErr()) {
-        preview.refuse();
         this.prompts.contentRejected(checked.error, sourceDirectory);
         return;
       }
@@ -273,7 +272,6 @@ export class PortalServeAction {
     const check = async () => {
       const checked = await sourceContext.resolveSpecs();
       if (checked.isErr()) {
-        preview.refuse();
         this.prompts.specRejected(checked.error, sourceDirectory);
         return;
       }

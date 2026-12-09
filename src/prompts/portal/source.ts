@@ -142,9 +142,7 @@ const settingNames = ({ settings }: HtmlFileProblem): string =>
 
 // Said the same of an image a page shows and of a file a header, a footer or a stylesheet loads.
 const missingLoadedFile = ({ address, missing }: MissingLoadedFile): string =>
-  missing === null
-    ? `${f.var(address)} points outside ${f.var(CONTENT_DIRECTORY_NAME)}, or into a folder the build skips.`
-    : `${f.var(address)} was not found.`;
+  missing === null ? `${f.var(address)} is an invalid image path.` : `${f.var(address)} was not found.`;
 
 const SCRIPT_FIX = 'Put the code in a separate script file.';
 
@@ -175,7 +173,7 @@ function htmlProblemSentence(problem: HtmlFileProblem): string {
     case 'unreadableCss':
       return `CSS error: ${problem.reason}.`;
     case 'relativeAddress':
-      return `${f.var(problem.address)} is not a full address.`;
+      return `${f.var(problem.address)} is an invalid address.`;
     case 'missingFile':
       return missingLoadedFile(problem);
   }
@@ -184,7 +182,7 @@ function htmlProblemSentence(problem: HtmlFileProblem): string {
 function htmlProblemHint(problem: HtmlFileProblem): string | null {
   switch (problem.kind) {
     case 'relativeAddress':
-      return `start with ${f.var('https://')} for another site, or ${f.var('/')} for a page of this portal.`;
+      return `start with ${f.var('https://')} for another site, or ${f.var('/')} for a page or file of this portal.`;
     case 'missingFile':
       return CASE_HINT;
     case 'empty':
@@ -205,13 +203,13 @@ function htmlProblemHint(problem: HtmlFileProblem): string | null {
 function htmlNoticeSentence(notice: HtmlFileNotice): string {
   switch (notice.kind) {
     case 'linkDropped':
-      return `${f.var('<link>')} was removed.`;
+      return `${f.var('<link>')} is not supported.`;
     case 'importDropped':
-      return `${f.var('@import')} was removed. Copy the imported CSS into this file.`;
+      return `${f.var('@import')} is not supported. Copy the imported CSS into this file.`;
     case 'pageSelector':
       return notice.selector.includes('.dark')
-        ? `${f.var(notice.selector)} has no effect here. Start it with ${f.var('.dark')} instead.`
-        : `${f.var(notice.selector)} has no effect here. Use ${f.var(':host')} instead.`;
+        ? `${f.var(notice.selector)} is not supported. Start it with ${f.var('.dark')} instead.`
+        : `${f.var(notice.selector)} is not supported. Use ${f.var(':host')} instead.`;
   }
 }
 
@@ -307,6 +305,14 @@ export function reportSourceProblem(problem: PortalSourceProblem, sourceDirector
       const referencedBy = problem.referencedBy.relativeTo(sourceDirectory);
       log.error(`${referencedBy} refers to ${relative(problem.missing, sourceDirectory)}, which was not found.`);
       reportHints([`a ${f.var('$ref')} is read from the folder of the file it is in. ${CASE_SENTENCE}`]);
+      return;
+    }
+    case 'specReferenceOutsideSource': {
+      const written = problem.file.relativeTo(problem.referencedBy.directory());
+      log.error(
+        `${problem.referencedBy.relativeTo(sourceDirectory)} refers to ${f.var(written)}, which is outside ` +
+          `${f.var(SOURCE_DIRECTORY_NAME)}.`
+      );
       return;
     }
     case 'unresolvableSpecReference': {
@@ -448,7 +454,7 @@ function reportMissingImages(images: MissingLoadedFile[], sourceDirectory: Direc
     log.error(underFile(page, lines, sourceDirectory));
   }
   const staticFolder = f.var(STATIC_FROM_ROOT);
-  const readFrom = `${f.var('/images/…')} is read from ${staticFolder}, any other image from beside its page.`;
+  const readFrom = `a path starting with ${f.var('/')} is read from ${staticFolder}, any other from the page's folder.`;
   reportHints([images.some(({ missing }) => missing !== null) ? `${readFrom} ${CASE_SENTENCE}` : readFrom]);
 }
 

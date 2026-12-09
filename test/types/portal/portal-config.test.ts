@@ -308,9 +308,18 @@ describe('PortalConfig', () => {
           }
         });
 
-        it('says the path cannot leave src, for one with a drive or that climbs out', () => {
-          for (const value of ['C:\\site\\part.html', 'C:part.html', '../part.html', './../part.html']) {
-            expect(refusal(value), value).to.deep.equal([`'portal.brand.${part}' can't leave 'src'.`]);
+        it('says the path must be inside src, for one with a drive or that climbs out anywhere along it', () => {
+          const outside = [
+            'C:\\site\\part.html',
+            'C:part.html',
+            '../part.html',
+            './../part.html',
+            'components/../../part.html',
+            'components\\..\\..\\part.html',
+            'a/b/../../../part.html'
+          ];
+          for (const value of outside) {
+            expect(refusal(value), value).to.deep.equal([`'portal.brand.${part}' must be inside 'src'.`]);
           }
         });
 

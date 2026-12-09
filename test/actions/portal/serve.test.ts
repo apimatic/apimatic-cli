@@ -71,9 +71,6 @@ describe('PortalServeAction', () => {
   const reasonsFor = (report: sinon.SinonStub, watched: WatchedSource['kind']) =>
     report.getCalls().flatMap(({ args: [about, reason] }) => (about.kind === watched ? [reason] : []));
 
-  /** How many of the saves `shown` was called for it said fix one refused. */
-  const fixesSaid = (shown: sinon.SinonStub) => shown.getCalls().filter(({ args: [{ fixed }] }) => fixed).length;
-
   /** How many saves of `apimatic.json` it said were applied. */
   const appliedSaid = () => prompts.configShown.getCalls().filter(({ args: [shown] }) => shown.applied).length;
 
@@ -278,17 +275,14 @@ describe('PortalServeAction', () => {
       });
     });
 
-    it('says once that the content is fixed, and nothing for a save a build accepts', async () => {
+    it('reports only the save a build refuses, and shows each one it accepts', async () => {
       await whileServing(async (save) => {
         await save(JSON.stringify({ pages: ['intro'] }));
-        expect(prompts.contentRejected.called || fixesSaid(prompts.contentShown) > 0).to.be.false;
-
         await save('{');
         await save(JSON.stringify({ pages: ['intro'] }));
-        await save(JSON.stringify({ pages: ['intro', '...'] }));
 
         expect(prompts.contentRejected.calledOnce).to.be.true;
-        expect(fixesSaid(prompts.contentShown)).to.equal(1);
+        expect(prompts.contentShown.callCount).to.equal(2);
       });
     });
 
@@ -500,19 +494,16 @@ describe('PortalServeAction', () => {
       });
     });
 
-    it('says once that the specifications are fixed, and nothing for a save a build accepts', async () => {
+    it('reports only the save a build refuses, and shows each one it accepts', async () => {
       await whileServing(async (saved) => {
         await saved();
-        expect(prompts.specRejected.called || fixesSaid(prompts.specsShown) > 0).to.be.false;
-
         halfWritten();
         await saved();
         restored();
         await saved();
-        await saved();
 
         expect(prompts.specRejected.calledOnce).to.be.true;
-        expect(fixesSaid(prompts.specsShown)).to.equal(1);
+        expect(prompts.specsShown.callCount).to.equal(2);
       });
     });
 

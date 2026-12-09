@@ -149,7 +149,7 @@ describe('PortalServePrompts', () => {
       const message = sinon.stub(log, 'message');
       try {
         new PortalServePrompts().specsShown(
-          { fixed: false, change: { added: added.map(document), removed: removed.map(document) } },
+          { change: { added: added.map(document), removed: removed.map(document) } },
           new DirectoryPath('src')
         );
         return [warn, message].map((stub) => stripVTControlCharacters(String(stub.firstCall.args[0])));
@@ -181,10 +181,7 @@ describe('PortalServePrompts', () => {
       const success = sinon.stub(log, 'success');
       const warn = sinon.stub(log, 'warn');
 
-      new PortalServePrompts().specsShown(
-        { fixed: false, change: { added: [], removed: [] } },
-        new DirectoryPath('src')
-      );
+      new PortalServePrompts().specsShown({ change: { added: [], removed: [] } }, new DirectoryPath('src'));
 
       expect(warn.called).to.be.false;
       expect(stripVTControlCharacters(String(success.firstCall.args[0]))).to.match(
@@ -220,23 +217,10 @@ describe('PortalServePrompts', () => {
       }
     };
 
-    it('says the content or the specifications are fixed, when the save fixes one refused', () => {
-      const content = succeeded((prompts, source) =>
-        prompts.contentShown({ fixed: true, notices: NO_NOTICES }, source)
-      );
-      const specs = succeeded((prompts, source) => prompts.specsShown({ fixed: true, change: null }, source));
-
-      expect(content).to.have.length(1);
-      expect(content[0]).to.match(/^'.*content' is fixed; a build would accept it again\.$/);
-      expect(specs).to.have.length(1);
-      expect(specs[0]).to.match(/^'.*spec' is fixed; a build would accept it again\.$/);
-    });
-
-    it('says nothing of a save that fixes nothing', () => {
-      const content = succeeded((prompts, source) =>
-        prompts.contentShown({ fixed: false, notices: NO_NOTICES }, source)
-      );
-      const specs = succeeded((prompts, source) => prompts.specsShown({ fixed: false, change: null }, source));
+    // The page in the browser shows a fix, so a save that fixes a refused one is not said either.
+    it('says nothing of a save to the content or the specifications that brings nothing new', () => {
+      const content = succeeded((prompts, source) => prompts.contentShown({ notices: NO_NOTICES }, source));
+      const specs = succeeded((prompts, source) => prompts.specsShown({ change: null }, source));
 
       expect([...content, ...specs]).to.be.empty;
     });
@@ -282,7 +266,7 @@ describe('PortalServePrompts', () => {
         expect(said).to.deep.equal(["Applied the changes to 'components/header.html'."]);
         expect(warn.calledOnce).to.be.true;
         expect(stripVTControlCharacters(String(warn.firstCall.args[0]))).to.equal(
-          "components/header.html\n  line 2: '<link>' was removed."
+          "components/header.html\n  line 2: '<link>' is not supported."
         );
       } finally {
         warn.restore();

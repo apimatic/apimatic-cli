@@ -154,7 +154,7 @@ describe('reportSourceProblem', () => {
     ]);
   });
 
-  it('says which address is not a full address, and how to write one once', () => {
+  it('says which address is invalid, and how to write one once', () => {
     const header = new FilePath(source.join('components'), new FileName('header.html'));
     const settings = ['portal.brand.header'];
     reportSourceProblem(
@@ -171,9 +171,9 @@ describe('reportSourceProblem', () => {
 
     expect(printed().split('\n')).to.deep.equal([
       'components/header.html',
-      "  line 9: 'pricing.html' is not a full address.",
-      "  line 10: 'www.acme.com/contact' is not a full address.",
-      "Hint: start with 'https://' for another site, or '/' for a page of this portal.",
+      "  line 9: 'pricing.html' is an invalid address.",
+      "  line 10: 'www.acme.com/contact' is an invalid address.",
+      "Hint: start with 'https://' for another site, or '/' for a page or file of this portal.",
       SEE_THE_DOCS
     ]);
   });
@@ -287,11 +287,11 @@ describe('reportSourceProblem', () => {
         'content/index.md',
         "  line 4: '/images/Logo.png' was not found.",
         "  line 6: './missing.png' was not found.",
-        "  line 8: '../secret.png' points outside 'content', or into a folder the build skips.",
+        "  line 8: '../secret.png' is an invalid image path.",
         'content/guides/intro.md',
         "  line 3: '/images/gone.png' was not found.",
-        "Hint: '/images/…' is read from 'src/static', any other image from beside its page. File names are " +
-          'case-sensitive.'
+        "Hint: a path starting with '/' is read from 'src/static', any other from the page's folder. File names " +
+          'are case-sensitive.'
       ]);
     });
 
@@ -301,7 +301,7 @@ describe('reportSourceProblem', () => {
         images: [{ file: page, line: 8, address: '../secret.png', missing: null }]
       });
 
-      expect(printed()).to.contain('points outside');
+      expect(printed()).to.contain('is an invalid image path');
       expect(printed()).to.not.contain('case-sensitive');
     });
   });
@@ -522,6 +522,13 @@ describe('reportSourceProblem', () => {
       );
     });
 
+    it('names a file referred to outside src as the $ref reaches it, from the file it is written in', () => {
+      const outside = new FilePath(source.join('..', 'shared'), new FileName('pet.json'));
+      reportSourceProblem({ kind: 'specReferenceOutsideSource', file: outside, referencedBy: api }, source);
+
+      expect(printed()).to.equal("spec/api.yaml refers to '../../shared/pet.json', which is outside 'src'.");
+    });
+
     const PART_NAMED =
       "A '$ref' names a part of the file it is in as '#/components/schemas/Pet', and a part of another as " +
       "'./pets.yaml#/Pet'.";
@@ -727,8 +734,8 @@ describe('reportHtmlNotices', () => {
     expect(warn.callCount).to.equal(1);
     expect(printed()).to.deep.equal([
       'components/header.html',
-      "  line 3: '<link>' was removed.",
-      "  line 4: '<link>' was removed.",
+      "  line 3: '<link>' is not supported.",
+      "  line 4: '<link>' is not supported.",
       SAVE_THE_STYLESHEET
     ]);
   });
@@ -746,10 +753,10 @@ describe('reportHtmlNotices', () => {
 
     expect(printed()).to.deep.equal([
       'components/header.html',
-      "  line 2: '@import' was removed. Copy the imported CSS into this file.",
-      "  line 5: '<link>' was removed.",
+      "  line 2: '@import' is not supported. Copy the imported CSS into this file.",
+      "  line 5: '<link>' is not supported.",
       'static/css/site.css',
-      "  line 1: '@import' was removed. Copy the imported CSS into this file.",
+      "  line 1: '@import' is not supported. Copy the imported CSS into this file.",
       SAVE_THE_STYLESHEET
     ]);
   });
@@ -767,9 +774,9 @@ describe('reportHtmlNotices', () => {
     expect(message.called).to.be.false;
     expect(printed()).to.deep.equal([
       'components/header.html',
-      "  line 3: 'html, body' has no effect here. Use ':host' instead.",
-      "  line 7: 'html.dark .band' has no effect here. Start it with '.dark' instead.",
-      "  line 8: ':root' has no effect here. Use ':host' instead."
+      "  line 3: 'html, body' is not supported. Use ':host' instead.",
+      "  line 7: 'html.dark .band' is not supported. Start it with '.dark' instead.",
+      "  line 8: ':root' is not supported. Use ':host' instead."
     ]);
   });
 
