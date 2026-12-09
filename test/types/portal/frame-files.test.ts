@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import { expect } from 'chai';
 import { err, ok, Result } from 'neverthrow';
 import { DirectoryPath } from '../../../src/types/file/directoryPath';
