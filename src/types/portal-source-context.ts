@@ -3,7 +3,6 @@ import { err, ok, Result } from 'neverthrow';
 import { FileService } from '../infrastructure/file-service.js';
 import { errorMessage } from '../utils/error-utils.js';
 import { isJsonObject } from '../utils/json-utils.js';
-import { stripByteOrderMark } from '../utils/string-utils.js';
 import { ApimaticConfigContext } from './apimatic-config-context.js';
 import { APIMATIC_CONFIG_FILE_NAME, ApimaticConfigDocument, findingSentences } from './apimatic-config/document.js';
 import { Directory } from './file/directory.js';
@@ -18,24 +17,20 @@ import {
   SPEC_EXTENSIONS,
   STATIC_DIRECTORY_NAME
 } from './project-layout.js';
-import { HtmlFile } from './portal/config/html-file.js';
-import { SiteAddress } from './portal/config/site-address.js';
 import { PLACEHOLDER_SITE, SiteConfig, SuggestedSite } from './portal/config/site-config.js';
 import { AcceptedContent, ContentFile, ContentTree, ReadPage } from './portal/content-tree.js';
-import { parseCustomHtml, ShownHtml } from './portal/custom-html.js';
+import { FrameFiles, ReadHtmlFile } from './portal/frame-files.js';
 import { GeneratedPages, PluginSource } from './portal/generated-pages.js';
 import { OpenApiDocument } from './portal/openapi-document.js';
 import { parsePage } from './portal/page.js';
-import { requestedPath } from './portal/portal-addresses.js';
 import { PortalConfig } from './portal/portal-config.js';
 import { addLanguagesOrRemove, PortalLanguages } from './portal/portal-languages.js';
 import { NAVIGATION_FILE_NAME, TOKENS } from './portal/portal-navigation.js';
 import {
   ConfigSettings,
   ContentProblem,
-  HtmlFinding,
   MissingFile,
-  MissingImage,
+  MissingLoadedFile,
   PluginSettings,
   PortalBuildOptions,
   PortalScaffoldProblem,
@@ -102,30 +97,6 @@ interface ReadSpecs {
   specs: PortalSpec[];
   suggested: SuggestedSite;
 }
-
-/** A header or footer file the portal can show, as the block names it and as it is shown. */
-interface HtmlPart {
-  named: HtmlFile;
-  file: FilePath;
-  shown: ShownHtml;
-}
-
-/** A header or footer file the block names, where it is in `src`, and its contents or why they could not be read. */
-interface ReadHtmlFile {
-  named: HtmlFile;
-  settings: string[];
-  file: FilePath;
-  contents: Result<string, string>;
-}
-
-/** What a header or footer file comes to: what the portal shows of it, or why none, and the `static/` files it loads. */
-interface ReadHtmlPart extends Omit<ReadHtmlFile, 'contents'> {
-  shown: Result<ShownHtml, HtmlFinding[]>;
-  loads: { line: number; address: string; file: FilePath }[];
-}
-
-/** Why a file's contents are no HTML to read. */
-type UnshownHtml = { kind: 'unreadable'; reason: string } | { kind: 'notUtf8' } | { kind: 'empty' };
 
 /** How the build would miss `file`, spelt `found` on disk: not there, or there in another case; none when it is as spelt. */
 const missingAs = (file: FilePath, found: FilePath | null): MissingFile[] =>
@@ -198,7 +169,7 @@ export class PortalSourceContext {
     }
     const { specs, suggestedSite, unmergedSpecs, leftOutSpecs } = discovered.value;
 
-    const parsed = PortalSourceContext.parseSettings(document.value, suggestedSite);
+    const parsed = PortalSourceContext.parseSettings(document.value, suggestedSite, this.sourceDirectory);
     if (parsed.isErr()) {
       return err(parsed.error);
     }
@@ -302,19 +273,19 @@ export class PortalSourceContext {
   }
 
   // The build imports each one, and fails as a whole over one it cannot find, naming no page.
-  private async missingImages(pages: ReadPage[], content: ContentTree): Promise<MissingImage[]> {
-    const missing: MissingImage[] = [];
+  private async missingImages(pages: ReadPage[], content: ContentTree): Promise<MissingLoadedFile[]> {
+    const missing: MissingLoadedFile[] = [];
     for (const { file: page, parsed } of pages) {
       for (const { url, line, from, path } of parsed?.images ?? []) {
         const file = FilePath.resolve(from === 'static' ? this.staticDirectory : page.directory(), path);
         // One beside its page that `content/`'s copy leaves out is never looked for.
         if (from === 'page' && !content.holds(file)) {
-          missing.push({ page, line, url, missing: null });
+          missing.push({ file: page, line, address: url, missing: null });
           continue;
         }
         const missingFile = await this.missingFile(file);
         if (missingFile !== null) {
-          missing.push({ page, line, url, missing: missingFile });
+          missing.push({ file: page, line, address: url, missing: missingFile });
         }
       }
     }
@@ -331,7 +302,7 @@ export class PortalSourceContext {
   /** `apimatic.json` alone, for `portal serve` to read on every edit; `suggested` is what `resolve` found in the specs. */
   public async resolveConfig(suggested: SuggestedSite | null): Promise<Result<ConfigSettings, PortalSourceProblem>> {
     const document = await this.readConfigDocument();
-    return document.andThen((read) => PortalSourceContext.parseSettings(read, suggested));
+    return document.andThen((read) => PortalSourceContext.parseSettings(read, suggested, this.sourceDirectory));
   }
 
   /** The files `parsed` names, read as `resolve` reads them: an edit is accepted when a build would accept it. */
@@ -339,11 +310,7 @@ export class PortalSourceContext {
     parsed: ConfigSettings,
     build: PortalBuildOptions
   ): Promise<Result<PortalSettings, PortalSourceProblem>> {
-    const { config } = parsed;
-    const htmlFiles = config
-      .brandSettings()
-      .htmlFiles()
-      .map(({ file, settings }) => ({ named: file, settings, file: file.resolveIn(this.sourceDirectory) }));
+    const { config, htmlFiles } = parsed;
     const assets = config
       .staticFiles()
       .map((asset) => ({ setting: asset.settingPath(), file: asset.resolveIn(this.sourceDirectory) }));
@@ -365,95 +332,25 @@ export class PortalSourceContext {
 
     const read = await Promise.all(
       htmlFiles.map(async (htmlFile): Promise<ReadHtmlFile> => {
-        // Not thrown: a file listed but not opened, as a dangling link is, is a finding like any other.
+        // Not thrown: a file listed but not opened, as a dangling link is, is a problem like any other.
         try {
-          return { ...htmlFile, contents: ok(await this.fileService.getContents(htmlFile.file)) };
+          return { ...htmlFile, contents: ok(await this.fileService.getBytes(htmlFile.file)) };
         } catch (error) {
           return { ...htmlFile, contents: err(errorMessage(error)) };
         }
       })
     );
-    const parts = read.map((each) => PortalSourceContext.htmlPart(each, config.siteAddress(), this.staticDirectory));
-    // `static/` is copied to the root of the site, so a file a part loads is there, as spelt, or nowhere.
-    const loaded = parts.flatMap(({ loads }) => loads.map(({ file }) => file));
-    const loadedOnDisk = await this.fileService.spellingsOnDisk(this.sourceDirectory, loaded);
-    const spelt = new Map(loaded.map((file, index) => [file.toString(), loadedOnDisk[index]]));
-    const accepted = parts.map(({ named: htmlFile, file, settings, shown, loads }) => {
-      const missing = loads.flatMap(({ line, address, file: loadedFile }) =>
-        missingAs(loadedFile, spelt.get(loadedFile.toString()) ?? null).map(
-          (missingFile): HtmlFinding => ({ kind: 'missingFile', file, settings, line, address, missing: missingFile })
-        )
-      );
-      return shown
-        .mapErr((problems) => [...problems, ...missing])
-        .andThen(
-          (html): Result<HtmlPart, HtmlFinding[]> =>
-            missing.length === 0 ? ok({ named: htmlFile, file, shown: html }) : err(missing)
-        );
-    });
-    const staticFiles = [...assets.map(({ file }) => file), ...loaded];
-    return Result.combineWithAllErrors(accepted)
-      .map((shownParts) => PortalSourceContext.settingsOf(parsed, shownParts, staticFiles, build))
-      .mapErr((findings): PortalSourceProblem => ({ kind: 'invalidHtml', findings: findings.flat() }));
-  }
-
-  /** What a header or footer file's contents come to: what the portal shows of them, and the `static/` files they load. */
-  private static htmlPart(
-    { named, settings, file, contents }: ReadHtmlFile,
-    site: SiteAddress | null,
-    staticDirectory: DirectoryPath
-  ): ReadHtmlPart {
-    const refused = (finding: UnshownHtml): ReadHtmlPart => ({
-      named,
-      settings,
-      file,
-      shown: err([{ ...finding, file, settings }]),
-      loads: []
-    });
-    if (contents.isErr()) {
-      return refused({ kind: 'unreadable', reason: contents.error });
-    }
-    // Left in, the mark a Windows editor writes is a character before the part's first tag.
-    const html = stripByteOrderMark(contents.value);
-    // Bytes that are not UTF-8 are read as replacement characters, and UTF-16's zero bytes as NULs.
-    if (html.includes('\uFFFD') || html.includes('\u0000')) {
-      return refused({ kind: 'notUtf8' });
-    }
-    if (html.trim() === '') {
-      return refused({ kind: 'empty' });
-    }
-    const { shown, files } = parseCustomHtml(html, site);
-    return {
-      named,
-      settings,
-      file,
-      shown: shown.mapErr((problems) => problems.map((problem) => ({ ...problem, file, settings }))),
-      loads: files.flatMap(({ line, address }) => {
-        const path = requestedPath(address);
-        return path === null ? [] : [{ line, address, file: FilePath.resolve(staticDirectory, `.${path}`) }];
-      })
-    };
-  }
-
-  /** What the block and its header and footer come to; a file both settings name is shown as both. */
-  private static settingsOf(
-    { config, generatedPages }: ConfigSettings,
-    parts: HtmlPart[],
-    staticFiles: FilePath[],
-    build: PortalBuildOptions
-  ): PortalSettings {
-    const brand = config.brandSettings();
-    const shownAs = (named: HtmlFile | null): string | null =>
-      parts.find((part) => named?.isEqual(part.named))?.shown.html ?? null;
-    return {
-      config: build.analytics ? config : config.withoutAnalytics(),
-      generatedPages,
-      frame: { header: shownAs(brand.headerFile()), footer: shownAs(brand.footerFile()) },
-      htmlNotices: parts.flatMap(({ file, shown }) => shown.warnings.map((warning) => ({ ...warning, file }))),
-      // Each once: a font the header and footer both declare is still one font.
-      fontFaces: [...new Set(parts.flatMap(({ shown }) => shown.fontFaces))],
-      staticFiles
-    };
+    const frameFiles = FrameFiles.read(config, read, this.staticDirectory);
+    const loaded = frameFiles.loadedFiles();
+    return frameFiles
+      .shown(await this.fileService.spellingsOnDisk(this.sourceDirectory, loaded))
+      .map((frame) => ({
+        ...parsed,
+        config: build.analytics ? config : config.withoutAnalytics(),
+        frame,
+        filesFromStatic: [...assets.map(({ file }) => file), ...loaded]
+      }))
+      .mapErr((problems): PortalSourceProblem => ({ kind: 'invalidHtml', problems }));
   }
 
   private async readConfigDocument(): Promise<Result<ApimaticConfigDocument, PortalSourceProblem>> {
@@ -476,7 +373,8 @@ export class PortalSourceContext {
    */
   private static parseSettings(
     document: ApimaticConfigDocument,
-    suggested: SuggestedSite | null
+    suggested: SuggestedSite | null,
+    sourceDirectory: DirectoryPath
   ): Result<ConfigSettings, PortalSourceProblem> {
     const block = document.portal();
     const config = PortalConfig.fromBlock(block, suggested);
@@ -494,7 +392,11 @@ export class PortalSourceContext {
       return err({ kind: 'invalidConfig', errors, missingPortal: block === undefined });
     }
     const plugin = PortalSourceContext.pluginSource(config.value, pluginSettings);
-    return ok({ config: config.value, generatedPages: GeneratedPages.of(languages.value, plugin) });
+    const htmlFiles = config.value
+      .brandSettings()
+      .htmlFiles()
+      .map(({ file, settings }) => ({ named: file, settings, file: file.resolveIn(sourceDirectory) }));
+    return ok({ config: config.value, generatedPages: GeneratedPages.of(languages.value, plugin), htmlFiles });
   }
 
   /** The plugin settings `apimatic.json` holds, each of which needs SDK languages; none for a file it cannot read. */

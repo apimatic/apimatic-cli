@@ -3,15 +3,14 @@ import { APIMATIC_CONFIG_FILE_NAME } from '../../types/apimatic-config/document.
 import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { listedInProse } from '../../utils/string-utils.js';
 import { ContentNotices, NoTabsListed } from '../../types/portal/content-notices.js';
-import { withoutStaticFolder } from '../../types/portal/portal-addresses.js';
 import { SCRIPTS_SETTING } from '../../types/portal/portal-config.js';
 import { API_REFERENCE_TOKEN, NAVIGATION_FILE_NAME, TabEntry } from '../../types/portal/portal-navigation.js';
 import {
   ContentProblem,
-  HtmlFinding,
-  HtmlNotice,
+  HtmlFileNotice,
+  HtmlFileProblem,
   MissingFile,
-  MissingImage,
+  MissingLoadedFile,
   MissingStaticFile,
   PortalSourceProblem,
   ReservedAddressPage,
@@ -129,33 +128,43 @@ const leftOut = (at: string, tag: string, instead: string): string =>
   `${at} ${f.var(tag)} was left out, so what it loads is missing. ${instead} For a web font, see ` +
   `${f.link(WEB_FONT_RECIPE_URL)}.`;
 
-const settingNames = ({ settings }: HtmlFinding): string => listedInProse(settings.map((setting) => f.var(setting)));
+const settingNames = ({ settings }: HtmlFileProblem): string =>
+  listedInProse(settings.map((setting) => f.var(setting)));
 
-// Written as `brand.logo` names an image, from `src`: the one address to write is known, so the message names it.
-const servedFromRoot = (at: string, address: string, served: string): string =>
-  `${at} ${f.var(address)} names the ${f.var(STATIC_DIRECTORY_NAME)} folder, whose files are served from the ` +
-  `portal's root. Write ${f.var(served)}.`;
+// Said the same of an image a page shows and of a file a header or footer loads.
+function missingLoadedFile(
+  { file, line, address, missing }: MissingLoadedFile,
+  sourceDirectory: DirectoryPath
+): string {
+  const where = `${relative(file, sourceDirectory)}, line ${line}: ${f.var(address)}`;
+  if (missing === null) {
+    return `${where} points outside ${f.var(CONTENT_DIRECTORY_NAME)}, or into a folder the build skips`;
+  }
+  return missing.foundAs === null
+    ? `${where}, but there is no ${relative(missing.file, sourceDirectory)}`
+    : `${where}, but the file is ${spelt(missing.foundAs, sourceDirectory)}`;
+}
 
-function htmlFindingSentence(finding: HtmlFinding, sourceDirectory: DirectoryPath): string {
-  const file = relative(finding.file, sourceDirectory);
-  const at = 'line' in finding ? `${file}, line ${finding.line}:` : file;
-  switch (finding.kind) {
+function htmlProblemSentence(problem: HtmlFileProblem, sourceDirectory: DirectoryPath): string {
+  const file = relative(problem.file, sourceDirectory);
+  const at = 'line' in problem ? `${file}, line ${problem.line}:` : file;
+  switch (problem.kind) {
     case 'empty':
-      return `${file} is empty. Give it content, or remove ${settingNames(finding)}.`;
+      return `${file} is empty. Give it content, or remove ${settingNames(problem)}.`;
     case 'notUtf8':
       return (
         `${file} is not UTF-8 text, so every page would show it garbled. Save it as UTF-8: Notepad's "Unicode" and ` +
         `the ${f.var('>')} of Windows PowerShell 5 write UTF-16.`
       );
     case 'unreadable':
-      return `${file}, named by ${settingNames(finding)}, could not be read: ${finding.reason}.`;
+      return `${file}, named by ${settingNames(problem)}, could not be read: ${problem.reason}.`;
     case 'script':
       return (
         `${at} ${f.var('<script>')} is not allowed in a header or footer file. List the script in ` +
         `${f.var(SCRIPTS_SETTING)} instead.`
       );
     case 'eventAttribute':
-      return `${at} the ${f.var(finding.attribute)} attribute is not allowed. ${attachFromScript()}`;
+      return `${at} the ${f.var(problem.attribute)} attribute is not allowed. ${attachFromScript()}`;
     case 'srcdoc':
       return (
         `${at} ${f.var('srcdoc')} is not allowed, as the page it holds can run scripts. Give the ` +
@@ -163,11 +172,11 @@ function htmlFindingSentence(finding: HtmlFinding, sourceDirectory: DirectoryPat
       );
     case 'javascriptAddress':
       return (
-        `${at} ${f.var(finding.attribute)} holds a ${f.var('javascript:')} address, which is not allowed. ` +
+        `${at} ${f.var(problem.attribute)} holds a ${f.var('javascript:')} address, which is not allowed. ` +
         attachFromScript()
       );
     case 'pageTag': {
-      const tag = f.var(`<${finding.tag}>`);
+      const tag = f.var(`<${problem.tag}>`);
       return `${at} ${tag} is not allowed, as the file is a piece of a page, not a whole page. Remove the tag.`;
     }
     case 'plaintext':
@@ -177,33 +186,25 @@ function htmlFindingSentence(finding: HtmlFinding, sourceDirectory: DirectoryPat
       );
     case 'unreadableCss':
       return (
-        `${at} the CSS in this ${f.var('<style>')} block cannot be read (${finding.reason}). Correct the CSS on ` +
+        `${at} the CSS in this ${f.var('<style>')} block cannot be read (${problem.reason}). Correct the CSS on ` +
         `this line.`
       );
-    case 'relativeAddress': {
-      const served = withoutStaticFolder(finding.address);
-      if (served !== null) {
-        return servedFromRoot(at, finding.address, served);
-      }
+    case 'relativeAddress':
       return (
-        `${at} ${f.var(finding.address)} has no leading slash, so it would point somewhere else on every page. ` +
+        `${at} ${f.var(problem.address)} has no leading slash, so it would point somewhere else on every page. ` +
         `Start it with ${f.var('/')}, or write the full ${f.var('https://')} address.`
       );
-    }
-    case 'missingFile': {
-      const loads = `${at} ${f.var(finding.address)} loads ${relative(finding.missing.file, sourceDirectory)}`;
-      if (finding.missing.foundAs !== null) {
-        return `${loads}, which is ${spelt(finding.missing.foundAs, sourceDirectory)}.`;
-      }
-      const served = withoutStaticFolder(finding.address);
-      return served === null
-        ? `${loads}, which is not there. Add the file, or correct the address.`
-        : servedFromRoot(at, finding.address, served);
-    }
+    case 'staticFolderAddress':
+      return (
+        `${at} ${f.var(problem.address)} names the ${f.var(STATIC_DIRECTORY_NAME)} folder, whose files are served ` +
+        `from the portal's root. Write ${f.var(problem.served)}.`
+      );
+    case 'missingFile':
+      return `${missingLoadedFile(problem, sourceDirectory)}.`;
   }
 }
 
-function htmlNoticeSentence(notice: HtmlNotice, sourceDirectory: DirectoryPath): string {
+function htmlNoticeSentence(notice: HtmlFileNotice, sourceDirectory: DirectoryPath): string {
   const at = `${relative(notice.file, sourceDirectory)}, line ${notice.line}:`;
   switch (notice.kind) {
     case 'linkDropped':
@@ -261,6 +262,15 @@ function reportMissingStaticFiles(files: MissingStaticFile[], sourceDirectory: D
     );
   }
   reportSpellings(files);
+}
+
+function reportHtmlProblems(problems: HtmlFileProblem[], sourceDirectory: DirectoryPath): void {
+  for (const problem of problems) {
+    log.error(htmlProblemSentence(problem, sourceDirectory));
+  }
+  reportSpellings(
+    problems.flatMap((problem) => (problem.kind === 'missingFile' && problem.missing !== null ? [problem.missing] : []))
+  );
 }
 
 /**
@@ -327,13 +337,7 @@ export function reportSourceProblem(problem: PortalSourceProblem, sourceDirector
       return;
     }
     case 'invalidHtml': {
-      // Two scripts on one line are one thing to fix there, so the same words about a line are said once.
-      for (const sentence of new Set(
-        problem.findings.map((finding) => htmlFindingSentence(finding, sourceDirectory))
-      )) {
-        log.error(sentence);
-      }
-      reportSpellings(problem.findings.flatMap((finding) => (finding.kind === 'missingFile' ? [finding.missing] : [])));
+      reportHtmlProblems(problem.problems, sourceDirectory);
       return;
     }
     case 'emptySpecDirectory': {
@@ -443,16 +447,8 @@ function reportContentProblem(problem: ContentProblem, sourceDirectory: Director
   }
 }
 
-function reportMissingImages(images: MissingImage[], sourceDirectory: DirectoryPath): void {
-  const lines = images.map(({ page, line, url, missing }) => {
-    const where = `  • ${relative(page, sourceDirectory)}, line ${line}: ${f.var(url)}`;
-    if (missing === null) {
-      return `${where} points outside ${f.var(CONTENT_DIRECTORY_NAME)}, or into a folder the build skips`;
-    }
-    return missing.foundAs === null
-      ? `${where}, but there is no ${relative(missing.file, sourceDirectory)}`
-      : `${where}, but the file is ${spelt(missing.foundAs, sourceDirectory)}`;
-  });
+function reportMissingImages(images: MissingLoadedFile[], sourceDirectory: DirectoryPath): void {
+  const lines = images.map((image) => `  • ${missingLoadedFile(image, sourceDirectory)}`);
   log.error(
     images.length === 1
       ? `A page in ${f.path(sourceDirectory)} shows an image the build cannot find:`
@@ -497,10 +493,9 @@ function reportSharedAddresses(addresses: SharedAddress[], sourceDirectory: Dire
   );
 }
 
-export function reportHtmlNotices(notices: HtmlNotice[], sourceDirectory: DirectoryPath): void {
-  // A minified stylesheet holds many rules on one line, so the same words about a line are said once.
-  for (const sentence of new Set(notices.map((notice) => htmlNoticeSentence(notice, sourceDirectory)))) {
-    log.warn(sentence);
+export function reportHtmlNotices(notices: HtmlFileNotice[], sourceDirectory: DirectoryPath): void {
+  for (const notice of notices) {
+    log.warn(htmlNoticeSentence(notice, sourceDirectory));
   }
 }
 

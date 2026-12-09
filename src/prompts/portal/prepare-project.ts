@@ -11,7 +11,7 @@ import { SharedEndpoint, UnplacedSamples } from '../../types/portal/code-samples
 import { ContentNotices } from '../../types/portal/content-notices.js';
 import { MissingArtifacts } from '../../types/portal/generated-pages.js';
 import { PortalArtifacts } from '../../types/portal/portal-artifacts.js';
-import { HtmlNotice, PortalSourceProblem } from '../../types/portal/portal-source.js';
+import { HtmlFileNotice, PortalSourceProblem } from '../../types/portal/portal-source.js';
 import { format as f } from '../format.js';
 import { notZippedForUpload } from '../prompt.js';
 import { describeMissingArtifacts, generateArtifacts } from './artifacts.js';
@@ -85,7 +85,7 @@ export class PreparePortalProjectPrompts {
     reportContentNotices(notices, sourceDirectory);
   }
 
-  public htmlNotices(notices: HtmlNotice[], sourceDirectory: DirectoryPath) {
+  public htmlNotices(notices: HtmlFileNotice[], sourceDirectory: DirectoryPath) {
     reportHtmlNotices(notices, sourceDirectory);
   }
 

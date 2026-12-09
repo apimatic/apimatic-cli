@@ -3,8 +3,9 @@ import { FileName } from '../file/fileName.js';
 import { FilePath } from '../file/filePath.js';
 import { Endpoint } from './endpoint.js';
 import { SuggestedSite } from './config/site-config.js';
+import { HtmlFile } from './config/html-file.js';
 import { ContentNotices } from './content-notices.js';
-import { HtmlProblem, HtmlWarning } from './custom-html.js';
+import { HtmlNotice, HtmlProblem } from './custom-html.js';
 import { GeneratedPages } from './generated-pages.js';
 import { ParseFailure } from './openapi-document.js';
 import { PortalConfig } from './portal-config.js';
@@ -20,7 +21,7 @@ export interface PortalSpec {
 }
 
 /** A part of the source directory that `portal serve` watches, and checks on each save. */
-export type WatchedSource = { kind: 'config' | 'content' | 'spec' } | { kind: 'htmlFile'; file: FilePath };
+export type WatchedSource = { kind: 'content' | 'spec' } | { kind: 'files'; files: FilePath[] };
 
 /** Which settings in `apimatic.json` give the portal a context plugin, named as the file names them. */
 export type PluginSettings = 'none' | SomePluginSettings;
@@ -29,19 +30,24 @@ export type PluginSettings = 'none' | SomePluginSettings;
 export type SomePluginSettings = 'plugin' | 'portal.pluginUrl' | 'both';
 
 /** Why a header or footer file cannot be shown, in the file `settings` name; each kind maps to its own message. */
-export type HtmlFinding = { file: FilePath; settings: string[] } & (
+export type HtmlFileProblem = { file: FilePath; settings: string[] } & (
   | { kind: 'empty' }
   // A UTF-16 file, as Notepad's "Unicode" and Windows PowerShell 5's `>` write, is one.
   | { kind: 'notUtf8' }
   // `reason` is the message of whatever the file service raised, which nothing here can narrow.
   | { kind: 'unreadable'; reason: string }
-  // An image or the like at `address`, not in `static/` as spelt.
-  | { kind: 'missingFile'; line: number; address: string; missing: MissingFile }
+  | ({ kind: 'missingFile' } & MissingLoadedFile)
   | HtmlProblem
 );
 
-/** What the build accepts in a header or footer file with a warning, in the file that holds it. */
-export type HtmlNotice = { file: FilePath } & HtmlWarning;
+export type HtmlFileNotice = { file: FilePath } & HtmlNotice;
+
+/** A header or footer file the block names, with the settings that name it: both, when the two are one file. */
+export interface NamedHtmlFile {
+  named: HtmlFile;
+  settings: string[];
+  file: FilePath;
+}
 
 /** The customer's HTML around every page, written to `portal.frame.json`; a test holds the template's `Frame` equal. */
 export interface PortalFrame {
@@ -49,21 +55,26 @@ export interface PortalFrame {
   footer: string | null;
 }
 
+export interface HtmlFrame {
+  html: PortalFrame;
+  /** Both files', header first. */
+  notices: HtmlFileNotice[];
+  /** Both files' `@font-face` rules, each once, which the page's stylesheet declares. */
+  fontFaces: string[];
+}
+
 /** What `apimatic.json` says on its own, before the header and footer files it names are read. */
 export interface ConfigSettings {
   config: PortalConfig;
   generatedPages: GeneratedPages;
+  htmlFiles: NamedHtmlFile[];
 }
 
 /** What `apimatic.json` decides about a portal, which `portal serve` reads again on every edit. */
 export interface PortalSettings extends ConfigSettings {
-  frame: PortalFrame;
-  /** Both files', header first. */
-  htmlNotices: HtmlNotice[];
-  /** Both files' `@font-face` rules, each once, which the page's stylesheet declares. */
-  fontFaces: string[];
-  /** The files of `static/` the block names, and those its header and footer load. */
-  staticFiles: FilePath[];
+  frame: HtmlFrame;
+  /** Every file the portal loads from `static/`: those the block names, and those its header and footer load. */
+  filesFromStatic: FilePath[];
 }
 
 /** A validated portal source directory, ready to be built. */
@@ -132,11 +143,11 @@ export interface ReservedAddressPage {
 /** Pages of the user's that would be served at one address, which only one of them can have. */
 export type SharedAddress = Shared<string>;
 
-/** A page's image that the build would import and not find, which fails the whole build. */
-export interface MissingImage {
-  page: FilePath;
+/** A file that a page, a header or a footer loads from an address written in it, which the build would not find. */
+export interface MissingLoadedFile {
+  file: FilePath;
   line: number;
-  url: string;
+  address: string;
   /** Null for an image beside its page that points out of `content/`'s copy, which the build never looks for. */
   missing: MissingFile | null;
 }
@@ -149,7 +160,7 @@ export type ContentProblem =
   | { kind: 'sharedAddresses'; addresses: SharedAddress[] }
   | { kind: 'invalidFrontMatter'; errors: string[] }
   | { kind: 'invalidNavigation'; errors: string[] }
-  | { kind: 'missingImages'; images: MissingImage[] };
+  | { kind: 'missingImages'; images: MissingLoadedFile[] };
 
 /** How `api transform` would turn the first document in a directory into one the portal reads. */
 export interface SpecConversion {
@@ -189,5 +200,5 @@ export type PortalSourceProblem =
   | { kind: 'severalSpecsInFolder'; folder: DirectoryPath; files: FilePath[] }
   | { kind: 'noOpenApiSpec'; conversion: SpecConversion }
   | { kind: 'missingStaticFiles'; files: MissingStaticFile[] }
-  // Every finding in both files, so one run lists all that a build would refuse.
-  | { kind: 'invalidHtml'; findings: HtmlFinding[] };
+  // Every problem in both files, so one run lists all that a build would refuse.
+  | { kind: 'invalidHtml'; problems: HtmlFileProblem[] };

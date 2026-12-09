@@ -207,10 +207,11 @@ function describeWatched(
   sourceDirectory: DirectoryPath
 ): { name: string; untilRestart: string } {
   switch (watched.kind) {
-    case 'config':
-      return { name: f.var(APIMATIC_CONFIG_FILE_NAME), untilRestart: EDITS_NEED_RESTART };
-    case 'htmlFile':
-      return { name: f.var(watched.file.relativeTo(sourceDirectory)), untilRestart: EDITS_NEED_RESTART };
+    case 'files':
+      return {
+        name: listedInProse(watched.files.map((file) => f.var(file.relativeTo(sourceDirectory)))),
+        untilRestart: EDITS_NEED_RESTART
+      };
     case 'content':
       return {
         name: contentPath(sourceDirectory),

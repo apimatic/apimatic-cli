@@ -14,15 +14,14 @@ import { AtRule, CssSyntaxError, parse as parseCss, Root } from 'postcss';
 import valueParser from 'postcss-value-parser';
 import { withoutTrailing } from '../../utils/string-utils.js';
 import { SiteAddress } from './config/site-address.js';
+import { withoutStaticFolder } from './portal-addresses.js';
 
 // parse5 makes no element of these three in a piece of a page, and one of the other three.
 const TRACELESS_PAGE_TAGS = ['html', 'head', 'body'] as const;
 const PAGE_ELEMENTS = ['meta', 'title', 'base'] as const;
 
-/** A tag of a whole page, which a header or footer file, being a piece of one, may not hold. */
 export type PageTag = (typeof TRACELESS_PAGE_TAGS)[number] | (typeof PAGE_ELEMENTS)[number];
 
-/** Something in a header or footer file that fails the build, with the line it is written on. */
 export type HtmlProblem =
   | { kind: 'script'; line: number }
   | { kind: 'eventAttribute'; line: number; attribute: string }
@@ -32,10 +31,11 @@ export type HtmlProblem =
   | { kind: 'plaintext'; line: number }
   // `reason` is postcss's, such as 'Missed semicolon'.
   | { kind: 'unreadableCss'; line: number; reason: string }
-  | { kind: 'relativeAddress'; line: number; address: string };
+  | { kind: 'relativeAddress'; line: number; address: string }
+  // Written from `src`, as `brand.logo` names an image; `served` is the address the portal serves the file at.
+  | { kind: 'staticFolderAddress'; line: number; address: string; served: string };
 
-/** Something a header or footer file is shown without, or holds to no effect, with its line. */
-export type HtmlWarning =
+export type HtmlNotice =
   | { kind: 'linkDropped'; line: number }
   | { kind: 'importDropped'; line: number }
   // `selector` holds the rule's selectors that start at the page alone: a pasted reset lists dozens of others.
@@ -52,12 +52,11 @@ export interface WrittenAddress {
 export interface ShownHtml {
   // Written back out, so a tag, `<style>` or comment left open cannot swallow the page after it.
   html: string;
-  warnings: HtmlWarning[];
+  notices: HtmlNotice[];
   /** Each `@font-face` of its `<style>` blocks, for the page to declare: one in a shadow root loads in WebKit alone. */
   fontFaces: string[];
 }
 
-/** A header or footer file as read: how the portal shows it, or every problem that keeps it from showing it. */
 export interface ParsedHtml {
   shown: Result<ShownHtml, HtmlProblem[]>;
   /** Images and the like, to be looked up in `static/` whether or not it has problems. */
@@ -73,7 +72,6 @@ interface FoundAddress {
   role: AddressRole;
 }
 
-// Writes the tree out as if it held no `<link>`, in a `<template>` as well.
 const WITHOUT_LINKS: TreeAdapter<DefaultTreeAdapterMap> = {
   ...defaultTreeAdapter,
   getChildNodes: (node) =>
@@ -94,10 +92,6 @@ const ADDRESS_ROLES = new Map<string, AddressRole>([
 // In a drawing, the `href` of these loads a file, as the `src` of an `<img>` does.
 const SVG_FILE_TAGS = new Set(['image', 'use', 'feImage']);
 
-// An animation in a drawing sets each of these values on its target, a link's `href` among them.
-const SVG_ANIMATION_TAGS = new Set(['set', 'animate']);
-const ANIMATED_VALUES = new Set(['to', 'from', 'by', 'values']);
-
 // Left out or refused, so their addresses are not spoken of.
 const UNSHOWN_TAGS = new Set(['link', 'base', 'script']);
 
@@ -114,7 +108,6 @@ const WHITE_SPACE = new Set(' \t\n\r\f');
 // CSS reads a `url()` written bare as no address once it holds one of these.
 const NOT_IN_BARE_URL = new Set([...WHITE_SPACE, '"', "'", '(']);
 
-/** An attribute of an element the portal shows: the tree's own, its name and line as written, and its addresses. */
 interface ReadAttribute {
   element: DefaultTreeAdapterTypes.Element;
   attribute: Token.Attribute;
@@ -123,7 +116,6 @@ interface ReadAttribute {
   addresses: FoundAddress[];
 }
 
-/** Reads a header or footer file as the portal shows it, with its addresses into the portal under `site`'s path. */
 export function parseCustomHtml(contents: string, site: SiteAddress | null): ParsedHtml {
   const { fragment, tracelessPageTags } = parseFragment(contents);
   const nodes = descendantsOf(fragment);
@@ -139,18 +131,16 @@ export function parseCustomHtml(contents: string, site: SiteAddress | null): Par
     addresses
       .filter((found) => found.role === role && isPortalPath(found.address))
       .map(({ line, address }) => ({ line, address: asRead(address) }));
-  const files = [...inPortal('file'), ...styles.flatMap((style) => style.files)];
-  files.sort(byLine);
-  const problems = [
+  const files = distinct([...inPortal('file'), ...styles.flatMap((style) => style.files)]).sort(byLine);
+  const problems = distinct([
     ...tracelessPageTags,
     ...elements.flatMap((each) => [...tagProblems(each.element), ...each.attributes.flatMap(attributeProblems)]),
     ...addresses
       .filter(({ address }) => isRelativeAddress(address))
-      .map(({ line, address }): HtmlProblem => ({ kind: 'relativeAddress', line, address: asRead(address) })),
+      .map(({ line, address }) => relativeAddress(line, asRead(address))),
     ...styles.flatMap((style) => style.problems)
-  ];
+  ]).sort(byLine);
   if (problems.length > 0) {
-    problems.sort(byLine);
     return { shown: err(problems), files };
   }
   for (const { text, css } of styles) {
@@ -161,27 +151,25 @@ export function parseCustomHtml(contents: string, site: SiteAddress | null): Par
       attribute.value = underPath(attribute.value, found, site);
     }
   }
-  const warnings = [
+  const notices = distinct([
     ...elements
       .filter(({ element }) => element.tagName === 'link')
-      .map(({ element }): HtmlWarning => ({ kind: 'linkDropped', line: lineOf(element) })),
-    ...styles.flatMap((style) => style.warnings),
+      .map(({ element }): HtmlNotice => ({ kind: 'linkDropped', line: lineOf(element) })),
+    ...styles.flatMap((style) => style.notices),
     // Where a link leads is the customer's to check; the path is the portal's, and written in it is there twice.
-    ...inPortal('destination').flatMap(({ line, address }): HtmlWarning[] => {
+    ...inPortal('destination').flatMap(({ line, address }): HtmlNotice[] => {
       const written = site?.pathWrittenIn(address) ?? null;
       return written === null ? [] : [{ kind: 'pathInLink', line, address, ...written }];
     })
-  ];
-  warnings.sort(byLine);
+  ]).sort(byLine);
   const shown = {
-    html: serialize(fragment, { treeAdapter: WITHOUT_LINKS }),
-    warnings,
+    html: serialize(fragment, { treeAdapter: WITHOUT_LINKS, scriptingEnabled: false }),
+    notices,
     fontFaces: styles.flatMap((style) => style.fontFaces)
   };
   return { shown: ok(shown), files };
 }
 
-/** The file as parse5 reads a piece of a page, and each `<html>`, `<head>` and `<body>` written in it. */
 function parseFragment(contents: string): {
   fragment: DefaultTreeAdapterTypes.DocumentFragment;
   tracelessPageTags: HtmlProblem[];
@@ -200,7 +188,10 @@ function parseFragment(contents: string): {
   }
   // In a `div`, as the mode wrapper holds it in the shadow root, so a stray `</div>` is dropped rather than closing it.
   const wrapper = defaultTreeAdapter.createElement('div', html.NS.HTML, []);
-  const parser = Recorder.getFragmentParser<DefaultTreeAdapterMap>(wrapper, { sourceCodeLocationInfo: true });
+  const parser = Recorder.getFragmentParser<DefaultTreeAdapterMap>(wrapper, {
+    sourceCodeLocationInfo: true,
+    scriptingEnabled: false
+  });
   parser.tokenizer.write(contents, true);
   return { fragment: parser.getFragment(), tracelessPageTags };
 }
@@ -222,6 +213,11 @@ function attributesOf(element: DefaultTreeAdapterTypes.Element): ReadAttribute[]
 }
 
 const byLine = (left: { line: number }, right: { line: number }): number => left.line - right.line;
+
+// Said once: two scripts on one line are one thing to fix there, and a minified stylesheet holds many rules on one.
+const distinct = <Item>(items: Item[]): Item[] => [
+  ...new Map(items.map((item) => [JSON.stringify(item), item])).values()
+];
 
 function addressRole(
   { tagName, namespaceURI }: DefaultTreeAdapterTypes.Element,
@@ -293,7 +289,6 @@ function cssAddresses(css: string): FoundAddress[] {
   return found;
 }
 
-/** Where the run of characters that `isInRun` answers true for ends, from `start`. */
 function endOfRun(text: string, start: number, isInRun: (character: string) => boolean): number {
   let end = start;
   while (end < text.length && isInRun(text[end])) {
@@ -311,6 +306,13 @@ function underPath(value: string, found: FoundAddress[], site: SiteAddress): str
         `${text.slice(0, at)}${site.pathOf(asRead(address))}${text.slice(at + address.length)}`,
       value
     );
+}
+
+function relativeAddress(line: number, address: string): HtmlProblem {
+  const served = withoutStaticFolder(address);
+  return served === null
+    ? { kind: 'relativeAddress', line, address }
+    : { kind: 'staticFolderAddress', line, address, served };
 }
 
 const linesBefore = (text: string, at: number): number => text.slice(0, at).split('\n').length - 1;
@@ -335,15 +337,8 @@ function attributeProblems({ element, attribute, written, line }: ReadAttribute)
   if (attribute.name === 'srcdoc') {
     return [{ kind: 'srcdoc', line }];
   }
-  const isAnimated =
-    element.namespaceURI === html.NS.SVG &&
-    SVG_ANIMATION_TAGS.has(element.tagName) &&
-    ANIMATED_VALUES.has(attribute.name);
-  // `values` lists the addresses an animation goes through, with a `;` between them.
-  const addresses = isAnimated ? attribute.value.split(';') : [attribute.value];
   const runsScript =
-    (isAnimated || addressRole(element, attribute.name) !== null) &&
-    addresses.some((address) => asRead(address).toLowerCase().startsWith('javascript:'));
+    addressRole(element, attribute.name) !== null && asRead(attribute.value).toLowerCase().startsWith('javascript:');
   return runsScript ? [{ kind: 'javascriptAddress', line, attribute: written }] : [];
 }
 
@@ -380,7 +375,7 @@ interface ReadStyle {
   text: DefaultTreeAdapterTypes.TextNode;
   css: string;
   problems: HtmlProblem[];
-  warnings: HtmlWarning[];
+  notices: HtmlNotice[];
   files: WrittenAddress[];
   fontFaces: string[];
 }
@@ -389,12 +384,12 @@ function readStyle(text: DefaultTreeAdapterTypes.TextNode, site: SiteAddress | n
   // postcss counts lines from the start of the block; the customer counts them from the start of the file.
   const lineInFile = (line = 1): number => (text.sourceCodeLocation?.startLine ?? 1) + line - 1;
   const problems: HtmlProblem[] = [];
-  const warnings: HtmlWarning[] = [];
+  const notices: HtmlNotice[] = [];
   const files: WrittenAddress[] = [];
   const read = readCss(withoutHidingMarks(text.value));
   if (read.isErr()) {
     problems.push({ kind: 'unreadableCss', line: lineInFile(read.error.line), reason: read.error.reason });
-    return { text, css: text.value, problems, warnings, files, fontFaces: [] };
+    return { text, css: text.value, problems, notices, files, fontFaces: [] };
   }
   const root = read.value;
   const fontFaceRules = atRulesNamed(root, 'font-face');
@@ -405,7 +400,7 @@ function readStyle(text: DefaultTreeAdapterTypes.TextNode, site: SiteAddress | n
     for (const { address, at } of found) {
       const line = lineInFile(declaration.source?.start?.line) + linesBefore(declaration.value, at);
       if (isRelativeAddress(address)) {
-        problems.push({ kind: 'relativeAddress', line, address: asRead(address) });
+        problems.push(relativeAddress(line, asRead(address)));
       } else if (isPortalPath(address)) {
         files.push({ line, address: asRead(address) });
       }
@@ -416,14 +411,14 @@ function readStyle(text: DefaultTreeAdapterTypes.TextNode, site: SiteAddress | n
     }
   });
   for (const rule of atRulesNamed(root, 'import')) {
-    warnings.push({ kind: 'importDropped', line: lineInFile(rule.source?.start?.line) });
+    notices.push({ kind: 'importDropped', line: lineInFile(rule.source?.start?.line) });
     rule.remove();
   }
-  // Left as written: the customer's CSS is theirs to aim, and the warning says where the rule does nothing.
+  // Left as written: the customer's CSS is theirs to aim, and the notice says where the rule does nothing.
   root.walkRules((rule) => {
     const atThePage = rule.selectors.filter(startsAtPage);
     if (atThePage.length > 0) {
-      warnings.push({
+      notices.push({
         kind: 'pageSelector',
         line: lineInFile(rule.source?.start?.line),
         selector: atThePage.join(', ')
@@ -433,10 +428,9 @@ function readStyle(text: DefaultTreeAdapterTypes.TextNode, site: SiteAddress | n
   for (const rule of fontFaceRules) {
     rule.remove();
   }
-  return { text, css: root.toString(), problems, warnings, files, fontFaces };
+  return { text, css: root.toString(), problems, notices, files, fontFaces };
 }
 
-/** The at-rules of this name, written in any case, as a browser reads them. */
 function atRulesNamed(root: Root, name: string): AtRule[] {
   const rules: AtRule[] = [];
   root.walkAtRules((rule) => {
@@ -447,7 +441,6 @@ function atRulesNamed(root: Root, name: string): AtRule[] {
   return rules;
 }
 
-/** Whether a selector starts with a name of the page that ends there: `html.dark` does, and `html-card` does not. */
 function startsAtPage(selector: string): boolean {
   return PAGE_SELECTORS.some(
     (name) =>

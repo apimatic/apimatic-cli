@@ -21,13 +21,14 @@ import { GENERATED_DIRECTORY_NAME, GeneratedPages } from '../../src/types/portal
 import { PortalConfig, PortalIdentity } from '../../src/types/portal/portal-config';
 import { PortalArtifacts } from '../../src/types/portal/portal-artifacts';
 import { PortalLanguages } from '../../src/types/portal/portal-languages';
-import { PortalFrame, PortalSource } from '../../src/types/portal/portal-source';
+import { HtmlFrame, PortalFrame, PortalSource } from '../../src/types/portal/portal-source';
 import { PortalStylesheet } from '../../src/types/portal/portal-stylesheet';
 import { Language } from '../../src/types/sdk/generate';
 
 const NO_ARTIFACTS = PortalArtifacts.none();
 
 const NO_FRAME: PortalFrame = { header: null, footer: null };
+const framed = (html: PortalFrame = NO_FRAME): HtmlFrame => ({ html, notices: [], fontFaces: [] });
 
 describe('PortalProjectService', () => {
   const service = new PortalProjectService();
@@ -43,10 +44,9 @@ describe('PortalProjectService', () => {
   const settingsFor = (config: PortalConfig, generatedPages = pagesFor(), frame: PortalFrame = NO_FRAME) => ({
     config,
     generatedPages,
-    frame,
-    htmlNotices: [],
-    fontFaces: [],
-    staticFiles: []
+    htmlFiles: [],
+    frame: framed(frame),
+    filesFromStatic: []
   });
 
   /** Every file in the generated directory, relative to it. */
@@ -62,10 +62,9 @@ describe('PortalProjectService', () => {
   const sourceFor = (overrides: Partial<PortalSource> = {}): PortalSource => ({
     config: configFor({ site: { name: 'My API' } }),
     generatedPages: pagesFor(),
-    frame: NO_FRAME,
-    htmlNotices: [],
-    fontFaces: [],
-    staticFiles: [],
+    htmlFiles: [],
+    frame: framed(),
+    filesFromStatic: [],
     suggestedSite: null,
     specs: [
       {
@@ -286,7 +285,7 @@ describe('PortalProjectService', () => {
       const header = '<style>a { color: red; }</style>\n<nav><a href="/">Acme</a></nav>\n';
       const footer = '<p>(c) Acme</p>\n';
 
-      (await service.prepare(project, sourceFor({ frame: { header, footer } }), NO_ARTIFACTS))._unsafeUnwrap();
+      (await service.prepare(project, sourceFor({ frame: framed({ header, footer }) }), NO_ARTIFACTS))._unsafeUnwrap();
 
       expect(readFrame()).to.deep.equal({ header, footer });
       const route = fs.readFileSync(path.join(project.toString(), 'src/routes/__root.tsx'), 'utf8');
@@ -705,7 +704,7 @@ describe('PortalProjectService', () => {
       const { config } = sourceFor();
       const applying = (frame: PortalFrame) => service.applyConfig(project, settingsFor(config, pagesFor(), frame));
       const written: PortalFrame = { header: '<nav>Acme</nav>', footer: '<p>(c) Acme</p>' };
-      (await service.prepare(project, sourceFor({ frame: written }), NO_ARTIFACTS))._unsafeUnwrap();
+      (await service.prepare(project, sourceFor({ frame: framed(written) }), NO_ARTIFACTS))._unsafeUnwrap();
       const before = fs.statSync(frameFile()).mtimeMs;
 
       expect((await applying({ ...written }))._unsafeUnwrap()).to.be.false;

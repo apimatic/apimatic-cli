@@ -63,7 +63,7 @@ describe('reportSourceProblem', () => {
     reportSourceProblem(
       {
         kind: 'invalidHtml',
-        findings: [
+        problems: [
           { kind: 'empty', file: footer, settings: ['portal.brand.footer'] },
           { kind: 'notUtf8', file: header, settings: ['portal.brand.header'] },
           {
@@ -86,42 +86,13 @@ describe('reportSourceProblem', () => {
     ]);
   });
 
-  // Two scripts on one line are one thing to fix there.
-  it('says the same thing of the same line once, and of another line or file again', () => {
-    const header = new FilePath(source.join('components'), new FileName('header.html'));
-    const footer = new FilePath(source.join('components'), new FileName('footer.html'));
-    const script = (file: FilePath, line: number) => ({
-      kind: 'script' as const,
-      line,
-      file,
-      settings: ['portal.brand.header']
-    });
-    reportSourceProblem(
-      {
-        kind: 'invalidHtml',
-        findings: [script(header, 34), script(header, 34), script(header, 40), script(footer, 34)]
-      },
-      source
-    );
-
-    expect(
-      printed()
-        .split('\n')
-        .map((sentence) => sentence.split(': ')[0])
-    ).to.deep.equal([
-      "'components/header.html', line 34",
-      "'components/header.html', line 40",
-      "'components/footer.html', line 34"
-    ]);
-  });
-
   it('says where each refused tag or attribute is written, one line each, and what to do instead', () => {
     const header = new FilePath(source.join('components'), new FileName('header.html'));
     const settings = ['portal.brand.header'];
     reportSourceProblem(
       {
         kind: 'invalidHtml',
-        findings: [
+        problems: [
           { kind: 'pageTag', line: 1, tag: 'html', file: header, settings },
           { kind: 'eventAttribute', line: 7, attribute: 'onclick', file: header, settings },
           { kind: 'javascriptAddress', line: 9, attribute: 'href', file: header, settings },
@@ -155,7 +126,7 @@ describe('reportSourceProblem', () => {
     reportSourceProblem(
       {
         kind: 'invalidHtml',
-        findings: [
+        problems: [
           {
             kind: 'unreadableCss',
             line: 6,
@@ -179,7 +150,7 @@ describe('reportSourceProblem', () => {
     reportSourceProblem(
       {
         kind: 'invalidHtml',
-        findings: [
+        problems: [
           { kind: 'relativeAddress', line: 9, address: 'pricing.html', file: header, settings: ['portal.brand.header'] }
         ]
       },
@@ -192,23 +163,26 @@ describe('reportSourceProblem', () => {
     );
   });
 
-  // As `brand.logo` names its image, from `src`: with or without a leading slash, the one address to write is named.
-  it('names the address to write for one that names the static folder, as the logo setting does', () => {
+  it('names the address to write for one that names the static folder', () => {
     const header = new FilePath(source.join('components'), new FileName('header.html'));
     const settings = ['portal.brand.header'];
     reportSourceProblem(
       {
         kind: 'invalidHtml',
-        findings: [
-          { kind: 'relativeAddress', line: 1, address: 'static/images/logo.png', file: header, settings },
+        problems: [
           {
-            kind: 'missingFile',
+            kind: 'staticFolderAddress',
+            line: 1,
+            address: 'static/images/logo.png',
+            served: '/images/logo.png',
+            file: header,
+            settings
+          },
+          {
+            kind: 'staticFolderAddress',
             line: 2,
             address: '/static/images/logo.png',
-            missing: {
-              file: new FilePath(source.join('static').join('static').join('images'), new FileName('logo.png')),
-              foundAs: null
-            },
+            served: '/images/logo.png',
             file: header,
             settings
           }
@@ -225,14 +199,15 @@ describe('reportSourceProblem', () => {
     ]);
   });
 
-  it('says which file an address loads that static/ does not hold, and how it is spelt there when it is', () => {
+  // One sentence for a file an address loads and the build cannot find, in a page and in a header alike.
+  it('says of a file a header loads and static/ does not hold what it says of an image a page shows', () => {
     const header = new FilePath(source.join('components'), new FileName('header.html'));
     const images = source.join('static').join('images');
     const settings = ['portal.brand.header'];
     reportSourceProblem(
       {
         kind: 'invalidHtml',
-        findings: [
+        problems: [
           {
             kind: 'missingFile',
             line: 2,
@@ -258,10 +233,9 @@ describe('reportSourceProblem', () => {
     );
 
     expect(printed().split('\n')).to.deep.equal([
-      "'components/header.html', line 2: '/images/none.png' loads 'static/images/none.png', which is not there. " +
-        'Add the file, or correct the address.',
-      "'components/header.html', line 3: '/images/Logo.png' loads 'static/images/Logo.png', which is spelt " +
-        "'static/images/logo.png' on disk.",
+      "'components/header.html', line 2: '/images/none.png', but there is no 'static/images/none.png'.",
+      "'components/header.html', line 3: '/images/Logo.png', but the file is spelt 'static/images/logo.png' on " +
+        'disk.',
       // Once for all of them, in the words a misspelt logo or page image is told in.
       'Names are matched exactly, as the servers a portal is published to match them, so write each name as the ' +
         'file is spelt.'
@@ -275,7 +249,7 @@ describe('reportSourceProblem', () => {
     reportSourceProblem(
       {
         kind: 'invalidHtml',
-        findings: [
+        problems: [
           { kind: 'empty', file: part, settings },
           { kind: 'unreadable', file: part, settings, reason: 'EACCES' }
         ]
@@ -350,21 +324,21 @@ describe('reportSourceProblem', () => {
         kind: 'missingImages',
         images: [
           {
-            page,
+            file: page,
             line: 4,
-            url: '/images/Logo.png',
+            address: '/images/Logo.png',
             missing: {
               file: new FilePath(images, new FileName('Logo.png')),
               foundAs: new FilePath(images, new FileName('logo.png'))
             }
           },
           {
-            page,
+            file: page,
             line: 6,
-            url: './missing.png',
+            address: './missing.png',
             missing: { file: new FilePath(content, new FileName('missing.png')), foundAs: null }
           },
-          { page, line: 8, url: '../secret.png', missing: null }
+          { file: page, line: 8, address: '../secret.png', missing: null }
         ]
       });
 
@@ -383,9 +357,9 @@ describe('reportSourceProblem', () => {
         kind: 'missingImages',
         images: [
           {
-            page,
+            file: page,
             line: 4,
-            url: './missing.png',
+            address: './missing.png',
             missing: { file: new FilePath(content, new FileName('missing.png')), foundAs: null }
           }
         ]
@@ -873,25 +847,6 @@ describe('reportHtmlNotices', () => {
       "'components/header.html', line 4: '/docs/guides/intro' already starts with the portal's path, '/docs', " +
         "which the build adds to every link into the portal, so it leads to '/docs/docs/guides/intro'. If that is " +
         "not the page you mean, write '/guides/intro'."
-    ]);
-  });
-
-  // A minified stylesheet holds many rules on one line.
-  it('says the same thing of the same line once, and of another line again', () => {
-    reportHtmlNotices(
-      [
-        { kind: 'pageSelector', line: 6, selector: ':root', file: header },
-        { kind: 'pageSelector', line: 6, selector: 'body', file: header },
-        { kind: 'pageSelector', line: 6, selector: ':root', file: header },
-        { kind: 'pageSelector', line: 9, selector: ':root', file: header }
-      ],
-      source
-    );
-
-    expect(printed().map((sentence) => sentence.split(' names ')[0])).to.deep.equal([
-      "'components/header.html', line 6: ':root'",
-      "'components/header.html', line 6: 'body'",
-      "'components/header.html', line 9: ':root'"
     ]);
   });
 

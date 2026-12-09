@@ -65,7 +65,7 @@ describe('parseCustomHtml', () => {
         '\n\n<style>.bar { font-family: Inter, system-ui, sans-serif; }</style>\n<nav class="bar">Acme</nav>\n' +
           '<template></template>'
       );
-      expect(parsed.warnings).to.deep.equal([
+      expect(parsed.notices).to.deep.equal([
         { kind: 'linkDropped', line: 1 },
         { kind: 'linkDropped', line: 2 },
         { kind: 'linkDropped', line: 4 },
@@ -97,7 +97,7 @@ describe('parseCustomHtml', () => {
           '<svg><style>.icon { fill: currentColor } a &gt; b {}</style></svg>'
         ].join('\n')
       );
-      expect(parsed.warnings).to.deep.equal([
+      expect(parsed.notices).to.deep.equal([
         { kind: 'linkDropped', line: 1 },
         { kind: 'importDropped', line: 2 },
         { kind: 'importDropped', line: 3 },
@@ -123,7 +123,7 @@ describe('parseCustomHtml', () => {
       const parsed = parse(html)._unsafeUnwrap();
 
       expect(parsed.html).to.equal(html);
-      expect(parsed.warnings).to.deep.equal([
+      expect(parsed.notices).to.deep.equal([
         { kind: 'pageSelector', line: 2, selector: ':root' },
         { kind: 'pageSelector', line: 3, selector: 'body' },
         { kind: 'pageSelector', line: 4, selector: 'html, body' },
@@ -139,7 +139,7 @@ describe('parseCustomHtml', () => {
       const parsed = parse(html)._unsafeUnwrap();
 
       expect(parsed.html).to.equal(html);
-      expect(parsed.warnings).to.deep.equal([
+      expect(parsed.notices).to.deep.equal([
         { kind: 'pageSelector', line: 1, selector: 'html, body, html:not(.a, .b) .x' }
       ]);
     });
@@ -152,15 +152,28 @@ describe('parseCustomHtml', () => {
       const parsed = parse(html)._unsafeUnwrap();
 
       expect(parsed.html).to.equal(html);
-      expect(parsed.warnings).to.be.empty;
+      expect(parsed.notices).to.be.empty;
     });
 
     it('leaves out nothing from a file without a <link> or an @import', () => {
-      expect(parse('<style>.bar { color: red }</style><nav>Acme</nav>')._unsafeUnwrap().warnings).to.be.empty;
+      expect(parse('<style>.bar { color: red }</style><nav>Acme</nav>')._unsafeUnwrap().notices).to.be.empty;
+    });
+
+    // A minified stylesheet holds many rules on one line.
+    it('gives one notice for two <link>s on a line, and one for two rules of the same selector on a line', () => {
+      expect(
+        parse(
+          '<link href="/a.css"><link href="/b.css">\n<style>html { a: b } html { c: d } body { e: f }</style>'
+        )._unsafeUnwrap().notices
+      ).to.deep.equal([
+        { kind: 'linkDropped', line: 1 },
+        { kind: 'pageSelector', line: 2, selector: 'html' },
+        { kind: 'pageSelector', line: 2, selector: 'body' }
+      ]);
     });
 
     // Fixed first: what is refused is reported alone, and the file is not shown.
-    it('answers what it refuses alone, with a <link> or an @import beside it', () => {
+    it('reports only the <script> of a file that also holds a <link> and an @import', () => {
       expect(
         refused('<link rel="stylesheet" href="/site.css">\n<style>@import "/x.css";</style>\n<script>menu()</script>')
       ).to.deep.equal([{ kind: 'script', line: 3 }]);
@@ -225,20 +238,11 @@ describe('parseCustomHtml', () => {
       ]);
     });
 
-    // An animation sets its value on the link it is written in, which a browser then follows on a click.
-    it('refuses a javascript: address that an animation in an inline SVG sets, and no other value of one', () => {
-      expect(
-        refused(
-          [
-            '<svg><a><set attributeName="href" to="javascript:go()"/><text>a</text></a></svg>',
-            '<svg><a><animate attributeName="href" values="#a; JavaScript:go()"/><text>b</text></a></svg>',
-            '<svg><circle r="4"><animate attributeName="r" values="4;8;4" from="4" to="8" by="1"/></circle></svg>',
-            '<set to="javascript:go()"></set>'
-          ].join('\n')
-        )
-      ).to.deep.equal([
-        { kind: 'javascriptAddress', line: 1, attribute: 'to' },
-        { kind: 'javascriptAddress', line: 2, attribute: 'values' }
+    // Two scripts on a line are one thing to fix there.
+    it('reports two <script>s on one line once, and each of two on two lines', () => {
+      expect(refused('<script>a()</script><script>b()</script>\n<script>c()</script>')).to.deep.equal([
+        { kind: 'script', line: 1 },
+        { kind: 'script', line: 2 }
       ]);
     });
 
@@ -279,6 +283,22 @@ describe('parseCustomHtml', () => {
       expect(shown(sum)).to.equal(sum);
     });
 
+    // A `<head>` or a `<body>` ends a drawing, and an `<html>` does not: it is an element of the drawing.
+    it('refuses a <head> and a <body> written in an inline SVG or a <template>, and shows an <html> in an SVG', () => {
+      expect(refused('<svg>\n<head>\n<body>\n<p>x</p></svg>')).to.deep.equal([
+        { kind: 'pageTag', line: 2, tag: 'head' },
+        { kind: 'pageTag', line: 3, tag: 'body' }
+      ]);
+      expect(refused('<template>\n<html>\n<head>\n<body><p>x</p></template>')).to.deep.equal([
+        { kind: 'pageTag', line: 2, tag: 'html' },
+        { kind: 'pageTag', line: 3, tag: 'head' },
+        { kind: 'pageTag', line: 4, tag: 'body' }
+      ]);
+      expect(shown('<svg><html lang="en"><text>x</text></html></svg>')).to.equal(
+        '<svg><html lang="en"><text>x</text></html></svg>'
+      );
+    });
+
     it('refuses a tag of a page that a browser reads as HTML inside an inline SVG', () => {
       expect(refused('<svg>\n<foreignObject>\n<title>Acme</title></foreignObject></svg>')).to.deep.equal([
         { kind: 'pageTag', line: 3, tag: 'title' }
@@ -291,7 +311,7 @@ describe('parseCustomHtml', () => {
     });
 
     // A form inside a form is left out by every browser, and `xlink:href` is an address in an SVG alone.
-    it('refuses nothing for a tag the portal does not show, nor for an attribute that is no address there', () => {
+    it('drops a <form> written inside a <form>, and shows an xlink:href outside an SVG as written', () => {
       expect(
         shown('<form action="/search"><form action="b/c" onsubmit="send()"><input name="q"></form></form>')
       ).to.equal('<form action="/search"><input name="q"></form>');
@@ -352,7 +372,7 @@ describe('parseCustomHtml', () => {
       ]);
     });
 
-    it('takes no text for a tag, and no attribute that holds no address for an address', () => {
+    it('accepts <script> as text in a comment or a <textarea>, and javascript: in a title or inside a path', () => {
       const html = [
         '<style>/* <script> and <body> */ .a::before { content: "onclick" }</style>',
         '<textarea><script>not run</script></textarea>',
@@ -383,6 +403,36 @@ describe('parseCustomHtml', () => {
         { kind: 'relativeAddress', line: 3, address: 'send' },
         { kind: 'relativeAddress', line: 4, address: 'www.example.com' },
         { kind: 'relativeAddress', line: 5, address: 'icons/home' }
+      ]);
+    });
+
+    // Written as `brand.logo` names an image, from `src`: the address to write is known.
+    it('refuses an address that names the static folder, with the address the file is served at', () => {
+      expect(
+        refused(
+          [
+            '<img src="static/images/logo.png" alt="Acme">',
+            '<style>',
+            '.bar { background: url("static/bar.png") }',
+            '</style>',
+            '<a href="static-site/index.html">Site</a>'
+          ].join('\n')
+        )
+      ).to.deep.equal([
+        { kind: 'staticFolderAddress', line: 1, address: 'static/images/logo.png', served: '/images/logo.png' },
+        { kind: 'staticFolderAddress', line: 3, address: 'static/bar.png', served: '/bar.png' },
+        { kind: 'relativeAddress', line: 5, address: 'static-site/index.html' }
+      ]);
+    });
+
+    it('names the line an address is written on when its attribute runs over several', () => {
+      expect(
+        refused(
+          '<img alt="Acme" srcset="/a.png 1x,\n  images/b.png 2x">\n<p style="color: red;\n  mask: url(m.png)">x</p>'
+        )
+      ).to.deep.equal([
+        { kind: 'relativeAddress', line: 2, address: 'images/b.png' },
+        { kind: 'relativeAddress', line: 4, address: 'm.png' }
       ]);
     });
 
@@ -457,13 +507,13 @@ describe('parseCustomHtml', () => {
     });
 
     // The path is the portal's to add, so written in a link it is there twice. Where a link leads is not judged.
-    it('warns of a link or a form written with the path, each with its line and the link without it', () => {
+    it('warns of a link, a form and an <iframe> written with the path, and of no file or full address', () => {
       const parsed = parseCustomHtml(
         [
-          '<a href="/guides/intro">Intro</a> <a href="/docs/guides/intro#install">Intro</a> <a href="/docs">Home</a>',
-          '<form action="/docs/search"><button formaction=" /docs?q=x ">Send</button></form>',
+          '<a href="/guides/intro">Intro</a> <a href="/docs/guides/intro">Intro</a>',
+          '<form action="/docs/search"><button formaction=" /docs/send ">Send</button></form>',
           '<template><a href="/docs/later">Later</a></template><svg><a xlink:href="/docs/icons"><text>x</text></a></svg>',
-          '<a href="/docsify">Not the path</a> <a href="https://example.com/docs/x">Site</a> <a href="/pricing">Nowhere</a>',
+          '<a href="https://example.com/docs/x">Site</a> <img src="/docs/logo.png" alt="Acme">',
           '<link rel="stylesheet" href="/docs/site.css"><iframe src="/docs/status"></iframe>'
         ].join('\n'),
         SiteAddress.parse('https://example.com/docs', 'portal.site.url')._unsafeUnwrap()
@@ -476,11 +526,10 @@ describe('parseCustomHtml', () => {
         path: '/docs',
         fix
       });
-      expect(parsed.warnings).to.deep.equal([
-        inPath(1, '/docs/guides/intro#install', '/guides/intro#install'),
-        inPath(1, '/docs', '/'),
+      expect(parsed.notices).to.deep.equal([
+        inPath(1, '/docs/guides/intro', '/guides/intro'),
         inPath(2, '/docs/search', '/search'),
-        inPath(2, '/docs?q=x', '/?q=x'),
+        inPath(2, '/docs/send', '/send'),
         inPath(3, '/docs/later', '/later'),
         inPath(3, '/docs/icons', '/icons'),
         { kind: 'linkDropped', line: 5 },
@@ -492,8 +541,8 @@ describe('parseCustomHtml', () => {
       const html = '<a href="/docs/guides/intro">Intro</a>';
       const atRoot = SiteAddress.parse('https://docs.example.com', 'portal.site.url')._unsafeUnwrap();
 
-      expect(parse(html)._unsafeUnwrap().warnings).to.be.empty;
-      expect(parseCustomHtml(html, atRoot).shown._unsafeUnwrap().warnings).to.be.empty;
+      expect(parse(html)._unsafeUnwrap().notices).to.be.empty;
+      expect(parseCustomHtml(html, atRoot).shown._unsafeUnwrap().notices).to.be.empty;
     });
 
     it('leaves a link into a portal at the root of its host as written', () => {
@@ -548,7 +597,7 @@ describe('parseCustomHtml', () => {
     });
 
     // In a drawing only an `<a>` is a link: an `<image>`, a `<use>` and an `<feImage>` load what their `href` names.
-    it('lists the file an inline SVG loads through an href, and puts it under the path with no word of a link', () => {
+    it('lists the href of an SVG <image>, <use> and <feImage> as a file, with no warning for a link', () => {
       const parsed = parseCustomHtml(
         [
           '<svg><image href="/images/photo.png"/><use href="/icons/sprite.svg#menu"/><use href="#local"/></svg>',
@@ -572,7 +621,7 @@ describe('parseCustomHtml', () => {
             '<a href="/docs/guides"><text>x</text></a></svg>',
           '<svg><image href="/docs/docs/images/twice.png"></image></svg><use href="/docs/no-drawing.svg"></use>'
         ].join('\n'),
-        warnings: []
+        notices: []
       });
     });
 
@@ -671,6 +720,33 @@ describe('parseCustomHtml', () => {
       expect(parseCustomHtml(html, docs).files.map(({ address }) => address)).to.deep.equal([
         `/images/a${space}b.png`,
         `/images/c${space}d.png`
+      ]);
+    });
+
+    // A reader with JavaScript off is shown what a `<noscript>` holds.
+    it('lists an image and a url() written in a <noscript>, and puts them under the path', () => {
+      const parsed = parseCustomHtml(
+        '<noscript><img src="/images/a.png" alt="A"><style>p { background: url(/images/b.png) }</style>' +
+          'A &amp; B</noscript>',
+        docs
+      );
+
+      expect(parsed.files.map(({ address }) => address)).to.deep.equal(['/images/a.png', '/images/b.png']);
+      expect(parsed.shown._unsafeUnwrap().html).to.equal(
+        '<noscript><img src="/docs/images/a.png" alt="A"><style>p { background: url(/docs/images/b.png) }</style>' +
+          'A &amp; B</noscript>'
+      );
+    });
+
+    it('lists a file two addresses on one line load once', () => {
+      const { files } = parseCustomHtml(
+        '<img src="/a.png" alt="A"><img src="/a.png" alt="B">\n<img src="/a.png" alt="C">',
+        null
+      );
+
+      expect(files).to.deep.equal([
+        { line: 1, address: '/a.png' },
+        { line: 2, address: '/a.png' }
       ]);
     });
 

@@ -8,10 +8,15 @@ import { FileName } from '../../../src/types/file/fileName.js';
 import { FilePath } from '../../../src/types/file/filePath.js';
 import { UrlPath } from '../../../src/types/file/urlPath.js';
 import { ContentNotices } from '../../../src/types/portal/content-notices.js';
-import { PortalSourceProblem } from '../../../src/types/portal/portal-source.js';
+import { PortalSourceProblem, WatchedSource } from '../../../src/types/portal/portal-source.js';
 import { Language } from '../../../src/types/sdk/generate.js';
 
 describe('PortalServePrompts', () => {
+  const saved = (source: DirectoryPath, ...names: string[]): WatchedSource => ({
+    kind: 'files',
+    files: names.map((each) => FilePath.resolve(source, each))
+  });
+
   afterEach(() => {
     sinon.restore();
   });
@@ -86,22 +91,17 @@ describe('PortalServePrompts', () => {
     const cases: [string, (prompts: PortalServePrompts) => void, RegExp][] = [
       [
         'apimatic.json, at the start',
-        (prompts) => prompts.notWatched({ kind: 'config' }, 'EMFILE', source),
+        (prompts) => prompts.notWatched(saved(source, 'apimatic.json'), 'EMFILE', source),
         /^'apimatic\.json' cannot be watched \(EMFILE\), so edits to it need the preview restarted\.$/
       ],
       [
         'apimatic.json, while serving',
-        (prompts) => prompts.watchFailed({ kind: 'config' }, 'EPERM', source),
+        (prompts) => prompts.watchFailed(saved(source, 'apimatic.json'), 'EPERM', source),
         /^'apimatic\.json' is no longer watched \(EPERM\), so edits to it need the preview restarted\.$/
       ],
       [
         'a header or footer file, at the start',
-        (prompts) =>
-          prompts.notWatched(
-            { kind: 'htmlFile', file: FilePath.resolve(source, 'components/nav.html') },
-            'ENOENT',
-            source
-          ),
+        (prompts) => prompts.notWatched(saved(source, 'components/nav.html'), 'ENOENT', source),
         /^'components\/nav\.html' cannot be watched \(ENOENT\), so edits to it need the preview restarted\.$/
       ],
       [
@@ -137,9 +137,9 @@ describe('PortalServePrompts', () => {
     const source = new DirectoryPath('src');
 
     it('names apimatic.json, and why', () => {
-      expect(lastLine('warn', (prompts) => prompts.notApplied({ kind: 'config' }, 'EACCES', source))).to.equal(
-        "The changes to 'apimatic.json' could not be applied to the preview: EACCES"
-      );
+      expect(
+        lastLine('warn', (prompts) => prompts.notApplied(saved(source, 'apimatic.json'), 'EACCES', source))
+      ).to.equal("The changes to 'apimatic.json' could not be applied to the preview: EACCES");
     });
 
     it('names the content directory, and why', () => {
@@ -252,11 +252,27 @@ describe('PortalServePrompts', () => {
 
     it('says the changes to apimatic.json were applied only when the preview says to', () => {
       expect(
-        succeeded((prompts, source) => prompts.configShown({ applied: true, notices: [] }, { kind: 'config' }, source))
+        succeeded((prompts, source) =>
+          prompts.configShown({ applied: true, notices: [] }, saved(source, 'apimatic.json'), source)
+        )
       ).to.deep.equal(["Applied the changes to 'apimatic.json'."]);
       expect(
-        succeeded((prompts, source) => prompts.configShown({ applied: false, notices: [] }, { kind: 'config' }, source))
+        succeeded((prompts, source) =>
+          prompts.configShown({ applied: false, notices: [] }, saved(source, 'apimatic.json'), source)
+        )
       ).to.be.empty;
+    });
+
+    it('names each file of a Save All', () => {
+      expect(
+        succeeded((prompts, source) =>
+          prompts.configShown(
+            { applied: true, notices: [] },
+            saved(source, 'apimatic.json', 'components/header.html'),
+            source
+          )
+        )
+      ).to.deep.equal(["Applied the changes to 'apimatic.json' and 'components/header.html'."]);
     });
 
     it('names the header or footer file that was saved, and gives the warnings its save brings', () => {
@@ -267,7 +283,7 @@ describe('PortalServePrompts', () => {
         const said = succeeded((prompts) =>
           prompts.configShown(
             { applied: true, notices: [{ kind: 'linkDropped', line: 2, file: header }] },
-            { kind: 'htmlFile', file: header },
+            saved(source, 'components/header.html'),
             source
           )
         );

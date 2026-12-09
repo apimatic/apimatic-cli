@@ -27,26 +27,85 @@ export interface FileWatch {
   close(): Promise<void>;
 }
 
+/** A watch of several files, whose saves that settle together, as those of a Save All do, are handled as one. */
+export interface FilesWatch extends FileWatch {
+  /** Watches these files from now on, and no others; answers each it could not begin to watch, with why. */
+  follow(files: FilePath[]): { file: FilePath; reason: string }[];
+}
+
 /** Starts the platform's watch, reporting each event through `notify`; answers with what stops it. */
 type StartWatch = (notify: () => void, fail: (error: unknown) => void) => () => void;
 
 export class FileWatchService {
   public constructor(private readonly platform: NodeJS.Platform = process.platform) {}
 
-  /** Calls `onChange` once per settled save of `file`, one at a time; a folder below `directory` may come and go. */
-  public watch(
+  /** Calls `onChange` once per settled save of the files it follows, one at a time; their folders may come and go. */
+  public watchFiles(
     directory: DirectoryPath,
-    file: FilePath,
-    onChange: () => Promise<void>,
-    onFailed: (reason: string) => void
-  ): Result<FileWatch, string> {
-    return settledWatch(onChange, onFailed, (notify, fail) =>
-      watchEachFolderTo(realPath(directory), file.relativeTo(directory).split('/'), notify, fail)
+    onChange: (saved: FilePath[]) => Promise<void>,
+    onFailed: (file: FilePath, reason: string) => void
+  ): Result<FilesWatch, string> {
+    const watched = new Map<string, { file: FilePath; stop: () => void }>();
+    const saved = new Map<string, FilePath>();
+    let root = '';
+    let notifySave: () => void = () => undefined;
+    const unwatch = (key: string) => {
+      watched.get(key)?.stop();
+      watched.delete(key);
+    };
+    const handle = async () => {
+      const files = [...saved.values()];
+      saved.clear();
+      await onChange(files);
+    };
+    // No watch of its own that could fail: each file's fails alone, and is told through `onFailed`.
+    const settled = settledWatch(
+      handle,
+      () => undefined,
+      (notify) => {
+        root = realPath(directory);
+        notifySave = notify;
+        return () => [...watched.keys()].forEach(unwatch);
+      }
     );
+    return settled.map((watch) => ({
+      close: watch.close,
+      recheck: () => {
+        for (const { file } of watched.values()) {
+          saved.set(file.toString(), file);
+        }
+        watch.recheck();
+      },
+      follow: (files) => {
+        const named = new Set(files.map((file) => file.toString()));
+        [...watched.keys()].filter((key) => !named.has(key)).forEach(unwatch);
+        return files.flatMap((file) => {
+          const key = file.toString();
+          if (watched.has(key)) {
+            return [];
+          }
+          const names = path.relative(directory.toString(), key).split(path.sep);
+          const notify = () => {
+            saved.set(key, file);
+            notifySave();
+          };
+          const fail = (error: unknown) => {
+            unwatch(key);
+            onFailed(file, errorMessage(error));
+          };
+          try {
+            watched.set(key, { file, stop: watchEachFolderTo(root, names, notify, fail) });
+            return [];
+          } catch (error) {
+            return [{ file, reason: errorMessage(error) }];
+          }
+        });
+      }
+    }));
   }
 
   /**
-   * As `watch`, for a save of any file at any depth below `directory`, but for one whose name or
+   * As `watchFiles`, for a save of any file at any depth below `directory`, but for one whose name or
    * a folder on whose way `isIgnored` answers true for, such as an editor's swap file.
    */
   public watchTree(
@@ -203,7 +262,7 @@ function watchEachFolderTo(
   return () => closeFrom(0);
 }
 
-/** One watch per directory, as `watch` keeps on its one, since a directory's watch hears a file renamed over. */
+/** One watch per directory, as `watchFiles` keeps one per folder: a directory's watch hears a file renamed over. */
 function watchEachDirectory(
   root: string,
   isIgnored: (name: string) => boolean,

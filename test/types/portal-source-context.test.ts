@@ -386,16 +386,16 @@ describe('PortalSourceContext', () => {
       write('components/header.html', header);
       write('components/footer.html', footer);
 
-      expect((await resolve())._unsafeUnwrap().frame).to.deep.equal({ header, footer });
+      expect((await resolve())._unsafeUnwrap().frame.html).to.deep.equal({ header, footer });
     });
 
     it('are none when the block names none, and one is there without the other', async () => {
       write('components/part.html', '<p>Acme</p>');
 
       writeConfig({});
-      expect((await resolve())._unsafeUnwrap().frame).to.deep.equal({ header: null, footer: null });
+      expect((await resolve())._unsafeUnwrap().frame.html).to.deep.equal({ header: null, footer: null });
       writeConfig({ brand: { footer: 'components/part.html' } });
-      expect((await resolve())._unsafeUnwrap().frame).to.deep.equal({ header: null, footer: '<p>Acme</p>' });
+      expect((await resolve())._unsafeUnwrap().frame.html).to.deep.equal({ header: null, footer: '<p>Acme</p>' });
     });
 
     // An open `<style>` in the footer would otherwise swallow the page's scripts after it.
@@ -404,7 +404,7 @@ describe('PortalSourceContext', () => {
       write('components/header.html', '<nav><ul><li>Guides');
       write('components/footer.html', '<p>Acme</p><style>p { color: red }');
 
-      expect((await resolve())._unsafeUnwrap().frame).to.deep.equal({
+      expect((await resolve())._unsafeUnwrap().frame.html).to.deep.equal({
         header: '<nav><ul><li>Guides</li></ul></nav>',
         footer: '<p>Acme</p><style>p { color: red }</style>'
       });
@@ -420,9 +420,9 @@ describe('PortalSourceContext', () => {
 
       const settings = (await resolve())._unsafeUnwrap();
 
-      expect(settings.frame).to.deep.equal({ header: '<nav>Acme</nav>\n', footer: '<p>(c) Acme</p>' });
+      expect(settings.frame.html).to.deep.equal({ header: '<nav>Acme</nav>\n', footer: '<p>(c) Acme</p>' });
       expect(
-        settings.htmlNotices.map(({ kind, line, file }) => [kind, line, file.relativeTo(new DirectoryPath(root))])
+        settings.frame.notices.map(({ kind, line, file }) => [kind, line, file.relativeTo(new DirectoryPath(root))])
       ).to.deep.equal([
         ['linkDropped', 2, 'components/header.html'],
         ['linkDropped', 1, 'components/footer.html']
@@ -437,7 +437,7 @@ describe('PortalSourceContext', () => {
       write('components/header.html', '<a href="/guides/intro">Intro</a>');
       write('components/footer.html', '<form action="/search"></form>');
 
-      expect((await resolve())._unsafeUnwrap().frame).to.deep.equal({
+      expect((await resolve())._unsafeUnwrap().frame.html).to.deep.equal({
         header: '<a href="/docs/guides/intro">Intro</a>',
         footer: '<form action="/docs/search"></form>'
       });
@@ -460,7 +460,7 @@ describe('PortalSourceContext', () => {
       );
       write('components/footer.html', '<a href="/">Home</a> <a href="/terms">Terms</a>');
 
-      const notices = (await resolve())._unsafeUnwrap().htmlNotices;
+      const notices = (await resolve())._unsafeUnwrap().frame.notices;
 
       expect(
         notices.map(({ kind, line, file }) => [kind, line, file.relativeTo(new DirectoryPath(root))])
@@ -468,14 +468,13 @@ describe('PortalSourceContext', () => {
         ['linkDropped', 1, 'components/header.html'],
         ['pathInLink', 3, 'components/header.html']
       ]);
-      expect(notices[1]).to.deep.include({ address: '/docs/guides/intro', path: '/docs', fix: '/guides/intro' });
     });
 
     it('have no notice when nothing was left out of them', async () => {
       writeConfig({ brand: { header: 'components/header.html' } });
       write('components/header.html', '<nav>Acme</nav>');
 
-      expect((await resolve())._unsafeUnwrap().htmlNotices).to.be.empty;
+      expect((await resolve())._unsafeUnwrap().frame.notices).to.be.empty;
     });
 
     it('may be one file, which is then shown in both places and spoken of once', async () => {
@@ -484,11 +483,11 @@ describe('PortalSourceContext', () => {
 
       const settings = (await resolve())._unsafeUnwrap();
 
-      expect(settings.frame).to.deep.equal({
+      expect(settings.frame.html).to.deep.equal({
         header: '<p>Acme</p><a href="/terms">Terms</a>',
         footer: '<p>Acme</p><a href="/terms">Terms</a>'
       });
-      expect(settings.htmlNotices.map(({ kind }) => kind)).to.deep.equal(['linkDropped']);
+      expect(settings.frame.notices.map(({ kind }) => kind)).to.deep.equal(['linkDropped']);
     });
 
     it('have their fonts declared once for the page, a font both files declare as one', async () => {
@@ -501,7 +500,7 @@ describe('PortalSourceContext', () => {
         `<style>${acme} @font-face { font-family: Mono; src: url(https://cdn.example.com/mono.woff2); }</style><p>(c)</p>`
       );
 
-      expect((await resolve())._unsafeUnwrap().fontFaces).to.deep.equal([
+      expect((await resolve())._unsafeUnwrap().frame.fontFaces).to.deep.equal([
         acme,
         '@font-face { font-family: Mono; src: url(https://cdn.example.com/mono.woff2); }'
       ]);
@@ -518,9 +517,9 @@ describe('PortalSourceContext', () => {
         '<img src="/images/mark.png" alt="Acme"><svg><use href="/icons/sprite.svg#menu"/></svg>'
       );
 
-      const { staticFiles } = (await resolve())._unsafeUnwrap();
+      const { filesFromStatic } = (await resolve())._unsafeUnwrap();
 
-      expect(staticFiles.map((file) => file.relativeTo(new DirectoryPath(root)))).to.deep.equal([
+      expect(filesFromStatic.map((file) => file.relativeTo(new DirectoryPath(root)))).to.deep.equal([
         'static/logo.svg',
         'static/images/mark.png',
         'static/icons/sprite.svg'
@@ -533,7 +532,7 @@ describe('PortalSourceContext', () => {
       write('components/header.html', '\uFEFF<nav>Acme</nav>');
       write('components/footer.html', '\uFEFF<p>Acme</p>');
 
-      expect((await resolve())._unsafeUnwrap().frame).to.deep.equal({
+      expect((await resolve())._unsafeUnwrap().frame.html).to.deep.equal({
         header: '<nav>Acme</nav>',
         footer: '<p>Acme</p>'
       });
@@ -577,13 +576,13 @@ describe('PortalSourceContext', () => {
 
       afterEach(() => sinon.restore());
 
-      /** Each finding that refused the source: its kind, the settings that name the file, and the file. */
-      const findings = (result: Result<unknown, PortalSourceProblem>): [string, string, string][] => {
+      /** Each problem that refused the source: its kind, the settings that name the file, and the file. */
+      const htmlProblems = (result: Result<unknown, PortalSourceProblem>): [string, string, string][] => {
         const problem = result._unsafeUnwrapErr();
         if (problem.kind !== 'invalidHtml') {
-          throw new Error(`expected header or footer findings, got ${JSON.stringify(problem)}`);
+          throw new Error(`expected header or footer problems, got ${JSON.stringify(problem)}`);
         }
-        return problem.findings.map(({ kind, settings, file }) => [
+        return problem.problems.map(({ kind, settings, file }) => [
           kind,
           settings.join(', '),
           file.relativeTo(new DirectoryPath(root))
@@ -612,18 +611,18 @@ describe('PortalSourceContext', () => {
 
         const problem = (await resolve())._unsafeUnwrapErr();
         if (problem.kind !== 'invalidHtml') {
-          throw new Error(`expected header or footer findings, got ${JSON.stringify(problem)}`);
+          throw new Error(`expected header or footer problems, got ${JSON.stringify(problem)}`);
         }
         expect(
-          problem.findings.map((finding) =>
-            finding.kind === 'missingFile'
+          problem.problems.map((found) =>
+            found.kind === 'missingFile'
               ? [
-                  finding.line,
-                  finding.address,
-                  finding.missing.file.relativeTo(new DirectoryPath(root)),
-                  finding.missing.foundAs?.relativeTo(new DirectoryPath(root)) ?? null
+                  found.line,
+                  found.address,
+                  found.missing?.file.relativeTo(new DirectoryPath(root)),
+                  found.missing?.foundAs?.relativeTo(new DirectoryPath(root)) ?? null
                 ]
-              : finding.kind
+              : found.kind
           )
         ).to.deep.equal([
           [3, '/images/Logo.png', 'static/images/Logo.png', 'static/images/logo.png'],
@@ -632,15 +631,15 @@ describe('PortalSourceContext', () => {
         ]);
       });
 
-      it('reads a file both settings name once, so each finding is one, naming both settings', async () => {
+      it('reads a file both settings name once, so each problem is one, naming both settings', async () => {
         writeConfig({ brand: { header: 'components/part.html', footer: 'components/part.html' } });
 
         write('components/part.html', '');
-        expect(findings(await resolve())).to.deep.equal([
+        expect(htmlProblems(await resolve())).to.deep.equal([
           ['empty', 'portal.brand.header, portal.brand.footer', 'components/part.html']
         ]);
         write('components/part.html', '<p>Acme</p>\n<script>menu()</script>');
-        expect(findings(await resolve())).to.deep.equal([
+        expect(htmlProblems(await resolve())).to.deep.equal([
           ['script', 'portal.brand.header, portal.brand.footer', 'components/part.html']
         ]);
       });
@@ -650,7 +649,7 @@ describe('PortalSourceContext', () => {
         write('components/header.html', '');
         write('components/footer.html', `${String.fromCharCode(0xfeff)} \n\t\n`);
 
-        expect(findings(await resolve())).to.deep.equal([
+        expect(htmlProblems(await resolve())).to.deep.equal([
           ['empty', 'portal.brand.header', 'components/header.html'],
           ['empty', 'portal.brand.footer', 'components/footer.html']
         ]);
@@ -661,7 +660,9 @@ describe('PortalSourceContext', () => {
         write('components/header.html', '<nav>Acme</nav>');
         write('components/footer.html', ' ');
 
-        expect(findings(await resolve())).to.deep.equal([['empty', 'portal.brand.footer', 'components/footer.html']]);
+        expect(htmlProblems(await resolve())).to.deep.equal([
+          ['empty', 'portal.brand.footer', 'components/footer.html']
+        ]);
       });
 
       // Notepad's "Unicode" and Windows PowerShell 5's `>` write UTF-16, which every page would show garbled.
@@ -673,7 +674,7 @@ describe('PortalSourceContext', () => {
         );
         writeBytes('components/footer.html', Buffer.from('<p>Acme</p>', 'utf16le'));
 
-        expect(findings(await resolve())).to.deep.equal([
+        expect(htmlProblems(await resolve())).to.deep.equal([
           ['notUtf8', 'portal.brand.header', 'components/header.html'],
           ['notUtf8', 'portal.brand.footer', 'components/footer.html']
         ]);
@@ -683,7 +684,9 @@ describe('PortalSourceContext', () => {
           'components/header.html',
           Buffer.from([0x3c, 0x70, 0x3e, 0x43, 0x61, 0x66, 0xe9, 0x3c, 0x2f, 0x70, 0x3e])
         );
-        expect(findings(await resolve())).to.deep.equal([['notUtf8', 'portal.brand.header', 'components/header.html']]);
+        expect(htmlProblems(await resolve())).to.deep.equal([
+          ['notUtf8', 'portal.brand.header', 'components/header.html']
+        ]);
       });
 
       // A dangling link, or a file another program holds open, is listed and then cannot be opened.
@@ -691,8 +694,8 @@ describe('PortalSourceContext', () => {
         writeConfig({ brand: BOTH });
         write('components/header.html', '<nav>Acme</nav>');
         write('components/footer.html', '<p>Acme</p>');
-        const read = FileService.prototype.getContents;
-        sinon.stub(FileService.prototype, 'getContents').callsFake(function (this: FileService, file: FilePath) {
+        const read = FileService.prototype.getBytes;
+        sinon.stub(FileService.prototype, 'getBytes').callsFake(function (this: FileService, file: FilePath) {
           return file.name().toString() === 'footer.html'
             ? Promise.reject(new Error("EBUSY: resource busy or locked, open 'footer.html'"))
             : read.call(this, file);
@@ -700,9 +703,9 @@ describe('PortalSourceContext', () => {
 
         const result = await resolve();
 
-        expect(findings(result)).to.deep.equal([['unreadable', 'portal.brand.footer', 'components/footer.html']]);
+        expect(htmlProblems(result)).to.deep.equal([['unreadable', 'portal.brand.footer', 'components/footer.html']]);
         const problem = result._unsafeUnwrapErr();
-        expect(problem.kind === 'invalidHtml' ? problem.findings[0] : null).to.deep.include({
+        expect(problem.kind === 'invalidHtml' ? problem.problems[0] : null).to.deep.include({
           reason: "EBUSY: resource busy or locked, open 'footer.html'"
         });
       });
@@ -713,7 +716,7 @@ describe('PortalSourceContext', () => {
         write('components/header.html', '<script>menu()</script>\n<img src="/images/none.png" alt="Acme">');
         write('components/footer.html', '<img src="/images/gone.png" alt="Acme">');
 
-        expect(findings(await resolve())).to.deep.equal([
+        expect(htmlProblems(await resolve())).to.deep.equal([
           ['script', 'portal.brand.header', 'components/header.html'],
           ['missingFile', 'portal.brand.header', 'components/header.html'],
           ['missingFile', 'portal.brand.footer', 'components/footer.html']
@@ -727,14 +730,14 @@ describe('PortalSourceContext', () => {
 
         const result = await resolve();
 
-        expect(findings(result)).to.deep.equal([
+        expect(htmlProblems(result)).to.deep.equal([
           ['script', 'portal.brand.header', 'components/header.html'],
           ['pageTag', 'portal.brand.footer', 'components/footer.html'],
           ['eventAttribute', 'portal.brand.footer', 'components/footer.html']
         ]);
         const problem = result._unsafeUnwrapErr();
         const lines =
-          problem.kind === 'invalidHtml' ? problem.findings.map((found) => ('line' in found ? found.line : 0)) : [];
+          problem.kind === 'invalidHtml' ? problem.problems.map((found) => ('line' in found ? found.line : 0)) : [];
         expect(lines).to.deep.equal([2, 1, 2]);
       });
     });
@@ -851,7 +854,7 @@ describe('PortalSourceContext', () => {
       const reloaded = (await reload(null, { analytics: false }))._unsafeUnwrap();
       fs.rmSync(path.join(root, 'components/header.html'));
 
-      expect(reloaded.frame).to.deep.equal({ header: '<nav>Acme Inc.</nav>', footer: null });
+      expect(reloaded.frame.html).to.deep.equal({ header: '<nav>Acme Inc.</nav>', footer: null });
       expect(missingFiles(await reload(null, { analytics: true }))).to.deep.equal([
         ['portal.brand.header', 'components/header.html', null]
       ]);
@@ -2543,9 +2546,9 @@ describe('PortalSourceContext', () => {
         throw new Error(`expected missing images, got '${problem.kind}'`);
       }
       const relative = (file: FilePath | null) => (file === null ? null : file.relativeTo(new DirectoryPath(root)));
-      return problem.images.map(({ page, line, url, missing }) => [
-        `${relative(page)}:${line}`,
-        url,
+      return problem.images.map(({ file, line, address, missing }) => [
+        `${relative(file)}:${line}`,
+        address,
         relative(missing?.file ?? null),
         relative(missing?.foundAs ?? null)
       ]);

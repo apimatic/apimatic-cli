@@ -75,7 +75,6 @@ export interface Portal {
   favicon: PortalFavicon | null;
   colorMode: PortalColorMode;
   links: PortalLink[];
-  /** Whether the portal's bar shows the logo and the site name. */
   showLogoAndName: boolean;
   /** Whether each page offers to open itself in an external AI assistant. */
   pageActions: boolean;

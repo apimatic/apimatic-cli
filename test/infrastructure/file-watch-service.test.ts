@@ -5,7 +5,7 @@ import os from 'os';
 import path from 'path';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { FileWatch, FileWatchService, SETTLE_MS } from '../../src/infrastructure/file-watch-service';
+import { FilesWatch, FileWatch, FileWatchService, SETTLE_MS } from '../../src/infrastructure/file-watch-service';
 import { DirectoryPath } from '../../src/types/file/directoryPath';
 import { FileName } from '../../src/types/file/fileName';
 import { FilePath } from '../../src/types/file/filePath';
@@ -15,6 +15,7 @@ describe('FileWatchService', () => {
   const service = new FileWatchService();
   let root: string;
   let watch: FileWatch | undefined;
+  let files: FilesWatch | undefined;
 
   const file = () => path.join(root, 'apimatic.json');
   const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -39,14 +40,14 @@ describe('FileWatchService', () => {
    * thread of its own, and can drop a save made the moment `fs.watch` returns.
    */
   const watchFile = async (
-    onChange: () => Promise<void>,
-    onFailed: (reason: string) => void = () => undefined,
+    onChange: (saved: FilePath[]) => Promise<void>,
+    onFailed: (file: FilePath, reason: string) => void = () => undefined,
     directory = root
   ) => {
     const watched = new DirectoryPath(directory);
-    watch = service
-      .watch(watched, new FilePath(watched, new FileName('apimatic.json')), onChange, onFailed)
-      ._unsafeUnwrap();
+    files = service.watchFiles(watched, onChange, onFailed)._unsafeUnwrap();
+    files.follow([new FilePath(watched, new FileName('apimatic.json'))]);
+    watch = files;
     await pause(SETTLE_MS * 2);
   };
 
@@ -60,6 +61,7 @@ describe('FileWatchService', () => {
   afterEach(async () => {
     await watch?.close();
     watch = undefined;
+    files = undefined;
     fs.rmSync(root, { recursive: true, force: true });
   });
 
@@ -178,7 +180,7 @@ describe('FileWatchService', () => {
     expect(calls).to.equal(1);
   });
 
-  it('says why when the watch fails once running, and reports nothing after', async () => {
+  it('says which file is no longer watched and why when its watch fails once running', async () => {
     const watcher = Object.assign(new EventEmitter(), { close: sinon.stub() });
     const fsWatch = sinon.stub(fs, 'watch').returns(watcher as unknown as fs.FSWatcher);
     const failures: string[] = [];
@@ -188,17 +190,16 @@ describe('FileWatchService', () => {
         async () => {
           calls += 1;
         },
-        (reason) => failures.push(reason)
+        (failed, reason) => failures.push(`${failed.name().toString()}: ${reason}`)
       );
 
       watcher.emit('error', new Error('EPERM: operation not permitted'));
-      watch?.recheck();
       await settled();
     } finally {
       fsWatch.restore();
     }
 
-    expect(failures).to.deep.equal(['EPERM: operation not permitted']);
+    expect(failures).to.deep.equal(['apimatic.json: EPERM: operation not permitted']);
     expect(watcher.close.calledOnce).to.be.true;
     expect(calls).to.equal(0);
   });
@@ -260,9 +261,8 @@ describe('FileWatchService', () => {
 
   it('says so when the directory cannot be watched', () => {
     const missing = new DirectoryPath(path.join(root, 'missing'));
-    const result = service.watch(
+    const result = service.watchFiles(
       missing,
-      new FilePath(missing, new FileName('apimatic.json')),
       async () => {
         /* never called */
       },
@@ -270,6 +270,77 @@ describe('FileWatchService', () => {
     );
 
     expect(result.isErr()).to.be.true;
+  });
+
+  // `portal serve` follows `apimatic.json` and the header and footer files it names, which a save of it may change.
+  describe('several files', () => {
+    const header = () => path.join(root, 'header.html');
+    const named = (saved: FilePath[]) => saved.map((each) => each.name().toString()).sort();
+    let runs: string[][];
+
+    const follow = (...names: string[]) =>
+      files?.follow(names.map((each) => FilePath.resolve(new DirectoryPath(root), each))) ?? [];
+
+    beforeEach(async () => {
+      runs = [];
+      fs.writeFileSync(header(), '<nav>Acme</nav>');
+      await settled();
+      await watchFile(async (saved) => {
+        runs.push(named(saved));
+      });
+    });
+
+    // A Save All writes them a moment apart.
+    it('handles the saves of two files that settle together as one, and names both', async () => {
+      follow('apimatic.json', 'header.html');
+      await pause(SETTLE_MS * 2);
+
+      fs.writeFileSync(file(), '{"a":1}');
+      fs.writeFileSync(header(), '<nav>Acme Inc.</nav>');
+      await until(() => runs.length >= 1);
+
+      expect(runs).to.deep.equal([['apimatic.json', 'header.html']]);
+    });
+
+    it('reports a file from when it is followed, and no longer once it is not', async () => {
+      fs.writeFileSync(header(), '<nav>Unheard</nav>');
+      await settled();
+      follow('apimatic.json', 'header.html');
+      await pause(SETTLE_MS * 2);
+      fs.writeFileSync(header(), '<nav>Heard</nav>');
+      await until(() => runs.length >= 1);
+      follow('apimatic.json');
+      fs.writeFileSync(header(), '<nav>Unheard again</nav>');
+      await settled();
+
+      expect(runs).to.deep.equal([['header.html']]);
+    });
+
+    it('names every file it follows as saved when asked to handle them', async () => {
+      follow('apimatic.json', 'header.html');
+
+      watch?.recheck();
+      await until(() => runs.length >= 1);
+
+      expect(runs).to.deep.equal([['apimatic.json', 'header.html']]);
+    });
+
+    it('answers the file it cannot begin to watch, with why, and goes on watching the others', async () => {
+      const fsWatch = sinon.stub(fs, 'watch').throws(new Error('EMFILE: too many open files'));
+      let unwatched: { file: FilePath; reason: string }[];
+      try {
+        unwatched = follow('apimatic.json', 'header.html');
+      } finally {
+        fsWatch.restore();
+      }
+      fs.writeFileSync(file(), '{"a":1}');
+      await until(() => runs.length >= 1);
+
+      expect(unwatched.map(({ file: each, reason }) => `${each.name().toString()}: ${reason}`)).to.deep.equal([
+        'header.html: EMFILE: too many open files'
+      ]);
+      expect(runs).to.deep.equal([['apimatic.json']]);
+    });
   });
 
   // `portal serve` watches a header or footer file from `src`: the folder `apimatic.json` names it in may be made
@@ -282,16 +353,17 @@ describe('FileWatchService', () => {
     const watchBelow = async (relativePath = 'components/header.html') => {
       calls = 0;
       const directory = new DirectoryPath(root);
-      watch = service
-        .watch(
+      files = service
+        .watchFiles(
           directory,
-          FilePath.resolve(directory, relativePath),
           async () => {
             calls += 1;
           },
           () => undefined
         )
         ._unsafeUnwrap();
+      files.follow([FilePath.resolve(directory, relativePath)]);
+      watch = files;
       await pause(SETTLE_MS * 2);
     };
 
