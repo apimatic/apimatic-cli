@@ -8,7 +8,7 @@ import {
 import { ServiceError } from '../../infrastructure/service-error.js';
 import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { FileProblem } from '../../types/file/file-problem.js';
-import { StubProblem } from '../../types/mock/stub-format/stub-problem.js';
+import { FileProblems, problemsByFile } from '../../types/mock/stub-format/stub-problem.js';
 import { StubsReplaceProblem } from '../../types/stubs-context.js';
 import { plural } from '../../utils/string-utils.js';
 import { format as f } from '../format.js';
@@ -118,13 +118,13 @@ function describeLoadFailure(failure: StubLoadFailure): string[] {
     case 'directory':
       return [describeDirectoryProblem(failure.problem)];
     case 'schemaUnreadable':
-      return [underFile(STUB_SCHEMA_FILE_NAME, [`The stub schema could not be read: ${failure.reason}`])];
+      return [
+        underFile({ file: STUB_SCHEMA_FILE_NAME, lines: [`The stub schema could not be read: ${failure.reason}`] })
+      ];
     case 'schemaRefused':
-      return [underFile(STUB_SCHEMA_FILE_NAME, [failure.message])];
+      return [underFile({ file: STUB_SCHEMA_FILE_NAME, lines: [failure.message] })];
     case 'stubFiles':
-      return [...new Set(failure.problems.map((problem) => problem.file))].map((file) =>
-        underFile(file, failure.problems.filter((problem) => problem.file === file).map(located))
-      );
+      return problemsByFile(failure.problems).map(underFile);
   }
 }
 
@@ -139,12 +139,6 @@ function describeDirectoryProblem(problem: StubDirectoryProblem): string {
   }
 }
 
-function underFile(file: string, lines: readonly string[]): string {
+function underFile({ file, lines }: FileProblems): string {
   return [f.var(file), ...lines.map((line) => `  ${line}`)].join('\n');
-}
-
-function located(problem: StubProblem): string {
-  const stub = problem.stub === undefined ? '' : `[${problem.stub}] `;
-  const pointer = problem.path.length === 0 ? '' : `${problem.path}: `;
-  return `${stub}${pointer}${problem.message}`;
 }

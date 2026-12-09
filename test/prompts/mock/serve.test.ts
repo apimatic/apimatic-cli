@@ -37,12 +37,18 @@ describe('MockServePrompts', () => {
 
     it('says where the mock runs, what it serves, where its request log is and how to stop it', () => {
       expect(lines().slice(1)).to.deep.equal([
-        `The mock is running at http://localhost:4010, serving 20 stub(s) from '${stubs}'.`,
+        `The mock is running at http://localhost:4010, serving 20 stubs from '${stubs}'.`,
         'A request no stub describes is answered 418 with the difference from the closest stub.',
         'The requests it received are listed at http://localhost:4010/__admin/requests.',
         'Press CTRL+C to stop the server.'
       ]);
     });
+  });
+
+  it('counts a single stub as one', () => {
+    const lines = written(process.stdout, () => prompts.mockServed('http://localhost:4010', stubs, 1));
+
+    expect(lines[1]).to.equal(`The mock is running at http://localhost:4010, serving 1 stub from '${stubs}'.`);
   });
 
   describe('a stubs directory that holds no stub files', () => {
@@ -77,7 +83,7 @@ describe('MockServePrompts', () => {
       );
 
       expect(lines).to.deep.equal([
-        `3 problem(s) in the stubs of '${stubs}'; the mock was not started.`,
+        `3 problems in the stubs of '${stubs}'; the mock was not started.`,
         "'a.json'",
         '  Not valid JSON.',
         "'b.json'",
@@ -105,7 +111,7 @@ describe('MockServePrompts', () => {
         const lines = written(process.stdout, () => prompts.stubProblems({ kind: 'directory', problem }, stubs));
 
         expect(lines).to.deep.equal([
-          `1 problem(s) in the stubs of '${stubs}'; the mock was not started.`,
+          `1 problem in the stubs of '${stubs}'; the mock was not started.`,
           sentence,
           'Pass the directory that holds your stub files as --stubs, ' +
             'or a project with an API specification as --input to have them generated.'
@@ -131,7 +137,7 @@ describe('MockServePrompts', () => {
         const lines = written(process.stdout, () => prompts.stubProblems(failure, stubs));
 
         expect(lines).to.deep.equal([
-          `1 problem(s) in the stubs of '${stubs}'; the mock was not started.`,
+          `1 problem in the stubs of '${stubs}'; the mock was not started.`,
           "'mock-stubs.schema.json'",
           sentence
         ]);

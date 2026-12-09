@@ -8,7 +8,8 @@ import {
 import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { REQUEST_LOG_PATH } from '../../types/mock/routing/admin-api.js';
 import { LoggedRequest, Outcome } from '../../types/mock/routing/request-log.js';
-import { StubProblem } from '../../types/mock/stub-format/stub-problem.js';
+import { FileProblems, problemsByFile } from '../../types/mock/stub-format/stub-problem.js';
+import { plural } from '../../utils/string-utils.js';
 import { format as f } from '../format.js';
 
 /** What a test harness looks for on stdout to learn where the mock listens. */
@@ -28,7 +29,7 @@ export class MockServePrompts {
     log.message(`${URL_MARKER}${url}`);
     log.message(
       [
-        `The mock is running at ${f.link(url)}, serving ${stubCount} stub(s) from ${f.path(stubsDirectory)}.`,
+        `The mock is running at ${f.link(url)}, serving ${plural(stubCount, 'stub')} from ${f.path(stubsDirectory)}.`,
         `A request no stub describes is answered 418 with the difference from the closest stub.`,
         `The requests it received are listed at ${f.link(url + REQUEST_LOG_PATH)}.`,
         '',
@@ -39,7 +40,7 @@ export class MockServePrompts {
 
   public stubProblems(failure: StubLoadFailure, stubsDirectory: DirectoryPath) {
     const count = failure.kind === 'stubFiles' ? failure.problems.length : 1;
-    log.error(`${count} problem(s) in the stubs of ${f.path(stubsDirectory)}; the mock was not started.`);
+    log.error(`${plural(count, 'problem')} in the stubs of ${f.path(stubsDirectory)}; the mock was not started.`);
     describeLoadFailure(failure).forEach((message) => log.message(message));
   }
 
@@ -75,13 +76,13 @@ function describeLoadFailure(failure: StubLoadFailure): string[] {
           `or a project with an API specification as ${f.flag('input')} to have them generated.`
       ];
     case 'schemaUnreadable':
-      return [underFile(STUB_SCHEMA_FILE_NAME, [`The stub schema could not be read: ${failure.reason}`])];
+      return [
+        underFile({ file: STUB_SCHEMA_FILE_NAME, lines: [`The stub schema could not be read: ${failure.reason}`] })
+      ];
     case 'schemaRefused':
-      return [underFile(STUB_SCHEMA_FILE_NAME, [failure.message])];
+      return [underFile({ file: STUB_SCHEMA_FILE_NAME, lines: [failure.message] })];
     case 'stubFiles':
-      return [...new Set(failure.problems.map((problem) => problem.file))].map((file) =>
-        underFile(file, failure.problems.filter((problem) => problem.file === file).map(located))
-      );
+      return problemsByFile(failure.problems).map(underFile);
   }
 }
 
@@ -96,14 +97,8 @@ function describeDirectoryProblem(problem: StubDirectoryProblem): string {
   }
 }
 
-function underFile(file: string, lines: readonly string[]): string {
+function underFile({ file, lines }: FileProblems): string {
   return [f.var(file), ...lines.map((line) => `  ${line}`)].join('\n');
-}
-
-function located(problem: StubProblem): string {
-  const stub = problem.stub === undefined ? '' : `[${problem.stub}] `;
-  const pointer = problem.path.length === 0 ? '' : `${problem.path}: `;
-  return `${stub}${pointer}${problem.message}`;
 }
 
 function outcomeText(outcome: Outcome): string {
