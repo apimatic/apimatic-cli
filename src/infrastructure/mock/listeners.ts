@@ -18,10 +18,7 @@ export type ListenRefusal =
   | { readonly kind: 'addressMissing'; readonly address: ListenHost }
   | { readonly kind: 'other'; readonly message: string };
 
-/**
- * Every address on one port, or none: the first bind settles the port (the system's choice when
- * `port` is 0) and the rest take the same one. A refusal closes what was opened and says why.
- */
+/** Every address on one port, or none: the first bind settles the port and the rest take the same one. */
 export async function listenOnAll(
   create: () => Server,
   addresses: readonly BindAddress[],
@@ -43,13 +40,7 @@ export async function listenOnAll(
   return ok({ servers, port: bound });
 }
 
-/**
- * Whether something already answers on the port. Windows and macOS let a process bind
- * 127.0.0.1:P while another holds 0.0.0.0:P, and the new socket then takes the loopback traffic
- * meant for the first: the other server's clients would get this mock's 418s. Node has no table of
- * listeners to read, and binding every interface to find out would raise a firewall prompt, so the
- * port is asked instead.
- */
+/** Windows and macOS let a process bind 127.0.0.1:P while another holds 0.0.0.0:P and then take its traffic, so the port is asked first. */
 export async function busyRefusal(addresses: readonly BindAddress[], port: number): Promise<ListenRefusal | undefined> {
   for (const { address } of addresses) {
     const at = address.reachedThrough();

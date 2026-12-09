@@ -3,13 +3,7 @@ import { IncomingMessage } from 'node:http';
 import { err, ok, Result } from 'neverthrow';
 import { declaredTooLong, MAX_BODY_BYTES, undeclaredTooLong } from '../../types/mock/routing/body-limit.js';
 
-/**
- * The body's bytes as sent, read for every method (a body on a GET is a mistake a stub should be
- * able to catch), or why it is too long. A body that declares too much is never kept, and one that
- * declares nothing is dropped where it passes the limit. Either way the rest of the upload is
- * received and thrown away before the refusal goes out: a server that answers and closes in the
- * middle of an upload resets the connection, and most clients then never see the answer.
- */
+/** A body too long is still received to its end before the refusal: an answer sent mid-upload resets the connection, and most clients never see it. */
 export function readBody(request: IncomingMessage): Promise<Result<Buffer, string>> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];

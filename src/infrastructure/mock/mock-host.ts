@@ -21,11 +21,7 @@ import { writePaced } from './paced-body.js';
 import { readBody } from './request-body.js';
 import { StubDirectoryService, StubLoadFailure } from './stub-directory-service.js';
 
-/**
- * How often a free port is tried: the port the system chose on one loopback can be held by
- * another process on the other. One such collision is chance, three in a row mean something else
- * is wrong.
- */
+/** The port the system chose on one loopback can be held by another process on the other: once is chance, three times is not. */
 export const FREE_PORT_ATTEMPTS = 3;
 
 /** How long a stop waits for the requests being answered before it closes their connections. */
@@ -53,10 +49,7 @@ export type StartResult =
   | { readonly kind: 'stubProblems'; readonly failure: StubLoadFailure }
   | { readonly kind: 'notListening'; readonly refusal: ListenRefusal };
 
-/**
- * The running mock: plain `node:http` servers that hand every request to the `StubRouter` and
- * write what it decided. The host reads and writes; it decides nothing about a stub.
- */
+/** The host reads and writes; every decision about a stub is the `StubRouter`'s. */
 export class MockHost {
   /** The origin that was asked for, for example http://localhost:51234. */
   public readonly url: string;
@@ -85,11 +78,7 @@ export class MockHost {
     return stubs.isErr() ? { kind: 'stubProblems', failure: stubs.error } : MockHost.serve(stubs.value, options);
   }
 
-  /**
-   * `pick` names the port a free-port attempt tries, 0 leaving the choice to the system. It is a
-   * parameter so a test can offer a port that is already taken, as another process may take one of
-   * the loopbacks between the two binds.
-   */
+  /** `pick` is a parameter so a test can offer a port already taken, as another process may take a loopback between the two binds. */
   public static async serve(
     stubs: StubSet,
     options: MockHostOptions,
@@ -118,10 +107,7 @@ export class MockHost {
     };
   }
 
-  /**
-   * Stops listening, ends every stream where it stands and lets the requests being answered
-   * finish; a connection still open after the grace is closed, so a stop never hangs on a client.
-   */
+  /** Requests being answered may finish; a connection still open after the grace is closed, so a stop never hangs on a client. */
   public async stop(): Promise<void> {
     this.stopping.abort();
     const closing = this.servers.map(closed);
@@ -209,10 +195,7 @@ async function send(response: ServerResponse, wire: WireResponse, stopping: Abor
   await done;
 }
 
-/**
- * A request Node's parser rejects (a method it does not know, a malformed request line, headers
- * past its limit) never reaches the router, so it gets the parser's reason instead of a 418.
- */
+/** A request Node's parser rejects never reaches the router, so it gets the parser's reason instead of a 418. */
 function refuseUnreadable(error: NodeJS.ErrnoException, socket: Duplex): void {
   // As Node's own default does: a refusal written after an answer has begun would land inside that answer's body.
   const answering = (socket as Duplex & { _httpMessage?: ServerResponse })._httpMessage;
