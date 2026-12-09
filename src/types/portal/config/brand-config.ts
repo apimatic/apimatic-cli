@@ -95,8 +95,8 @@ export class BrandConfig {
           optional(data.favicon, (favicon) => StaticAsset.parse(favicon, `${path}.favicon`)),
           BrandColors.parse(data.colors, `${path}.colors`),
           optional(data.colorMode, (colorMode) => oneOf(colorMode, `${path}.colorMode`, COLOR_MODES)),
-          optional(data.header, (header) => HtmlFile.parse(header, `${path}.header`, 'components/header.html')),
-          optional(data.footer, (footer) => HtmlFile.parse(footer, `${path}.footer`, 'components/footer.html'))
+          optional(data.header, (header) => HtmlFile.parse(header, `${path}.header`)),
+          optional(data.footer, (footer) => HtmlFile.parse(footer, `${path}.footer`))
         ])
       ).map(
         ([logo, favicon, colors, colorMode, header, footer]) =>

@@ -12,7 +12,7 @@ import {
   ShownStylesheet,
   WrittenAddress
 } from './custom-html.js';
-import { requestedPath, withoutStaticFolder } from './portal-addresses.js';
+import { namesStaticFolder, requestedPath } from './portal-addresses.js';
 import { PortalConfig } from './portal-config.js';
 import { HtmlFileNotice, HtmlFileProblem, HtmlFrame, NamedHtmlFile } from './portal-source.js';
 
@@ -96,10 +96,9 @@ export class FrameFiles {
         if (spelt.get(loaded.toString())?.isEqual(loaded)) {
           return [];
         }
-        const served = withoutStaticFolder(address);
-        return served === null
-          ? [{ kind: 'missingFile', file, settings, line, address, missing: loaded }]
-          : [{ kind: 'staticFolderAddress', file, settings, line, address, served }];
+        return namesStaticFolder(address)
+          ? [{ kind: 'staticFolderAddress', file, settings, line, address }]
+          : [{ kind: 'missingFile', file, settings, line, address, missing: loaded }];
       });
     const parts = this.parts.map((part) => {
       const missing = notFound(part.loads, part.settings);

@@ -14,7 +14,7 @@ import { AtRule, CssSyntaxError, parse as parseCss, Root } from 'postcss';
 import valueParser from 'postcss-value-parser';
 import { withoutTrailing } from '../../utils/string-utils.js';
 import { SiteAddress } from './config/site-address.js';
-import { addressFromRoot, withoutStaticFolder } from './portal-addresses.js';
+import { addressFromRoot, namesStaticFolder } from './portal-addresses.js';
 
 // parse5 makes no element of these three in a piece of a page, and one of the other three.
 const TRACELESS_PAGE_TAGS = ['html', 'head', 'body'] as const;
@@ -32,8 +32,8 @@ export type HtmlProblem =
   // `reason` is postcss's, such as 'Missed semicolon'.
   | { kind: 'unreadableCss'; line: number; reason: string }
   | { kind: 'relativeAddress'; line: number; address: string }
-  // Written from `src`, as `brand.logo` names an image; `served` is the address the portal serves the file at.
-  | { kind: 'staticFolderAddress'; line: number; address: string; served: string };
+  // Written from `src`, as `brand.logo` names an image.
+  | { kind: 'staticFolderAddress'; line: number; address: string };
 
 export type HtmlNotice =
   | { kind: 'linkDropped'; line: number }
@@ -387,12 +387,11 @@ function replaced(value: string, found: FoundAddress[], instead: (address: strin
 const underPath = (value: string, found: FoundAddress[], site: SiteAddress): string =>
   replaced(value, found, (address) => (isPortalPath(address) ? site.pathOf(asRead(address)) : null));
 
-function relativeAddress(line: number, address: string): HtmlProblem {
-  const served = withoutStaticFolder(address);
-  return served === null
-    ? { kind: 'relativeAddress', line, address }
-    : { kind: 'staticFolderAddress', line, address, served };
-}
+const relativeAddress = (line: number, address: string): HtmlProblem => ({
+  kind: namesStaticFolder(address) ? 'staticFolderAddress' : 'relativeAddress',
+  line,
+  address
+});
 
 const linesBefore = (text: string, at: number): number => text.slice(0, at).split('\n').length - 1;
 

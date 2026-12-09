@@ -29,11 +29,10 @@ export function addressFromRoot(address: string, from: string): string | null {
   }
 }
 
-/** Where the portal serves a file of `static/` that `address` names from `src`, with the folder in front; else null. */
-export function withoutStaticFolder(address: string): string | null {
+/** Whether `address` names a file of `static/` from `src`, with the folder in front, as `brand.logo` names an image. */
+export function namesStaticFolder(address: string): boolean {
   const fromSource = address.startsWith('/') ? address.slice(1) : address;
-  const served = fromSource.slice(STATIC_DIRECTORY_NAME.length);
+  const rest = fromSource.slice(STATIC_DIRECTORY_NAME.length);
   // A file in the folder: `static/` alone names none, and `static-site/` is another folder.
-  const namesFile = fromSource.startsWith(STATIC_DIRECTORY_NAME) && served.startsWith('/') && served.length > 1;
-  return namesFile ? served : null;
+  return fromSource.startsWith(STATIC_DIRECTORY_NAME) && rest.startsWith('/') && rest.length > 1;
 }

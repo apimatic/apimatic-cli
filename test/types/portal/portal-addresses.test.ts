@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { requestedPath, withoutStaticFolder } from '../../../src/types/portal/portal-addresses';
+import { namesStaticFolder, requestedPath } from '../../../src/types/portal/portal-addresses';
 
 describe('requestedPath', () => {
   it('is the address unescaped, without its query, its fragment or a trailing slash', () => {
@@ -22,16 +22,16 @@ describe('requestedPath', () => {
   });
 });
 
-describe('withoutStaticFolder', () => {
-  it('is where the portal serves a file named from src, with or without a leading slash', () => {
-    expect(withoutStaticFolder('static/images/logo.png')).to.equal('/images/logo.png');
-    expect(withoutStaticFolder('/static/images/logo.png')).to.equal('/images/logo.png');
-    expect(withoutStaticFolder('/static/fonts/acme.woff2?v=2')).to.equal('/fonts/acme.woff2?v=2');
+describe('namesStaticFolder', () => {
+  it('holds for a file named from src, with or without a leading slash', () => {
+    for (const address of ['static/images/logo.png', '/static/images/logo.png', '/static/fonts/acme.woff2?v=2']) {
+      expect(namesStaticFolder(address), address).to.be.true;
+    }
   });
 
-  it('is none for an address that names no file in the folder, or another folder', () => {
+  it('does not hold for an address that names no file in the folder, or another folder', () => {
     for (const address of ['/images/logo.png', 'images/static/logo.png', '/static', '/static/', '/statics/x.png']) {
-      expect(withoutStaticFolder(address), address).to.be.null;
+      expect(namesStaticFolder(address), address).to.be.false;
     }
   });
 });

@@ -419,8 +419,8 @@ describe('parseCustomHtml', () => {
           ].join('\n')
         )
       ).to.deep.equal([
-        { kind: 'staticFolderAddress', line: 1, address: 'static/images/logo.png', served: '/images/logo.png' },
-        { kind: 'staticFolderAddress', line: 3, address: 'static/bar.png', served: '/bar.png' },
+        { kind: 'staticFolderAddress', line: 1, address: 'static/images/logo.png' },
+        { kind: 'staticFolderAddress', line: 3, address: 'static/bar.png' },
         { kind: 'relativeAddress', line: 5, address: 'static-site/index.html' }
       ]);
     });
@@ -860,7 +860,7 @@ describe('parseCustomHtml', () => {
         refused('<link rel="stylesheet" href="css/site.css">\n<link rel="stylesheet" href="static/css/menu.css">')
       ).to.deep.equal([
         { kind: 'relativeAddress', line: 1, address: 'css/site.css' },
-        { kind: 'staticFolderAddress', line: 2, address: 'static/css/menu.css', served: '/css/menu.css' }
+        { kind: 'staticFolderAddress', line: 2, address: 'static/css/menu.css' }
       ]);
     });
 

@@ -29,40 +29,23 @@ describe('PortalServePrompts', () => {
       sinon.stub(log, 'step');
       const write = sinon.stub(process.stdout, 'write').returns(true);
       try {
-        new PortalServePrompts().portalServed(new UrlPath('http://127.0.0.1:3000'), new DirectoryPath('src'));
+        new PortalServePrompts().portalServed(new UrlPath('http://127.0.0.1:3000'));
       } finally {
         write.restore();
       }
-      return message
-        .getCalls()
-        .map((call) => stripVTControlCharacters(String(call.args[0])))
-        .join('\n');
+      return message.getCalls().map((call) => stripVTControlCharacters(String(call.args[0])));
     };
 
-    it('says a language or the plugin block removed from apimatic.json follows without a restart', () => {
-      expect(printed()).to.contain(
-        "So does removing a language from 'languages' (updates the SDK pages) or the 'plugin' block " +
-          '(removes the Context Plugin pages).'
-      );
-    });
-
-    // The artifacts are fetched once and Vite reads its base once, so these wait for a restart.
-    it('says which edits need the preview restarted', () => {
-      expect(printed()).to.match(
-        /Restart the preview after adding a language or a 'plugin' block \(its SDK or plugin is fetched at startup\), adding or removing a page, creating '.*static', changing which documents are in '.*spec' or which folders its 'APIMATIC-META\.json' merges, or changing the path in 'portal\.site\.url'\./
-      );
-    });
-
-    it('says a mistake in a page or a nav.json is reported when it is saved, and kept from the preview', () => {
-      expect(printed()).to.contain(
-        'Mistakes in these files are reported on save, and the preview keeps what it last accepted.'
-      );
-    });
-
-    it('says a saved specification updates its reference, and what it cannot read is reported and left out', () => {
-      expect(printed()).to.match(
-        /Saving a document in '.*spec' updates its API reference; a mistake is reported on save, and the preview leaves what it cannot read out of the reference until it is fixed\./
-      );
+    // A new language, the plugin block, a new static/ and a change to the specs each say so when saved; these do not.
+    it('says changes show as they are saved, which two need a restart, and how to stop', () => {
+      expect(printed()).to.deep.equal([
+        'The portal is running at http://127.0.0.1:3000',
+        [
+          'Changes show here as you save.',
+          "Restart after adding or removing a page, or changing the path in 'portal.site.url'.",
+          'Press CTRL+C to stop.'
+        ].join('\n')
+      ]);
     });
   });
 
@@ -77,12 +60,20 @@ describe('PortalServePrompts', () => {
     return stripVTControlCharacters(String(stubs[level].lastCall.args[0]));
   };
 
-  // Content keeps what it last accepted; a specification has no earlier version to keep.
-  it('says the preview shows what it can still read of a refused specification, and that a build would stop', () => {
+  // Content and apimatic.json keep what they last accepted; a specification has no earlier version to keep.
+  it('says what the preview shows after a refused save, until it is fixed', () => {
+    const source = new DirectoryPath('src');
     const problem: PortalSourceProblem = { kind: 'emptySpecDirectory', folders: [] };
+    const kept = 'The preview keeps the last working version until you fix this.';
 
-    expect(lastLine('message', (prompts) => prompts.specRejected(problem, new DirectoryPath('src')))).to.match(
-      /^The preview shows what it can still read until '.*spec' is fixed; a build would stop here\.$/
+    expect(lastLine('message', (prompts) => prompts.specRejected(problem, source))).to.equal(
+      'The preview shows what it can still read until you fix this.'
+    );
+    sinon.restore();
+    expect(lastLine('message', (prompts) => prompts.configRejected({ kind: 'missingConfig' }, source))).to.equal(kept);
+    sinon.restore();
+    expect(lastLine('message', (prompts) => prompts.contentRejected([{ kind: 'unreadableContent' }], source))).to.equal(
+      kept
     );
   });
 
@@ -290,8 +281,8 @@ describe('PortalServePrompts', () => {
 
         expect(said).to.deep.equal(["Applied the changes to 'components/header.html'."]);
         expect(warn.calledOnce).to.be.true;
-        expect(stripVTControlCharacters(String(warn.firstCall.args[0]))).to.match(
-          /^'components\/header.html', line 2: '<link>' is ignored/
+        expect(stripVTControlCharacters(String(warn.firstCall.args[0]))).to.equal(
+          "components/header.html\n  line 2: '<link>' was removed."
         );
       } finally {
         warn.restore();

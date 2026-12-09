@@ -6,7 +6,6 @@ import { FilePath } from '../../types/file/filePath.js';
 import { UrlPath } from '../../types/file/urlPath.js';
 import { MissingArtifacts } from '../../types/portal/generated-pages.js';
 import { NAVIGATION_FILE_NAME } from '../../types/portal/portal-navigation.js';
-import { METADATA_FILE_NAME } from '../../types/project-layout.js';
 import { ContentProblem, PortalSourceProblem, WatchedSource } from '../../types/portal/portal-source.js';
 import { ConfigShown } from '../../types/portal/preview-config.js';
 import { ContentShown } from '../../types/portal/preview-content.js';
@@ -29,6 +28,8 @@ import {
 } from './source.js';
 
 const EDITS_NEED_RESTART = 'edits to it need the preview restarted';
+
+const KEPT_UNTIL_FIXED = 'The preview keeps the last working version until you fix this.';
 
 const reportedOnRestart = (mistakes: string) =>
   `a mistake in ${mistakes} is only reported when the preview is restarted`;
@@ -55,26 +56,14 @@ export class PortalServePrompts {
     }
   }
 
-  public portalServed(url: UrlPath, sourceDirectory: DirectoryPath) {
+  public portalServed(url: UrlPath) {
     log.message(`The portal is running at ${f.link(url.toString())}`);
+    // Every other change that needs a restart is told when it is saved.
     noteWrapped(
       [
-        `Saving a Markdown page in ${contentPath(sourceDirectory)}, a ${f.var(NAVIGATION_FILE_NAME)} ` +
-          `(order, tabs, titles), the ${f.var('portal')} block of ${f.var(APIMATIC_CONFIG_FILE_NAME)} or a ` +
-          `header or footer file it names updates the preview.`,
-        `So does removing a language from ${f.var('languages')} (updates the SDK pages) or the ` +
-          `${f.var('plugin')} block (removes the Context Plugin pages).`,
-        'Mistakes in these files are reported on save, and the preview keeps what it last accepted.',
-        `Saving a document in ${specPath(sourceDirectory)} updates its API reference; a mistake is reported on ` +
-          'save, and the preview leaves what it cannot read out of the reference until it is fixed.',
-        '',
-        `Restart the preview after adding a language or a ${f.var('plugin')} block (its SDK or plugin is ` +
-          `fetched at startup), adding or removing a page, creating ${staticPath(sourceDirectory)}, ` +
-          `changing which documents are in ${specPath(sourceDirectory)} or which folders its ` +
-          `${f.var(METADATA_FILE_NAME)} merges, or changing the path in ` +
-          `${f.var('portal.site.url')}.`,
-        '',
-        'Press CTRL+C to stop the server.'
+        'Changes show here as you save.',
+        `Restart after adding or removing a page, or changing the path in ${f.var('portal.site.url')}.`,
+        'Press CTRL+C to stop.'
       ].join('\n'),
       'Live preview'
     );
@@ -89,7 +78,7 @@ export class PortalServePrompts {
 
   public configRejected(problem: PortalSourceProblem, sourceDirectory: DirectoryPath) {
     reportSourceProblem(problem, sourceDirectory);
-    log.message('The preview keeps showing what it last accepted until the file is fixed.');
+    log.message(KEPT_UNTIL_FIXED);
   }
 
   // The artifacts are fetched once, before the preview starts.
@@ -111,10 +100,7 @@ export class PortalServePrompts {
 
   public contentRejected(problems: ContentProblem[], sourceDirectory: DirectoryPath) {
     reportContentProblems(problems, sourceDirectory);
-    log.message(
-      `The preview keeps showing what it last accepted until ${contentPath(sourceDirectory)} is ` +
-        `fixed; a build would stop here.`
-    );
+    log.message(KEPT_UNTIL_FIXED);
   }
 
   public contentShown({ fixed, notices }: ContentShown, sourceDirectory: DirectoryPath) {
@@ -126,9 +112,7 @@ export class PortalServePrompts {
 
   public specRejected(problem: PortalSourceProblem, sourceDirectory: DirectoryPath) {
     reportSourceProblem(problem, sourceDirectory);
-    log.message(
-      `The preview shows what it can still read until ${specPath(sourceDirectory)} is fixed; a build would stop here.`
-    );
+    log.message('The preview shows what it can still read until you fix this.');
   }
 
   public specsShown({ fixed, change }: SpecsShown, sourceDirectory: DirectoryPath) {

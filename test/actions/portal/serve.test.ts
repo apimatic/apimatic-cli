@@ -185,7 +185,7 @@ describe('PortalServeAction', () => {
 
     await execute();
 
-    expect(prompts.portalServed.calledOnceWith(SERVER_URL, FIXTURE_SOURCE)).to.be.true;
+    expect(prompts.portalServed.calledOnceWith(SERVER_URL)).to.be.true;
   });
 
   it('opens the browser only when asked', async () => {
@@ -872,9 +872,7 @@ describe('PortalServeAction', () => {
         const [problem, directory] = prompts.configRejected.firstCall.args;
         expect(problem.kind).to.equal('missingStaticFiles');
         const files = problem.kind === 'missingStaticFiles' ? problem.files : [];
-        expect(files.map(({ setting, file }) => [setting, file.relativeTo(source)])).to.deep.equal([
-          ['portal.brand.favicon', 'static/missing.ico']
-        ]);
+        expect(files.map((file) => file.relativeTo(source))).to.deep.equal(['static/missing.ico']);
         expect(directory.toString()).to.equal(source.toString());
         expect([readProject('portal.identity.json'), readProject('src/styles/theme.css')]).to.deep.equal(before);
       });

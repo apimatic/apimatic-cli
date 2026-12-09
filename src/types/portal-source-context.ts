@@ -306,19 +306,13 @@ export class PortalSourceContext {
     build: PortalBuildOptions
   ): Promise<Result<PortalSettings, PortalSourceProblem>> {
     const { config, htmlFiles } = parsed;
-    const assets = config
-      .staticFiles()
-      .map((asset) => ({ setting: asset.settingPath(), file: asset.resolveIn(this.sourceDirectory) }));
-    const named = [
-      ...assets,
-      ...htmlFiles.flatMap(({ settings, file }) => settings.map((setting) => ({ setting, file })))
-    ];
-    // The block checks the shape of each path, not that the file is there: a missing logo is a broken image on every page.
-    const namedOnDisk = await this.fileService.spellingsOnDisk(
-      this.sourceDirectory,
-      named.map(({ file }) => file)
+    const assets = config.staticFiles().map((asset) => asset.resolveIn(this.sourceDirectory));
+    const named = [...assets, ...htmlFiles.map(({ file }) => file)].filter(
+      (file, index, all) => all.findIndex((other) => other.isEqual(file)) === index
     );
-    const missingFiles = named.filter(({ file }, index) => !namedOnDisk[index]?.isEqual(file));
+    // The block checks the shape of each path, not that the file is there: a missing logo is a broken image on every page.
+    const namedOnDisk = await this.fileService.spellingsOnDisk(this.sourceDirectory, named);
+    const missingFiles = named.filter((file, index) => !namedOnDisk[index]?.isEqual(file));
     if (missingFiles.length > 0) {
       return err({ kind: 'missingStaticFiles', files: missingFiles });
     }
@@ -347,10 +341,7 @@ export class PortalSourceContext {
         config: build.analytics ? config : config.withoutAnalytics(),
         frame,
         // A stylesheet is shown in the page, not loaded from `static/` by it.
-        filesFromStatic: [
-          ...assets.map(({ file }) => file),
-          ...loaded.filter((file) => !linked.some((stylesheet) => stylesheet.isEqual(file)))
-        ]
+        filesFromStatic: [...assets, ...loaded.filter((file) => !linked.some((stylesheet) => stylesheet.isEqual(file)))]
       }))
       .mapErr((problems): PortalSourceProblem => ({ kind: 'invalidHtml', problems, stylesheets: linked }));
   }

@@ -121,7 +121,7 @@ describe('FrameFiles', () => {
   });
 
   // Looked up as written, `/static/logo.png` is `static/static/logo.png`, which is not there.
-  it('tells the address to write for a missing file whose address names the static folder', () => {
+  it('tells apart a missing file whose address names the static folder', () => {
     const files = read(
       { header: BOTH.header },
       { 'components/header.html': '<img src="/static/logo.png" alt="Acme">' }
@@ -133,8 +133,7 @@ describe('FrameFiles', () => {
         file: FilePath.resolve(source, 'components/header.html'),
         settings: ['portal.brand.header'],
         line: 1,
-        address: '/static/logo.png',
-        served: '/logo.png'
+        address: '/static/logo.png'
       }
     ]);
   });

@@ -116,12 +116,6 @@ export type PortalScaffoldProblem =
   // `reason` is the message of whatever the file service raised, which nothing here can narrow.
   | { kind: 'sourceUnwritable'; reason: string };
 
-/** A file `apimatic.json` names, by the setting that names it, which the build would not find as spelt. */
-export interface MissingStaticFile {
-  file: FilePath;
-  setting: string;
-}
-
 /** An address the portal serves a page of its own at: a generated section's, and every one below it, or a single page's. */
 export interface ReservedAddress {
   address: string;
@@ -196,6 +190,7 @@ export type PortalSourceProblem =
   // Every file at the top of `folder` that names an API format; the platform builds the folder from one of them.
   | { kind: 'severalSpecsInFolder'; folder: DirectoryPath; files: FilePath[] }
   | { kind: 'noOpenApiSpec'; conversion: SpecConversion }
-  | { kind: 'missingStaticFiles'; files: MissingStaticFile[] }
+  // Each file `apimatic.json` names that the build would not find as spelt, once.
+  | { kind: 'missingStaticFiles'; files: FilePath[] }
   // Every problem in both files, so one run lists all that a build would refuse; `portal serve` watches `stylesheets`.
   | { kind: 'invalidHtml'; problems: HtmlFileProblem[]; stylesheets: FilePath[] };

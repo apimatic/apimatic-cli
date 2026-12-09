@@ -286,7 +286,7 @@ describe('PortalConfig', () => {
         it('says what the setting holds for anything but a path', () => {
           for (const value of [7, null, {}, [], true, '', '   ']) {
             expect(refusal(value), JSON.stringify(value)).to.deep.equal([
-              `'portal.brand.${part}' must be the path of an HTML file, for example 'components/${part}.html'.`
+              `'portal.brand.${part}' must be the path of an HTML file.`
             ]);
           }
         });
@@ -294,8 +294,7 @@ describe('PortalConfig', () => {
         it('says the setting holds a path, for a value that is HTML or a web address', () => {
           for (const value of ['<div>Acme</div>', 'https://acme.com/partials/part.html', '//acme.com/part.html']) {
             expect(refusal(value), value).to.deep.equal([
-              `'portal.brand.${part}' must be the path of an HTML file, not HTML or a web address, for example ` +
-                `'components/${part}.html'.`
+              `'portal.brand.${part}' must be a file path, not HTML or a URL.`
             ]);
           }
         });
@@ -311,9 +310,7 @@ describe('PortalConfig', () => {
           ];
 
           for (const value of refused) {
-            expect(refusal(value), value).to.deep.equal([
-              `'portal.brand.${part}' must be a path relative to 'src', for example 'components/${part}.html'.`
-            ]);
+            expect(refusal(value), value).to.deep.equal([`'portal.brand.${part}' must be relative to 'src'.`]);
           }
         });
 
@@ -330,8 +327,7 @@ describe('PortalConfig', () => {
 
           for (const [value, folder] of refused) {
             expect(refusal(value), value).to.deep.equal([
-              `'portal.brand.${part}' cannot name a file in '${folder}'. Move the file to another folder in 'src', ` +
-                `for example 'components/${part}.html'.`
+              `'portal.brand.${part}' can't be in '${folder}'. Use another folder.`
             ]);
           }
         });
@@ -348,9 +344,7 @@ describe('PortalConfig', () => {
           ];
 
           for (const value of refused) {
-            expect(refusal(value), value).to.deep.equal([
-              `'portal.brand.${part}' must be the path of an HTML file, for example 'components/${part}.html'.`
-            ]);
+            expect(refusal(value), value).to.deep.equal([`'portal.brand.${part}' must be the path of an HTML file.`]);
           }
         });
       });
@@ -384,23 +378,19 @@ describe('PortalConfig', () => {
       });
     });
 
-    it('lists every file it names once, each with the setting that names it', () => {
+    it('lists every file it names once', () => {
       const files = (brand: object) =>
         config({ brand })
           .staticFiles()
-          .map((file) => [file.settingPath(), file.resolveIn(source).relativeTo(source)]);
+          .map((file) => file.resolveIn(source).relativeTo(source));
 
-      expect(files({ logo: 'static/logo.svg' })).to.deep.equal([['portal.brand.logo', 'static/logo.svg']]);
+      expect(files({ logo: 'static/logo.svg' })).to.deep.equal(['static/logo.svg']);
       expect(
         files({ logo: { light: 'static/light.svg', dark: 'static/dark.svg' }, favicon: 'static/favicon.ico' })
-      ).to.deep.equal([
-        ['portal.brand.logo.light', 'static/light.svg'],
-        ['portal.brand.logo.dark', 'static/dark.svg'],
-        ['portal.brand.favicon', 'static/favicon.ico']
-      ]);
+      ).to.deep.equal(['static/light.svg', 'static/dark.svg', 'static/favicon.ico']);
       expect(
         files({ logo: { light: 'static/logo.svg', dark: 'static/logo.svg' }, favicon: './static/logo.svg' })
-      ).to.deep.equal([['portal.brand.logo.light', 'static/logo.svg']]);
+      ).to.deep.equal(['static/logo.svg']);
     });
 
     describe('colors', () => {
@@ -856,7 +846,7 @@ describe('PortalConfig', () => {
       }
     });
 
-    it("names its files after the brand's, each by its entry, for the check that they are on disk", () => {
+    it("names its files after the brand's, for the check that they are on disk", () => {
       const portal = config({
         brand: { favicon: 'static/favicon.ico' },
         scripts: [
@@ -866,10 +856,10 @@ describe('PortalConfig', () => {
         ]
       });
 
-      expect(portal.staticFiles().map((file) => [file.settingPath(), file.portalPath()])).to.deep.equal([
-        ['portal.brand.favicon', '/favicon.ico'],
-        ['portal.scripts[1].src', '/js/widget.js'],
-        ['portal.scripts[2].src', '/js/setup.js']
+      expect(portal.staticFiles().map((file) => file.portalPath())).to.deep.equal([
+        '/favicon.ico',
+        '/js/widget.js',
+        '/js/setup.js'
       ]);
     });
 
@@ -932,8 +922,8 @@ describe('PortalConfig', () => {
         portal
           .withoutAnalytics()
           .staticFiles()
-          .map((file) => file.settingPath())
-      ).to.deep.equal(['portal.scripts[2].src']);
+          .map((file) => file.portalPath())
+      ).to.deep.equal(['/js/banner.js']);
     });
 
     it('reports every entry at once, each by its place in the list', () => {

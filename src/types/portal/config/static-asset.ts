@@ -22,9 +22,7 @@ export class StaticAsset {
   private constructor(
     /** As written, so the block serialises back to what the user typed. */
     private readonly written: string,
-    private readonly relativePath: string,
-    /** The setting that names the file, for the report when it is missing. */
-    private readonly setting: string
+    private readonly relativePath: string
   ) {}
 
   public static parse(value: unknown, path: string): Parsed<StaticAsset> {
@@ -37,15 +35,11 @@ export class StaticAsset {
         `'${path}' must be a path relative to 'src' inside the 'static' directory, for example '${STATIC_PREFIX}images/logo.png'.`
       ]);
     }
-    return ok(new StaticAsset(value, normalized, path));
+    return ok(new StaticAsset(value, normalized));
   }
 
   public resolveIn(sourceDirectory: DirectoryPath): FilePath {
     return FilePath.resolve(sourceDirectory, this.relativePath);
-  }
-
-  public settingPath(): string {
-    return this.setting;
   }
 
   /**

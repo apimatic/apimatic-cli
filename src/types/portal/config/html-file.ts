@@ -21,27 +21,24 @@ export class HtmlFile {
   ) {}
 
   /** Each of the likeliest mistakes is told in its own words; any other, by the rule the path keeps. */
-  public static parse(value: unknown, path: string, example: string): Parsed<HtmlFile> {
-    const notAnHtmlFile = `'${path}' must be the path of an HTML file, for example '${example}'.`;
+  public static parse(value: unknown, path: string): Parsed<HtmlFile> {
+    const notAnHtmlFile = `'${path}' must be the path of an HTML file.`;
     if (typeof value !== 'string' || value.trim() === '') {
       return err([notAnHtmlFile]);
     }
     const written = value.trim();
     if (isHtmlOrWebAddress(written)) {
-      return err([`'${path}' must be the path of an HTML file, not HTML or a web address, for example '${example}'.`]);
+      return err([`'${path}' must be a file path, not HTML or a URL.`]);
     }
     const names = sourcePathNames(written);
     // A colon names a drive on Windows, where the path would then leave `src` as `..` does.
     if (names[0] === '' || names.some((name) => name === '..' || name.includes(':'))) {
-      return err([`'${path}' must be a path relative to 'src', for example '${example}'.`]);
+      return err([`'${path}' must be relative to 'src'.`]);
     }
     // In any case: Windows and macOS open `Static/` as `static/`.
     const takenFolder = TAKEN_FOLDERS.find((folder) => folder === names[0].toLowerCase());
     if (takenFolder !== undefined) {
-      return err([
-        `'${path}' cannot name a file in '${takenFolder}'. Move the file to another folder in 'src', for example ` +
-          `'${example}'.`
-      ]);
+      return err([`'${path}' can't be in '${takenFolder}'. Use another folder.`]);
     }
     const relativePath = names.join('/');
     if (!names.every(isPlainName) || !relativePath.toLowerCase().endsWith('.html')) {

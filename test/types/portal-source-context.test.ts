@@ -84,13 +84,13 @@ describe('PortalSourceContext', () => {
     return problems[0];
   };
 
-  /** Each file the block names that is not on disk as spelt: its setting and its path. */
-  const missingFiles = (result: Result<unknown, PortalSourceProblem>): [string, string][] => {
+  /** Each file the block names that is not on disk as spelt, by its path. */
+  const missingFiles = (result: Result<unknown, PortalSourceProblem>): string[] => {
     const problem = result._unsafeUnwrapErr();
     if (problem.kind !== 'missingStaticFiles') {
       throw new Error(`expected missing static files, got ${JSON.stringify(problem)}`);
     }
-    return problem.files.map(({ setting, file }) => [setting, file.relativeTo(new DirectoryPath(root))]);
+    return problem.files.map((file) => file.relativeTo(new DirectoryPath(root)));
   };
 
   beforeEach(() => {
@@ -311,19 +311,16 @@ describe('PortalSourceContext', () => {
     it('reports a configured logo that is not on disk', async () => {
       writeConfig({ brand: { logo: 'static/images/logo.png' } });
 
-      expect(missingFiles(await resolve())).to.deep.equal([['portal.brand.logo', 'static/images/logo.png']]);
+      expect(missingFiles(await resolve())).to.deep.equal(['static/images/logo.png']);
     });
 
-    it('reports every missing file at once, each with the setting that names it', async () => {
+    it('reports every missing file at once', async () => {
       writeConfig({
         brand: { logo: { light: 'static/light.svg', dark: 'static/dark.svg' }, favicon: 'static/favicon.ico' }
       });
       write('static/light.svg', 'x');
 
-      expect(missingFiles(await resolve())).to.deep.equal([
-        ['portal.brand.logo.dark', 'static/dark.svg'],
-        ['portal.brand.favicon', 'static/favicon.ico']
-      ]);
+      expect(missingFiles(await resolve())).to.deep.equal(['static/dark.svg', 'static/favicon.ico']);
     });
 
     // Windows and macOS open `logo.png` for `Logo.PNG`, and the site then 404s on a host that
@@ -333,10 +330,10 @@ describe('PortalSourceContext', () => {
       write('static/images/logo.png', 'x');
       write('static/favicon.ico', 'x');
 
-      expect(missingFiles(await resolve())).to.deep.equal([['portal.brand.logo', 'static/Images/Logo.PNG']]);
+      expect(missingFiles(await resolve())).to.deep.equal(['static/Images/Logo.PNG']);
     });
 
-    it('reports a listed script file that is not on disk, or is spelt in another case, by the entry that names it', async () => {
+    it('reports a listed script file that is not on disk, or is spelt in another case', async () => {
       writeConfig({
         scripts: [
           { src: 'https://cdn.example.com/widget.js', category: 'analytics' },
@@ -348,10 +345,7 @@ describe('PortalSourceContext', () => {
       write('static/js/widget.js', 'x');
       write('static/js/chat.js', 'x');
 
-      expect(missingFiles(await resolve())).to.deep.equal([
-        ['portal.scripts[1].src', 'static/js/setup.js'],
-        ['portal.scripts[2].src', 'static/js/Widget.js']
-      ]);
+      expect(missingFiles(await resolve())).to.deep.equal(['static/js/setup.js', 'static/js/Widget.js']);
     });
 
     it('accepts files that are there', async () => {
@@ -556,20 +550,16 @@ describe('PortalSourceContext', () => {
       });
 
       expect(missingFiles(await resolve())).to.deep.equal([
-        ['portal.brand.logo', 'static/logo.svg'],
-        ['portal.brand.header', 'components/header.html'],
-        ['portal.brand.footer', 'components/footer.html']
+        'static/logo.svg',
+        'components/header.html',
+        'components/footer.html'
       ]);
     });
 
-    // Told of one alone, the user would remove it and meet the other on the next run.
-    it('are reported for each setting when both name one file that is not on disk', async () => {
+    it('are reported once when both settings name one file that is not on disk', async () => {
       writeConfig({ brand: { header: 'components/part.html', footer: 'components/part.html' } });
 
-      expect(missingFiles(await resolve())).to.deep.equal([
-        ['portal.brand.header', 'components/part.html'],
-        ['portal.brand.footer', 'components/part.html']
-      ]);
+      expect(missingFiles(await resolve())).to.deep.equal(['components/part.html']);
     });
 
     it('are reported as missing when only the case differs', async () => {
@@ -577,10 +567,7 @@ describe('PortalSourceContext', () => {
       write('Components/Header.html', '<nav>Acme</nav>');
       write('Components/footer.html', '<p>Acme</p>');
 
-      expect(missingFiles(await resolve())).to.deep.equal([
-        ['portal.brand.header', 'components/header.html'],
-        ['portal.brand.footer', 'components/footer.html']
-      ]);
+      expect(missingFiles(await resolve())).to.deep.equal(['components/header.html', 'components/footer.html']);
     });
 
     describe('that cannot be shown', () => {
@@ -801,9 +788,7 @@ describe('PortalSourceContext', () => {
     it('reports a file the block names that is not on disk', async () => {
       writeConfig({ site: { name: 'Calc' }, brand: { favicon: 'static/favicon.ico' } });
 
-      expect(missingFiles(await reload(null, { analytics: true }))).to.deep.equal([
-        ['portal.brand.favicon', 'static/favicon.ico']
-      ]);
+      expect(missingFiles(await reload(null, { analytics: true }))).to.deep.equal(['static/favicon.ico']);
     });
 
     it('leaves out the vendor tags and the events under --no-analytics, and keeps the consent default and the query names', async () => {
@@ -867,9 +852,7 @@ describe('PortalSourceContext', () => {
       writeConfig({ site: { name: 'Calc' }, scripts: [{ src: 'static/js/counter.js', category: 'analytics' }] });
 
       for (const analytics of [false, true]) {
-        expect(missingFiles(await reload(null, { analytics })), `${analytics}`).to.deep.equal([
-          ['portal.scripts[0].src', 'static/js/counter.js']
-        ]);
+        expect(missingFiles(await reload(null, { analytics })), `${analytics}`).to.deep.equal(['static/js/counter.js']);
       }
     });
 
@@ -883,9 +866,7 @@ describe('PortalSourceContext', () => {
       fs.rmSync(path.join(root, 'components/header.html'));
 
       expect(reloaded.frame.html).to.deep.equal({ header: '<nav>Acme Inc.</nav>', footer: null });
-      expect(missingFiles(await reload(null, { analytics: true }))).to.deep.equal([
-        ['portal.brand.header', 'components/header.html']
-      ]);
+      expect(missingFiles(await reload(null, { analytics: true }))).to.deep.equal(['components/header.html']);
     });
 
     it('reports a file removed while the preview runs', async () => {

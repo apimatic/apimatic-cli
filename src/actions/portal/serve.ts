@@ -73,7 +73,7 @@ export class PortalServeAction {
           return ActionResult.failed();
         }
 
-        this.prompts.portalServed(server.value.url, project.sourceDirectory());
+        this.prompts.portalServed(server.value.url);
         if (openInBrowser) {
           await this.launcherService.openUrlInBrowser(server.value.url);
         }
