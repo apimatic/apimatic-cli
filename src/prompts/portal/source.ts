@@ -12,6 +12,7 @@ import {
   HtmlNotice,
   MissingFile,
   MissingImage,
+  MissingStaticFile,
   PortalSourceProblem,
   ReservedAddressPage,
   SharedAddress,
@@ -218,7 +219,7 @@ function htmlNoticeSentence(notice: HtmlNotice, sourceDirectory: DirectoryPath):
     case 'pathInLink':
       return (
         `${at} ${f.var(notice.address)} already starts with the portal's path, ${f.var(notice.path)}, which the ` +
-        `build adds to every link into the portal, so it leads to ${f.var(`${notice.path}${notice.address}`)}. ` +
+        `build adds to every link into the portal, so it leads to ${f.var(notice.path + notice.address)}. ` +
         `If that is not the page you mean, write ${f.var(notice.fix)}.`
       );
   }
@@ -248,6 +249,18 @@ function reportEmptyMergedFolders(metadata: FilePath, folders: DirectoryPath[], 
       `definition.`
   );
   log.message(`Add ${add}, or list only the folders to merge in ${f.var(MERGE_SETTINGS.order)}.`);
+}
+
+function reportMissingStaticFiles(files: MissingStaticFile[], sourceDirectory: DirectoryPath): void {
+  for (const { setting, file, foundAs } of files) {
+    const names = `${f.var(setting)} names ${relative(file, sourceDirectory)}`;
+    log.error(
+      foundAs === null
+        ? `${names}, which is not in ${f.var(SOURCE_DIRECTORY_NAME)}. Add the file, or remove the setting.`
+        : `${names}, which is ${spelt(foundAs, sourceDirectory)}.`
+    );
+  }
+  reportSpellings(files);
 }
 
 /**
@@ -310,15 +323,7 @@ export function reportSourceProblem(problem: PortalSourceProblem, sourceDirector
       return;
     }
     case 'missingStaticFiles': {
-      for (const { setting, file, foundAs } of problem.files) {
-        const names = `${f.var(setting)} names ${relative(file, sourceDirectory)}`;
-        log.error(
-          foundAs === null
-            ? `${names}, which is not in ${f.var(SOURCE_DIRECTORY_NAME)}. Add the file, or remove the setting.`
-            : `${names}, which is ${spelt(foundAs, sourceDirectory)}.`
-        );
-      }
-      reportSpellings(problem.files);
+      reportMissingStaticFiles(problem.files, sourceDirectory);
       return;
     }
     case 'invalidHtml': {

@@ -367,8 +367,8 @@ function tagProblems(element: DefaultTreeAdapterTypes.Element): HtmlProblem[] {
 
 function attributeProblems({ element, attribute, written, line }: ReadAttribute): HtmlProblem[] {
   // A handler is `on` and letters alone, so a custom element's `only-icons` is not taken for one.
-  const afterOn = attribute.name.startsWith('on') ? [...attribute.name.slice('on'.length)] : [];
-  if (afterOn.length > 0 && afterOn.every((character) => LETTERS.has(character))) {
+  const afterOn = attribute.name.startsWith('on') ? attribute.name.slice('on'.length) : '';
+  if (afterOn !== '' && endOfRun(afterOn, 0, (character) => LETTERS.has(character)) === afterOn.length) {
     return [{ kind: 'eventAttribute', line, attribute: attribute.name }];
   }
   if (attribute.name === 'srcdoc') {
@@ -522,11 +522,8 @@ const isPortalPath = (value: string): boolean => {
 const isRelativeAddress = (value: string): boolean => {
   const address = asRead(value);
   const first = address.charAt(0);
-  const colon = address.indexOf(':');
   // A scheme, as `https:` is: a letter, then letters, digits, `+`, `.` or `-`, up to a colon.
   const hasScheme =
-    colon > 0 &&
-    LETTERS.has(first) &&
-    [...address.slice(1, colon)].every((character) => SCHEME_CHARACTERS.has(character));
+    LETTERS.has(first) && address.charAt(endOfRun(address, 1, (character) => SCHEME_CHARACTERS.has(character))) === ':';
   return address !== '' && !SLASHES.has(first) && first !== '#' && first !== '?' && !hasScheme;
 };
