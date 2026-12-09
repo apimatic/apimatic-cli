@@ -102,7 +102,7 @@ function describeReplaceProblem(problem: StubsReplaceProblem, stubsDirectory: Di
   const notWritten = `The stubs could not be written to ${f.relativePath(stubsDirectory)}: ${problem.reason}`;
   switch (problem.kind) {
     case 'notEmptied':
-      return notWritten;
+      return `${notWritten}\nIf it held stub files, a part of them may be gone.`;
     case 'notWritten':
       return `${notWritten}\nThe stub files it held were removed first, so it now holds at most a part of the new ones.`;
   }

@@ -161,13 +161,14 @@ describe('MockGeneratePrompts', () => {
       ]);
     });
 
-    it('names the stubs directory it could not write, and why', () => {
+    it('adds that a part of the last set may be gone, when emptying the directory failed', () => {
       const lines = written(() =>
-        prompts.stubsNotWritten(stubs, { kind: 'notEmptied', reason: "EEXIST: file already exists, mkdir 'stubs'" })
+        prompts.stubsNotWritten(stubs, { kind: 'notEmptied', reason: 'EBUSY: resource busy or locked, unlink' })
       );
 
       expect(lines).to.deep.equal([
-        "The stubs could not be written to './stubs': EEXIST: file already exists, mkdir 'stubs'"
+        "The stubs could not be written to './stubs': EBUSY: resource busy or locked, unlink",
+        'If it held stub files, a part of them may be gone.'
       ]);
     });
 
