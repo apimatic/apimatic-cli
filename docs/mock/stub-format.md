@@ -295,7 +295,7 @@ The mock keeps no state, so a test that needs to know what was sent (a retry tes
 | `response.stub` | the name of the stub that answered; absent for a miss and for an answer the OAuth2 server composed (a token, a redirect) |
 | `response.mismatch` | the one-line summary of the 418 report; present only for a miss, which is what tells it from a 418 a stub declares |
 
-The log is unauthenticated and echoes what each request sent, credentials included, so it is one more reason never to run a mock-mode test with real credentials. An entry keeps its request's body once, so a long-lived mock that receives large bodies is cleared between suites.
+The log is unauthenticated and echoes what each request sent, credentials included, so it is one more reason never to run a mock-mode test with real credentials. The log is bounded by a count of requests, not by bytes, and an entry keeps its request's body once. A long-lived mock that receives large bodies should therefore be cleared with `DELETE /__admin/requests` between suites: its memory grows with the bodies it keeps, and past about 512 MB of them `GET /__admin/requests` answers 500 until the log is cleared.
 
 ## Requests the mock answers itself
 

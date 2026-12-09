@@ -510,6 +510,22 @@ Phase 10:
 - Left as they are: the count bound of the request log, the reach of the regex ban, the array
   assertions of the tests, the complexity of `StubSchema.ownFaults`, and `_httpMessage`.
 
+Phase 11:
+
+- This phase answers the second review of pull request 474.
+- The words of a `StubLoadFailure` live once, in `src/prompts/mock/stub-load.ts`. Each prompt
+  passes how it words a problem of its own directory: `mock serve` adds the `--stubs`/`--input`
+  hint, and `mock generate` says "The downloaded stub files could not be read.", since the
+  directory it loads is the unpacked download and never the user's stubs directory.
+- A blank `--stubs` or `--host` ends `mock serve` with exit code 2, as any bad flag.
+  `FlagsProvider.nonEmpty` is unchanged, so `api validate` still ends with 1.
+- **A user reads one sentence more** where the stubs directory could not be emptied: a part of
+  the stub files it held may be gone. The removal runs in parallel, so one locked file leaves the
+  others removed. The sentence starts with "If it held stub files", because the same kind is
+  reported when the destination could not be opened at all.
+- `stub-format.md` says again to clear the request log with `DELETE /__admin/requests` between
+  suites when bodies are large, and names the 500 that follows when it is not.
+
 ## 7. Risks
 
 - `mock generate` has been run against codegen-v2's endpoint only on a local function app, not
