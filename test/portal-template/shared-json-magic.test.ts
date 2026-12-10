@@ -6,6 +6,7 @@ import { expect } from 'chai';
 import semver from 'semver';
 import { build, optimizeDeps, resolveConfig, type Rolldown } from 'vite';
 import { sharedJsonMagic } from '../../portal-template/shared-json-magic';
+import { linkDirectory } from '../helpers/directory-link';
 
 const CLI_COPY = "the CLI's own 0.13.4";
 const OPENAPI_COPY = "fumadocs-openapi's 0.19.1";
@@ -41,17 +42,11 @@ function jsonMagic(directory: string, copy: string): void {
   writePackage(directory, '@scalar/json-magic', { './magic-proxy': source, './bundle': source });
 }
 
-function link(linkPath: string, target: string): void {
-  fs.mkdirSync(path.dirname(linkPath), { recursive: true });
-  // A junction is the only link type Windows grants without elevation.
-  fs.symlinkSync(target, linkPath, process.platform === 'win32' ? 'junction' : 'dir');
-}
-
 /** The portal project, which reaches the CLI's packages through links, as the CLI's temp project does. */
 function writeProject(root: string, installed: Record<string, string>): string {
   const project = path.join(root, 'project');
   for (const [name, directory] of Object.entries(installed)) {
-    link(path.join(project, 'node_modules', ...name.split('/')), directory);
+    linkDirectory(path.join(project, 'node_modules', ...name.split('/')), directory);
   }
   fs.writeFileSync(path.join(project, 'plain.js'), PLAIN);
   fs.writeFileSync(path.join(project, 'entry.js'), ENTRY);
@@ -88,12 +83,12 @@ function pnpmInstall(root: string, sharedCopy: string): string {
   jsonMagic(cliJsonMagic, CLI_COPY);
   jsonMagic(oneJsonMagic, sharedCopy);
   writePackage(sampler, '@fumadocs/json-schema', { '.': SAMPLER });
-  link(stored('@fumadocs+json-schema@0.3.5', '@scalar/json-magic'), oneJsonMagic);
+  linkDirectory(stored('@fumadocs+json-schema@0.3.5', '@scalar/json-magic'), oneJsonMagic);
   writePackage(openapi, 'fumadocs-openapi', { '.': FUMADOCS_OPENAPI });
-  link(stored('fumadocs-openapi@12.6.5', '@scalar/json-magic'), oneJsonMagic);
-  link(stored('fumadocs-openapi@12.6.5', '@fumadocs/json-schema'), sampler);
+  linkDirectory(stored('fumadocs-openapi@12.6.5', '@scalar/json-magic'), oneJsonMagic);
+  linkDirectory(stored('fumadocs-openapi@12.6.5', '@fumadocs/json-schema'), sampler);
   writePackage(apiDocs, '@fumadocs/api-docs', { '.': API_DOCS });
-  link(stored('@fumadocs+api-docs@0.2.8', '@scalar/json-magic'), cliJsonMagic);
+  linkDirectory(stored('@fumadocs+api-docs@0.2.8', '@scalar/json-magic'), cliJsonMagic);
 
   return writeProject(root, {
     'fumadocs-openapi': openapi,
