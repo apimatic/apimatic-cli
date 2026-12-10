@@ -10,7 +10,7 @@ export function sharedJsonMagic(portalProjectDirectory: string): Plugin {
     path.join(portalProjectDirectory, 'node_modules', 'fumadocs-openapi', 'package.json')
   );
   return {
-    name: 'portal:shared-json-magic',
+    name: 'apimatic:shared-json-magic',
     // Vite's own resolver answers before any plugin without it.
     enforce: 'pre',
     resolveId(source, importer, options) {
