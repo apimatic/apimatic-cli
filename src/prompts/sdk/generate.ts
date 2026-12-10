@@ -288,6 +288,9 @@ export class SdkGeneratePrompts {
   /** The conflicted files, with what each one is, then the four ways the run can go on; backing out is cancelling. */
   public async conflictChoice(sdk: DirectoryPath, conflicts: readonly Conflict[]): Promise<ConflictChoice> {
     const { them, files } = forms(conflicts.length);
+    const dropped = conflicts.some((conflict) => conflict.kind === 'noLongerGenerated')
+      ? '; files it no longer generates are removed'
+      : '';
     noteWrapped(conflictLines(sdk, conflicts).join('\n'), attentionTitle(conflicts));
     const choice = await select<ConflictChoice>({
       message: 'What should happen?',
@@ -300,7 +303,7 @@ export class SdkGeneratePrompts {
         {
           value: 'generated',
           label: 'Resolve using generator changes',
-          hint: "where you both changed the same lines, the generator's lines win; your other edits stay"
+          hint: `where you both changed the same lines, the generator's lines win; your other edits stay${dropped}`
         },
         {
           value: 'yours',

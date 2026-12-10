@@ -886,19 +886,19 @@ describe('GitContext', () => {
       return plan;
     };
 
-    it('settles each file for the generator, with its own line ending, keeps what was resolved by hand, and leaves the unmerged state', async () => {
+    it('settles each file for the generator, with its own line ending, removes one it no longer produces, keeps what was resolved by hand, and leaves the unmerged state', async () => {
       await leftUnresolved();
 
       const plan = await settle('generated');
 
       expect(readSdk('marked.ts')).to.equal('top\r\ntheirs\r\nbottom\r\n');
       expect(readSdk('by-hand.ts')).to.equal('resolved by hand, not staged');
-      expect(readSdk('dropped.ts')).to.equal('your edited file');
+      expect(fs.existsSync(inSdk('dropped.ts'))).to.be.false;
       expect(readSdk('deleted-by-you.ts')).to.equal('generated version\r\n');
       expect(readSdk('logo.png')).to.equal('generated\0binary');
       expect(fs.existsSync(inSdk('gone.ts'))).to.be.false;
       expect(readSdk('not-asked.ts')).to.equal('still ' + MARKERS);
-      expect(plan.deletes).to.deep.equal([]);
+      expect(plan.deletes.map(String)).to.deep.equal(['dropped.ts']);
       expect(await unmergedPaths()).to.deep.equal([]);
     });
 
