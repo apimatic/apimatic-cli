@@ -179,7 +179,6 @@ export type PortalSourceProblem =
   | { kind: 'invalidContent'; problems: ContentProblem[] }
   | { kind: 'unreadableSpec'; file: FilePath; referencedBy: FilePath | null; reason: UnreadableSpecReason }
   | { kind: 'missingSpecReference'; missing: FilePath; referencedBy: FilePath }
-  | { kind: 'specReferenceOutsideSource'; file: FilePath; referencedBy: FilePath }
   | { kind: 'unresolvableSpecReference'; reference: UnresolvableReference }
   | { kind: 'unreadableMetadata'; file: FilePath }
   // Its `folders` are not read unless a metadata file merges them, and `api transform` writes into one of its own.

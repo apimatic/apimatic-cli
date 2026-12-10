@@ -522,13 +522,6 @@ describe('reportSourceProblem', () => {
       );
     });
 
-    it('names a file referred to outside src as the $ref reaches it, from the file it is written in', () => {
-      const outside = new FilePath(source.join('..', 'shared'), new FileName('pet.json'));
-      reportSourceProblem({ kind: 'specReferenceOutsideSource', file: outside, referencedBy: api }, source);
-
-      expect(printed()).to.equal("spec/api.yaml refers to '../../shared/pet.json', which is outside 'src'.");
-    });
-
     const PART_NAMED =
       "A '$ref' names a part of the file it is in as '#/components/schemas/Pet', and a part of another as " +
       "'./pets.yaml#/Pet'.";
