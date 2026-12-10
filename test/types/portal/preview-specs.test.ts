@@ -51,12 +51,4 @@ describe('PreviewSpecs', () => {
       { added: ['orders.json'], removed: [] }
     ]);
   });
-
-  it('says the specifications are fixed once, on the first save it accepts after refusing one', () => {
-    const preview = new PreviewSpecs([document('pets.json')]);
-    preview.refuse();
-
-    expect(preview.show([document('pets.json')]).fixed).to.be.true;
-    expect(preview.show([document('pets.json')]).fixed).to.be.false;
-  });
 });

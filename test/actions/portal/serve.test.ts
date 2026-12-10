@@ -39,7 +39,7 @@ describe('PortalServeAction', () => {
   let openUrlInBrowser: sinon.SinonStub;
   let start: sinon.SinonStub;
   let stop: sinon.SinonStub;
-  let watch: sinon.SinonStub;
+  let watchFiles: sinon.SinonStub;
   let watchTree: sinon.SinonStub;
   /** Stands in for the user pressing CTRL+C. */
   let interrupt: () => void;
@@ -69,14 +69,11 @@ describe('PortalServeAction', () => {
     });
 
   /** The reason `report` gave each time it was called for `watched`. */
-  const reasonsFor = (report: sinon.SinonStub, watched: WatchedSource) =>
-    report.getCalls().flatMap(({ args: [about, reason] }) => (about === watched ? [reason] : []));
-
-  /** How many of the saves `shown` was called for it said fix one refused. */
-  const fixesSaid = (shown: sinon.SinonStub) => shown.getCalls().filter(({ args: [{ fixed }] }) => fixed).length;
+  const reasonsFor = (report: sinon.SinonStub, watched: WatchedSource['kind']) =>
+    report.getCalls().flatMap(({ args: [about, reason] }) => (about.kind === watched ? [reason] : []));
 
   /** How many saves of `apimatic.json` it said were applied. */
-  const appliedSaid = () => prompts.configShown.getCalls().filter(({ args: [applied] }) => applied).length;
+  const appliedSaid = () => prompts.configShown.getCalls().filter(({ args: [shown] }) => shown.applied).length;
 
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'portal-serve-'));
@@ -102,9 +99,9 @@ describe('PortalServeAction', () => {
 
     authorize = sinon.stub(PortalAuthorizationService.prototype, 'authorize').resolves(ok(undefined));
     // Never a real watch: most tests serve the shared fixture, which nothing may edit.
-    watch = sinon
-      .stub(FileWatchService.prototype, 'watch')
-      .returns(ok({ close: sinon.stub().resolves(), recheck: sinon.stub() }));
+    watchFiles = sinon
+      .stub(FileWatchService.prototype, 'watchFiles')
+      .returns(ok({ close: sinon.stub().resolves(), recheck: sinon.stub(), follow: sinon.stub().returns([]) }));
     watchTree = sinon
       .stub(FileWatchService.prototype, 'watchTree')
       .returns(ok({ close: sinon.stub().resolves(), recheck: sinon.stub() }));
@@ -186,7 +183,7 @@ describe('PortalServeAction', () => {
 
     await execute();
 
-    expect(prompts.portalServed.calledOnceWith(SERVER_URL, FIXTURE_SOURCE)).to.be.true;
+    expect(prompts.portalServed.calledOnceWith(SERVER_URL)).to.be.true;
   });
 
   it('opens the browser only when asked', async () => {
@@ -279,17 +276,14 @@ describe('PortalServeAction', () => {
       });
     });
 
-    it('says once that the content is fixed, and nothing for a save a build accepts', async () => {
+    it('reports only the save a build refuses, and shows each one it accepts', async () => {
       await whileServing(async (save) => {
         await save(JSON.stringify({ pages: ['intro'] }));
-        expect(prompts.contentRejected.called || fixesSaid(prompts.contentShown) > 0).to.be.false;
-
         await save('{');
         await save(JSON.stringify({ pages: ['intro'] }));
-        await save(JSON.stringify({ pages: ['intro', '...'] }));
 
         expect(prompts.contentRejected.calledOnce).to.be.true;
-        expect(fixesSaid(prompts.contentShown)).to.equal(1);
+        expect(prompts.contentShown.callCount).to.equal(2);
       });
     });
 
@@ -339,12 +333,12 @@ describe('PortalServeAction', () => {
       const configFile = path.join(source.toString(), 'apimatic.json');
       const config = JSON.parse(fs.readFileSync(configFile, 'utf8'));
       let saveConfig: (edited: object) => Promise<void> = async () => undefined;
-      watch.callsFake((_directory: DirectoryPath, _fileName: FileName, onChange: () => Promise<void>) => {
+      watchFiles.callsFake((_directory: DirectoryPath, onChange: (saved: FilePath[]) => Promise<void>) => {
         saveConfig = async (edited) => {
           fs.writeFileSync(configFile, JSON.stringify(edited));
-          await onChange();
+          await onChange([new FilePath(source, new FileName('apimatic.json'))]);
         };
-        return ok({ close: sinon.stub().resolves(), recheck: sinon.stub() });
+        return ok({ close: sinon.stub().resolves(), recheck: sinon.stub(), follow: sinon.stub().returns([]) });
       });
       sinon.stub(PortalProjectService.prototype, 'applyConfig').resolves(ok(true));
       writeNavigation(JSON.stringify({ title: 'Context Plugin', pages: ['intro'] }));
@@ -495,25 +489,22 @@ describe('PortalServeAction', () => {
         await saved();
 
         const [problem] = prompts.specRejected.firstCall.args;
-        expect(problem.kind === 'missingSpecReference' && problem.missing.file.relativeTo(source)).to.equal(
+        expect(problem.kind === 'missingSpecReference' && problem.missing.relativeTo(source)).to.equal(
           'spec/schemas/Pet.yaml'
         );
       });
     });
 
-    it('says once that the specifications are fixed, and nothing for a save a build accepts', async () => {
+    it('reports only the save a build refuses, and shows each one it accepts', async () => {
       await whileServing(async (saved) => {
         await saved();
-        expect(prompts.specRejected.called || fixesSaid(prompts.specsShown) > 0).to.be.false;
-
         halfWritten();
         await saved();
         restored();
         await saved();
-        await saved();
 
         expect(prompts.specRejected.calledOnce).to.be.true;
-        expect(fixesSaid(prompts.specsShown)).to.equal(1);
+        expect(prompts.specsShown.callCount).to.equal(2);
       });
     });
 
@@ -601,6 +592,7 @@ describe('PortalServeAction', () => {
     let watched: Promise<{ onChange: () => Promise<void>; onFailed: (reason: string) => void }>;
     let closeWatch: sinon.SinonStub;
     let recheck: sinon.SinonStub;
+    let follow: sinon.SinonStub;
     let projectDirectory: DirectoryPath;
 
     const originalConfig = () =>
@@ -646,20 +638,29 @@ describe('PortalServeAction', () => {
 
       closeWatch = sinon.stub().resolves();
       recheck = sinon.stub();
+      follow = sinon.stub().returns([]);
+      const configFile = new FilePath(source, new FileName('apimatic.json'));
       watched = new Promise((resolve) => {
-        watch.callsFake(
+        watchFiles.callsFake(
           (
             directory: DirectoryPath,
-            fileName: FileName,
-            onChange: () => Promise<void>,
-            onFailed: (reason: string) => void
+            onChange: (saved: FilePath[]) => Promise<void>,
+            onFailed: (file: FilePath, reason: string) => void
           ) => {
             expect(directory.toString()).to.equal(source.toString());
-            expect(fileName.toString()).to.equal('apimatic.json');
-            resolve({ onChange, onFailed });
-            return ok({ close: closeWatch, recheck });
+            resolve({ onChange: () => onChange([configFile]), onFailed: (reason) => onFailed(configFile, reason) });
+            return ok({ close: closeWatch, recheck, follow });
           }
         );
+      });
+    });
+
+    it('follows apimatic.json alone when it names no header or footer file', async () => {
+      await whileServing(async () => {
+        expect(follow.calledOnce).to.be.true;
+        expect(follow.firstCall.args[0].map((file: FilePath) => file.relativeTo(source))).to.deep.equal([
+          'apimatic.json'
+        ]);
       });
     });
 
@@ -863,9 +864,7 @@ describe('PortalServeAction', () => {
         const [problem, directory] = prompts.configRejected.firstCall.args;
         expect(problem.kind).to.equal('missingStaticFiles');
         const files = problem.kind === 'missingStaticFiles' ? problem.files : [];
-        expect(files.map(({ setting, file, foundAs }) => [setting, file.relativeTo(source), foundAs])).to.deep.equal([
-          ['portal.brand.favicon', 'static/missing.ico', null]
-        ]);
+        expect(files.map((file) => file.relativeTo(source))).to.deep.equal(['static/missing.ico']);
         expect(directory.toString()).to.equal(source.toString());
         expect([readProject('portal.identity.json'), readProject('src/styles/theme.css')]).to.deep.equal(before);
       });
@@ -984,7 +983,7 @@ describe('PortalServeAction', () => {
 
         await save(config);
 
-        expect(reasonsFor(prompts.notApplied, 'config')).to.deep.equal(['EACCES: permission denied']);
+        expect(reasonsFor(prompts.notApplied, 'files')).to.deep.equal(['EACCES: permission denied']);
         expect(appliedSaid()).to.equal(0);
       });
     });
@@ -999,7 +998,7 @@ describe('PortalServeAction', () => {
 
         await save(config);
 
-        expect(reasonsFor(prompts.notChecked, 'config')).to.deep.equal(['EBUSY: resource busy or locked']);
+        expect(reasonsFor(prompts.notChecked, 'files')).to.deep.equal(['EBUSY: resource busy or locked']);
         resolveSettings.restore();
         await save(config);
         expect(appliedSaid()).to.equal(1);
@@ -1010,18 +1009,278 @@ describe('PortalServeAction', () => {
       await whileServing(async () => {
         (await watched).onFailed('EPERM: operation not permitted');
 
-        expect(reasonsFor(prompts.watchFailed, 'config')).to.deep.equal(['EPERM: operation not permitted']);
+        expect(reasonsFor(prompts.watchFailed, 'files')).to.deep.equal(['EPERM: operation not permitted']);
       });
     });
 
     it('tells the user when the file cannot be watched, and serves regardless', async () => {
-      watch.returns(err('EMFILE: too many open files'));
+      watchFiles.returns(err('EMFILE: too many open files'));
       interrupt();
 
       const result = await execute(new DirectoryPath(root));
 
-      expect(reasonsFor(prompts.notWatched, 'config')).to.deep.equal(['EMFILE: too many open files']);
+      expect(reasonsFor(prompts.notWatched, 'files')).to.deep.equal(['EMFILE: too many open files']);
       expect(result.isCancelled()).to.be.true;
+    });
+  });
+
+  // Held to a build's rules with `apimatic.json`, which names it, and watched with it.
+  describe('re-applying a header file', () => {
+    let source: DirectoryPath;
+    let projectDirectory: DirectoryPath;
+    let headerFile: FilePath;
+    /** The handler of the one watch, once it is open. */
+    let watching: Promise<(saved: FilePath[]) => Promise<void>>;
+    let follow: sinon.SinonStub;
+    let recheck: sinon.SinonStub;
+    let closeWatch: sinon.SinonStub;
+
+    const readFrame = () =>
+      JSON.parse(fs.readFileSync(path.join(projectDirectory.toString(), 'portal.frame.json'), 'utf8'));
+    const inSource = (relative: string) => FilePath.resolve(source, relative);
+    /** What the watch was last told to follow, each from `src`. */
+    const followed = (): string[] => follow.lastCall.args[0].map((file: FilePath) => file.relativeTo(source));
+    /** Stands in for the watch reporting these files of `src` as saved together. */
+    const saved = async (...files: string[]) => (await watching)(files.map(inSource));
+    const saveHeader = async (html: string) => {
+      fs.writeFileSync(headerFile.toString(), html);
+      await saved('components/header.html');
+    };
+    const editConfig = (edit: (config: { portal: { site: { name: string }; brand: { header: string } } }) => void) => {
+      const configFile = path.join(root, 'src', 'apimatic.json');
+      const config = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+      edit(config);
+      fs.writeFileSync(configFile, JSON.stringify(config));
+    };
+    const saveConfig = async (edit: Parameters<typeof editConfig>[0]) => {
+      editConfig(edit);
+      await saved('apimatic.json');
+    };
+    /** The names of the files each call that said a save was applied named as saved. */
+    const appliedTo = (): string[][] =>
+      prompts.configShown
+        .getCalls()
+        .filter(({ args: [shown] }) => shown.applied)
+        .map(({ args: [, about] }) =>
+          about.kind === 'files' ? about.files.map((file: FilePath) => file.name().toString()) : [about.kind]
+        );
+
+    const whileServing = async (body: () => Promise<void>) => {
+      const running = execute(new DirectoryPath(root));
+      await watching;
+      try {
+        await body();
+      } finally {
+        interrupt();
+        await running;
+      }
+    };
+
+    beforeEach(() => {
+      source = new DirectoryPath(root).join('src');
+      fs.cpSync(FIXTURE_SOURCE.toString(), source.toString(), { recursive: true });
+      const configFile = path.join(source.toString(), 'apimatic.json');
+      const config = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+      config.portal.brand = { ...config.portal.brand, header: 'components/header.html' };
+      fs.writeFileSync(configFile, JSON.stringify(config));
+      fs.mkdirSync(path.join(source.toString(), 'components'));
+      headerFile = new FilePath(source.join('components'), new FileName('header.html'));
+      fs.writeFileSync(headerFile.toString(), '<nav>Acme</nav>');
+
+      (PortalProjectService.prototype.prepare as sinon.SinonStub).callsFake(
+        async (directory: DirectoryPath, portal: PortalSource) => {
+          projectDirectory = directory;
+          fs.mkdirSync(path.join(directory.toString(), 'src/styles'), { recursive: true });
+          (await new PortalProjectService().applyConfig(directory, portal))._unsafeUnwrap();
+          return ok({
+            projectDirectory: directory,
+            viteBinary: new FilePath(directory, new FileName('vite.js')),
+            contentSource: portal.contentDirectory
+          });
+        }
+      );
+
+      follow = sinon.stub().returns([]);
+      recheck = sinon.stub();
+      closeWatch = sinon.stub().resolves();
+      watching = new Promise((resolve) => {
+        watchFiles.callsFake((_directory: DirectoryPath, onChange: (saved: FilePath[]) => Promise<void>) => {
+          resolve(onChange);
+          return ok({ close: closeWatch, recheck, follow });
+        });
+      });
+    });
+
+    // From `src`, which stays: the folder the file is in may be made after the setting, or taken away and made again.
+    it('follows the file with apimatic.json, from src, and stops watching when the preview stops', async () => {
+      await whileServing(async () => {
+        expect(watchFiles.calledOnce).to.be.true;
+        expect(watchFiles.firstCall.args[0].toString()).to.equal(source.toString());
+        expect(followed()).to.deep.equal(['apimatic.json', 'components/header.html']);
+      });
+
+      expect(closeWatch.calledBefore(prompts.stopping)).to.be.true;
+    });
+
+    // The preview has read both before the watch opens, so one run at its start covers them.
+    it('checks both at the start with one run', async () => {
+      await whileServing(async () => {
+        expect(recheck.calledOnce).to.be.true;
+      });
+    });
+
+    it('handles a Save All of apimatic.json and the file as one run, and names both files', async () => {
+      await whileServing(async () => {
+        const resolveConfig = sinon.spy(PortalSourceContext.prototype, 'resolveConfig');
+        fs.writeFileSync(headerFile.toString(), '<nav>Acme, saved</nav>');
+        editConfig((config) => {
+          config.portal.site.name = 'Renamed API';
+        });
+
+        await saved('apimatic.json', 'components/header.html');
+
+        expect(resolveConfig.calledOnce).to.be.true;
+        expect(readFrame().header).to.equal('<nav>Acme, saved</nav>');
+        expect(appliedTo()).to.deep.equal([['apimatic.json', 'header.html']]);
+      });
+    });
+
+    it('tells the refusal of a Save All once', async () => {
+      await whileServing(async () => {
+        fs.writeFileSync(headerFile.toString(), '<nav>Acme</nav>\n<script>menu()</script>');
+        editConfig((config) => {
+          config.portal.site.name = 'Renamed API';
+        });
+
+        await saved('apimatic.json', 'components/header.html');
+
+        expect(prompts.configRejected.calledOnce).to.be.true;
+      });
+    });
+
+    // Vite reads its public directory once: an image in one made while the preview runs is not served.
+    it('says that a static directory made while it runs needs a restart, for a file the header loads', async () => {
+      fs.rmSync(path.join(source.toString(), 'static'), { recursive: true });
+      const configFile = path.join(source.toString(), 'apimatic.json');
+      const config = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+      config.portal.brand = { header: 'components/header.html' };
+      fs.writeFileSync(configFile, JSON.stringify(config));
+
+      await whileServing(async () => {
+        fs.mkdirSync(path.join(source.toString(), 'static', 'images'), { recursive: true });
+        fs.writeFileSync(path.join(source.toString(), 'static', 'images', 'mark.png'), 'x');
+
+        await saveHeader('<img src="/images/mark.png" alt="Acme">');
+
+        expect(prompts.staticDirectoryNotServed.calledOnce).to.be.true;
+        expect(appliedTo()).to.deep.equal([['header.html']]);
+      });
+    });
+
+    it('shows a save, and names the file that was saved', async () => {
+      await whileServing(async () => {
+        await saveHeader('<nav>Acme <a href="/guides">Guides</a></nav>');
+
+        expect(readFrame().header).to.equal('<nav>Acme <a href="/guides">Guides</a></nav>');
+        expect(appliedTo()).to.deep.equal([['header.html']]);
+      });
+    });
+
+    it('reports a save a build refuses, keeps what it showed, and says when it is fixed', async () => {
+      await whileServing(async () => {
+        await saveHeader('<nav>Acme</nav>\n<script>menu()</script>');
+
+        expect(prompts.configRejected.calledOnce).to.be.true;
+        expect(prompts.configRejected.firstCall.args[0]).to.deep.include({ kind: 'invalidHtml' });
+        expect(readFrame().header).to.equal('<nav>Acme</nav>');
+        expect(appliedTo()).to.be.empty;
+
+        await saveHeader('<nav>Acme</nav>');
+
+        expect(appliedTo()).to.have.length(1);
+      });
+    });
+
+    it('gives the notices a save brings with it', async () => {
+      await whileServing(async () => {
+        await saveHeader('<link rel="stylesheet" href="https://acme.com/site.css">\n<nav>Acme</nav>');
+
+        const [shown] = prompts.configShown.lastCall.args;
+        expect(shown.notices.map(({ kind, line }) => [kind, line])).to.deep.equal([['linkDropped', 1]]);
+      });
+    });
+
+    // A save that fixes a stylesheet, or makes one that is missing, is heard only if the stylesheet is followed.
+    it('follows a stylesheet the header links, though a build refuses it, and shows a save of it', async () => {
+      await whileServing(async () => {
+        const stylesheet = path.join(source.toString(), 'static', 'css', 'site.css');
+        fs.mkdirSync(path.dirname(stylesheet), { recursive: true });
+        fs.writeFileSync(stylesheet, '.bar { color: red');
+
+        await saveHeader('<link rel="stylesheet" href="/css/site.css"><nav class="bar">Acme</nav>');
+
+        expect(prompts.configRejected.calledOnce).to.be.true;
+        expect(followed()).to.deep.equal(['apimatic.json', 'components/header.html', 'static/css/site.css']);
+
+        fs.writeFileSync(stylesheet, '.bar { color: red }');
+        await saved('static/css/site.css');
+
+        expect(readFrame().header).to.equal('<style>.bar { color: red }</style><nav class="bar">Acme</nav>');
+        expect(appliedTo()).to.deep.equal([['site.css']]);
+      });
+    });
+
+    it('follows the file apimatic.json names instead, and shows its saves', async () => {
+      await whileServing(async () => {
+        const other = new FilePath(headerFile.directory(), new FileName('other.html'));
+        fs.writeFileSync(other.toString(), '<nav>Other</nav>');
+
+        await saveConfig((config) => {
+          config.portal.brand.header = 'components/other.html';
+        });
+
+        expect(followed()).to.deep.equal(['apimatic.json', 'components/other.html']);
+        expect(readFrame().header).to.equal('<nav>Other</nav>');
+        fs.writeFileSync(other.toString(), '<nav>Other, saved</nav>');
+        await saved('components/other.html');
+        expect(readFrame().header).to.equal('<nav>Other, saved</nav>');
+        expect(appliedTo()).to.deep.equal([['apimatic.json'], ['other.html']]);
+      });
+    });
+
+    // The fix is then a save of the file itself, which is heard only if the file is followed.
+    it('follows the file a refused apimatic.json names, and shows it once it is there', async () => {
+      await whileServing(async () => {
+        await saveConfig((config) => {
+          config.portal.brand.header = 'components/nav.html';
+        });
+
+        expect(prompts.configRejected.calledOnce).to.be.true;
+        expect(prompts.configRejected.firstCall.args[0]).to.deep.include({ kind: 'missingStaticFiles' });
+        expect(followed()).to.deep.equal(['apimatic.json', 'components/nav.html']);
+        // The save that names the file reads it: a run asked for on following it would tell the refusal twice.
+        expect(recheck.calledOnce).to.be.true;
+        expect(readFrame().header).to.equal('<nav>Acme</nav>');
+
+        const nav = new FilePath(headerFile.directory(), new FileName('nav.html'));
+        fs.writeFileSync(nav.toString(), '<nav>Nav</nav>');
+        await saved('components/nav.html');
+
+        expect(readFrame().header).to.equal('<nav>Nav</nav>');
+        expect(appliedTo()).to.deep.equal([['nav.html']]);
+      });
+    });
+
+    it('tells the user of a file it cannot begin to watch, and why', async () => {
+      follow.returns([{ file: headerFile, reason: 'EMFILE: too many open files' }]);
+
+      await whileServing(async () => {
+        const [about, reason] = prompts.notWatched.firstCall.args;
+        expect(
+          about.kind === 'files' ? about.files.map((file: FilePath) => file.relativeTo(source)) : []
+        ).to.deep.equal(['components/header.html']);
+        expect(reason).to.equal('EMFILE: too many open files');
+      });
     });
   });
 });

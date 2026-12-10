@@ -6,8 +6,11 @@ import { PortalConfig } from '../../../src/types/portal/portal-config';
 import { DARK_SELECTOR, LIGHT_SELECTOR, PortalStylesheet } from '../../../src/types/portal/portal-stylesheet';
 
 describe('PortalStylesheet', () => {
-  const stylesheetFor = (block: object) =>
-    PortalStylesheet.of(PortalConfig.fromBlock(block, { name: 'Calc', description: null })._unsafeUnwrap()).toString();
+  const stylesheetFor = (block: object, fontFaces: string[] = []) =>
+    PortalStylesheet.of(
+      PortalConfig.fromBlock(block, { name: 'Calc', description: null })._unsafeUnwrap(),
+      fontFaces
+    ).toString();
 
   /** The declarations of the one rule with this selector, in order, or undefined when there is none. */
   const ruleOf = (css: string, selector: string): string[] | undefined => {
@@ -20,6 +23,14 @@ describe('PortalStylesheet', () => {
   // Nothing overrides the theme's colours, so no rule is written for either mode.
   it('writes nothing but its header for an empty block', () => {
     expect(stylesheetFor({})).to.match(/^\/\*[^\n]*\*\/\n$/);
+  });
+
+  it("declares the header's and footer's fonts after the colours", () => {
+    const fontFace = '@font-face { font-family: Acme; src: url(/fonts/acme.woff2) format("woff2"); }';
+    const css = stylesheetFor({ brand: { colors: { primary: '#1d4ed8' } } }, [fontFace]);
+
+    expect(css.endsWith(`}\n\n${fontFace}\n`)).to.be.true;
+    expect(css.indexOf(fontFace)).to.be.greaterThan(css.indexOf(DARK_SELECTOR));
   });
 
   it('sets a primary written once in both modes, with a foreground picked for it', () => {

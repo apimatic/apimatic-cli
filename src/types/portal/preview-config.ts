@@ -1,16 +1,20 @@
-import { PortalConfig } from './portal-config.js';
+import { HtmlFileNotice, PortalSettings } from './portal-source.js';
 import { PreviewRefusal } from './preview-refusal.js';
 
-/** The notice is given once, on the save that brings it about, rather than on every save after it. */
+export interface ConfigShown {
+  applied: boolean;
+  notices: HtmlFileNotice[];
+}
+
+type ShownSettings = Pick<PortalSettings, 'frame' | 'filesFromStatic'>;
+
+/** A notice is given once, on the save that brings it about, rather than on every save after it. */
 export class PreviewConfig {
-  private shown: PortalConfig;
+  private shown: ShownSettings;
   private readonly refusal = new PreviewRefusal();
 
-  /**
-   * `servesStatic`: the dev server serves `static/` only if it was there at startup, and a
-   * block that names a file in it was refused unless it was.
-   */
-  constructor(startup: PortalConfig, private readonly servesStatic: boolean) {
+  // `servesStatic`: the dev server serves `static/` only if it was there at startup.
+  constructor(startup: ShownSettings, private readonly servesStatic: boolean) {
     this.shown = startup;
   }
 
@@ -18,18 +22,30 @@ export class PreviewConfig {
     this.refusal.refuse();
   }
 
-  public staticDirectoryNotServed(config: PortalConfig): boolean {
-    return !this.servesStatic && config.staticFiles().length > 0 && this.shown.staticFiles().length === 0;
+  public staticDirectoryNotServed(settings: ShownSettings): boolean {
+    return !this.servesStatic && settings.filesFromStatic.length > 0 && this.shown.filesFromStatic.length === 0;
   }
 
-  /**
-   * Records the edit as shown, and answers whether to say it was applied: a file fixed back to
-   * what the preview shows writes nothing, but the user was told it was refused, so hears that
-   * it is accepted again.
-   */
-  public show(config: PortalConfig, written: boolean): boolean {
+  /** Whether to say the save was applied, as one that undoes a refused edit is, and the notices not given before. */
+  public show(settings: ShownSettings, written: boolean): ConfigShown {
     const fixed = this.refusal.accept();
-    this.shown = config;
-    return written || fixed;
+    const notices = settings.frame.notices.filter(
+      (notice) => !this.shown.frame.notices.some((given) => isSameNotice(notice, given))
+    );
+    this.shown = settings;
+    return { applied: written || fixed, notices };
+  }
+}
+
+function isSameNotice(left: HtmlFileNotice, right: HtmlFileNotice): boolean {
+  if (!left.file.isEqual(right.file) || left.line !== right.line) {
+    return false;
+  }
+  switch (left.kind) {
+    case 'linkDropped':
+    case 'importDropped':
+      return right.kind === left.kind;
+    case 'pageSelector':
+      return right.kind === left.kind && right.selector === left.selector;
   }
 }

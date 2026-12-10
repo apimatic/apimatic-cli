@@ -102,6 +102,17 @@ export function nonEmptyString(value: unknown, path: string): Parsed<string> {
     : err([`'${path}' must be a non-empty string.`]);
 }
 
+/** The names of a path the block writes relative to `src`, `\` read as `/` and a leading `./` dropped. */
+export function sourcePathNames(written: string): string[] {
+  const path = written.replaceAll('\\', '/');
+  return (path.startsWith('./') ? path.slice('./'.length) : path).split('/');
+}
+
+/** Whether a name of such a path keeps it where it is written: not blank, `.` or `..`. */
+export function isPlainName(name: string): boolean {
+  return name.trim().length > 0 && name !== '.' && name !== '..';
+}
+
 // The same addresses as `httpsAddress` in the schema, so an editor and a build give one verdict on a missing host.
 // No backslash in the host: an address parser reads one as a slash, and takes what follows it for the host.
 const HTTPS_ADDRESS = /^https:\/\/[^\s/\\?#]+(?:[/?#]\S*)?$/i;

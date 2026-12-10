@@ -3,11 +3,13 @@ import { APIMATIC_CONFIG_FILE_NAME } from '../../types/apimatic-config/document.
 import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { listedInProse } from '../../utils/string-utils.js';
 import { ContentNotices, NoTabsListed } from '../../types/portal/content-notices.js';
+import { SCRIPTS_SETTING } from '../../types/portal/portal-config.js';
 import { API_REFERENCE_TOKEN, NAVIGATION_FILE_NAME, TabEntry } from '../../types/portal/portal-navigation.js';
 import {
   ContentProblem,
-  MissingFile,
-  MissingImage,
+  HtmlFileNotice,
+  HtmlFileProblem,
+  MissingLoadedFile,
   PortalSourceProblem,
   ReservedAddressPage,
   SharedAddress,
@@ -23,11 +25,13 @@ import { FilePath } from '../../types/file/filePath.js';
 import {
   CONTENT_DIRECTORY_NAME,
   METADATA_FILE_NAME,
+  SOURCE_DIRECTORY_NAME,
   SPEC_DIRECTORY_NAME,
   SPEC_EXTENSIONS,
   STATIC_DIRECTORY_NAME
 } from '../../types/project-layout.js';
 import { format as f } from '../format.js';
+import { HEADER_AND_FOOTER_ERRORS_URL } from './links.js';
 
 const TITLE_EXAMPLE = ['---', 'title: Getting started', '---'].join('\n');
 
@@ -59,18 +63,35 @@ const listed = (files: FilePath[], sourceDirectory: DirectoryPath): string =>
 export const sharedLines = <Key>(claims: Shared<Key>[], sourceDirectory: DirectoryPath): string =>
   claims.map(({ key, files }) => `  • ${f.var(String(key))}: ${listed(files, sourceDirectory)}`).join('\n');
 
-const spelt = (found: FilePath, sourceDirectory: DirectoryPath): string =>
-  `spelt ${relative(found, sourceDirectory)} on disk`;
+// Windows and macOS find `Logo.png` as `logo.png`, and the hosts a portal is published to do not.
+const CASE_HINT = 'file names are case-sensitive.';
+const CASE_SENTENCE = 'File names are case-sensitive.';
 
-// Found by this machine's file system, which ignores case, and lost by the host.
-function reportSpellings(files: MissingFile[]): void {
-  if (files.some(({ foundAs }) => foundAs !== null)) {
-    log.message(
-      'Names are matched exactly, as the servers a portal is published to match them, so write each name as the ' +
-        'file is spelt.'
-    );
+export const STATIC_FROM_ROOT = `${SOURCE_DIRECTORY_NAME}/${STATIC_DIRECTORY_NAME}`;
+
+/** Each hint once, set apart under all the messages it covers, then the docs page to read when there is one. */
+function reportHints(hints: (string | null)[], docs: string | null = null): void {
+  const lines = [...new Set(hints)].flatMap((hint) => (hint === null ? [] : [`Hint: ${hint}`]));
+  const told = docs === null ? lines : [...lines, `See ${f.link(docs)}`];
+  if (told.length > 0) {
+    log.message(told.join('\n'));
   }
 }
+
+/** Each file once, in the order it first comes, with its items in theirs. */
+function byFile<Item extends { file: FilePath }>(items: Item[]): [FilePath, Item[]][] {
+  const files = new Map<string, [FilePath, Item[]]>();
+  for (const item of items) {
+    const group = files.get(item.file.toString()) ?? [item.file, []];
+    group[1].push(item);
+    files.set(item.file.toString(), group);
+  }
+  return [...files.values()];
+}
+
+/** The file's name, then each of its lines under it. */
+const underFile = (file: FilePath, lines: string[], sourceDirectory: DirectoryPath): string =>
+  [relative(file, sourceDirectory), ...lines.map((line) => `  ${line}`)].join('\n');
 
 const transformCommand = (flags: string[]): string =>
   [f.cmdAlt('apimatic', 'api', 'transform'), f.flag('format', 'openapi3yaml'), ...flags].join(' ');
@@ -116,6 +137,90 @@ function unreadableBecause(reason: UnreadableSpecReason): string {
   }
 }
 
+const settingNames = ({ settings }: HtmlFileProblem): string =>
+  listedInProse(settings.map((setting) => f.var(setting)));
+
+// Said the same of an image a page shows and of a file a header, a footer or a stylesheet loads.
+const missingLoadedFile = ({ address, missing }: MissingLoadedFile): string =>
+  missing === null ? `${f.var(address)} is an invalid image path.` : `${f.var(address)} was not found.`;
+
+const SCRIPT_FIX = 'Put the code in a separate script file.';
+
+/** After the file's name for a problem with the whole file, else after the number of its line. */
+function htmlProblemSentence(problem: HtmlFileProblem): string {
+  switch (problem.kind) {
+    case 'empty':
+      return `is empty. Add HTML to it, or remove ${settingNames(problem)}.`;
+    case 'notUtf8':
+      return 'is not UTF-8. Save it as UTF-8.';
+    case 'unreadable':
+    case 'unreadableStylesheet':
+      return `could not be read: ${problem.reason}.`;
+    case 'script':
+      return problem.loadsFile
+        ? `${f.var('<script>')} is not allowed. List it in ${f.var(SCRIPTS_SETTING)}.`
+        : `${f.var('<script>')} is not allowed. ${SCRIPT_FIX}`;
+    case 'eventAttribute':
+      return `${f.var(problem.attribute)} is not allowed. ${SCRIPT_FIX}`;
+    case 'javascriptAddress':
+      return `${f.var('javascript:')} links are not allowed. ${SCRIPT_FIX}`;
+    case 'srcdoc':
+      return `${f.var('srcdoc')} is not allowed. Use ${f.var('src')} instead.`;
+    case 'pageTag':
+      return `${f.var('<' + problem.tag + '>')} is not allowed.`;
+    case 'plaintext':
+      return `${f.var('<plaintext>')} is not allowed. Use ${f.var('<pre>')} instead.`;
+    case 'unreadableCss':
+      return `CSS error: ${problem.reason}.`;
+    case 'relativeAddress':
+      return `${f.var(problem.address)} is an invalid address.`;
+    case 'missingFile':
+      return missingLoadedFile(problem);
+  }
+}
+
+function htmlProblemHint(problem: HtmlFileProblem): string | null {
+  switch (problem.kind) {
+    case 'relativeAddress':
+      return `start with ${f.var('https://')} for another site, or ${f.var('/')} for a page or file of this portal.`;
+    case 'missingFile':
+      return CASE_HINT;
+    case 'empty':
+    case 'notUtf8':
+    case 'unreadable':
+    case 'unreadableStylesheet':
+    case 'script':
+    case 'eventAttribute':
+    case 'javascriptAddress':
+    case 'srcdoc':
+    case 'pageTag':
+    case 'plaintext':
+    case 'unreadableCss':
+      return null;
+  }
+}
+
+function htmlNoticeSentence(notice: HtmlFileNotice): string {
+  switch (notice.kind) {
+    case 'linkDropped':
+      return `${f.var('<link>')} is not supported.`;
+    case 'importDropped':
+      return `${f.var('@import')} is not supported. Copy the imported CSS into this file.`;
+    case 'pageSelector':
+      return `${f.var(notice.selector)} is not supported. Use ${f.var(notice.instead)} instead.`;
+  }
+}
+
+function htmlNoticeHint(notice: HtmlFileNotice): string | null {
+  switch (notice.kind) {
+    case 'linkDropped':
+      return `save the stylesheet in ${f.var(STATIC_FROM_ROOT)} and link it as ${f.var('/css/site.css')}.`;
+    case 'importDropped':
+    case 'pageSelector':
+      return null;
+  }
+}
+
 const folderNames = (folders: DirectoryPath[], sourceDirectory: DirectoryPath): string =>
   listedInProse(folders.map((folder) => f.var(folder.relativeTo(sourceDirectory))));
 
@@ -140,6 +245,29 @@ function reportEmptyMergedFolders(metadata: FilePath, folders: DirectoryPath[], 
       `definition.`
   );
   log.message(`Add ${add}, or list only the folders to merge in ${f.var(MERGE_SETTINGS.order)}.`);
+}
+
+function reportMissingStaticFiles(files: FilePath[], sourceDirectory: DirectoryPath): void {
+  for (const file of files) {
+    log.error(`${relative(file, sourceDirectory)} was not found.`);
+  }
+  reportHints([CASE_HINT]);
+}
+
+/** A problem with a whole file on a line of its own; the others under their file, a line each. */
+function reportHtmlProblems(problems: HtmlFileProblem[], sourceDirectory: DirectoryPath): void {
+  for (const [file, ofFile] of byFile(problems)) {
+    const onLines = ofFile.flatMap((problem) =>
+      'line' in problem ? [`line ${problem.line}: ${htmlProblemSentence(problem)}`] : []
+    );
+    for (const problem of ofFile.filter((each) => !('line' in each))) {
+      log.error(`${relative(file, sourceDirectory)} ${htmlProblemSentence(problem)}`);
+    }
+    if (onLines.length > 0) {
+      log.error(underFile(file, onLines, sourceDirectory));
+    }
+  }
+  reportHints(problems.map(htmlProblemHint), HEADER_AND_FOOTER_ERRORS_URL);
 }
 
 /**
@@ -172,15 +300,9 @@ export function reportSourceProblem(problem: PortalSourceProblem, sourceDirector
       return;
     }
     case 'missingSpecReference': {
-      const { file, foundAs } = problem.missing;
       const referencedBy = relative(problem.referencedBy, sourceDirectory);
-      const refersTo = `${referencedBy} refers to ${relative(file, sourceDirectory)}`;
-      if (foundAs !== null) {
-        log.error(`${refersTo}, but the file is ${spelt(foundAs, sourceDirectory)}.`);
-        return;
-      }
-      log.error(`${refersTo}, but there is no such file.`);
-      log.message(`A ${f.var('$ref')} names a file from the folder of the file it is written in.`);
+      log.error(`${referencedBy} refers to ${relative(problem.missing, sourceDirectory)}, which was not found.`);
+      reportHints([`a ${f.var('$ref')} is read from the folder of the file it is in. ${CASE_SENTENCE}`]);
       return;
     }
     case 'unresolvableSpecReference': {
@@ -202,24 +324,11 @@ export function reportSourceProblem(problem: PortalSourceProblem, sourceDirector
       return;
     }
     case 'missingStaticFiles': {
-      const one = problem.files.length === 1;
-      const [subject, verb] = one ? ['A file', 'is'] : ['Files', 'are'];
-      const heading = `${subject} named in ${f.var(APIMATIC_CONFIG_FILE_NAME)} ${verb} not in ${f.path(
-        sourceDirectory
-      )}:`;
-      const lines = problem.files.map(
-        ({ setting, file, foundAs }) =>
-          `  • ${relative(file, sourceDirectory)}, named by ${f.var(setting)}` +
-          (foundAs === null ? '' : `, which is ${spelt(foundAs, sourceDirectory)}`)
-      );
-      log.error(heading);
-      log.message(lines.join('\n'));
-      log.message(
-        one
-          ? 'Add the file there, or remove the setting that names it.'
-          : 'Add each file there, or remove the setting that names it.'
-      );
-      reportSpellings(problem.files);
+      reportMissingStaticFiles(problem.files, sourceDirectory);
+      return;
+    }
+    case 'invalidHtml': {
+      reportHtmlProblems(problem.problems, sourceDirectory);
       return;
     }
     case 'emptySpecDirectory': {
@@ -329,27 +438,14 @@ function reportContentProblem(problem: ContentProblem, sourceDirectory: Director
   }
 }
 
-function reportMissingImages(images: MissingImage[], sourceDirectory: DirectoryPath): void {
-  const lines = images.map(({ page, line, url, missing }) => {
-    const where = `  • ${relative(page, sourceDirectory)}, line ${line}: ${f.var(url)}`;
-    if (missing === null) {
-      return `${where} points outside ${f.var(CONTENT_DIRECTORY_NAME)}, or into a folder the build skips`;
-    }
-    return missing.foundAs === null
-      ? `${where}, but there is no ${relative(missing.file, sourceDirectory)}`
-      : `${where}, but the file is ${spelt(missing.foundAs, sourceDirectory)}`;
-  });
-  log.error(
-    images.length === 1
-      ? `A page in ${f.path(sourceDirectory)} shows an image the build cannot find:`
-      : `Pages in ${f.path(sourceDirectory)} show images the build cannot find:`
-  );
-  log.message(lines.join('\n'));
-  log.message(
-    `An image written as ${f.var('/images/logo.png')} is read from ${staticPath(sourceDirectory)}, and any ` +
-      `other from beside its page in ${contentPath(sourceDirectory)}.`
-  );
-  reportSpellings(images.flatMap(({ missing }) => (missing === null ? [] : [missing])));
+function reportMissingImages(images: MissingLoadedFile[], sourceDirectory: DirectoryPath): void {
+  for (const [page, ofPage] of byFile(images)) {
+    const lines = ofPage.map((image) => `line ${image.line}: ${missingLoadedFile(image)}`);
+    log.error(underFile(page, lines, sourceDirectory));
+  }
+  const staticFolder = f.var(STATIC_FROM_ROOT);
+  const readFrom = `a path starting with ${f.var('/')} is read from ${staticFolder}, any other from the page's folder.`;
+  reportHints([images.some(({ missing }) => missing !== null) ? `${readFrom} ${CASE_SENTENCE}` : readFrom]);
 }
 
 function reportReservedAddresses(pages: ReservedAddressPage[], sourceDirectory: DirectoryPath): void {
@@ -381,6 +477,14 @@ function reportSharedAddresses(addresses: SharedAddress[], sourceDirectory: Dire
       '(group)'
     )} folder is served as if the folder were not there, and an ${f.var('index')} page at its folder's address.`
   );
+}
+
+export function reportHtmlNotices(notices: HtmlFileNotice[], sourceDirectory: DirectoryPath): void {
+  for (const [file, ofFile] of byFile(notices)) {
+    const lines = ofFile.map((notice) => `line ${notice.line}: ${htmlNoticeSentence(notice)}`);
+    log.warn(underFile(file, lines, sourceDirectory));
+  }
+  reportHints(notices.map(htmlNoticeHint));
 }
 
 export function reportShadowedFiles(shadowed: FileName[]): void {
