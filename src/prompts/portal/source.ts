@@ -207,9 +207,7 @@ function htmlNoticeSentence(notice: HtmlFileNotice): string {
     case 'importDropped':
       return `${f.var('@import')} is not supported. Copy the imported CSS into this file.`;
     case 'pageSelector':
-      return notice.darkMode
-        ? `${f.var(notice.selector)} is not supported. Start it with ${f.var('.dark')} instead.`
-        : `${f.var(notice.selector)} is not supported. Use ${f.var(':host')} instead.`;
+      return `${f.var(notice.selector)} is not supported. Use ${f.var(notice.instead)} instead.`;
   }
 }
 

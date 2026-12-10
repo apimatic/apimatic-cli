@@ -343,7 +343,7 @@ describe('PortalConfig', () => {
 
           for (const [value, folder] of refused) {
             expect(refusal(value), value).to.deep.equal([
-              `'portal.brand.${part}' can't be in '${folder}'. Use another folder.`
+              `'portal.brand.${part}' can't be in '${folder}'. Move the file to 'components'.`
             ]);
           }
         });

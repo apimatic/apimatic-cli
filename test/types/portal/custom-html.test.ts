@@ -124,13 +124,13 @@ describe('parseCustomHtml', () => {
 
       expect(parsed.html).to.equal(html);
       expect(parsed.notices).to.deep.equal([
-        { kind: 'pageSelector', line: 2, selector: ':root', darkMode: false },
-        { kind: 'pageSelector', line: 3, selector: 'body', darkMode: false },
-        { kind: 'pageSelector', line: 4, selector: 'html, body', darkMode: false },
-        { kind: 'pageSelector', line: 5, selector: 'html.dark .bar', darkMode: true },
-        { kind: 'pageSelector', line: 6, selector: 'body > .bar', darkMode: false },
-        { kind: 'pageSelector', line: 7, selector: 'HTML BODY .menu', darkMode: false },
-        { kind: 'pageSelector', line: 8, selector: ':root[data-theme="dark"]', darkMode: false }
+        { kind: 'pageSelector', line: 2, selector: ':root', instead: ':host' },
+        { kind: 'pageSelector', line: 3, selector: 'body', instead: ':host' },
+        { kind: 'pageSelector', line: 4, selector: 'html, body', instead: ':host' },
+        { kind: 'pageSelector', line: 5, selector: 'html.dark .bar', instead: '.dark .bar' },
+        { kind: 'pageSelector', line: 6, selector: 'body > .bar', instead: '.bar' },
+        { kind: 'pageSelector', line: 7, selector: 'HTML BODY .menu', instead: '.menu' },
+        { kind: 'pageSelector', line: 8, selector: ':root[data-theme="dark"]', instead: '[data-theme="dark"]' }
       ]);
     });
 
@@ -140,31 +140,32 @@ describe('parseCustomHtml', () => {
 
       expect(parsed.html).to.equal(html);
       expect(parsed.notices).to.deep.equal([
-        { kind: 'pageSelector', line: 1, selector: 'html, body, html:not(.a, .b) .x', darkMode: false }
+        {
+          kind: 'pageSelector',
+          line: 1,
+          selector: 'html, body, html:not(.a, .b) .x',
+          instead: ':host, :not(.a, .b) .x'
+        }
       ]);
     });
 
-    // The wrapper carries `.dark` in dark mode, so a rule for the page's `.dark` is told to start with it.
-    it('tells a selector for the dark page from one that only holds the word, and words a rule of both twice', () => {
+    // The wrapper carries the page's `.dark`, `.light` and `data-theme`, so a rule keeps what qualifies the page part.
+    it('gives each selector without its page part to write instead, and :host where nothing is left', () => {
       const html = [
         '<style>',
-        'html.dark .bar, :root.dark { color: white }',
-        'html .dark-banner, html.darker, :root:not(.dark) .bar, body [class=".dark"] { color: black }',
-        'html.dark .bar, body .x { color: red }',
+        'html.dark .bar, html.light .bar, :root[data-theme="dark"] { color: white }',
+        'html .dark-banner, body >.bar, html body .menu, body [class="x y"] .z { color: black }',
+        ':root, html, body { --brand: navy }',
+        'html.dark .bar, body .x, html .x { color: red }',
         '</style>'
       ].join('\n');
       const parsed = parse(html)._unsafeUnwrap();
 
-      expect(parsed.notices).to.deep.equal([
-        { kind: 'pageSelector', line: 2, selector: 'html.dark .bar, :root.dark', darkMode: true },
-        {
-          kind: 'pageSelector',
-          line: 3,
-          selector: 'html .dark-banner, html.darker, :root:not(.dark) .bar, body [class=".dark"]',
-          darkMode: false
-        },
-        { kind: 'pageSelector', line: 4, selector: 'body .x', darkMode: false },
-        { kind: 'pageSelector', line: 4, selector: 'html.dark .bar', darkMode: true }
+      expect(parsed.notices.map((notice) => (notice.kind === 'pageSelector' ? notice.instead : null))).to.deep.equal([
+        '.dark .bar, .light .bar, [data-theme="dark"]',
+        '.dark-banner, .bar, .menu, [class="x y"] .z',
+        ':host',
+        '.dark .bar, .x'
       ]);
     });
 
@@ -191,8 +192,8 @@ describe('parseCustomHtml', () => {
         )._unsafeUnwrap().notices
       ).to.deep.equal([
         { kind: 'linkDropped', line: 1 },
-        { kind: 'pageSelector', line: 2, selector: 'html', darkMode: false },
-        { kind: 'pageSelector', line: 2, selector: 'body', darkMode: false }
+        { kind: 'pageSelector', line: 2, selector: 'html', instead: ':host' },
+        { kind: 'pageSelector', line: 2, selector: 'body', instead: ':host' }
       ]);
     });
 
@@ -943,7 +944,7 @@ describe('parseStylesheet', () => {
       read('.a { color: red }\n@import "/css/more.css";\n:root { --brand: red }')._unsafeUnwrap().notices
     ).to.deep.equal([
       { kind: 'importDropped', line: 2 },
-      { kind: 'pageSelector', line: 3, selector: ':root', darkMode: false }
+      { kind: 'pageSelector', line: 3, selector: ':root', instead: ':host' }
     ]);
     expect(read('.a { color: red }\n.b { color: red')._unsafeUnwrapErr()).to.deep.equal([
       { kind: 'unreadableCss', line: 2, reason: 'Unclosed block' }

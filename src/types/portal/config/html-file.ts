@@ -12,6 +12,9 @@ import { isPlainName, Parsed, sourcePathNames } from './fields.js';
 /** The folders of `src` the build already reads in a way of its own. */
 const TAKEN_FOLDERS = [STATIC_DIRECTORY_NAME, SPEC_DIRECTORY_NAME, CONTENT_DIRECTORY_NAME];
 
+// Where the docs save the header and footer files.
+const SUGGESTED_FOLDER = 'components';
+
 // The file's own contents, or where a website keeps them: what the setting is most often taken to hold.
 const WEB_ADDRESS_STARTS = ['//', 'http://', 'https://'];
 const isHtmlOrWebAddress = (written: string): boolean =>
@@ -65,7 +68,7 @@ export class HtmlFile {
     }
     const takenFolder = TAKEN_FOLDERS.find((folder) => folder === first);
     if (takenFolder !== undefined) {
-      return err([`'${path}' can't be in '${takenFolder}'. Use another folder.`]);
+      return err([`'${path}' can't be in '${takenFolder}'. Move the file to '${SUGGESTED_FOLDER}'.`]);
     }
     const relativePath = names.join('/');
     if (!names.every(isPlainName)) {
