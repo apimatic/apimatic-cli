@@ -28,6 +28,7 @@ export class RequestModel {
   /** By name, in any letter case. */
   public readonly headers: readonly NamedValues[];
   public readonly body: Uint8Array;
+  private readonly credentialsRead: ReadonlyMap<string, string>;
   private jsonReading?: Result<JsonValue, string>;
   private formReading?: readonly NamedValues[];
 
@@ -37,13 +38,25 @@ export class RequestModel {
     path: string,
     query: readonly (readonly [string, string])[],
     headers: readonly (readonly [string, string])[],
-    body: Uint8Array
+    body: Uint8Array,
+    credentialsRead: ReadonlyMap<string, string> = new Map()
   ) {
     this.method = method;
     this.path = path;
     this.query = merged(query, compareOrdinal);
     this.headers = merged(headers, compareIgnoringAsciiCase);
     this.body = body;
+    this.credentialsRead = credentialsRead;
+  }
+
+  /** The same request, with each Authorization value among the keys compared as the value it maps to; the headers stay as sent, for the log and the report. */
+  public withCredentialsRead(readings: ReadonlyMap<string, string>): RequestModel {
+    return new RequestModel(this.method, this.path, pairsOf(this.query), pairsOf(this.headers), this.body, readings);
+  }
+
+  /** What a credential rule is compared with: an issued token without its stamp, anything else as sent. */
+  public credentialRead(sent: string): string {
+    return this.credentialsRead.get(sent) ?? sent;
   }
 
   public header(name: string): readonly string[] {
@@ -92,6 +105,10 @@ export class RequestModel {
 
 export function valuesOf(named: readonly NamedValues[], name: string): readonly string[] {
   return named.find((each) => each.name === name)?.values ?? [];
+}
+
+function pairsOf(named: readonly NamedValues[]): (readonly [string, string])[] {
+  return named.flatMap(({ name, values }) => values.map((value) => [name, value] as const));
 }
 
 function merged(

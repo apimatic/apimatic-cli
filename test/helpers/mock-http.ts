@@ -268,12 +268,12 @@ export class TestMock {
 }
 
 /** One mock over a stub set for a whole `describe` block, on a free port. */
-export function mockOver(files: StubFiles): () => TestMock {
+export function mockOver(files: StubFiles, settings: HostSettings = {}): () => TestMock {
   let mock: TestMock | undefined;
   let directory: string | undefined;
   before(async () => {
     directory = stubDirectory(files);
-    mock = new TestMock(running(await MockHost.start(optionsFor(directory))));
+    mock = new TestMock(running(await MockHost.start(optionsFor(directory, settings))));
   });
   after(async () => {
     await mock?.host.stop();

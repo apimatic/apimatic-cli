@@ -252,8 +252,8 @@ FLAGS
   -s, --stubs=<value>      [default: <input>/stubs] path to the directory containing the stub files.
       --host=<value>       [default: localhost] localhost or an IP address to listen on, which needs a port other than
                            0; 0.0.0.0 in a container.
-      --token-ttl=<value>  seconds the OAuth2 tokens live for, sent as expires_in; an oauth2 stub's own expiresIn by
-                           default.
+      --token-ttl=<value>  seconds the OAuth2 tokens live for, sent as expires_in and refused 2 seconds past it; an
+                           oauth2 stub's own expiresIn by default.
       --verbose            log every request that reached the stubs to stderr.
 
 DESCRIPTION

@@ -63,7 +63,8 @@ A stubs directory that is missing or empty is filled first, from the API specifi
       parse: nonEmpty
     }),
     'token-ttl': Flags.integer({
-      description: "seconds the OAuth2 tokens live for, sent as expires_in; an oauth2 stub's own expiresIn by default.",
+      description:
+        "seconds the OAuth2 tokens live for, sent as expires_in and refused 2 seconds past it; an oauth2 stub's own expiresIn by default.",
       min: 1
     }),
     verbose: Flags.boolean({

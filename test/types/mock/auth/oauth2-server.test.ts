@@ -5,7 +5,7 @@ import { writeJson } from '../../../../src/types/mock/json/json-writer.js';
 import { Difference } from '../../../../src/types/mock/matching/difference.js';
 import { Verdict } from '../../../../src/types/mock/matching/verdict.js';
 import { OAuth2Flow, OAuth2Settings } from '../../../../src/types/mock/stub-format/oauth2-settings.js';
-import { oauth2 } from '../../../helpers/mock-oauth2.js';
+import { ISSUED_AT, oauth2, stamped } from '../../../helpers/mock-oauth2.js';
 import { ledger, TestRequest } from '../../../helpers/mock-requests.js';
 import { sampleOAuth2 } from '../../../helpers/mock-stubs.js';
 
@@ -18,7 +18,8 @@ const VERIFIER_FORMAT = 'a verifier of 43 to 128 characters of A-Z a-z 0-9 - . _
 
 const settings = (): OAuth2Settings => sampleOAuth2('oauth2 authorization server').settings;
 const serverWith = (changes: Partial<OAuth2Settings>) => new OAuth2Server({ ...settings(), ...changes });
-const answer = (request: TestRequest, server = serverWith({})): Verdict | undefined => server.answer(request.build());
+const answer = (request: TestRequest, server = serverWith({})): Verdict | undefined =>
+  server.answer(request.build(), ISSUED_AT);
 const answered = (request: TestRequest, server = serverWith({})): Verdict => {
   const verdict = answer(request, server);
   if (verdict === undefined) {
@@ -49,7 +50,7 @@ const form = (name: string, expected: string, actual: string) => new Difference(
 const query = (name: string, expected: string, actual: string) => new Difference('query', name, expected, actual);
 const basic = (credentials: string) => oauth2.basicCredentials(credentials);
 const tokenOf = (accessToken: string, more = '') =>
-  `{"access_token":"${accessToken}","token_type":"Bearer","expires_in":3600${more}}`;
+  `{"access_token":"${stamped(accessToken)}","token_type":"Bearer","expires_in":3600${more}}`;
 const firstTokens = (scope = `,"scope":"${oauth2.scope}"`) =>
   tokenOf('ac-access-token-1', `,"refresh_token":"ac-refresh-token-1"${scope}`);
 const exchangeWith = (...fields: (readonly [string, string])[]) =>
@@ -130,7 +131,7 @@ describe('OAuth2Server, at the token path with client credentials', () => {
 
     const issued = token(oauth2.clientCredentialsBasic('my+client:s3cr%2Bt+x'), server);
 
-    expect(issued).to.include('"access_token":"cc-access-token"');
+    expect(issued).to.include(`"access_token":"${stamped('cc-access-token')}"`);
   });
 
   it('tells a client not to store or cache the token', () => {
@@ -146,6 +147,12 @@ describe('OAuth2Server, at the token path with client credentials', () => {
     const issued = token(oauth2.clientCredentials(), serverWith({ expiresIn: 60 }));
 
     expect(issued).to.include('"expires_in":60');
+  });
+
+  it('stamps the token with the end of the lifetime the settings name', () => {
+    const issued = token(oauth2.clientCredentials(), serverWith({ expiresIn: 60 }));
+
+    expect(issued).to.include(`"access_token":"${stamped('cc-access-token', 60)}"`);
   });
 
   for (const [title, request, differences] of [
@@ -350,7 +357,9 @@ describe('OAuth2Server, at the authorize path', () => {
     const redirected = location(oauth2.authorizeImplicit());
 
     expect(redirected).to.equal(
-      'http://localhost/callback#access_token=im-access-token&token_type=Bearer&expires_in=3600&scope=ledger%3Awrite%20audit%3Aread&state=s1'
+      `http://localhost/callback#access_token=${stamped(
+        'im-access-token'
+      )}&token_type=Bearer&expires_in=3600&scope=ledger%3Awrite%20audit%3Aread&state=s1`
     );
   });
 
@@ -358,6 +367,12 @@ describe('OAuth2Server, at the authorize path', () => {
     const redirected = location(oauth2.authorizeImplicit(), serverWith({ expiresIn: 60 }));
 
     expect(redirected).to.include('&expires_in=60&');
+  });
+
+  it('stamps the token in the fragment with the end of the lifetime the settings name', () => {
+    const redirected = location(oauth2.authorizeImplicit(), serverWith({ expiresIn: 60 }));
+
+    expect(redirected).to.include(`#access_token=${stamped('im-access-token', 60)}&`);
   });
 
   it('grants every declared scope to an implicit request that asks for none', () => {
@@ -821,6 +836,29 @@ describe('OAuth2Server, offering some flows only', () => {
 
     const issued = token(oauth2.partnerClientCredentials(), partner);
 
-    expect(issued).to.include(`"access_token":"${ledger.partnerToken}"`);
+    expect(issued).to.include(`"access_token":"${stamped(ledger.partnerToken)}"`);
   });
+});
+
+describe('OAuth2Server, asked whether a token is one it issues', () => {
+  for (const [title, token, expected] of [
+    ['the client credentials token', 'cc-access-token', true],
+    ['the password token', 'pw-access-token', true],
+    ['the implicit token', 'im-access-token', true],
+    ['the first authorization code token', 'ac-access-token-1', true],
+    ['the last numbered token', 'ac-access-token-2147483647', true],
+    ['the numbered prefix without a number', 'ac-access-token-', false],
+    ['the numbered prefix before a letter', 'ac-access-token-x', false],
+    ['a number past the last one', 'ac-access-token-2147483648', false],
+    ['a token with its stamp', stamped('cc-access-token'), false],
+    ['a refresh token', 'ac-refresh-token-1', false],
+    ["another server's token", ledger.partnerToken, false],
+    ['no token', '', false]
+  ] as const) {
+    it(`says ${expected ? 'yes' : 'no'} to ${title}`, () => {
+      const issues = serverWith({}).issues(token);
+
+      expect(issues).to.equal(expected);
+    });
+  }
 });

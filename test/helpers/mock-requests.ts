@@ -166,11 +166,13 @@ export const sampleRequests = {
     return authenticated ? request.bearer() : request;
   },
 
-  createAccount(options: { body?: string; idempotencyKey?: string; sessionCookie?: string } = {}): TestRequest {
+  createAccount(
+    options: { body?: string; idempotencyKey?: string; sessionCookie?: string; token?: string } = {}
+  ): TestRequest {
     return TestRequest.post('/v1/accounts')
       .header('Idempotency-Key', options.idempotencyKey ?? ledger.createAccountIdempotencyKey)
       .cookie('ledger_session', options.sessionCookie ?? ledger.sessionCookie)
-      .bearer(ledger.clientCredentialsToken)
+      .bearer(options.token ?? ledger.clientCredentialsToken)
       .json(options.body ?? ledger.createAccountBody);
   },
 

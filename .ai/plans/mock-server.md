@@ -108,6 +108,9 @@ array with its comparer stated.
 12. **Messages that described the reference's engine say what is true here.** The rules are
     unchanged: a dot segment, `%` or `+` in a path, the eleven response headers a stub may not state,
     an empty response header value, and a request header or cookie rule outside printable ASCII.
+13. **An issued access token carries its expiry and is refused once it has passed** (phase 12).
+    The reference issued the fixed token and accepted it for ever, so `--token-ttl` changed
+    `expires_in` and nothing else. The fixed token alone is still accepted, and never expires.
 
 ## 5. Phases
 
@@ -333,7 +336,7 @@ Phase 7:
   | `-p, --port` | Port to serve the mock on. Defaults to `4010`. `0` picks a free port on localhost. |
   | `--host` | `localhost` or an IP address to listen on. An IP address needs a port other than `0`. Use `0.0.0.0` in a container. Defaults to `localhost`. |
   | `-s, --stubs` | Path to the directory containing the stub files. Defaults to `./stubs`. |
-  | `--token-ttl` | Seconds the OAuth2 tokens live for, sent as `expires_in`. Defaults to an `oauth2` stub's own `expiresIn`. |
+  | `--token-ttl` | Seconds the OAuth2 tokens live for, sent as `expires_in` and refused 2 seconds past it. Defaults to an `oauth2` stub's own `expiresIn`. |
   | `--verbose` | Log every request that reached the stubs to stderr. |
   ```
 - Not run anywhere yet: exit 130 on a real SIGINT or SIGTERM (the gated end-to-end cases skip on
@@ -525,6 +528,30 @@ Phase 11:
   reported when the destination could not be opened at all.
 - `stub-format.md` says again to clear the request log with `DELETE /__admin/requests` between
   suites when bodies are large, and names the 500 that follows when it is not.
+
+Phase 12:
+
+- This phase answers a finding from running the PayPal SDK's tests against the command: with
+  `--token-ttl 5` the token was still accepted 7 seconds later, so no test could catch an SDK
+  that keeps using an expired token.
+- **An access token is issued with a stamp**, `cc-access-token.<Unix milliseconds of its expiry>`,
+  at the token endpoint and in the implicit flow's fragment. The mock still keeps no state: a
+  token is judged by its own stamp, whichever server issued it and in whichever run. Refresh
+  tokens and the authorization code are as they were.
+- **A token used more than 2 seconds past its expiry is answered 418**, titled `OAuth2 access
+  token rejected`, before any stub is looked at. The 2 seconds cover a client that starts counting
+  when the token arrives and counts in whole seconds. It holds for a stub's own `expiresIn` as for
+  `--token-ttl`, so a harness that reuses one token for over an hour is refused too.
+- **Stub files and the generator are unchanged.** An `Authorization: Bearer` credential of `auth`
+  is compared without the stamp and reported as sent. A hand-written rule on the token elsewhere
+  (a plain `headers` rule, a query key, a cookie) compares it as sent and no longer matches an
+  issued token.
+- **The fixed token without a stamp is accepted and never expires**, so a test that configures
+  the token itself is served as before.
+- **A test that compares an issued `access_token` with the fixed token fails.** The C# contract
+  suite (103 tests, phase 7) was not rerun against this.
+- The clock is the host's: `MockHostOptions.now`, read when a request arrives and handed to
+  `respond`, `StubRouter.decide` and `OAuth2Server.answer` as a value.
 
 ## 7. Risks
 

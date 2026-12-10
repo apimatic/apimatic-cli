@@ -101,10 +101,11 @@ function authDifferences(auth: AuthExpectation, request: RequestModel): Differen
   return [new Difference('auth', '', `one of ${sets.join(' or ')}`, 'none satisfied'), ...attempts.flat()];
 }
 
-/** The report shows the credential as sent, also when its scheme was read in the stub's spelling. */
+/** The report shows the credential as sent, also when its scheme was read in the stub's spelling or its token without the stamp. */
 function credentialDifferences(credential: Credential, request: RequestModel): Difference[] {
   const sent = presented(credential, request);
-  const read = sent.map((value) => schemeAsStubbed(credential, value));
+  const isAuthorization = credential.in === 'header' && equalsIgnoringAsciiCase(credential.name, 'Authorization');
+  const read = isAuthorization ? sent.map((value) => schemeAsStubbed(credential, request.credentialRead(value))) : sent;
   return checkValue('auth', credential.scheme, credential.rule, read).map(
     (found) =>
       new Difference(
@@ -120,8 +121,7 @@ function credentialDifferences(credential: Credential, request: RequestModel): D
 function schemeAsStubbed(credential: Credential, sent: string): string {
   const [scheme, rest] = splitAtFirstSpace(sent);
   const [stubbed, stubbedRest] = splitAtFirstSpace(openingOf(credential.rule));
-  const isAuthorization = credential.in === 'header' && equalsIgnoringAsciiCase(credential.name, 'Authorization');
-  return isAuthorization && rest !== undefined && stubbedRest !== undefined && equalsIgnoringAsciiCase(scheme, stubbed)
+  return rest !== undefined && stubbedRest !== undefined && equalsIgnoringAsciiCase(scheme, stubbed)
     ? `${stubbed} ${rest}`
     : sent;
 }
