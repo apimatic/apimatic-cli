@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Plugin } from 'vite';
+import { normalizePath, type Plugin } from 'vite';
 
 const MAGIC_PROXY = '@scalar/json-magic/magic-proxy';
 
@@ -21,5 +21,5 @@ export function sharedJsonMagic(portalProjectDirectory: string): Plugin {
 }
 
 function isWithinJsonSchema(file: string): boolean {
-  return file.split(path.win32.sep).join('/').includes('/node_modules/@fumadocs/json-schema/');
+  return normalizePath(file).includes('/node_modules/@fumadocs/json-schema/');
 }
