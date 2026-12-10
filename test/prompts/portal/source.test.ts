@@ -83,9 +83,9 @@ describe('reportSourceProblem', () => {
 
     expect(error.callCount).to.equal(3);
     expect(printed().split('\n')).to.deep.equal([
-      "components/footer.html is empty. Add HTML to it, or remove 'portal.brand.footer'.",
-      "components/footer.html could not be read: EBUSY: resource busy, open 'x'.",
-      'components/header.html is not UTF-8. Save it as UTF-8.',
+      "'components/footer.html' is empty. Add HTML to it, or remove 'portal.brand.footer'.",
+      "'components/footer.html' could not be read: EBUSY: resource busy, open 'x'.",
+      "'components/header.html' is not UTF-8. Save it as UTF-8.",
       SEE_THE_DOCS
     ]);
   });
@@ -113,7 +113,7 @@ describe('reportSourceProblem', () => {
     expect(error.callCount).to.equal(1);
     expect(message.callCount).to.equal(1);
     expect(printed().split('\n')).to.deep.equal([
-      'components/header.html',
+      "'components/header.html'",
       "  line 1: '<html>' is not allowed.",
       "  line 7: 'onclick' is not allowed. Put the code in a separate script file.",
       "  line 9: 'javascript:' links are not allowed. Put the code in a separate script file.",
@@ -145,11 +145,11 @@ describe('reportSourceProblem', () => {
     );
 
     expect(printed().split('\n')).to.deep.equal([
-      'components/footer.html',
+      "'components/footer.html'",
       '  line 6: CSS error: Missed semicolon.',
-      'static/css/site.css',
+      "'static/css/site.css'",
       '  line 2: CSS error: Unclosed block.',
-      'static/css/nav.css could not be read: EACCES: permission denied.',
+      "'static/css/nav.css' could not be read: EACCES: permission denied.",
       SEE_THE_DOCS
     ]);
   });
@@ -170,7 +170,7 @@ describe('reportSourceProblem', () => {
     );
 
     expect(printed().split('\n')).to.deep.equal([
-      'components/header.html',
+      "'components/header.html'",
       "  line 9: 'pricing.html' is an invalid address.",
       "  line 10: 'www.acme.com/contact' is an invalid address.",
       "Hint: start with 'https://' for another site, or '/' for a page or file of this portal.",
@@ -210,7 +210,7 @@ describe('reportSourceProblem', () => {
     );
 
     expect(printed().split('\n')).to.deep.equal([
-      'components/header.html',
+      "'components/header.html'",
       "  line 2: '/images/none.png' was not found.",
       "  line 3: '/images/Logo.png' was not found.",
       // Once for all of them, as for a logo or a page image the build cannot find.
@@ -236,8 +236,8 @@ describe('reportSourceProblem', () => {
     );
 
     expect(printed().split('\n')).to.deep.equal([
-      "components/part.html is empty. Add HTML to it, or remove 'portal.brand.header' and 'portal.brand.footer'.",
-      'components/part.html could not be read: EACCES.',
+      "'components/part.html' is empty. Add HTML to it, or remove 'portal.brand.header' and 'portal.brand.footer'.",
+      "'components/part.html' could not be read: EACCES.",
       SEE_THE_DOCS
     ]);
   });
@@ -255,8 +255,8 @@ describe('reportSourceProblem', () => {
     );
 
     expect(printed().split('\n')).to.deep.equal([
-      'static/favicon.ico was not found.',
-      'components/header.html was not found.',
+      "'static/favicon.ico' was not found.",
+      "'components/header.html' was not found.",
       'Hint: file names are case-sensitive.'
     ]);
   });
@@ -284,11 +284,11 @@ describe('reportSourceProblem', () => {
       });
 
       expect(printed().split('\n')).to.deep.equal([
-        'content/index.md',
+        "'content/index.md'",
         "  line 4: '/images/Logo.png' was not found.",
         "  line 6: './missing.png' was not found.",
         "  line 8: '../secret.png' is an invalid image path.",
-        'content/guides/intro.md',
+        "'content/guides/intro.md'",
         "  line 3: '/images/gone.png' was not found.",
         "Hint: a path starting with '/' is read from 'src/static', any other from the page's folder. File names " +
           'are case-sensitive.'
@@ -517,7 +517,7 @@ describe('reportSourceProblem', () => {
       reportSourceProblem({ kind: 'missingSpecReference', missing: pet, referencedBy: api }, source);
 
       expect(printed()).to.equal(
-        "spec/api.yaml refers to 'spec/schemas/Pet.json', which was not found.\n" +
+        "'spec/api.yaml' refers to 'spec/schemas/Pet.json', which was not found.\n" +
           "Hint: a '$ref' is read from the folder of the file it is in. File names are case-sensitive."
       );
     });
@@ -726,7 +726,7 @@ describe('reportHtmlNotices', () => {
 
     expect(warn.callCount).to.equal(1);
     expect(printed()).to.deep.equal([
-      'components/header.html',
+      "'components/header.html'",
       "  line 3: '<link>' is not supported.",
       "  line 4: '<link>' is not supported.",
       SAVE_THE_STYLESHEET
@@ -745,10 +745,10 @@ describe('reportHtmlNotices', () => {
     );
 
     expect(printed()).to.deep.equal([
-      'components/header.html',
+      "'components/header.html'",
       "  line 2: '@import' is not supported. Copy the imported CSS into this file.",
       "  line 5: '<link>' is not supported.",
-      'static/css/site.css',
+      "'static/css/site.css'",
       "  line 1: '@import' is not supported. Copy the imported CSS into this file.",
       SAVE_THE_STYLESHEET
     ]);
@@ -757,16 +757,16 @@ describe('reportHtmlNotices', () => {
   it('says which rule has no effect, and what to write instead on its line, for dark mode as well', () => {
     reportHtmlNotices(
       [
-        { kind: 'pageSelector', line: 3, selector: 'html, body', file: header },
-        { kind: 'pageSelector', line: 7, selector: 'html.dark .band', file: header },
-        { kind: 'pageSelector', line: 8, selector: ':root', file: header }
+        { kind: 'pageSelector', line: 3, selector: 'html, body', darkMode: false, file: header },
+        { kind: 'pageSelector', line: 7, selector: 'html.dark .band', darkMode: true, file: header },
+        { kind: 'pageSelector', line: 8, selector: ':root', darkMode: false, file: header }
       ],
       source
     );
 
     expect(message.called).to.be.false;
     expect(printed()).to.deep.equal([
-      'components/header.html',
+      "'components/header.html'",
       "  line 3: 'html, body' is not supported. Use ':host' instead.",
       "  line 7: 'html.dark .band' is not supported. Start it with '.dark' instead.",
       "  line 8: ':root' is not supported. Use ':host' instead."

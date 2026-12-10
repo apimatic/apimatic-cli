@@ -73,6 +73,7 @@ describe('PreviewConfig', () => {
         kind: 'pageSelector',
         line: 2,
         selector: name,
+        darkMode: false,
         file: header
       });
       const preview = new PreviewConfig(shown([], [selector('body')]), false);

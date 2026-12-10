@@ -43,7 +43,7 @@ type Stylesheet = { file: FilePath } & (
   | { kind: 'parsed'; shown: Result<ShownStylesheet, HtmlProblem[]>; loads: Load[] }
 );
 
-const NUL = String.fromCharCode(0);
+const NUL = String.fromCodePoint(0);
 
 /** The header and footer files as read, with the stylesheets they link, which decide what the portal shows of them. */
 export class FrameFiles {

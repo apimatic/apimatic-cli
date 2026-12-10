@@ -269,22 +269,18 @@ export class PortalSourceContext {
 
   // The build imports each one, and fails as a whole over one it cannot find, naming no page.
   private async missingImages(pages: ReadPage[], content: ContentTree): Promise<MissingLoadedFile[]> {
-    const missing: MissingLoadedFile[] = [];
-    for (const { file: page, parsed } of pages) {
-      for (const { url, line, from, path } of parsed?.images ?? []) {
+    const images = pages.flatMap(({ file: page, parsed }) =>
+      (parsed?.images ?? []).map(({ url, line, from, path }) => {
         const file = FilePath.resolve(from === 'static' ? this.staticDirectory : page.directory(), path);
         // One beside its page that `content/`'s copy leaves out is never looked for.
-        if (from === 'page' && !content.holds(file)) {
-          missing.push({ file: page, line, address: url, missing: null });
-          continue;
-        }
-        const found = await this.fileService.spelledOnDisk(this.sourceDirectory, file);
-        if (!found?.isEqual(file)) {
-          missing.push({ file: page, line, address: url, missing: file });
-        }
-      }
-    }
-    return missing;
+        const lookedFor = from === 'static' || content.holds(file);
+        return { file: page, line, address: url, missing: lookedFor ? file : null };
+      })
+    );
+    const lookedFor = images.flatMap(({ missing }) => (missing === null ? [] : [missing]));
+    const onDisk = await this.fileService.spellingsOnDisk(this.sourceDirectory, lookedFor);
+    const spelt = new Map(lookedFor.map((file, index) => [file.toString(), onDisk[index]]));
+    return images.filter(({ missing }) => missing === null || !spelt.get(missing.toString())?.isEqual(missing));
   }
 
   // A file that cannot be read is reported by the check rather than thrown out of `resolve`.

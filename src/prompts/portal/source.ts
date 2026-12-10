@@ -67,7 +67,7 @@ export const sharedLines = <Key>(claims: Shared<Key>[], sourceDirectory: Directo
 const CASE_HINT = 'file names are case-sensitive.';
 const CASE_SENTENCE = 'File names are case-sensitive.';
 
-const STATIC_FROM_ROOT = `${SOURCE_DIRECTORY_NAME}/${STATIC_DIRECTORY_NAME}`;
+export const STATIC_FROM_ROOT = `${SOURCE_DIRECTORY_NAME}/${STATIC_DIRECTORY_NAME}`;
 
 /** Each hint once, set apart under all the messages it covers, then the docs page to read when there is one. */
 function reportHints(hints: (string | null)[], docs: string | null = null): void {
@@ -91,7 +91,7 @@ function byFile<Item extends { file: FilePath }>(items: Item[]): [FilePath, Item
 
 /** The file's name, then each of its lines under it. */
 const underFile = (file: FilePath, lines: string[], sourceDirectory: DirectoryPath): string =>
-  [file.relativeTo(sourceDirectory), ...lines.map((line) => `  ${line}`)].join('\n');
+  [relative(file, sourceDirectory), ...lines.map((line) => `  ${line}`)].join('\n');
 
 const transformCommand = (flags: string[]): string =>
   [f.cmdAlt('apimatic', 'api', 'transform'), f.flag('format', 'openapi3yaml'), ...flags].join(' ');
@@ -167,7 +167,7 @@ function htmlProblemSentence(problem: HtmlFileProblem): string {
     case 'srcdoc':
       return `${f.var('srcdoc')} is not allowed. Use ${f.var('src')} instead.`;
     case 'pageTag':
-      return `${f.var(`<${problem.tag}>`)} is not allowed.`;
+      return `${f.var('<' + problem.tag + '>')} is not allowed.`;
     case 'plaintext':
       return `${f.var('<plaintext>')} is not allowed. Use ${f.var('<pre>')} instead.`;
     case 'unreadableCss':
@@ -207,7 +207,7 @@ function htmlNoticeSentence(notice: HtmlFileNotice): string {
     case 'importDropped':
       return `${f.var('@import')} is not supported. Copy the imported CSS into this file.`;
     case 'pageSelector':
-      return notice.selector.includes('.dark')
+      return notice.darkMode
         ? `${f.var(notice.selector)} is not supported. Start it with ${f.var('.dark')} instead.`
         : `${f.var(notice.selector)} is not supported. Use ${f.var(':host')} instead.`;
   }
@@ -251,7 +251,7 @@ function reportEmptyMergedFolders(metadata: FilePath, folders: DirectoryPath[], 
 
 function reportMissingStaticFiles(files: FilePath[], sourceDirectory: DirectoryPath): void {
   for (const file of files) {
-    log.error(`${file.relativeTo(sourceDirectory)} was not found.`);
+    log.error(`${relative(file, sourceDirectory)} was not found.`);
   }
   reportHints([CASE_HINT]);
 }
@@ -263,7 +263,7 @@ function reportHtmlProblems(problems: HtmlFileProblem[], sourceDirectory: Direct
       'line' in problem ? [`line ${problem.line}: ${htmlProblemSentence(problem)}`] : []
     );
     for (const problem of ofFile.filter((each) => !('line' in each))) {
-      log.error(`${file.relativeTo(sourceDirectory)} ${htmlProblemSentence(problem)}`);
+      log.error(`${relative(file, sourceDirectory)} ${htmlProblemSentence(problem)}`);
     }
     if (onLines.length > 0) {
       log.error(underFile(file, onLines, sourceDirectory));
@@ -302,7 +302,7 @@ export function reportSourceProblem(problem: PortalSourceProblem, sourceDirector
       return;
     }
     case 'missingSpecReference': {
-      const referencedBy = problem.referencedBy.relativeTo(sourceDirectory);
+      const referencedBy = relative(problem.referencedBy, sourceDirectory);
       log.error(`${referencedBy} refers to ${relative(problem.missing, sourceDirectory)}, which was not found.`);
       reportHints([`a ${f.var('$ref')} is read from the folder of the file it is in. ${CASE_SENTENCE}`]);
       return;

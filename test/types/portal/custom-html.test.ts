@@ -124,13 +124,13 @@ describe('parseCustomHtml', () => {
 
       expect(parsed.html).to.equal(html);
       expect(parsed.notices).to.deep.equal([
-        { kind: 'pageSelector', line: 2, selector: ':root' },
-        { kind: 'pageSelector', line: 3, selector: 'body' },
-        { kind: 'pageSelector', line: 4, selector: 'html, body' },
-        { kind: 'pageSelector', line: 5, selector: 'html.dark .bar' },
-        { kind: 'pageSelector', line: 6, selector: 'body > .bar' },
-        { kind: 'pageSelector', line: 7, selector: 'HTML BODY .menu' },
-        { kind: 'pageSelector', line: 8, selector: ':root[data-theme="dark"]' }
+        { kind: 'pageSelector', line: 2, selector: ':root', darkMode: false },
+        { kind: 'pageSelector', line: 3, selector: 'body', darkMode: false },
+        { kind: 'pageSelector', line: 4, selector: 'html, body', darkMode: false },
+        { kind: 'pageSelector', line: 5, selector: 'html.dark .bar', darkMode: true },
+        { kind: 'pageSelector', line: 6, selector: 'body > .bar', darkMode: false },
+        { kind: 'pageSelector', line: 7, selector: 'HTML BODY .menu', darkMode: false },
+        { kind: 'pageSelector', line: 8, selector: ':root[data-theme="dark"]', darkMode: false }
       ]);
     });
 
@@ -140,7 +140,31 @@ describe('parseCustomHtml', () => {
 
       expect(parsed.html).to.equal(html);
       expect(parsed.notices).to.deep.equal([
-        { kind: 'pageSelector', line: 1, selector: 'html, body, html:not(.a, .b) .x' }
+        { kind: 'pageSelector', line: 1, selector: 'html, body, html:not(.a, .b) .x', darkMode: false }
+      ]);
+    });
+
+    // The wrapper carries `.dark` in dark mode, so a rule for the page's `.dark` is told to start with it.
+    it('tells a selector for the dark page from one that only holds the word, and words a rule of both twice', () => {
+      const html = [
+        '<style>',
+        'html.dark .bar, :root.dark { color: white }',
+        'html .dark-banner, html.darker, :root:not(.dark) .bar, body [class=".dark"] { color: black }',
+        'html.dark .bar, body .x { color: red }',
+        '</style>'
+      ].join('\n');
+      const parsed = parse(html)._unsafeUnwrap();
+
+      expect(parsed.notices).to.deep.equal([
+        { kind: 'pageSelector', line: 2, selector: 'html.dark .bar, :root.dark', darkMode: true },
+        {
+          kind: 'pageSelector',
+          line: 3,
+          selector: 'html .dark-banner, html.darker, :root:not(.dark) .bar, body [class=".dark"]',
+          darkMode: false
+        },
+        { kind: 'pageSelector', line: 4, selector: 'body .x', darkMode: false },
+        { kind: 'pageSelector', line: 4, selector: 'html.dark .bar', darkMode: true }
       ]);
     });
 
@@ -167,8 +191,8 @@ describe('parseCustomHtml', () => {
         )._unsafeUnwrap().notices
       ).to.deep.equal([
         { kind: 'linkDropped', line: 1 },
-        { kind: 'pageSelector', line: 2, selector: 'html' },
-        { kind: 'pageSelector', line: 2, selector: 'body' }
+        { kind: 'pageSelector', line: 2, selector: 'html', darkMode: false },
+        { kind: 'pageSelector', line: 2, selector: 'body', darkMode: false }
       ]);
     });
 
@@ -827,6 +851,17 @@ describe('parseCustomHtml', () => {
       ]);
     });
 
+    // A plain <style> would apply print rules on screen, and `nav { display: none }` would hide the header.
+    it("keeps a link's media on the <style> it becomes, and no other attribute", () => {
+      const parsed = parseCustomHtml(
+        '<link rel="stylesheet" media="print" href="/css/site.css" title="Print" id="print">',
+        null,
+        cssOf
+      );
+
+      expect(parsed.shown._unsafeUnwrap().html).to.equal('<style media="print">.bar { color: red }</style>');
+    });
+
     // The build says why there is none: the file is missing, or cannot be read or shown.
     it('leaves out a stylesheet it is given no CSS for, with no warning, and still lists it as a file', () => {
       const parsed = parseCustomHtml('<link rel="stylesheet" href="/css/none.css"><p>x</p>', null);
@@ -908,7 +943,7 @@ describe('parseStylesheet', () => {
       read('.a { color: red }\n@import "/css/more.css";\n:root { --brand: red }')._unsafeUnwrap().notices
     ).to.deep.equal([
       { kind: 'importDropped', line: 2 },
-      { kind: 'pageSelector', line: 3, selector: ':root' }
+      { kind: 'pageSelector', line: 3, selector: ':root', darkMode: false }
     ]);
     expect(read('.a { color: red }\n.b { color: red')._unsafeUnwrapErr()).to.deep.equal([
       { kind: 'unreadableCss', line: 2, reason: 'Unclosed block' }

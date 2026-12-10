@@ -36,13 +36,13 @@ describe('PortalServePrompts', () => {
       return message.getCalls().map((call) => stripVTControlCharacters(String(call.args[0])));
     };
 
-    // A new language, the plugin block, a new static/ and a change to the specs each say so when saved; these do not.
-    it('says changes show as they are saved, which two need a restart, and how to stop', () => {
+    // A new language, the plugin block and a change to the specs each say so when saved; these do not.
+    it('says changes show as they are saved, which three need a restart, and how to stop', () => {
       expect(printed()).to.deep.equal([
         'The portal is running at http://127.0.0.1:3000',
         [
           'Changes show here as you save.',
-          "Restart after adding or removing a page, or changing the path in 'portal.site.url'.",
+          "Restart after adding or removing a page, creating 'src/static', or changing the path in 'portal.site.url'.",
           'Press CTRL+C to stop.'
         ].join('\n')
       ]);
@@ -266,7 +266,7 @@ describe('PortalServePrompts', () => {
         expect(said).to.deep.equal(["Applied the changes to 'components/header.html'."]);
         expect(warn.calledOnce).to.be.true;
         expect(stripVTControlCharacters(String(warn.firstCall.args[0]))).to.equal(
-          "components/header.html\n  line 2: '<link>' is not supported."
+          "'components/header.html'\n  line 2: '<link>' is not supported."
         );
       } finally {
         warn.restore();

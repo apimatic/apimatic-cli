@@ -23,6 +23,7 @@ import {
   reportHtmlNotices,
   reportSourceProblem,
   specDirectoryOf,
+  STATIC_FROM_ROOT,
   specPath,
   staticPath
 } from './source.js';
@@ -58,11 +59,12 @@ export class PortalServePrompts {
 
   public portalServed(url: UrlPath) {
     log.message(`The portal is running at ${f.link(url.toString())}`);
-    // Every other change that needs a restart is told when it is saved.
+    // Every other change that needs a restart is told when it is saved; a new `static/` only on a save of `apimatic.json`.
     noteWrapped(
       [
         'Changes show here as you save.',
-        `Restart after adding or removing a page, or changing the path in ${f.var('portal.site.url')}.`,
+        `Restart after adding or removing a page, creating ${f.var(STATIC_FROM_ROOT)}, or changing the path in ` +
+          `${f.var('portal.site.url')}.`,
         'Press CTRL+C to stop.'
       ].join('\n'),
       'Live preview'

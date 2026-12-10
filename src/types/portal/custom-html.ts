@@ -38,7 +38,8 @@ export type HtmlNotice =
   | { kind: 'linkDropped'; line: number }
   | { kind: 'importDropped'; line: number }
   // `selector` holds the rule's selectors that start at the page alone: a pasted reset lists dozens of others.
-  | { kind: 'pageSelector'; line: number; selector: string };
+  // `darkMode`: each names the page's `.dark` class, as `html.dark .bar` does, so `.dark` is what to write instead.
+  | { kind: 'pageSelector'; line: number; selector: string; darkMode: boolean };
 
 /** An address into the portal, as written, before the path the portal is served under is added. */
 export interface WrittenAddress {
@@ -107,6 +108,12 @@ const UNSHOWN_TAGS = new Set(['link', 'base', 'script']);
 
 // A selector that starts at the page: nothing in a shadow root is the page's `html`, its `body` or its root.
 const PAGE_SELECTORS = ['html', 'body', ':root'];
+
+// The class the page's root carries in dark mode, which the wrapper of a header or footer carries too.
+const DARK_CLASS = '.dark';
+const COMBINATORS = new Set('>+~');
+const OPENING = new Set('([');
+const CLOSING = new Set(')]');
 
 const LETTERS = new Set('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ');
 // What a CSS name goes on with: `html-card` and `body_x` are names of their own.
@@ -177,7 +184,9 @@ export function parseCustomHtml(
     const css = stylesheet !== null && isPortalPath(stylesheet.address) ? cssOf(stylesheet.address) : null;
     const parent = defaultTreeAdapter.getParentNode(element);
     if (css !== null && parent !== null) {
-      const style = defaultTreeAdapter.createElement('style', html.NS.HTML, []);
+      // `<style>` takes a link's `media` as the link does, so a print stylesheet stays off the screen.
+      const media = element.attrs.filter(({ name, namespace }) => name === 'media' && namespace === undefined);
+      const style = defaultTreeAdapter.createElement('style', html.NS.HTML, media);
       defaultTreeAdapter.insertText(style, withoutStyleEnd(css));
       defaultTreeAdapter.insertBefore(parent, style, element);
       defaultTreeAdapter.detachNode(element);
@@ -270,13 +279,15 @@ function stylesheetLink({
   return applies && href !== undefined ? { line: href.line, address: asRead(href.attribute.value) } : null;
 }
 
+const ESCAPED_STYLE_END = String.raw`<\/`;
+
 // A `</style` in one of its strings or comments would close the block; CSS reads `\/` as `/`.
 function withoutStyleEnd(css: string): string {
   const lower = css.toLowerCase();
   let written = '';
   let from = 0;
   for (let at = lower.indexOf('</style'); at !== -1; at = lower.indexOf('</style', from)) {
-    written += `${css.slice(from, at)}<\\/`;
+    written += css.slice(from, at) + ESCAPED_STYLE_END;
     from = at + '</'.length;
   }
   return written + css.slice(from);
@@ -498,12 +509,12 @@ function readCss(written: string, firstLine: number, site: SiteAddress | null, f
   // Left as written: the customer's CSS is theirs to aim, and the notice says where the rule does nothing.
   root.walkRules((rule) => {
     const atThePage = rule.selectors.filter(startsAtPage);
-    if (atThePage.length > 0) {
-      notices.push({
-        kind: 'pageSelector',
-        line: lineInFile(rule.source?.start?.line),
-        selector: atThePage.join(', ')
-      });
+    for (const darkMode of [false, true]) {
+      const selectors = atThePage.filter((selector) => namesDarkPage(selector) === darkMode);
+      if (selectors.length > 0) {
+        const line = lineInFile(rule.source?.start?.line);
+        notices.push({ kind: 'pageSelector', line, selector: selectors.join(', '), darkMode });
+      }
     }
   });
   for (const rule of fontFaceRules) {
@@ -527,6 +538,31 @@ function startsAtPage(selector: string): boolean {
     (name) =>
       selector.slice(0, name.length).toLowerCase() === name && !NAME_CHARACTERS.has(selector.charAt(name.length))
   );
+}
+
+/** Whether the part of a selector that names the page holds the class `dark`: not in `html .dark-bar`, nor `:root:not(.dark)`. */
+function namesDarkPage(selector: string): boolean {
+  let depth = 0;
+  for (let at = 0; at < selector.length; at += 1) {
+    const character = selector.charAt(at);
+    if (depth === 0 && (isSpace(character) || COMBINATORS.has(character))) {
+      return false;
+    }
+    if (character === '\\') {
+      at += 1;
+    } else if (OPENING.has(character)) {
+      depth += 1;
+    } else if (CLOSING.has(character)) {
+      depth -= 1;
+    } else if (
+      depth === 0 &&
+      selector.startsWith(DARK_CLASS, at) &&
+      !NAME_CHARACTERS.has(selector.charAt(at + DARK_CLASS.length))
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 const isSpace = (character: string): boolean => WHITE_SPACE.has(character);
