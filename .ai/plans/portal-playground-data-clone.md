@@ -1,12 +1,14 @@
 # Plan: one copy of json-magic for the playground (apimatic-io#2332)
 
-Status: **reviewed twice, ready to implement.**
+Status: **done; the fix is apimatic-cli#511.** Step 6's blank-page issue is apimatic-io#2372; the upstream reports are tracked on apimatic-io#2332 *(P6)*.
 - The first review, on 2026-12-07 (issuecomment-7473854390): its changes are marked *(S1)* to *(S3)*, and the updated plan was posted as issuecomment-7474748716.
 - The second review, on 2026-12-08 (issuecomment-7513822685): its seven changes are marked *(R1)* to *(R7)*.
 - The reply to the second review was posted on 2026-12-08 (issuecomment-7514771361), and the branch `fix/portal-playground-data-clone-error` was moved to `dev` at `f706a68b` (2.4.0).
 - Step 2, the fix, was done on 2026-12-09: its tests were written first and seen to fail, and a do-nothing plugin and one without `enforce: 'pre'` fail them too.
-- Step 3, the CI check, was done on 2026-12-09. Its shell was run as the workflow holds it, on an npm install of each CLI: the released 2.4.0 counts 2 marks and fails, the packed branch counts 1 and passes, and a portal with no mark fails with its own message.
-- Step 4, the verification, was done on 2026-12-09: every check passed on the npm-installed branch, and the released 2.4.0 still crashes on the same pages (section 6, Results). Steps 5 and 6 are next.
+- Step 3, the CI check, was done on 2026-12-09. Its shell was run by hand on an npm install of each CLI: the released 2.4.0 counts 2 marks and fails, and the packed branch counts 1 and passes. That run lacked GitHub's `-eo pipefail`, so a count of 0 failing without its message came to light only in the PR's review *(P1)*.
+- Step 4, the verification, was done on 2026-12-09: every check passed on the npm-installed branch, and the released 2.4.0 still crashes on the same pages (section 6, Results).
+- Step 5 was done on 2026-12-09: the branch was pushed, the portal tests passed on it, and apimatic-cli#511 was opened.
+- The PR's review, on 2026-12-09: its six changes are marked *(P1)* to *(P6)*, and all six were made on 2026-12-10.
 - The fix was tried as a spike on an npm install of the released 2.3.1, where it worked for both `portal generate` and `portal serve`.
 - The first version (2026-12-03) was summarised in issuecomment-7371252556.
 
@@ -118,7 +120,7 @@ Sampler releases: 0.3.5 on 2026-10-23, 0.3.6 on 11-21, 0.3.7 on 12-03, 0.3.8 on 
        path.join(portalProjectDirectory, 'node_modules', 'fumadocs-openapi', 'package.json')
      );
      return {
-       name: 'portal:shared-json-magic',
+       name: 'apimatic:shared-json-magic',
        enforce: 'pre',
        resolveId(source, importer, options) {
          if (source !== MAGIC_PROXY || importer === undefined || !isWithinJsonSchema(importer)) return null;
@@ -129,7 +131,8 @@ Sampler releases: 0.3.5 on 2026-10-23, 0.3.6 on 11-21, 0.3.7 on 12-03, 0.3.8 on 
    ```
 
    - `MAGIC_PROXY` is `'@scalar/json-magic/magic-proxy'` *(S2)*.
-   - `isWithinJsonSchema` matches a path with a `node_modules/@fumadocs/json-schema/` segment, on either separator.
+   - Its name starts `apimatic:`, like the template's other plugins *(P3)*.
+   - `isWithinJsonSchema` matches a path with a `node_modules/@fumadocs/json-schema/` segment, after Vite's `normalizePath`, as `static-images.ts` does *(P4)*. On Windows the pre-bundling hands the plugin backslashed paths.
    - The real code follows the repo's conventions: named helpers, comments only where they say why.
 2. **`portal-template/vite.config.ts`:** add `sharedJsonMagic(portalProjectDirectory)` first in `plugins`, and in `optimizeDeps.rolldownOptions.plugins`. Each gets a one-line comment on why.
 3. **`package.json`:** `@fumadocs/json-schema` at exactly `0.3.5` in `dependencies` (D6). Update `pnpm-lock.yaml`.
@@ -139,6 +142,7 @@ Sampler releases: 0.3.5 on 2026-10-23, 0.3.6 on 11-21, 0.3.7 on 12-03, 0.3.8 on 
      - runs `apimatic portal generate` on the fixture with the CLI that `build-cli` installed with npm and the setup restored;
      - counts the mark over every emitted `.js` file (the playground's code sits in a split chunk), matching any quote with any one character: `Symbol\(.isMagicProxy.\)` *(R2)*;
      - fails with a `::error::` naming the count and this issue unless the total is exactly 1. A count of 0 also fails: it means json-magic renamed its mark.
+     - GitHub runs the step with `bash -eo pipefail`, where a grep that finds nothing would stop it before the message, so the count ignores grep's status *(P1)*.
    - The count depends on what gets bundled, not on the spec, so no new fixture is needed. Without SDKs the build needs no SDK generation (checked on `dev`: one mark, in that chunk).
 5. **`pnpm-workspace.yaml`:** one sentence in the json-magic override's comment: the portal build gives the sampler `fumadocs-openapi`'s copy (`portal-template/shared-json-magic.ts`), so the override isn't what keeps the playground working.
 6. **`.ai/instructions.md`, under "Adding / upgrading dependencies":** a short paragraph:
@@ -149,8 +153,8 @@ Sampler releases: 0.3.5 on 2026-10-23, 0.3.6 on 11-21, 0.3.7 on 12-03, 0.3.8 on 
 
 ## 5. Tests (written first, watched to fail)
 
-1. **The plugin, on fake installs, through a real Vite build** *(S1, S2, R3)*. New `test/portal-template/shared-json-magic.test.ts`:
-   - **Three installs** under `os.tmpdir()`, built with junctions as `dependency-directories.test.ts` does:
+1. **The plugin, on fake installs, through a real Vite build and serve's pre-bundling** *(S1, S2, R3, P2)*. New `test/portal-template/shared-json-magic.test.ts`:
+   - **Three installs** under `os.tmpdir()`, built with junctions through the helper `dependency-directories.test.ts` also uses, `test/helpers/directory-link.ts` *(P5)*:
      - npm-style with two **different** versions (0.19 for `fumadocs-openapi`, 0.16 for the sampler);
      - npm-style with two copies of one version;
      - pnpm-style with one copy.
@@ -159,10 +163,11 @@ Sampler releases: 0.3.5 on 2026-10-23, 0.3.6 on 11-21, 0.3.7 on 12-03, 0.3.8 on 
    - **The check:** an in-memory Vite `build()` (`write: false`) of an entry that imports the sampler, `fumadocs-openapi`, `@fumadocs/api-docs` and a plain module, with the plugin. Then assert from the output that:
      - the sampler's `magic-proxy` lands on `fumadocs-openapi`'s copy;
      - its `bundle` imports, `@fumadocs/api-docs` and every other importer are left alone.
+   - **And through serve's pre-bundling** *(P2)*: Vite's `optimizeDeps()` pre-bundles `fumadocs-openapi` and `@fumadocs/api-docs` with the plugin in `rolldownOptions.plugins`, and the same assertions hold. Without the plugin there, the two npm cases fail.
    - **Before the fix:** it fails today because the module doesn't exist. It must also fail with a plugin that does nothing; check that once by hand.
    - If a build is slow, share one build per install across the assertions. Calling `resolveId` directly is not enough: it passes even when the plugin never runs in a build *(R3)*.
 2. **The pin** *(S3)*: the pinned sampler satisfies the installed `fumadocs-openapi`'s range. Otherwise an upgrade (12.6.12 asks for `^0.3.9`) would make npm nest a floating sampler again, and the pin would stop working without anyone noticing.
-3. **The config:** next to the existing `optimizeDeps` check in `test/portal-template.test.ts`, assert that `vite.config.ts` registers `sharedJsonMagic(` in `plugins` and in `optimizeDeps.rolldownOptions.plugins`. The unit test can't run Vite's dep optimizer.
+3. **The config:** next to the existing `optimizeDeps` check in `test/portal-template.test.ts`, assert that `vite.config.ts` registers `sharedJsonMagic(` in `plugins` and in `optimizeDeps.rolldownOptions.plugins`. Test 1 runs the plugin in both places; this checks that the template puts it there.
 4. **The CI check (change 4):** run its shell commands locally before committing:
    - against the released 2.4.0's build of the fixture: count 2, so it fails;
    - against the fixed build: count 1, so it passes.
@@ -176,7 +181,7 @@ Sampler releases: 0.3.5 on 2026-10-23, 0.3.6 on 11-21, 0.3.7 on 12-03, 0.3.8 on 
    - One mark in the browser bundle (D8).
    - The prerender log has no errors, and the HTML of the 12 case pages is complete *(R5)*.
 2. **The plugin alone** *(S1)*: the same 12 cases on today's unpinned 2.4.0 tree (0.19.1 with 0.24.x), with only the plugin added.
-3. **Customer pages** (approved by the user on 2026-12-03), locally only (D9): the three customer portals attached to the issue (4 crashing pages of 18, 15 of 41 and 1 of 11).
+3. **Customer pages** (approved by the user on 2026-12-03), locally only (D9): three of the customer portals attached to the issue (4 crashing pages of 18, 15 of 41 and 1 of 11).
    - Download the zips from the issue's comment into a local folder outside git.
    - Build each with the packed CLI and scan exactly the pages the issue lists, with every outside request stubbed.
    - Delete the folder after the PR merges.
@@ -218,7 +223,7 @@ Each step: test first, then the change, then checks (Prettier `--end-of-line aut
 
 ## 8. The PR
 
-- **Title (squash, so the release line):** `fix(portal): keep API pages with object or list examples from crashing the playground`.
+- **Title (squash, so the release line):** `fix(portal): keep API pages with object or list examples from crashing`.
 - **Body:**
   - the cause in three sentences, with section 2's version table;
   - why the fix is in the build (D1), the pin (D6) and the CI check (D7);
@@ -236,4 +241,4 @@ Each step: test first, then the change, then checks (Prettier `--end-of-line aut
 - **A new package starts importing `magic-proxy`** in the page scripts. The plugin wouldn't cover it, but the CI check would fail (D7).
 - **The prerender pairs two copies** on an npm install (D8). It can't crash today; if Fumadocs ever clones during the prerender, the verification's prerender log would show it.
 - **A layout we haven't tried, such as Yarn PnP.** The plugin does nothing unless the importer is inside `@fumadocs/json-schema`, and it resolves through Vite's own resolver. At worst a portal behaves as it does today.
-- **Dev-server cache.** Vite keys its pre-bundle cache on the config. In the spike, a config change between two `serve` runs took effect at once. Check the same once with a project folder that an older CLI already served.
+- **Dev-server cache.** Covered: `portal generate` and `portal serve` build in a new temp project on every run, so no pre-bundle cache outlives one. Vite 8 also keys that cache on the names of the config's plugins, so even a project an older CLI already served would be pre-bundled again.
