@@ -272,8 +272,8 @@ export class PortalSourceContext {
     const images = pages.flatMap(({ file: page, parsed }) =>
       (parsed?.images ?? []).map(({ url, line, from, path }) => {
         const file = FilePath.resolve(from === 'static' ? this.staticDirectory : page.directory(), path);
-        // One beside its page that `content/`'s copy leaves out is never looked for.
-        const lookedFor = from === 'static' || content.holds(file);
+        // One beside its page that `content/`'s copy leaves out is never looked for, nor one a `..` takes out of `static/`.
+        const lookedFor = from === 'page' ? content.holds(file) : this.staticDirectory.contains(file.directory());
         return { file: page, line, address: url, missing: lookedFor ? file : null };
       })
     );
@@ -761,6 +761,11 @@ export class PortalSourceContext {
   ): Promise<Result<SpecBundle, PortalSourceProblem>> {
     const bundle = new SpecBundle(file, document);
     for (let unread = bundle.unread(); unread.length > 0; unread = bundle.unread()) {
+      // A build reads only what is in `src/`.
+      const outside = unread.find(({ file: next }) => !this.sourceDirectory.contains(next.directory()));
+      if (outside !== undefined) {
+        return err({ kind: 'specReferenceOutsideSource', ...outside });
+      }
       const read = Result.combine(
         await Promise.all(unread.map((next) => this.readDocument(next.file, next.referencedBy)))
       );
