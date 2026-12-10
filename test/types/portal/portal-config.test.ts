@@ -539,9 +539,13 @@ describe('PortalConfig', () => {
         }
       });
 
-      // Quickstart writes `toJSON()`; `.ai/plans/portal-config.md` records this exception to its "ship populated" rule.
-      it('is left out of the block quickstart writes', () => {
-        expect(config({ navigation: { showLogoAndName: false } }).toJSON().navigation).to.deep.equal({ links: [] });
+      // Quickstart writes `toJSON()`, which spells out every default, this one as well.
+      it('is written in the block, as set or as its default', () => {
+        expect(config({ navigation: { showLogoAndName: false } }).toJSON().navigation).to.deep.equal({
+          links: [],
+          showLogoAndName: false
+        });
+        expect(config({}).toJSON().navigation).to.deep.equal({ links: [], showLogoAndName: true });
       });
     });
   });
@@ -1133,7 +1137,7 @@ describe('PortalConfig', () => {
       expect(JSON.parse(JSON.stringify(PortalConfig.scaffolded(suggested)))).to.deep.equal({
         site: { name: 'Spec Title', description: 'What the spec says.' },
         brand: { colors: {}, colorMode: 'both' },
-        navigation: { links: [] },
+        navigation: { links: [], showLogoAndName: true },
         ai: { pageActions: true }
       });
     });
@@ -1154,7 +1158,7 @@ describe('PortalConfig', () => {
           colors: { primary: '#1d4ed8' },
           colorMode: 'light'
         },
-        navigation: { links: [{ label: 'Status', url: 'https://status.test' }] },
+        navigation: { links: [{ label: 'Status', url: 'https://status.test' }], showLogoAndName: false },
         ai: { pageActions: false }
       };
 

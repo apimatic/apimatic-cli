@@ -30,8 +30,8 @@ export class NavigationConfig {
     return this.logoAndName;
   }
 
-  public toJSON(): { links: ReturnType<Link['toJSON']>[] } {
-    return { links: this.links.map((link) => link.toJSON()) };
+  public toJSON(): { links: ReturnType<Link['toJSON']>[]; showLogoAndName: boolean } {
+    return { links: this.links.map((link) => link.toJSON()), showLogoAndName: this.logoAndName };
   }
 
   private static parseLinks(value: unknown, path: string): Parsed<Link[]> {
