@@ -181,7 +181,7 @@ jobs:
         shell: bash
         run: |
           apimatic portal generate --input cli/test/resources/portal-inputs/without-sdks --destination json-magic-portal
-          marks=$(grep -rhoE --include='*.js' 'Symbol\(.isMagicProxy.\)' json-magic-portal | wc -l)
+          marks=$(grep -rhoE --include='*.js' 'Symbol\(.isMagicProxy.\)' json-magic-portal | wc -l) || true
           case "$marks" in
             1)
               echo "The page scripts hold one copy of json-magic." ;;
