@@ -1,5 +1,4 @@
 import { log } from '@clack/prompts';
-import { once } from 'node:events';
 import { APIMATIC_CONFIG_FILE_NAME } from '../../types/apimatic-config/document.js';
 import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { FilePath } from '../../types/file/filePath.js';
@@ -170,10 +169,6 @@ export class PortalServePrompts {
     if (tail.length > 0) {
       log.message(tail);
     }
-  }
-
-  public async blockExecution() {
-    await Promise.race([once(process, 'SIGINT'), once(process, 'SIGTERM')]);
   }
 }
 

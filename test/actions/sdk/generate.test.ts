@@ -11,6 +11,7 @@ import { DirectoryPath } from '../../../src/types/file/directoryPath.js';
 import { FileProblem } from '../../../src/types/file/file-problem.js';
 import { ProjectContext } from '../../../src/types/project-context.js';
 import { Language, Stability } from '../../../src/types/sdk/generate.js';
+import { TestsChoice } from '../../../src/types/sdk/tests-choice.js';
 import { TempContext } from '../../../src/types/temp-context.js';
 import { Files, stubSdkGeneration, writeFiles } from '../../helpers/sdk-generation.js';
 
@@ -26,13 +27,23 @@ describe('GenerateAction (sdk)', () => {
   const at = (relative: string) => path.join(sdk().toString(), relative);
   const read = (relative: string) => fs.readFileSync(at(relative), 'utf-8');
 
-  const execute = async (options: { force?: boolean; canAsk?: boolean; destination?: DirectoryPath } = {}) => {
+  const execute = async (
+    options: {
+      force?: boolean;
+      canAsk?: boolean;
+      destination?: DirectoryPath;
+      language?: Language;
+      includeTests?: boolean;
+    } = {}
+  ) => {
     await generates(GENERATED);
+    const language = options.language ?? Language.PYTHON;
     return new GenerateAction(new DirectoryPath(root), COMMAND_METADATA, 'auth-key').execute(
       ProjectContext.in(new DirectoryPath(root)),
       options.destination ?? sdk(),
-      Language.PYTHON,
+      language,
       Stability.STABLE,
+      TestsChoice.for(language, options.includeTests ?? false),
       options.force ?? true,
       options.canAsk ?? false,
       false
@@ -55,6 +66,46 @@ describe('GenerateAction (sdk)', () => {
     expect((await execute()).isSuccess()).to.be.true;
 
     expect(read('README.md')).to.equal('# sdk');
+  });
+
+  it('asks the generator for the tests project of a language that has one', async () => {
+    const testsNotAvailable = sinon.stub(SdkGeneratePrompts.prototype, 'testsNotAvailable');
+
+    expect((await execute({ language: Language.CSHARP, includeTests: true })).isSuccess()).to.be.true;
+
+    expect(generateSdk.firstCall.args[3]).to.be.true;
+    expect(testsNotAvailable.called).to.be.false;
+  });
+
+  it('generates the SDK alone, with a warning, when the language has no tests', async () => {
+    const testsNotAvailable = sinon.stub(SdkGeneratePrompts.prototype, 'testsNotAvailable');
+
+    expect((await execute({ includeTests: true })).isSuccess()).to.be.true;
+
+    expect(generateSdk.firstCall.args[3]).to.be.false;
+    expect(testsNotAvailable.firstCall.args[0]).to.equal(Language.PYTHON);
+  });
+
+  it('does not warn about tests when none were asked for', async () => {
+    const testsNotAvailable = sinon.stub(SdkGeneratePrompts.prototype, 'testsNotAvailable');
+
+    expect((await execute()).isSuccess()).to.be.true;
+
+    expect(generateSdk.firstCall.args[3]).to.be.false;
+    expect(testsNotAvailable.called).to.be.false;
+  });
+
+  // The warning says only the SDK is generated, which a run that stops first never does.
+  it('does not warn about tests when the run stops before generating', async () => {
+    const testsNotAvailable = sinon.stub(SdkGeneratePrompts.prototype, 'testsNotAvailable');
+    const sourceDirectoryEmpty = sinon.stub(SdkGeneratePrompts.prototype, 'sourceDirectoryEmpty');
+    fs.rmSync(path.join(root, 'src'), { recursive: true, force: true });
+
+    expect((await execute({ includeTests: true })).isFailed()).to.be.true;
+
+    expect(sourceDirectoryEmpty.calledOnce).to.be.true;
+    expect(generateSdk.called).to.be.false;
+    expect(testsNotAvailable.called).to.be.false;
   });
 
   for (const [named, destination] of [

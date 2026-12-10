@@ -7,11 +7,11 @@ import { PublishingProfileItem, PublishType } from '../../../types/publish-api/p
 import { PublishingProfile } from '../../../types/publish/publishing-profile.js';
 import { Language } from '../../../types/sdk/generate.js';
 import { StabilityChoice } from '../../../types/sdk/stability-choice.js';
+import { TestsChoice } from '../../../types/sdk/tests-choice.js';
 import { ActionResult } from '../../action-result.js';
 import { SemVersion } from '../../../types/publish/version.js';
 import { ProfileId } from '../../../types/publish/profile-id.js';
 import { ProjectContext } from '../../../types/project-context.js';
-import { RecordPublishedSdkAction } from '../record-published-sdk.js';
 import { SdkPublishAction } from '../publish.js';
 
 export class SdkPublishNonInteractiveAction {
@@ -28,6 +28,7 @@ export class SdkPublishNonInteractiveAction {
     force: boolean,
     dryRun: boolean,
     stability: StabilityChoice,
+    tests: TestsChoice,
     onPublishSdkError: (errorMessage: string) => void,
     profileId?: string,
     version?: string
@@ -94,10 +95,6 @@ export class SdkPublishNonInteractiveAction {
       return ActionResult.failed();
     }
 
-    if (!publishTypes.includes(PublishType.PackagePublishing)) {
-      this.prompts.sourceCodeOnlyPublishingNotice();
-    }
-
     const semVersion = semVersionResult.value;
     const publishingSummary = formatPublishingDetails({
       profile: publishingProfile,
@@ -105,14 +102,16 @@ export class SdkPublishNonInteractiveAction {
       version: semVersion,
       publishType: publishTypes,
       // Named only when the user chose it, so a run that took the default reads as the doc does.
-      stability: stability.chosenLevel()
+      stability: stability.chosenLevel(),
+      includeTests: tests.generated()
     });
     // A run with flags is the CI flow: it never waits on a question, whether a terminal is attached or not, and always keeps the SDK's edits.
-    const publishResult = await new SdkPublishAction(this.configDir, this.commandMetadata).execute(
+    return await new SdkPublishAction(this.configDir, this.commandMetadata).execute(
       project,
       sdkDirectory,
       language,
       stability.stabilityLevel(),
+      tests,
       publishTypes,
       force,
       false,
@@ -124,17 +123,5 @@ export class SdkPublishNonInteractiveAction {
       publishingSummary,
       onPublishSdkError
     );
-    if (!publishResult.isSuccess()) {
-      return publishResult.discardValue();
-    }
-
-    // A dry run publishes nothing, so recording it would claim an SDK that does not exist anywhere.
-    if (dryRun) {
-      this.prompts.dryRunPluginConfigNotice();
-    } else {
-      await new RecordPublishedSdkAction().execute(project, language, publishingProfile, publishTypes, semVersion);
-    }
-
-    return ActionResult.success();
   };
 }

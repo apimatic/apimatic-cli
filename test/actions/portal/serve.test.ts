@@ -12,6 +12,7 @@ import { PortalProjectService } from '../../../src/infrastructure/portal-project
 import { FileWatchService } from '../../../src/infrastructure/file-watch-service';
 import { NetworkService } from '../../../src/infrastructure/network-service';
 import { LauncherService } from '../../../src/infrastructure/launcher-service';
+import { terminal } from '../../../src/infrastructure/terminal';
 import { DirectoryPath } from '../../../src/types/file/directoryPath';
 import { FileName } from '../../../src/types/file/fileName';
 import { FilePath } from '../../../src/types/file/filePath';
@@ -82,7 +83,7 @@ describe('PortalServeAction', () => {
     prompts = sinon.stub(PortalServePrompts.prototype);
     // The spinner would render to stdout; pass the underlying promise straight through.
     prompts.startPreview.callsFake((fn) => fn);
-    prompts.blockExecution.returns(
+    sinon.stub(terminal, 'interrupted').returns(
       new Promise<void>((resolve) => {
         interrupt = resolve;
       })
