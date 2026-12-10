@@ -10,6 +10,7 @@ import { DirectoryPath } from '../../../src/types/file/directoryPath.js';
 import { LoggedRequest, loggedRequest } from '../../../src/types/mock/routing/request-log.js';
 import { StubRouter } from '../../../src/types/mock/routing/stub-router.js';
 import { listenHost } from '../../helpers/mock-http.js';
+import { ISSUED_AT } from '../../helpers/mock-oauth2.js';
 import { TestRequest } from '../../helpers/mock-requests.js';
 import { oauth2Stub, stubsOf, successStub } from '../../helpers/mock-stubs.js';
 
@@ -250,7 +251,7 @@ describe('MockServePrompts', () => {
     const router = new StubRouter(stubsOf({ 'a.json': successStub({ name: 'the stub' }), 'b.json': oauth2Stub() }));
     const logged = (request: TestRequest): LoggedRequest => {
       const model = request.build();
-      return loggedRequest(model, router.decide(model));
+      return loggedRequest(model, router.decide(model, ISSUED_AT));
     };
     const token = TestRequest.post('/oauth2/token').form(
       ['grant_type', 'client_credentials'],

@@ -18,6 +18,7 @@ import { wholeNumber } from '../text/whole-number.js';
 import { ClientAuthentication, clientAuthenticationOf } from './client-authentication.js';
 import { Fields } from './fields.js';
 import { readIssuedCode, writeIssuedCode } from './issued-code.js';
+import { IssuedToken, writeIssuedToken } from './issued-token.js';
 import { expectVerifier, isChallenge } from './pkce.js';
 
 const TOKEN_REQUEST = 'OAuth2 token request';
@@ -27,7 +28,7 @@ const MAX_REFRESH_NUMBER = 2_147_483_646;
 
 type AuthorizationCodeFlow = Extract<OAuth2Flow, { kind: 'authorizationCode' }>;
 
-/** Stateless, so a replayed code or refresh token is accepted; a refusal is the stubs' 418 report, not an RFC 6749 error body, so a failing test shows the reason. */
+/** Stateless, so a replayed code or refresh token is accepted and an access token carries its own expiry; a refusal is the stubs' 418 report, not an RFC 6749 error body, so a failing test shows the reason. */
 export class OAuth2Server {
   private readonly settings: OAuth2Settings;
 
@@ -36,8 +37,9 @@ export class OAuth2Server {
   }
 
   /** Nothing for any path but the token path and the authorize paths, which leaves the request to the stubs. */
-  public answer(request: RequestModel): Verdict | undefined {
+  public answer(request: RequestModel, now: Date): Verdict | undefined {
     const { settings } = this;
+    const expiresAt = new Date(now.getTime() + settings.expiresIn * 1000);
     if (request.path === settings.tokenPath) {
       const differences = [
         ...expectMethod(request, 'POST'),
@@ -45,20 +47,29 @@ export class OAuth2Server {
           asciiUpperCase(value).startsWith(asciiUpperCase(FORM_CONTENT_TYPE))
         )
       ];
-      return unless(TOKEN_REQUEST, differences, () => grant(settings, request));
+      return unless(TOKEN_REQUEST, differences, () => grant(settings, request, expiresAt));
     }
     const flows = settings.flows.filter(isRedirecting).filter((flow) => flow.authorizePath === request.path);
     if (flows.length === 0) {
       return undefined;
     }
     return unless(AUTHORIZATION_REQUEST, expectMethod(request, 'GET'), () =>
-      consent(settings, Fields.query(request), flows)
+      consent(settings, Fields.query(request), flows, expiresAt)
+    );
+  }
+
+  /** Whether a token without its stamp is one a flow here hands out; a numbered one is read as a refresh token's number is. */
+  public issues(token: string): boolean {
+    return this.settings.flows.some((flow) =>
+      flow.kind === 'authorizationCode'
+        ? numberAfter(flow.accessTokenPrefix, token) !== undefined
+        : flow.accessToken === token
     );
   }
 }
 
 /** Auto-consent: a request that passes every check is redirected at once; a refusal lists the checks every flow shares before the flow's own. */
-function consent(settings: OAuth2Settings, query: Fields, flows: readonly RedirectingFlow[]): Verdict {
+function consent(settings: OAuth2Settings, query: Fields, flows: readonly RedirectingFlow[], expiresAt: Date): Verdict {
   const scope = requestedScope(settings, query);
   const redirectUri = query.text('redirect_uri');
   const state = query.text('state');
@@ -98,7 +109,7 @@ function consent(settings: OAuth2Settings, query: Fields, flows: readonly Redire
   }
   return unless(AUTHORIZATION_REQUEST, shared, () =>
     redirect(redirectUri, '#', [
-      ['access_token', flow.accessToken],
+      ['access_token', writeIssuedToken({ token: flow.accessToken, expiresAt })],
       ['token_type', 'Bearer'],
       ['expires_in', String(settings.expiresIn)],
       ...(scope.length > 0 ? [['scope', scope] as const] : []),
@@ -133,7 +144,7 @@ function isRedirectUri(value: string): boolean {
 }
 
 /** The grant goes to the flow that offers it; any other grant type is refused naming every offered one. */
-function grant(settings: OAuth2Settings, request: RequestModel): Verdict {
+function grant(settings: OAuth2Settings, request: RequestModel, expiresAt: Date): Verdict {
   const form = Fields.form(request);
   const client = clientAuthenticationOf(request, form);
   const grantType = form.text('grant_type');
@@ -146,7 +157,7 @@ function grant(settings: OAuth2Settings, request: RequestModel): Verdict {
       ...expectDeclaredScopes(settings, form)
     ];
     return unless(TOKEN_REQUEST, differences, () =>
-      issued(settings, flow.accessToken, undefined, requestedScope(settings, form))
+      issued(settings, { token: flow.accessToken, expiresAt }, undefined, requestedScope(settings, form))
     );
   }
   if (offering.length === 1 && flow.kind === 'password') {
@@ -159,13 +170,13 @@ function grant(settings: OAuth2Settings, request: RequestModel): Verdict {
       ...expectDeclaredScopes(settings, form)
     ];
     return unless(TOKEN_REQUEST, differences, () =>
-      issued(settings, flow.accessToken, undefined, requestedScope(settings, form))
+      issued(settings, { token: flow.accessToken, expiresAt }, undefined, requestedScope(settings, form))
     );
   }
   if (offering.length === 1 && flow.kind === 'authorizationCode') {
     return grantType === 'refresh_token'
-      ? refreshTokenGrant(settings, form, client, flow)
-      : authorizationCodeGrant(settings, form, client, flow);
+      ? refreshTokenGrant(settings, form, client, flow, expiresAt)
+      : authorizationCodeGrant(settings, form, client, flow, expiresAt);
   }
   const offered = settings.flows.flatMap(grantTypesOf);
   const expected = offered.length === 0 ? 'none (only the implicit flow is offered)' : alternatives(offered);
@@ -177,7 +188,8 @@ function authorizationCodeGrant(
   settings: OAuth2Settings,
   form: Fields,
   client: ClientAuthentication,
-  flow: AuthorizationCodeFlow
+  flow: AuthorizationCodeFlow,
+  expiresAt: Date
 ): Verdict {
   const clientDifferences = [...expectClientId(settings, client), ...expectClientSecretIfSent(settings, client)];
   const code = readIssuedCode(form.text('code'));
@@ -198,7 +210,7 @@ function authorizationCodeGrant(
     )
   ];
   return unless(TOKEN_REQUEST, differences, () =>
-    issued(settings, `${flow.accessTokenPrefix}1`, `${flow.refreshTokenPrefix}1`, code.scope)
+    issued(settings, { token: `${flow.accessTokenPrefix}1`, expiresAt }, `${flow.refreshTokenPrefix}1`, code.scope)
   );
 }
 
@@ -207,7 +219,8 @@ function refreshTokenGrant(
   settings: OAuth2Settings,
   form: Fields,
   client: ClientAuthentication,
-  flow: AuthorizationCodeFlow
+  flow: AuthorizationCodeFlow,
+  expiresAt: Date
 ): Verdict {
   const differences = [
     ...expectClientId(settings, client),
@@ -224,15 +237,23 @@ function refreshTokenGrant(
     };
   }
   return unless(TOKEN_REQUEST, differences, () =>
-    issued(settings, `${flow.accessTokenPrefix}${number + 1}`, `${flow.refreshTokenPrefix}${number + 1}`, '')
+    issued(
+      settings,
+      { token: `${flow.accessTokenPrefix}${number + 1}`, expiresAt },
+      `${flow.refreshTokenPrefix}${number + 1}`,
+      ''
+    )
   );
 }
 
 /** The n of a refresh token that has a successor; the largest 32-bit number has none, so it is refused as a larger one is. */
 function refreshNumber(token: string, prefix: string): number | undefined {
-  const digits = token.startsWith(prefix) ? token.slice(prefix.length) : '';
-  const number = wholeNumber(digits);
+  const number = numberAfter(prefix, token);
   return number === undefined || number > MAX_REFRESH_NUMBER ? undefined : number;
+}
+
+function numberAfter(prefix: string, token: string): number | undefined {
+  return wholeNumber(token.startsWith(prefix) ? token.slice(prefix.length) : '');
 }
 
 function expectClientId(settings: OAuth2Settings, client: ClientAuthentication): Difference[] {
@@ -277,12 +298,12 @@ function alternatives(choices: readonly string[]): string {
 
 function issued(
   settings: OAuth2Settings,
-  accessToken: string,
+  accessToken: IssuedToken,
   refreshToken: string | undefined,
   scope: string
 ): Verdict {
   const token: [string, JsonValue][] = [
-    ['access_token', jsonText(accessToken)],
+    ['access_token', jsonText(writeIssuedToken(accessToken))],
     ['token_type', jsonText('Bearer')],
     ['expires_in', jsonWhole(settings.expiresIn)],
     ...(refreshToken === undefined ? [] : [['refresh_token', jsonText(refreshToken)] as [string, JsonValue]]),

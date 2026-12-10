@@ -2,7 +2,9 @@ import { Buffer } from 'node:buffer';
 import { expect } from 'chai';
 import { MAX_BODY_BYTES } from '../../../src/types/mock/routing/body-limit.js';
 import { tempMocks, TestMock } from '../../helpers/mock-http.js';
-import { TestRequest } from '../../helpers/mock-requests.js';
+import { clientCredentialsToken } from '../../helpers/mock-oauth2.js';
+import { sampleRequests, TestRequest } from '../../helpers/mock-requests.js';
+import { sampleFiles } from '../../helpers/mock-sample.js';
 import { errorStub, successStub } from '../../helpers/mock-stubs.js';
 
 const LOG = '/__admin/requests';
@@ -61,6 +63,19 @@ describe('the admin API over HTTP', () => {
     ).to.deep.equal([
       ['/v1/teapot', 'teapot', false],
       ['/nowhere', undefined, true]
+    ]);
+  });
+
+  it('shows an issued token as it was sent, stamp and all, though the stub read it without', async () => {
+    const mock = await temp.start(sampleFiles);
+    const token = await clientCredentialsToken(mock);
+    await mock.send(sampleRequests.createAccount({ token }));
+
+    const log = await logOf(mock);
+
+    expect([log[1].request.headers.authorization, log[1].response.stub]).to.deep.equal([
+      [`Bearer ${token}`],
+      'createAccount 201'
     ]);
   });
 

@@ -10,13 +10,13 @@ export type Answer =
   | { readonly kind: 'matched'; readonly stub: EndpointStub }
   | { readonly kind: 'served'; readonly response: StubResponse };
 
-/** Nothing to send but the 418 report: the closest stub, no stubs at all, or why the OAuth2 server refused. */
+/** Nothing to send but the 418 report: the closest stub, no stubs at all, or why the OAuth2 server or an expired token had the request refused. */
 export type Miss =
   | { readonly kind: 'mismatch'; readonly closest: Candidate }
   | { readonly kind: 'noStubs' }
   | {
       readonly kind: 'rejected';
-      /** The request in the report's words, for example "OAuth2 token request". */
+      /** What was refused, in the report's words, for example "OAuth2 token request". */
       readonly what: string;
       readonly differences: readonly Difference[];
     };

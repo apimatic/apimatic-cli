@@ -15,7 +15,7 @@ apimatic mock serve [--port 4010] [--host localhost] [--stubs ./stubs] [--token-
 | `--port`, `-p` | the port to listen on, 4010 unless given. `0` picks a free port on localhost, which is what a test run wants. A busy port is an error; the mock never moves to another one |
 | `--host` | `localhost` (the default: 127.0.0.1 and ::1) or an IP address, which needs a port other than 0. `0.0.0.0` in a container |
 | `--stubs`, `-s` | the directory of stub files, `stubs` in the input directory unless given: `./stubs` in the working directory when `--input` is not given either |
-| `--token-ttl` | `expires_in` for the tokens every OAuth2 server issues, 1 or more; each `oauth2` stub's own `expiresIn` unless given. Set it low to exercise refresh |
+| `--token-ttl` | seconds the tokens every OAuth2 server issues live for, from 1 to 2147483647; each `oauth2` stub's own `expiresIn` unless given. It is sent as `expires_in`, and a token used more than 2 seconds past it is answered 418. Set it low to exercise refresh |
 | `--verbose` | one line per request on stderr: the request, the status, and the stub that answered or the summary of the miss |
 | `--input`, `-i` | the project directory, whose `src` holds the API specification; the working directory unless given |
 | `--auth-key`, `-k` | an authentication key in place of the saved login, for the one case that calls the API |
@@ -95,6 +95,8 @@ The operation's `security` (or the document's when the operation has none) is an
 
 The key of each credential is the scheme's name in the spec, which is what the 418 report prints. An `oauth2` scheme with several flows becomes one `anyOf` entry per flow, each keyed by the scheme's name, so a client configured for any of them matches. A requirement that ANDs two schemes sent in the same header (`bearer` and `basic`, both on `Authorization`) can never be met, so it is left out of `anyOf`; an operation left with no requirement is stubbed without `auth`, so the rest of its request is still checked, and the stub's `description` says its credentials are not.
 
+An `oauth2` rule names the token alone, as in the table. The token endpoint issues that token with a stamp after it (`cc-access-token.1800003600000`, [Expiry](stub-format.md#oauth2)), and the mock compares an `Authorization: Bearer` credential without the stamp, so the rules above stay as they are.
+
 ### The `oauth2` stub
 
 When any `oauth2` scheme exists, emit one `oauth2` stub per distinct `tokenUrl` path, each in a file of its own: `oauth2.json` when there is one, otherwise `oauth2-1.json`, `oauth2-2.json`, … in the order the schemes are declared, padded like the operation files (an `oauth2.json` beside `oauth2-2.json` would load second, since `-` sorts before `.`). Each stub has:
@@ -134,7 +136,7 @@ The TesterPoc set was rendered by hand from five specs and run against the C# SD
    - The free port is on the loopback (127.0.0.1 and ::1): nothing outside the machine, and no firewall prompt, sees it.
    - Stop the mock when the run ends, from an exit hook, so that a run that throws stops it too (`terminate()` in Python, `kill()` in Node). A harness that leaves it running leaves it listening, and the next run starts another on a new port without noticing.
    - On Windows a process cannot be sent SIGTERM: stopping the mock there ends it at once, with no exit code of 130. A harness that starts the CLI through its `apimatic.cmd` shim stops the shim, not the Node process behind it, unless it stops the whole process tree; starting Node on the CLI's entry point avoids that.
-2. **Configure the SDK** with that origin as the base URL for every server group (the mock serves all of them on one origin), the same origin as the OAuth2 token and authorization server base URL, and the fixed test credentials. One origin cannot tell two groups apart by the URL when they serve the same method and path (`GET /v1/Services/{Sid}` in two merged specs), nor two operations a merged spec puts on one method and path of one group: the first stub in file order would answer both, and nothing reports it at load. So every test names its operation with `Prefer: operation=<name>` (steps 3 and 4), and only that operation's stubs answer it. A harness that starts the mock itself may use a fixed port instead of reading the origin; the default, 4010, is what the C# contract suite points every group at.
+2. **Configure the SDK** with that origin as the base URL for every server group (the mock serves all of them on one origin), the same origin as the OAuth2 token and authorization server base URL, and the fixed test credentials. A test never compares an issued `access_token` with the fixed token: it starts with it, and the stamp after it says when the token expires. A test that proves the SDK stops using an expired token starts the mock with a low `--token-ttl` and calls again `expires_in + 3` seconds after the token was issued, a second past the grace; an SDK that still sends the old token gets a 418 titled `OAuth2 access token rejected`. A token the test configures itself, without its stamp, never expires. One origin cannot tell two groups apart by the URL when they serve the same method and path (`GET /v1/Services/{Sid}` in two merged specs), nor two operations a merged spec puts on one method and path of one group: the first stub in file order would answer both, and nothing reports it at load. So every test names its operation with `Prefer: operation=<name>` (steps 3 and 4), and only that operation's stubs answer it. A harness that starts the mock itself may use a fixed port instead of reading the origin; the default, 4010, is what the C# contract suite points every group at.
    For the authorization-code flow the SDK asks the test for a code; the test consents on the user's behalf by sending `GET` to the authorization URL with redirects disabled and reading `code` from the `Location` header, as the C# fixture does:
 
    ```csharp
@@ -176,7 +178,7 @@ for line in mock.stdout:
 
 ## 4. What the mock does not do
 
-- It keeps no state: a create is not visible to a later get, a replayed old refresh token is not detected, and an authorization code is not single-use: a replayed code is exchanged again (RFC 6749 §4.1.2 has a real server refuse it), so a test cannot rely on the mock to catch a client that exchanges its code twice.
+- It keeps no state: a create is not visible to a later get, a replayed old refresh token is not detected, and an authorization code is not single-use: a replayed code is exchanged again (RFC 6749 §4.1.2 has a real server refuse it), so a test cannot rely on the mock to catch a client that exchanges its code twice. An access token does expire, because it carries its own expiry, but none is revoked: one replaced by a refresh is accepted until its time runs out.
 - It compares a request body as sent on the wire and decodes no `Content-Encoding`: an operation that declares compressed uploads needs a `bytes` stub of the compressed form, and an SDK that compresses a body the stub has plain gets a 418 naming the body.
 - It reads request text (a `text` body or part) as UTF-8 and honours no declared charset: an operation whose spec declares text in another charset (`text/plain; charset=iso-8859-1`) needs a `bytes` stub of the encoded form, and text that is not UTF-8 gets a 418 naming the body.
 - Scopes are not encoded in tokens; a 403 for a missing scope is reachable only with `Prefer`.
@@ -186,7 +188,7 @@ for line in mock.stdout:
 
 ## 5. What changed from the C# proof of concept
 
-For anything built against `mock-server-poc-v4`. The stub format, the 418 report, `Prefer`, the OAuth2 endpoints and the test credentials are unchanged; the stub files of the proof of concept load as they are.
+For anything built against `mock-server-poc-v4`. The stub format, the 418 report, `Prefer`, the OAuth2 endpoints and the test credentials are unchanged, but for the stamp on an issued access token; the stub files of the proof of concept load as they are.
 
 | | Proof of concept | Here |
 |---|---|---|
@@ -198,6 +200,7 @@ For anything built against `mock-server-poc-v4`. The stub format, the 418 report
 | Exit codes | 0 stopped, 1 stub problems, 2 bad arguments, 3 port | 130 stopped, 1 stub problems or port, 2 bad flag |
 | `--host 127.0.0.1` | binds both loopbacks | binds 127.0.0.1 alone; `localhost` binds both |
 | A method in lower case | 418 naming the method | 400 from the HTTP parser |
+| An issued access token | the fixed token (`cc-access-token`), accepted for ever | the token and a stamp (`cc-access-token.1800003600000`), answered 418 once used more than 2 seconds past `expires_in`; the fixed token alone is still accepted |
 | The request path | percent-decoded twice, `+` read as a space | each segment percent-decoded once, `+` kept |
 | A chunked body over 30,000,000 bytes | 500 | 413 |
 | `GET /__admin/requests` | WireMock's log entries | the mock's own shape ([the request log](stub-format.md#the-request-log)) |

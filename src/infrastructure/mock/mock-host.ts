@@ -41,6 +41,8 @@ export interface MockHostOptions {
   readonly tokenLifetime: TokenLifetime;
   /** Hears of every request that reached the router, with what came of it. */
   readonly onRequest?: (request: LoggedRequest) => void;
+  /** The system's clock unless given; a token's stamp is judged by it, so it has to mean the same after a restart. */
+  readonly now?: () => Date;
 }
 
 /** What starting the mock came to: a running host, or one of the two failures a harness tells apart. */
@@ -88,9 +90,10 @@ export class MockHost {
     const log = new RequestLog(REQUEST_LOG_CAPACITY, options.onRequest);
     const exchanges = new Set<Promise<void>>();
     const stopping = new AbortController();
+    const now = options.now ?? (() => new Date());
     const create = () =>
       createServer(SERVER_OPTIONS, (request, response) => {
-        const exchange = answer(router, log, request, response, stopping.signal);
+        const exchange = answer(router, log, request, response, stopping.signal, now());
         exchanges.add(exchange);
         void exchange.finally(() => exchanges.delete(exchange));
       }).on('clientError', refuseUnreadable);
@@ -140,10 +143,11 @@ async function answer(
   log: RequestLog,
   request: IncomingMessage,
   response: ServerResponse,
-  stopping: AbortSignal
+  stopping: AbortSignal,
+  arrived: Date
 ): Promise<void> {
   try {
-    await send(response, await decide(router, log, request), stopping);
+    await send(response, await decide(router, log, request, arrived), stopping);
   } catch (error) {
     if (response.headersSent || response.destroyed) {
       response.destroy();
@@ -154,7 +158,13 @@ async function answer(
   }
 }
 
-async function decide(router: StubRouter, log: RequestLog, request: IncomingMessage): Promise<WireResponse> {
+/** `arrived` was read before the body, so a token is not judged late for a slow upload. */
+async function decide(
+  router: StubRouter,
+  log: RequestLog,
+  request: IncomingMessage,
+  arrived: Date
+): Promise<WireResponse> {
   const lines = headerLines(request.rawHeaders);
   const hosts = headerValues(lines, 'Host');
   const origin = requestOrigin(hosts);
@@ -165,7 +175,8 @@ async function decide(router: StubRouter, log: RequestLog, request: IncomingMess
   if (body.isErr()) {
     return wireRefusal(413, body.error);
   }
-  return respond(router, log, requestModelOf(request.method ?? '', request.url ?? '', lines, body.value), origin);
+  const model = requestModelOf(request.method ?? '', request.url ?? '', lines, body.value);
+  return respond(router, log, model, origin, arrived);
 }
 
 /** Header lines one by one: Node's own `headers` joins or drops a header sent twice, and a stub must see both. */

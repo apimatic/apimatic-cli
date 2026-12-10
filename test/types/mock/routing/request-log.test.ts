@@ -11,6 +11,7 @@ import {
 import { respond } from '../../../../src/types/mock/routing/respond.js';
 import { StubRouter } from '../../../../src/types/mock/routing/stub-router.js';
 import { WireResponse } from '../../../../src/types/mock/routing/wire-response.js';
+import { ISSUED_AT } from '../../../helpers/mock-oauth2.js';
 import { TestRequest } from '../../../helpers/mock-requests.js';
 import { errorStub, oauth2Stub, stubsOf, successStub } from '../../../helpers/mock-stubs.js';
 
@@ -34,7 +35,7 @@ const textOf = (wire: WireResponse): string =>
 function logged(...requests: TestRequest[]): { router: StubRouter; log: RequestLog } {
   const router = new StubRouter(stubs);
   const log = new RequestLog();
-  requests.forEach((request) => respond(router, log, request.build(), ORIGIN));
+  requests.forEach((request) => respond(router, log, request.build(), ORIGIN, ISSUED_AT));
   return { router, log };
 }
 
@@ -148,7 +149,7 @@ describe('the admin API', () => {
   it('serves the request log as JSON to a GET', () => {
     const { router, log } = logged(TestRequest.get('/v1/y'));
 
-    const answer = respond(router, log, TestRequest.get(REQUEST_LOG_PATH).build(), ORIGIN);
+    const answer = respond(router, log, TestRequest.get(REQUEST_LOG_PATH).build(), ORIGIN, ISSUED_AT);
 
     expect([answer.status, linesOf(answer)[0], textOf(answer)]).to.deep.equal([
       200,
@@ -160,7 +161,7 @@ describe('the admin API', () => {
   it('clears the request log on a DELETE and answers 204', () => {
     const { router, log } = logged(TestRequest.get('/v1/y'));
 
-    const answer = respond(router, log, TestRequest.delete(REQUEST_LOG_PATH).build(), ORIGIN);
+    const answer = respond(router, log, TestRequest.delete(REQUEST_LOG_PATH).build(), ORIGIN, ISSUED_AT);
 
     expect([answer.status, textOf(answer), log.requests()]).to.deep.equal([204, '', []]);
   });
@@ -175,7 +176,7 @@ describe('the admin API', () => {
     it(`refuses ${method} on the request log with 405, naming what is allowed`, () => {
       const { router, log } = logged(TestRequest.get('/v1/y'));
 
-      const answer = respond(router, log, TestRequest.of(method, REQUEST_LOG_PATH).build(), ORIGIN);
+      const answer = respond(router, log, TestRequest.of(method, REQUEST_LOG_PATH).build(), ORIGIN, ISSUED_AT);
 
       expect([answer.status, linesOf(answer), textOf(answer), log.requests().length]).to.deep.equal([
         405,

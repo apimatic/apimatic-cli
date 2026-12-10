@@ -159,4 +159,37 @@ describe('RequestModel', () => {
       expect(written).to.equal(line);
     });
   }
+
+  describe('with credentials read', () => {
+    const sent = () => TestRequest.get('/v1/x').query('tags', 'rent', 'shared').bearer('t.5').text('{}').build();
+    const read = () => sent().withCredentialsRead(new Map([['Bearer t.5', 'Bearer t']]));
+
+    it('reads a credential it has a reading for as that reading', () => {
+      const credential = read().credentialRead('Bearer t.5');
+
+      expect(credential).to.equal('Bearer t');
+    });
+
+    it('reads a credential it has no reading for as it was sent', () => {
+      const credential = read().credentialRead('Bearer u.5');
+
+      expect(credential).to.equal('Bearer u.5');
+    });
+
+    it('reads every credential as it was sent until it is given a reading', () => {
+      const credential = sent().credentialRead('Bearer t.5');
+
+      expect(credential).to.equal('Bearer t.5');
+    });
+
+    it('keeps the method, the path, the query string, the headers and the body as they were sent', () => {
+      const request = read();
+
+      expect([request.line(), request.headers, request.body]).to.deep.equal([
+        sent().line(),
+        sent().headers,
+        sent().body
+      ]);
+    });
+  });
 });
