@@ -192,7 +192,7 @@ describe('portal template packaging', () => {
     expect(config).to.match(new RegExp(`optimizeDeps:\\s*\\{\\s*include:\\s*\\[[^\\]]*["']${runtime}["']`));
   });
 
-  // `portal serve` pre-bundles the dependencies with only the plugins it is given there, and no unit test can run that.
+  // `portal serve` pre-bundles the dependencies with only the plugins it is given there, so the plugin goes in both.
   it("gives the playground's example sampler fumadocs-openapi's json-magic in the build and in serve's pre-bundling", () => {
     const config = fs.readFileSync(path.join(templateRoot, 'vite.config.ts'), 'utf8');
     const preBundling = /rolldownOptions:\s*\{\s*plugins:\s*\[\s*sharedJsonMagic\(portalProjectDirectory\)\s*\]\s*\}/;

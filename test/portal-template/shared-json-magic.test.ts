@@ -1,9 +1,10 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { pathToFileURL } from 'url';
 import { expect } from 'chai';
 import semver from 'semver';
-import { build, type Rolldown } from 'vite';
+import { build, optimizeDeps, resolveConfig, type Rolldown } from 'vite';
 import { sharedJsonMagic } from '../../portal-template/shared-json-magic';
 
 const CLI_COPY = "the CLI's own 0.13.4";
@@ -118,7 +119,27 @@ async function copiesBuilt(project: string): Promise<Copies> {
   return { ...(await import(`data:text/javascript,${encodeURIComponent(output[0].code)}`)) };
 }
 
-// Calling `resolveId` alone would pass even if Vite's own resolver answered first, so each case is a real build.
+/** Which copy each importer got, read from the packages as `portal serve` pre-bundles them, with the plugin. */
+async function copiesPreBundled(project: string): Promise<Copies> {
+  const config = await resolveConfig(
+    {
+      root: project,
+      configFile: false,
+      logLevel: 'silent',
+      optimizeDeps: {
+        include: ['fumadocs-openapi', '@fumadocs/api-docs'],
+        noDiscovery: true,
+        rolldownOptions: { plugins: [sharedJsonMagic(project)] }
+      }
+    },
+    'serve'
+  );
+  const { optimized } = await optimizeDeps(config, true);
+  const preBundled = (name: string) => import(pathToFileURL(optimized[name].file).href);
+  return { ...(await preBundled('fumadocs-openapi')), ...(await preBundled('@fumadocs/api-docs')) };
+}
+
+// Calling `resolveId` alone would pass even if Vite's own resolver answered first, so each case runs Vite itself.
 describe('sharedJsonMagic', () => {
   const installs = [
     {
@@ -141,31 +162,46 @@ describe('sharedJsonMagic', () => {
     }
   ];
 
+  const runs = [
+    { name: 'a build', copiesOf: copiesBuilt, others: ['apiDocs', 'plain'] },
+    // `portal serve` pre-bundles the packages with only the plugins `optimizeDeps` is given, never the build's.
+    { name: "serve's pre-bundling", copiesOf: copiesPreBundled, others: ['apiDocs'] }
+  ];
+
   for (const install of installs) {
     describe(`in ${install.name}`, () => {
       let root: string;
-      let copies: Copies;
+      let project: string;
 
-      before(async () => {
+      before(() => {
         root = fs.mkdtempSync(path.join(os.tmpdir(), 'shared-json-magic-'));
-        copies = await copiesBuilt(install.write(root, install.samplerCopy));
+        project = install.write(root, install.samplerCopy);
       });
 
       after(() => fs.rmSync(root, { recursive: true, force: true }));
 
-      it("gives the sampler's magic proxy fumadocs-openapi's copy, whose proxies its getRaw then unwraps", () => {
-        expect(copies.sampler.proxy).to.equal(install.openapiCopy);
-        expect(copies.openapi.proxy).to.equal(install.openapiCopy);
-      });
+      for (const run of runs) {
+        describe(`through ${run.name}`, () => {
+          let copies: Copies;
 
-      it("leaves the sampler's bundle imports on its own copy", () => {
-        expect(copies.sampler.bundle).to.equal(install.samplerCopy);
-      });
+          before(async () => {
+            copies = await run.copiesOf(project);
+          });
 
-      it('leaves every other importer on the copy it gets anyway, @fumadocs/api-docs and the portal included', () => {
-        expect(copies.apiDocs.proxy).to.equal(CLI_COPY);
-        expect(copies.plain.proxy).to.equal(CLI_COPY);
-      });
+          it("gives the sampler's magic proxy fumadocs-openapi's copy, whose proxies its getRaw then unwraps", () => {
+            expect(copies.sampler.proxy).to.equal(install.openapiCopy);
+            expect(copies.openapi.proxy).to.equal(install.openapiCopy);
+          });
+
+          it("leaves the sampler's bundle imports on its own copy", () => {
+            expect(copies.sampler.bundle).to.equal(install.samplerCopy);
+          });
+
+          it('leaves every other importer on the copy it gets anyway, @fumadocs/api-docs included', () => {
+            for (const other of run.others) expect(copies[other].proxy, other).to.equal(CLI_COPY);
+          });
+        });
+      }
     });
   }
 });
