@@ -305,6 +305,14 @@ export function reportSourceProblem(problem: PortalSourceProblem, sourceDirector
       reportHints([`a ${f.var('$ref')} is read from the folder of the file it is in. ${CASE_SENTENCE}`]);
       return;
     }
+    case 'specReferenceOutsideSource': {
+      const written = problem.file.relativeTo(problem.referencedBy.directory());
+      log.error(
+        `${relative(problem.referencedBy, sourceDirectory)} refers to ${f.var(written)}, which is outside ` +
+          `${f.var(SOURCE_DIRECTORY_NAME)}.`
+      );
+      return;
+    }
     case 'unresolvableSpecReference': {
       const { file, ref } = problem.reference;
       const writtenIn = relative(file, sourceDirectory);

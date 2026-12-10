@@ -1535,14 +1535,21 @@ describe('PortalSourceContext', () => {
       expect((await resolve()).isOk()).to.be.true;
     });
 
-    // Its folders above the source directory are where the build runs, not the user's to spell.
-    it('accepts a file outside the source directory', async () => {
+    // A build reads only what is in the source directory, so a file beyond it is refused even when it is there.
+    it('refuses a file outside the source directory, naming the file that refers to it', async () => {
       const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'portal-shared-'));
       try {
         fs.writeFileSync(path.join(outside, 'Pet.yaml'), 'type: object\n');
         writeSpec({ Pet: { $ref: path.relative(path.join(root, 'spec'), path.join(outside, 'Pet.yaml')) } });
 
-        expect((await resolve()).isOk()).to.be.true;
+        const problem = (await resolve())._unsafeUnwrapErr();
+        if (problem.kind !== 'specReferenceOutsideSource') {
+          throw new Error(`expected a reference outside src, got '${problem.kind}'`);
+        }
+        expect([problem.file.toString(), problem.referencedBy.relativeTo(new DirectoryPath(root))]).to.deep.equal([
+          path.join(outside, 'Pet.yaml'),
+          'spec/api.json'
+        ]);
       } finally {
         fs.rmSync(outside, { recursive: true, force: true });
       }
@@ -2608,6 +2615,16 @@ describe('PortalSourceContext', () => {
         ['content/index.md:4', '../static/images/logo.png', null],
         ['content/index.md:6', '.drafts/sketch.png', null]
       ]);
+    });
+
+    // A browser would read it from the static directory, where the build would not look for it.
+    it('refuses a static image that a .. takes out of the static directory', async () => {
+      write(
+        'content/index.md',
+        page('Home') + '![Config](/images/../../apimatic.json)\n\n![Logo](/images/../images/logo.png)\n'
+      );
+
+      expect(await missingImages()).to.deep.equal([['content/index.md:4', '/images/../../apimatic.json', null]]);
     });
 
     it('reads an image in a code block or inline code as the text it is', async () => {
