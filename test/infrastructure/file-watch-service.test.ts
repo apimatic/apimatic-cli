@@ -234,6 +234,32 @@ describe('FileWatchService', () => {
     expect(finished).to.be.true;
   });
 
+  // `portal serve` follows the files a save it applies names, and an open watch would keep the CLI from exiting.
+  it('watches nothing it is told to follow while closing, or once closed', async () => {
+    const inRoot = (name: string) => FilePath.resolve(new DirectoryPath(root), name);
+    let started = false;
+    let resume: () => void = () => undefined;
+    await watchFile(async () => {
+      started = true;
+      await new Promise<void>((resolve) => (resume = resolve));
+      files?.follow([inRoot('apimatic.json'), inRoot('header.html')]);
+    });
+
+    fs.writeFileSync(file(), '{"a":1}');
+    await waitFor(() => started);
+    const fsWatch = sinon.spy(fs, 'watch');
+    try {
+      const closing = watch?.close();
+      resume();
+      await closing;
+      files?.follow([inRoot('header.html')]);
+    } finally {
+      fsWatch.restore();
+    }
+
+    expect(fsWatch.called).to.be.false;
+  });
+
   // Without the real path this aborts the whole run rather than failing the test.
   it('watches a directory named by its 8.3 short name', async function () {
     // Windows gives the short name only where the volume keeps them, and the long one otherwise.

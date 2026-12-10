@@ -29,7 +29,7 @@ export interface FileWatch {
 
 /** A watch of several files, whose saves that settle together, as those of a Save All do, are handled as one. */
 export interface FilesWatch extends FileWatch {
-  /** Watches these files from now on, and no others; answers each it could not begin to watch, with why. */
+  /** Watches these files from now on, and no others, until closed; answers each it could not begin to watch, with why. */
   follow(files: FilePath[]): { file: FilePath; reason: string }[];
 }
 
@@ -48,6 +48,7 @@ export class FileWatchService {
     const watched = new Map<string, { file: FilePath; stop: () => void }>();
     const saved = new Map<string, FilePath>();
     let root = '';
+    let closed = false;
     let notifySave: () => void = () => undefined;
     const unwatch = (key: string) => {
       watched.get(key)?.stop();
@@ -69,7 +70,10 @@ export class FileWatchService {
       }
     );
     return settled.map((watch) => ({
-      close: watch.close,
+      close: async () => {
+        closed = true;
+        await watch.close();
+      },
       recheck: () => {
         for (const { file } of watched.values()) {
           saved.set(file.toString(), file);
@@ -77,6 +81,10 @@ export class FileWatchService {
         watch.recheck();
       },
       follow: (files) => {
+        // A save still being handled as the watch closes follows its files, and must not watch them again.
+        if (closed) {
+          return [];
+        }
         const named = new Set(files.map((file) => file.toString()));
         [...watched.keys()].filter((key) => !named.has(key)).forEach(unwatch);
         return files.flatMap((file) => {
