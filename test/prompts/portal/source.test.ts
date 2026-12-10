@@ -754,12 +754,12 @@ describe('reportHtmlNotices', () => {
     ]);
   });
 
-  it('says which rule has no effect, and what to write instead on its line, for dark mode as well', () => {
+  it('says which rule has no effect, and the selector to write instead on its line', () => {
     reportHtmlNotices(
       [
-        { kind: 'pageSelector', line: 3, selector: 'html, body', darkMode: false, file: header },
-        { kind: 'pageSelector', line: 7, selector: 'html.dark .band', darkMode: true, file: header },
-        { kind: 'pageSelector', line: 8, selector: ':root', darkMode: false, file: header }
+        { kind: 'pageSelector', line: 3, selector: 'html, body', instead: ':host', file: header },
+        { kind: 'pageSelector', line: 7, selector: 'html.dark .band', instead: '.dark .band', file: header },
+        { kind: 'pageSelector', line: 8, selector: ':root', instead: ':host', file: header }
       ],
       source
     );
@@ -768,7 +768,7 @@ describe('reportHtmlNotices', () => {
     expect(printed()).to.deep.equal([
       "'components/header.html'",
       "  line 3: 'html, body' is not supported. Use ':host' instead.",
-      "  line 7: 'html.dark .band' is not supported. Start it with '.dark' instead.",
+      "  line 7: 'html.dark .band' is not supported. Use '.dark .band' instead.",
       "  line 8: ':root' is not supported. Use ':host' instead."
     ]);
   });

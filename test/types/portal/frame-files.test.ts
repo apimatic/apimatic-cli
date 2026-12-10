@@ -235,7 +235,7 @@ describe('FrameFiles', () => {
       ]);
       expect(frame.fontFaces).to.deep.equal(['@font-face { font-family: Acme; src: url(/fonts/acme.woff2); }']);
       expect(frame.notices).to.deep.equal([
-        { kind: 'pageSelector', line: 2, selector: ':root', darkMode: false, file: inStatic('css/site.css') }
+        { kind: 'pageSelector', line: 2, selector: ':root', instead: ':host', file: inStatic('css/site.css') }
       ]);
     });
 

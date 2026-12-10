@@ -38,8 +38,8 @@ export type HtmlNotice =
   | { kind: 'linkDropped'; line: number }
   | { kind: 'importDropped'; line: number }
   // `selector` holds the rule's selectors that start at the page alone: a pasted reset lists dozens of others.
-  // `darkMode`: each names the page's `.dark` class, as `html.dark .bar` does, so `.dark` is what to write instead.
-  | { kind: 'pageSelector'; line: number; selector: string; darkMode: boolean };
+  // `instead`: each without its page part, as the wrapper of the file carries the page's `.dark`, `.light` and `data-theme`.
+  | { kind: 'pageSelector'; line: number; selector: string; instead: string };
 
 /** An address into the portal, as written, before the path the portal is served under is added. */
 export interface WrittenAddress {
@@ -109,8 +109,8 @@ const UNSHOWN_TAGS = new Set(['link', 'base', 'script']);
 // A selector that starts at the page: nothing in a shadow root is the page's `html`, its `body` or its root.
 const PAGE_SELECTORS = ['html', 'body', ':root'];
 
-// The class the page's root carries in dark mode, which the wrapper of a header or footer carries too.
-const DARK_CLASS = '.dark';
+// What a rule for the header or footer itself is written with, in place of the page.
+const HOST = ':host';
 const COMBINATORS = new Set('>+~');
 const OPENING = new Set('([');
 const CLOSING = new Set(')]');
@@ -509,12 +509,13 @@ function readCss(written: string, firstLine: number, site: SiteAddress | null, f
   // Left as written: the customer's CSS is theirs to aim, and the notice says where the rule does nothing.
   root.walkRules((rule) => {
     const atThePage = rule.selectors.filter(startsAtPage);
-    for (const darkMode of [false, true]) {
-      const selectors = atThePage.filter((selector) => namesDarkPage(selector) === darkMode);
-      if (selectors.length > 0) {
-        const line = lineInFile(rule.source?.start?.line);
-        notices.push({ kind: 'pageSelector', line, selector: selectors.join(', '), darkMode });
-      }
+    if (atThePage.length > 0) {
+      notices.push({
+        kind: 'pageSelector',
+        line: lineInFile(rule.source?.start?.line),
+        selector: atThePage.join(', '),
+        instead: [...new Set(atThePage.map(withoutPage))].join(', ')
+      });
     }
   });
   for (const rule of fontFaceRules) {
@@ -533,20 +534,41 @@ function atRulesNamed(root: Root, name: string): AtRule[] {
   return rules;
 }
 
-function startsAtPage(selector: string): boolean {
-  return PAGE_SELECTORS.some(
-    (name) =>
-      selector.slice(0, name.length).toLowerCase() === name && !NAME_CHARACTERS.has(selector.charAt(name.length))
+/** The `html`, `body` or `:root` a selector starts with, as written, or null. */
+function pageAt(selector: string): string | null {
+  const name = PAGE_SELECTORS.find(
+    (each) =>
+      selector.slice(0, each.length).toLowerCase() === each && !NAME_CHARACTERS.has(selector.charAt(each.length))
   );
+  return name === undefined ? null : selector.slice(0, name.length);
 }
 
-/** Whether the part of a selector that names the page holds the class `dark`: not in `html .dark-bar`, nor `:root:not(.dark)`. */
-function namesDarkPage(selector: string): boolean {
+const startsAtPage = (selector: string): boolean => pageAt(selector) !== null;
+
+/**
+ * The selector without its `html`, `body` or `:root` part, or `:host` when nothing is left: `html.light .bar` is
+ * `.light .bar`, `body > .bar` is `.bar`, and `:root` is `:host`.
+ */
+function withoutPage(selector: string): string {
+  let rest = selector;
+  for (let page = pageAt(rest); page !== null; page = pageAt(rest)) {
+    const after = rest.slice(page.length);
+    // What the page part is qualified by, such as `.dark` or `[data-theme="dark"]`, the wrapper carries too.
+    if (compoundEnd(after) > 0) {
+      return after;
+    }
+    rest = withoutCombinator(after);
+  }
+  return rest === '' ? HOST : rest;
+}
+
+/** Where the first compound selector of `selector` ends: at white space or a combinator outside brackets. */
+function compoundEnd(selector: string): number {
   let depth = 0;
   for (let at = 0; at < selector.length; at += 1) {
     const character = selector.charAt(at);
     if (depth === 0 && (isSpace(character) || COMBINATORS.has(character))) {
-      return false;
+      return at;
     }
     if (character === '\\') {
       at += 1;
@@ -554,15 +576,24 @@ function namesDarkPage(selector: string): boolean {
       depth += 1;
     } else if (CLOSING.has(character)) {
       depth -= 1;
-    } else if (
-      depth === 0 &&
-      selector.startsWith(DARK_CLASS, at) &&
-      !NAME_CHARACTERS.has(selector.charAt(at + DARK_CLASS.length))
-    ) {
-      return true;
     }
   }
-  return false;
+  return selector.length;
+}
+
+/** `selector` without the white space and the one combinator it starts with. */
+function withoutCombinator(selector: string): string {
+  let at = 0;
+  while (isSpace(selector.charAt(at))) {
+    at += 1;
+  }
+  if (COMBINATORS.has(selector.charAt(at))) {
+    at += 1;
+  }
+  while (isSpace(selector.charAt(at))) {
+    at += 1;
+  }
+  return selector.slice(at);
 }
 
 const isSpace = (character: string): boolean => WHITE_SPACE.has(character);
