@@ -219,6 +219,17 @@ describe('portal template packaging', () => {
     expect(config).to.match(new RegExp(`optimizeDeps:\\s*\\{\\s*include:\\s*\\[[^\\]]*["']${runtime}["']`));
   });
 
+  // `portal serve` pre-bundles the dependencies with only the plugins it is given there, so the plugin goes in both.
+  it("gives the playground's example sampler fumadocs-openapi's json-magic in the build and in serve's pre-bundling", () => {
+    const config = fs.readFileSync(path.join(templateRoot, 'vite.config.ts'), 'utf8');
+    const preBundling = /rolldownOptions:\s*\{\s*plugins:\s*\[\s*sharedJsonMagic\(portalProjectDirectory\)\s*\]\s*\}/;
+
+    expect(config).to.match(preBundling);
+    expect(config.replace(preBundling, '')).to.match(
+      /plugins:\s*\[\s*(?:\/\/.*\s+)?sharedJsonMagic\(portalProjectDirectory\),/
+    );
+  });
+
   // The generated primary has the theme's own specificity, so it wins only by coming after it.
   it('imports the neutral theme, and the stylesheet the CLI generates after everything else', () => {
     const stylesheet = fs.readFileSync(path.join(templateRoot, 'src/styles/app.css'), 'utf8');
