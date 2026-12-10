@@ -255,6 +255,15 @@ describe('StubRouter, given an OAuth2 access token', () => {
     }
   });
 
+  it('serves a token it issued for the longest lifetime there is', () => {
+    const router = new StubRouter(stubsOf(guarded()), lifetimeOfSeconds(2_147_483_647));
+    const token: string = JSON.parse(tokenOf(router.decide(clientCredentials(), ISSUED_AT))).access_token;
+
+    const verdict = router.decide(call(`Bearer ${token}`), ISSUED_AT);
+
+    expect(verdict.kind).to.equal('matched');
+  });
+
   it('lets the OAuth2 server answer a request to its own path, whatever token it carries', () => {
     const request = TestRequest.post('/oauth2/token')
       .form(['grant_type', 'client_credentials'], ['client_id', 'c'], ['client_secret', 's'])

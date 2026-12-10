@@ -6,8 +6,8 @@ import {
 } from '../../../../src/types/mock/routing/token-lifetime.js';
 
 describe('TokenLifetime', () => {
-  for (const seconds of [0, -5, 1.5, Number.NaN]) {
-    it(`refuses ${seconds} seconds, so expires_in never goes out below 1`, () => {
+  for (const seconds of [0, -5, 1.5, Number.NaN, 2_147_483_648]) {
+    it(`refuses ${seconds} seconds, so expires_in never goes out below 1 or past what a stub's own may be`, () => {
       const act = () => lifetimeOfSeconds(seconds);
 
       expect(act).to.throw(RangeError, `${seconds} is not`);

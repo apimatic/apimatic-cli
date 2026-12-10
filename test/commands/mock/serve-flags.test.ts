@@ -78,6 +78,7 @@ describe('mock serve flags', () => {
     ['a token lifetime of 0', ['--token-ttl', '0'], 'token-ttl'],
     ['a negative token lifetime', ['--token-ttl', '-5'], 'token-ttl'],
     ['a token lifetime written with a sign', ['--token-ttl', '+7'], 'token-ttl'],
+    ["a token lifetime above an oauth2 stub's own limit", ['--token-ttl', '2147483648'], 'token-ttl'],
     ['an option it does not have', ['--bogus'], 'bogus'],
     ['an option it does not have after valid ones', ['--port', '4010', '--verbose', '--bogus'], 'bogus'],
     ['an argument that is no flag', ['4010'], '4010']

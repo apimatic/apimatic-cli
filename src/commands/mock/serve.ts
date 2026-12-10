@@ -8,7 +8,11 @@ import { describeListenProblem } from '../../prompts/mock/serve.js';
 import { CommandMetadata } from '../../types/common/command-metadata.js';
 import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { FlagsProvider } from '../../types/flags-provider.js';
-import { LIFETIME_FROM_STUB, lifetimeOfSeconds } from '../../types/mock/routing/token-lifetime.js';
+import {
+  LIFETIME_FROM_STUB,
+  lifetimeOfSeconds,
+  MAX_LIFETIME_SECONDS
+} from '../../types/mock/routing/token-lifetime.js';
 import { ProjectContext } from '../../types/project-context.js';
 import { STUBS_DIRECTORY_NAME } from '../../types/project-layout.js';
 
@@ -65,7 +69,8 @@ A stubs directory that is missing or empty is filled first, from the API specifi
     'token-ttl': Flags.integer({
       description:
         "seconds the OAuth2 tokens live for, sent as expires_in and refused 2 seconds past it; an oauth2 stub's own expiresIn by default.",
-      min: 1
+      min: 1,
+      max: MAX_LIFETIME_SECONDS
     }),
     verbose: Flags.boolean({
       description: 'log every request that reached the stubs to stderr.',

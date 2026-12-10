@@ -552,6 +552,9 @@ Phase 12:
   suite (103 tests, phase 7) was not rerun against this.
 - The clock is the host's: `MockHostOptions.now`, read when a request arrives and handed to
   `respond`, `StubRouter.decide` and `OAuth2Server.answer` as a value.
+- **`--token-ttl` stops at 2147483647**, as a stub's own `expiresIn` does; a larger one is a bad
+  flag. A review found that such a lifetime stamped a token past what a stamp is read as, so the
+  mock refused every token it had just issued.
 
 ## 7. Risks
 
