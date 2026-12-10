@@ -5,6 +5,7 @@ import { StubDirectoryProblem, StubLoadFailure } from '../../infrastructure/mock
 import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { REQUEST_LOG_PATH } from '../../types/mock/routing/admin-api.js';
 import { LoggedRequest, Outcome } from '../../types/mock/routing/request-log.js';
+import { SPEC_DIRECTORY_NAME } from '../../types/project-layout.js';
 import { plural } from '../../utils/string-utils.js';
 import { format as f } from '../format.js';
 import { describeLoadFailure, problemCount } from './stub-load.js';
@@ -30,6 +31,13 @@ export class MockServePrompts {
     const message =
       `The stubs directory ${f.relativePath(stubsDirectory)} is missing or empty, ` +
       `so its stub files are generated from ${f.relativePath(sourceDirectory)} before the mock starts.`;
+    log.warn(message);
+  }
+
+  public specificationMissing(stubsDirectory: DirectoryPath, sourceDirectory: DirectoryPath) {
+    const message =
+      `The stubs directory ${f.relativePath(stubsDirectory)} is missing or empty, and no API specification ` +
+      `was found in ${f.relativePath(sourceDirectory.join(SPEC_DIRECTORY_NAME))} to generate its stub files from.`;
     log.warn(message);
   }
 
