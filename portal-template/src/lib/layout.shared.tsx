@@ -1,5 +1,5 @@
 import type { BaseLayoutProps } from 'fumadocs-ui/layouts/shared';
-import { withBasePath } from './base-path';
+import { underBase } from './base-path';
 import { portal } from './portal';
 
 export function baseOptions(): BaseLayoutProps {
@@ -33,7 +33,8 @@ const LOGO_SIZE = 'h-6 w-auto max-w-none';
 function Logo() {
   const { logo } = portal;
   if (!logo) return null;
-  const [light, dark] = [withBasePath(logo.light), withBasePath(logo.dark)];
+  // A file is served under the base; an address is loaded as written.
+  const [light, dark] = [underBase(logo.light), underBase(logo.dark)];
   if (light === dark) return <img src={light} alt="" className={LOGO_SIZE} />;
   // Both are in the page and CSS shows one, so the right one is there before any script runs.
   return (

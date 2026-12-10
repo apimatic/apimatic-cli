@@ -48,6 +48,17 @@
       "description": "An address starting with 'https://' and a host, with no spaces.",
       "pattern": "^[hH][tT][tT][pP][sS]://[^\\s/\\\\?#]+(?:[/?#]\\S*)?$"
     },
+    "imageSource": {
+      "description": "An address starting with 'https://' and a host, with no spaces, or a file in the 'static' directory, for example 'https://cdn.example.com/logo.png' or 'static/images/logo.png'.",
+      "anyOf": [
+        {
+          "$ref": "#/definitions/httpsAddress"
+        },
+        {
+          "$ref": "#/definitions/staticPath"
+        }
+      ]
+    },
     "color": {
       "type": "string",
       "description": "#rgb or #rrggbb, for example '#1d4ed8'.",
@@ -101,10 +112,10 @@
           "additionalProperties": false,
           "properties": {
             "logo": {
-              "description": "One image for both colour modes, or one per mode.",
+              "description": "One image for both colour modes, or one per mode. Each is an address starting with 'https://', or a file in the 'static' directory.",
               "anyOf": [
                 {
-                  "$ref": "#/definitions/staticPath"
+                  "$ref": "#/definitions/imageSource"
                 },
                 {
                   "type": "object",
@@ -112,10 +123,10 @@
                   "required": ["light", "dark"],
                   "properties": {
                     "light": {
-                      "$ref": "#/definitions/staticPath"
+                      "$ref": "#/definitions/imageSource"
                     },
                     "dark": {
-                      "$ref": "#/definitions/staticPath"
+                      "$ref": "#/definitions/imageSource"
                     }
                   }
                 }
@@ -124,10 +135,10 @@
             "favicon": {
               "allOf": [
                 {
-                  "$ref": "#/definitions/staticPath"
+                  "$ref": "#/definitions/imageSource"
                 }
               ],
-              "description": "Defaults to the light logo."
+              "description": "An address starting with 'https://', or a file in the 'static' directory. Defaults to the light logo."
             },
             "colors": {
               "type": "object",

@@ -30,9 +30,9 @@ export interface PortalIdentity {
   description: string | null;
   /** The site address, with no trailing slash. */
   siteUrl: string | null;
-  /** Portal-relative, one per colour mode; the same URL twice when one image serves both. */
+  /** Portal-relative or an https address, one per colour mode; the same URL twice when one image serves both. */
   logo: { light: string; dark: string } | null;
-  /** Portal-relative, with the image type its extension names, when it names one. */
+  /** Portal-relative or an https address, with the image type its extension names, when it names one. */
   favicon: { url: string; type: string | null } | null;
   colorMode: ColorMode;
   links: PortalLink[];
@@ -148,8 +148,8 @@ export class PortalConfig {
       name: this.site.siteName(),
       description: this.site.siteDescription(),
       siteUrl: address === null ? null : address.toString(),
-      logo: logo === null ? null : { light: logo.light().portalPath(), dark: logo.dark().portalPath() },
-      favicon: favicon === null ? null : { url: favicon.portalPath(), type: favicon.imageType() },
+      logo: logo === null ? null : { light: logo.light().address(), dark: logo.dark().address() },
+      favicon: favicon === null ? null : { url: favicon.address(), type: favicon.imageType() },
       colorMode: this.brand.mode(),
       links: this.navigation.headerLinks().map(portalLink),
       showLogoAndName: this.navigation.showsLogoAndName(),

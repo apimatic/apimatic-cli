@@ -165,14 +165,21 @@ describe('PortalConfig', () => {
   });
 
   describe('brand', () => {
+    const notAnAddress = (path: string) =>
+      `'${path}' must be an address starting with 'https://' and a host, with no spaces, for example ` +
+      "'https://cdn.example.com/logo.png'.";
+    const neitherAddressNorFile = (path: string) =>
+      `'${path}' must be an address starting with 'https://', or a path relative to 'src' inside the 'static' ` +
+      "directory, for example 'https://cdn.example.com/logo.png' or 'static/images/logo.png'.";
+
     describe('logo', () => {
       it('uses one path for both modes', () => {
         const logo = config({ brand: { logo: 'static/images/logo.png' } })
           .brandSettings()
           .logoImages();
 
-        expect(logo?.light().portalPath()).to.equal('/images/logo.png');
-        expect(logo?.dark().portalPath()).to.equal('/images/logo.png');
+        expect(logo?.light().address()).to.equal('/images/logo.png');
+        expect(logo?.dark().address()).to.equal('/images/logo.png');
       });
 
       it('takes a path per mode', () => {
@@ -180,8 +187,8 @@ describe('PortalConfig', () => {
           .brandSettings()
           .logoImages();
 
-        expect(logo?.light().portalPath()).to.equal('/light.svg');
-        expect(logo?.dark().portalPath()).to.equal('/dark.svg');
+        expect(logo?.light().address()).to.equal('/light.svg');
+        expect(logo?.dark().address()).to.equal('/dark.svg');
       });
 
       it('needs both modes once it names either', () => {
@@ -207,8 +214,8 @@ describe('PortalConfig', () => {
           .brandSettings()
           .logoImages();
 
-        expect(logo?.light().portalPath()).to.equal('/images/logo.png');
-        expect(logo?.light().resolveIn(source).relativeTo(source)).to.equal('static/images/logo.png');
+        expect(logo?.light().address()).to.equal('/images/logo.png');
+        expect(logo?.light().staticFile()?.resolveIn(source).relativeTo(source)).to.equal('static/images/logo.png');
       });
 
       it('refuses a path outside static/, one escaping it, and one that names no file', () => {
@@ -230,8 +237,67 @@ describe('PortalConfig', () => {
           .brandSettings()
           .logoImages();
 
-        expect(logo?.light().portalPath()).to.equal('/my%20logo%20%231%3F.png');
-        expect(logo?.light().resolveIn(source).relativeTo(source)).to.equal('static/my logo #1?.png');
+        expect(logo?.light().address()).to.equal('/my%20logo%20%231%3F.png');
+        expect(logo?.light().staticFile()?.resolveIn(source).relativeTo(source)).to.equal('static/my logo #1?.png');
+      });
+
+      it('uses one https address for both modes, and names no file for it', () => {
+        const logo = config({ brand: { logo: 'https://cdn.example.com/brand/logo.svg' } })
+          .brandSettings()
+          .logoImages();
+
+        expect(logo?.light().address()).to.equal('https://cdn.example.com/brand/logo.svg');
+        expect(logo?.dark().address()).to.equal('https://cdn.example.com/brand/logo.svg');
+        expect(logo?.light().staticFile()).to.be.null;
+      });
+
+      it('takes a file for one mode and an address for the other', () => {
+        const logo = config({
+          brand: { logo: { light: 'static/logo-light.svg', dark: 'https://cdn.example.com/logo-dark.svg' } }
+        })
+          .brandSettings()
+          .logoImages();
+
+        expect(logo?.light().address()).to.equal('/logo-light.svg');
+        expect(logo?.dark().address()).to.equal('https://cdn.example.com/logo-dark.svg');
+      });
+
+      it('keeps an address as it parses: the scheme and host in lowercase, and a query whole', () => {
+        const logo = config({ brand: { logo: 'HTTPS://CDN.Example.com/logo.svg?v=2' } })
+          .brandSettings()
+          .logoImages();
+
+        expect(logo?.light().address()).to.equal('https://cdn.example.com/logo.svg?v=2');
+      });
+
+      // A portal served over https upgrades or blocks an image that is not, so http is told to be https.
+      it('refuses an address that is not https, that names no host, or that holds a space', () => {
+        for (const logo of [
+          'http://cdn.example.com/logo.png',
+          'HTTP://cdn.example.com/logo.png',
+          'https://',
+          'https:///logo.png',
+          'https:cdn.example.com/logo.png',
+          'https://cdn.example.com/my logo.png',
+          ' https://cdn.example.com/logo.png'
+        ]) {
+          expect(errorsOf({ brand: { logo } }), JSON.stringify(logo)).to.deep.equal([
+            notAnAddress('portal.brand.logo')
+          ]);
+        }
+      });
+
+      // The message names both, since a path that is no file here is often an address without its https://.
+      it('refuses what is neither an https address nor a file in the static directory', () => {
+        for (const logo of ['//cdn.example.com/logo.png', 'cdn.example.com/logo.png', 'images/logo.png', '/logo.png']) {
+          expect(errorsOf({ brand: { logo } }), logo).to.deep.equal([neitherAddressNorFile('portal.brand.logo')]);
+        }
+      });
+
+      it('names the mode whose image it refuses', () => {
+        expect(
+          errorsOf({ brand: { logo: { light: 'cdn.example.com/logo.png', dark: 'http://cdn.example.com/logo.png' } } })
+        ).to.deep.equal([neitherAddressNorFile('portal.brand.logo.light'), notAnAddress('portal.brand.logo.dark')]);
       });
     });
 
@@ -241,17 +307,38 @@ describe('PortalConfig', () => {
           brand: { logo: { light: 'static/light.svg', dark: 'static/dark.svg' } }
         }).brandSettings();
 
-        expect(brand.faviconImage()?.portalPath()).to.equal('/light.svg');
+        expect(brand.faviconImage()?.address()).to.equal('/light.svg');
       });
 
       it('is the file the block names when it names one', () => {
         const brand = config({ brand: { logo: 'static/logo.svg', favicon: 'static/favicon.ico' } }).brandSettings();
 
-        expect(brand.faviconImage()?.portalPath()).to.equal('/favicon.ico');
+        expect(brand.faviconImage()?.address()).to.equal('/favicon.ico');
       });
 
-      it('refuses a path outside static/', () => {
-        expect(errorsOf({ brand: { favicon: 'favicon.ico' } })).to.have.lengthOf(1);
+      it('defaults to a light logo at an address', () => {
+        const brand = config({
+          brand: { logo: { light: 'https://cdn.example.com/light.svg', dark: 'static/dark.svg' } }
+        }).brandSettings();
+
+        expect(brand.faviconImage()?.address()).to.equal('https://cdn.example.com/light.svg');
+      });
+
+      it('is the address the block names when it names one', () => {
+        const brand = config({
+          brand: { logo: 'static/logo.svg', favicon: 'https://cdn.example.com/favicon.ico?v=3' }
+        }).brandSettings();
+
+        expect(brand.faviconImage()?.address()).to.equal('https://cdn.example.com/favicon.ico?v=3');
+      });
+
+      it('refuses a path outside static/, and an address that is not https', () => {
+        expect(errorsOf({ brand: { favicon: 'favicon.ico' } })).to.deep.equal([
+          neitherAddressNorFile('portal.brand.favicon')
+        ]);
+        expect(errorsOf({ brand: { favicon: 'http://cdn.example.com/favicon.ico' } })).to.deep.equal([
+          notAnAddress('portal.brand.favicon')
+        ]);
       });
     });
 
@@ -411,6 +498,22 @@ describe('PortalConfig', () => {
       expect(
         files({ logo: { light: 'static/logo.svg', dark: 'static/logo.svg' }, favicon: './static/logo.svg' })
       ).to.deep.equal(['static/logo.svg']);
+    });
+
+    // The build neither looks for an address on disk nor copies it.
+    it('lists no file for an image at an address', () => {
+      const files = (brand: object) =>
+        config({ brand })
+          .staticFiles()
+          .map((file) => file.resolveIn(source).relativeTo(source));
+      const address = 'https://cdn.example.com/logo.svg';
+
+      expect(files({ logo: address })).to.be.empty;
+      expect(files({ logo: { light: address, dark: address }, favicon: address })).to.be.empty;
+      expect(
+        files({ logo: { light: 'static/light.svg', dark: address }, favicon: 'https://cdn.example.com/favicon.ico' })
+      ).to.deep.equal(['static/light.svg']);
+      expect(files({ logo: address, favicon: 'static/favicon.ico' })).to.deep.equal(['static/favicon.ico']);
     });
 
     describe('colors', () => {
@@ -1113,6 +1216,28 @@ describe('PortalConfig', () => {
       });
     });
 
+    it("passes an address through as it parses, next to a file's place in the portal", () => {
+      const identity = config({
+        brand: { logo: { light: 'static/images/logo.png', dark: 'https://CDN.Example.com/logo-dark.svg?v=2' } }
+      }).identity();
+
+      expect(identity.logo).to.deep.equal({
+        light: '/images/logo.png',
+        dark: 'https://cdn.example.com/logo-dark.svg?v=2'
+      });
+      expect(identity.favicon).to.deep.equal({ url: '/images/logo.png', type: 'image/png' });
+    });
+
+    it('names one address for both modes, and for the favicon, when the block names one', () => {
+      const identity = config({ brand: { logo: 'https://cdn.example.com/logo.svg' } }).identity();
+
+      expect(identity.logo).to.deep.equal({
+        light: 'https://cdn.example.com/logo.svg',
+        dark: 'https://cdn.example.com/logo.svg'
+      });
+      expect(identity.favicon).to.deep.equal({ url: 'https://cdn.example.com/logo.svg', type: 'image/svg+xml' });
+    });
+
     it('takes the favicon from the light logo when the block names none', () => {
       const favicon = config({ brand: { logo: { light: 'static/light.png', dark: 'static/dark.png' } } }).identity()
         .favicon;
@@ -1129,6 +1254,15 @@ describe('PortalConfig', () => {
       expect(typeOf('static/favicon')).to.be.null;
       // A leading dot names a hidden file, not an extension.
       expect(typeOf('static/.png')).to.be.null;
+    });
+
+    it('types a favicon at an address by the extension of its path, past any query or fragment', () => {
+      const typeOf = (favicon: string) => config({ brand: { favicon } }).identity().favicon?.type;
+
+      expect(typeOf('https://cdn.example.com/favicon.svg?v=3')).to.equal('image/svg+xml');
+      expect(typeOf('https://cdn.example.com/icons/app.ICO#top')).to.equal('image/x-icon');
+      expect(typeOf('https://cdn.example.com/icon?format=.png')).to.be.null;
+      expect(typeOf('https://cdn.example.com')).to.be.null;
     });
   });
 
@@ -1163,6 +1297,17 @@ describe('PortalConfig', () => {
       };
 
       expect(JSON.parse(JSON.stringify(config(block, null)))).to.deep.equal(block);
+    });
+
+    it('serialises an address as written, not as it parses', () => {
+      const brand = {
+        logo: { light: 'static/light.svg', dark: 'HTTPS://CDN.Example.com/dark.svg' },
+        favicon: 'https://cdn.example.com/favicon.ico?v=3',
+        colors: {},
+        colorMode: 'both'
+      };
+
+      expect(JSON.parse(JSON.stringify(config({ brand }))).brand).to.deep.equal(brand);
     });
   });
 });
