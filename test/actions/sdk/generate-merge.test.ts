@@ -168,6 +168,29 @@ describe('GenerateAction (sdk) — a regeneration merges', () => {
     expect(listed(sdkMerged().lastCall.args[1].removed)).to.have.members(Object.keys(TESTS));
   });
 
+  it('removes the tests project with --force once the tests are no longer asked for, a test you edited with it', async () => {
+    const SDK: Files = { 'Acme.slnx': '<Solution />', 'src/Acme/Book.cs': 'public sealed class Book;\n' };
+    const TESTS: Files = {
+      'tests/Acme.Tests/Acme.Tests.csproj': '<Project />',
+      'tests/Acme.Tests/BookTests.cs': 'public sealed class BookTests;\n'
+    };
+    const csharp = { language: Language.CSHARP };
+    const withTests = { ...SDK, 'Acme.slnx': '<Solution with tests />', ...TESTS };
+    expect((await execute(withTests, { ...csharp, includeTests: true, gitInit: true })).isSuccess()).to.be.true;
+    write({ 'tests/Acme.Tests/BookTests.cs': '// mine\npublic sealed class BookTests;\n' });
+    const conflictsResolved = sinon.stub(SdkGeneratePrompts.prototype, 'conflictsResolved');
+
+    expect((await execute(SDK, { ...csharp, force: true })).isSuccess()).to.be.true;
+
+    expect(fs.existsSync(at('tests'))).to.be.false;
+    expect(read('Acme.slnx')).to.equal('<Solution />');
+    expect(conflictsResolved.firstCall.args[1]).to.equal('generated');
+    expect(listed(conflictsResolved.firstCall.args[2])).to.deep.equal(['tests/Acme.Tests/BookTests.cs']);
+    const files = sdkMerged().lastCall.args[1];
+    expect(listed(files.removed)).to.have.members(Object.keys(TESTS));
+    expect(listed(files.kept)).to.deep.equal([]);
+  });
+
   it('refuses without a terminal, naming the conflicts, and writes nothing', async () => {
     const first = await recorded();
     write({ 'models/book.py': MODEL_V1_EDITED });
@@ -379,7 +402,7 @@ describe('GenerateAction (sdk) — a regeneration merges', () => {
       return first;
     };
 
-    it('settles the overlapping hunks for the generator on request, keeping your other edits and a file it stopped producing', async () => {
+    it('settles the overlapping hunks for the generator on request, keeping your other edits and removing a file it stopped producing', async () => {
       await conflicting();
       sinon.stub(SdkGeneratePrompts.prototype, 'conflictChoice').resolves('generated');
       const conflictsResolved = sinon.stub(SdkGeneratePrompts.prototype, 'conflictsResolved');
@@ -388,7 +411,7 @@ describe('GenerateAction (sdk) — a regeneration merges', () => {
 
       expect(result.isSuccess()).to.be.true;
       expect(read('models/book.py')).to.equal(DECORATED + MODEL_V2);
-      expect(read('helpers/old.py')).to.equal('old, edited');
+      expect(fs.existsSync(at('helpers'))).to.be.false;
       expect(read('README.md')).to.equal('# sdk v2');
       expect(read('notes.txt')).to.equal('mine');
       const [directory, side, paths] = conflictsResolved.firstCall.args;
@@ -398,9 +421,43 @@ describe('GenerateAction (sdk) — a regeneration merges', () => {
       expect(conflictsResolved.calledBefore(sdkMerged())).to.be.true;
       const files = sdkMerged().firstCall.args[1];
       expect(listed(files.merged)).to.deep.equal(['models/book.py']);
+      expect(listed(files.kept)).to.deep.equal(['notes.txt']);
+      expect(listed(files.removed)).to.deep.equal(['helpers/old.py']);
+      const previous = await snapshotFiles(sdk(), (await git.resolveRef(sdk(), PREVIOUS_REF))._unsafeUnwrap()!);
+      expect(previous.get('models/book.py')).to.equal(DECORATED + MODEL_V1_EDITED);
+      expect(previous.get('helpers/old.py')).to.equal('old, edited');
+    });
+
+    it('keeps an edited file the generator stopped producing when your changes are taken', async () => {
+      await conflicting();
+      sinon.stub(SdkGeneratePrompts.prototype, 'conflictChoice').resolves('yours');
+      sinon.stub(SdkGeneratePrompts.prototype, 'conflictsResolved');
+
+      expect((await execute(NEXT)).isSuccess()).to.be.true;
+
+      expect(read('helpers/old.py')).to.equal('old, edited');
+      const files = sdkMerged().firstCall.args[1];
       expect(listed(files.kept)).to.have.members(['helpers/old.py', 'notes.txt']);
-      const previous = (await git.resolveRef(sdk(), PREVIOUS_REF))._unsafeUnwrap()!;
-      expect((await snapshotFiles(sdk(), previous)).get('models/book.py')).to.equal(DECORATED + MODEL_V1_EDITED);
+      expect(listed(files.removed)).to.deep.equal([]);
+    });
+
+    it('removes an edited file the generator stopped producing that the last run left unresolved, under --force', async () => {
+      await conflicting();
+      sinon.stub(SdkGeneratePrompts.prototype, 'conflictChoice').resolves('asPlaced');
+      sinon.stub(SdkGeneratePrompts.prototype, 'conflictSteps');
+      expect((await execute(NEXT)).isActionRequired()).to.be.true;
+      expect(read('helpers/old.py')).to.equal('old, edited');
+      const conflictsResolved = sinon.stub(SdkGeneratePrompts.prototype, 'conflictsResolved');
+      sinon.stub(SdkGeneratePrompts.prototype, 'sdkUnchanged');
+
+      expect((await execute(NEXT, { force: true })).isSuccess()).to.be.true;
+
+      expect(fs.existsSync(at('helpers'))).to.be.false;
+      expect(read('models/book.py')).to.equal(DECORATED + MODEL_V2);
+      expect(conflictsResolved.firstCall.args[1]).to.equal('generated');
+      expect(listed(conflictsResolved.firstCall.args[2])).to.have.members(CONFLICTS.map(([path]) => path));
+      const cwd = sdk().toString();
+      expect((await execa('git', ['ls-files', '--unmerged'], { cwd })).stdout).to.equal('');
     });
 
     it('writes nothing at all when the developer cancels at the question', async () => {
@@ -423,7 +480,7 @@ describe('GenerateAction (sdk) — a regeneration merges', () => {
       ['in a terminal', true],
       ['without one', false]
     ] as const) {
-      it(`does not ask with --force ${where}, and settles the overlapping hunks for the generator`, async () => {
+      it(`does not ask with --force ${where}, and settles every conflict for the generator`, async () => {
         await conflicting();
         const conflictChoice = sinon.stub(SdkGeneratePrompts.prototype, 'conflictChoice');
         const conflictsNotAsked = sinon.stub(SdkGeneratePrompts.prototype, 'conflictsNotAsked');
@@ -435,7 +492,7 @@ describe('GenerateAction (sdk) — a regeneration merges', () => {
         expect(conflictChoice.called).to.be.false;
         expect(conflictsNotAsked.called).to.be.false;
         expect(read('models/book.py')).to.equal(DECORATED + MODEL_V2);
-        expect(read('helpers/old.py')).to.equal('old, edited');
+        expect(fs.existsSync(at('helpers'))).to.be.false;
         expect(read('notes.txt')).to.equal('mine');
         expect(conflictsResolved.firstCall.args[1]).to.equal('generated');
         expect(listed(conflictsResolved.firstCall.args[2])).to.have.members(CONFLICTS.map(([path]) => path));

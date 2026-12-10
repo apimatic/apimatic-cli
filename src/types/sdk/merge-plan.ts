@@ -105,10 +105,12 @@ function conflictOf(
     return new MarkedConflict(fact.path, fact.kind, entries, MergedText.parse(placed.content));
   }
   // A file git marked but did not need to write, since the disk already holds the merge, lands whole like one a side deleted.
-  const yours = has(entries, 'yours') ? Settlement.kept(fact.path) : Settlement.untouched();
-  // A generation that no longer produces the file leaves yours in place for either side, so an edit is never thrown away by a choice that keeps the rest.
+  const onDisk = has(entries, 'yours');
+  const yours = onDisk ? Settlement.kept(fact.path) : Settlement.untouched();
+  const gone = onDisk ? Settlement.removed(fact.path) : Settlement.untouched();
+  // A generation that no longer produces the file removes it, so a forced run leaves no orphan behind.
   const generated =
-    generatedVersion === undefined ? yours : Settlement.updated({ path: fact.path, content: generatedVersion });
+    generatedVersion === undefined ? gone : Settlement.updated({ path: fact.path, content: generatedVersion });
   return new WholeConflict(fact.path, fact.kind, entries, asPlaced, generated, yours);
 }
 
