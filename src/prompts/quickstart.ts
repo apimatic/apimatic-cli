@@ -12,7 +12,13 @@ import { PluginConfigWriteFailure } from '../types/plugin-config-context.js';
 import { PortalScaffoldProblem, PortalSourceProblem, SomePluginSettings } from '../types/portal/portal-source.js';
 import { GENERATED, GITIGNORE, GitignoreFailure } from '../types/project-context.js';
 import { DownloadProblem, FileReadProblem, ResourceKind } from '../types/resource-context.js';
-import { AVAILABLE_LANGUAGES, Language, languageLabel, UPCOMING_LANGUAGES } from '../types/sdk/generate.js';
+import {
+  AVAILABLE_LANGUAGES,
+  Language,
+  languageChoiceLabel,
+  languageLabel,
+  UPCOMING_LANGUAGES
+} from '../types/sdk/generate.js';
 import { noteWrapped, withSpinner } from './prompt.js';
 import { reportAuthorizationFailure } from './portal/authorization.js';
 import { convertToOpenApi3, reportSourceProblem, specPath } from './portal/source.js';
@@ -265,7 +271,7 @@ Let's get started!`);
     const question = 'Which SDK languages should your portal include?';
     const selected = await multiselect<Language>({
       message: withoutSdksOffered ? `${question} Untick them all for a portal without SDKs.` : question,
-      options: AVAILABLE_LANGUAGES.map((language) => ({ value: language, label: languageLabel(language) })),
+      options: AVAILABLE_LANGUAGES.map((language) => ({ value: language, label: languageChoiceLabel(language) })),
       initialValues: [...AVAILABLE_LANGUAGES],
       required: !withoutSdksOffered
     });
