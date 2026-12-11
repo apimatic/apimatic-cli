@@ -1,8 +1,7 @@
 import { err, ok } from 'neverthrow';
 import { DirectoryPath } from '../../file/directoryPath.js';
 import { FilePath } from '../../file/filePath.js';
-import { UrlPath } from '../../file/urlPath.js';
-import { httpsAddress, isPlainName, Parsed, quotedList, sourcePathNames } from './fields.js';
+import { isPlainName, Parsed, sourcePathNames } from './fields.js';
 
 const STATIC_PREFIX = 'static/';
 
@@ -45,29 +44,4 @@ export class StaticAsset {
     const [first, ...names] = normalized.split('/');
     return `${first}/` === STATIC_PREFIX && names.length > 0 && names.every(isPlainName);
   }
-}
-
-/**
- * What a setting names when it takes an https address as well as a file in `src/static/`. An address is known
- * by its scheme, so an http one is told to be https rather than taken for a file. `addressExample` is shown
- * for an address that is not one, and `examples` for what is neither.
- */
-export function httpsAddressOrStaticAsset(
-  value: unknown,
-  path: string,
-  addressExample: string,
-  examples: readonly string[]
-): Parsed<UrlPath | StaticAsset> {
-  if (typeof value === 'string' && hasWebScheme(value)) {
-    return httpsAddress(value, path, addressExample);
-  }
-  const shown = quotedList(examples, 'or');
-  return StaticAsset.parse(value, path).mapErr(() => [
-    `'${path}' must be an address starting with 'https://', or a path relative to 'src' inside the 'static' directory, for example ${shown}.`
-  ]);
-}
-
-function hasWebScheme(text: string): boolean {
-  const start = text.trim().toLowerCase();
-  return start.startsWith('http:') || start.startsWith('https:');
 }

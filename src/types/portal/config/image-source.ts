@@ -1,7 +1,7 @@
 import { err, ok } from 'neverthrow';
-import { UrlPath } from '../../file/urlPath.js';
 import { Parsed } from './fields.js';
-import { httpsAddressOrStaticAsset, StaticAsset } from './static-asset.js';
+import { StaticAsset } from './static-asset.js';
+import { WebAsset } from './web-asset.js';
 
 const ADDRESS_EXAMPLE = 'https://cdn.example.com/logo.png';
 
@@ -24,46 +24,43 @@ export class ImageSource {
   private constructor(
     /** As written, so the block serialises back to what the user typed. */
     private readonly written: string,
-    private readonly source: UrlPath | StaticAsset
+    private readonly asset: WebAsset
   ) {}
 
   public static parse(value: unknown, path: string): Parsed<ImageSource> {
     if (typeof value !== 'string' || value.trim().length === 0) {
       return err([`'${path}' must be a non-empty string.`]);
     }
-    return httpsAddressOrStaticAsset(value, path, ADDRESS_EXAMPLE, [ADDRESS_EXAMPLE, FILE_EXAMPLE]).andThen((source) =>
-      source instanceof UrlPath && ImageSource.namesUserInfo(value)
+    return WebAsset.parse(value, path, ADDRESS_EXAMPLE, [ADDRESS_EXAMPLE, FILE_EXAMPLE]).andThen((asset) =>
+      asset.staticFile() === null && ImageSource.namesUserInfo(value)
         ? err([
             `'${path}' must not hold a user name or password, which every page would show to its readers: use a public address, for example '${ADDRESS_EXAMPLE}'.`
           ])
-        : ok(new ImageSource(value, source))
+        : ok(new ImageSource(value, asset))
     );
   }
 
   /** The file it names in the static directory; null for an address, which the build neither checks nor copies. */
   public staticFile(): StaticAsset | null {
-    return this.source instanceof StaticAsset ? this.source : null;
+    return this.asset.staticFile();
   }
 
   /** What the browser loads: the file's place in the portal, or the address. */
   public address(): string {
-    return this.source instanceof StaticAsset ? this.source.portalPath() : this.source.toString();
+    return this.asset.address();
   }
 
   /** By the extension of what the browser loads, so an address is typed past its query and fragment. */
   public imageType(): string | null {
-    const path =
-      this.source instanceof StaticAsset ? this.source.portalPath() : new URL(this.source.toString()).pathname;
+    // Against any origin, so the file's place in the portal and an address both read as a path alone.
+    const path = new URL(this.asset.address(), 'https://portal.invalid').pathname;
     const name = path.slice(path.lastIndexOf('/') + 1);
     const dot = name.lastIndexOf('.');
     return dot <= 0 ? null : IMAGE_TYPES[name.slice(dot).toLowerCase()] ?? null;
   }
 
   public isEqual(other: ImageSource): boolean {
-    if (this.source instanceof StaticAsset) {
-      return other.source instanceof StaticAsset && this.source.isEqual(other.source);
-    }
-    return other.source instanceof UrlPath && this.source.isEqual(other.source);
+    return this.asset.isEqual(other.asset);
   }
 
   public toJSON(): string {
