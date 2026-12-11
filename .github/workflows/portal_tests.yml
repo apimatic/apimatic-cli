@@ -26,6 +26,11 @@ concurrency:
 # The CLI is built once (build-cli), then each stage of the suite runs as its
 # own job, side by side: a failing stage goes red — with its own report to
 # download — as soon as it finishes, instead of at the end of one long job.
+#
+# When a portal build fails, the full log at portal/apimatic-debug/build.log
+# is what names the cause. A failed job's failure output carries the suite's
+# test-results/ (where it keeps a failed scenario's build.log) and each
+# generate step's tests/test-builds/<build>/portal/apimatic-debug/.
 
 env:
   PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}\.playwright-browsers
@@ -206,7 +211,9 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: test-results-artifacts
-          path: tests/test-results/
+          path: |
+            tests/test-results/
+            tests/test-builds/*/portal/apimatic-debug/
           retention-days: 30
           if-no-files-found: ignore
 
@@ -269,7 +276,9 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: test-results-visual
-          path: tests/test-results/
+          path: |
+            tests/test-results/
+            tests/test-builds/*/portal/apimatic-debug/
           retention-days: 30
           if-no-files-found: ignore
 
@@ -331,7 +340,9 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: test-results-functional-${{ matrix.build }}
-          path: tests/test-results/
+          path: |
+            tests/test-results/
+            tests/test-builds/*/portal/apimatic-debug/
           retention-days: 30
           if-no-files-found: ignore
 
@@ -384,6 +395,8 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: test-results-analytics
-          path: tests/test-results/
+          path: |
+            tests/test-results/
+            tests/test-builds/*/portal/apimatic-debug/
           retention-days: 30
           if-no-files-found: ignore
