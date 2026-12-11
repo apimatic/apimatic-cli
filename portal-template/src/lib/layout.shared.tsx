@@ -50,22 +50,26 @@ function Logo() {
 
 interface LogoImageProps {
   src: string;
-  /** The setting that names the image, which the preview's report points to. */
-  setting: string;
   /** The classes that keep it to one colour mode; none when it serves both. */
   mode?: string;
 }
 
+interface PreviewLogoImageProps extends LogoImageProps {
+  /** The setting that names the image, which the preview's report points to. */
+  setting: string;
+}
+
 const withMode = (classes: string, mode: string | undefined) => (mode ? `${classes} ${mode}` : classes);
 
-function PortalLogoImage({ src, mode }: LogoImageProps) {
+// The built portal's: `setting` reaches it too, and goes unread.
+function PortalLogoImage({ src, mode }: Readonly<LogoImageProps>) {
   return <img src={src} alt="" className={withMode(LOGO_SIZE, mode)} />;
 }
 
 const MARKER = 'rounded border border-dashed border-current px-1.5 py-0.5 text-xs font-normal text-nowrap';
 
 // It stands where the image would, in the image's colour mode, with the address a hover away.
-function PreviewLogoImage({ src, setting, mode }: LogoImageProps) {
+function PreviewLogoImage({ src, setting, mode }: Readonly<PreviewLogoImageProps>) {
   const image = useRef<HTMLImageElement>(null);
   const reported = useRef(false);
   const [failed, setFailed] = useState(false);
