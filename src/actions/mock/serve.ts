@@ -38,9 +38,7 @@ export class MockServeAction {
 
     if (!(await new StubsContext(stubs).exists())) {
       // Only where an API specification is: an SDK repository has a `src` of its own, which is no source of stubs.
-      if (!(await project.specsExist())) {
-        this.prompts.specificationMissing(stubs, project.sourceDirectory());
-      } else {
+      if (await project.specsExist()) {
         this.prompts.stubsMissing(stubs, project.sourceDirectory());
         const generate = new MockGenerateAction(this.configDir, this.commandMetadata, this.authKey);
         // An empty directory has nothing to ask about, and the mock serves the stubs without being told to.
@@ -54,6 +52,8 @@ export class MockServeAction {
         if (!generated.isSuccess()) {
           return generated;
         }
+      } else {
+        this.prompts.specificationMissing(project.specDirectory());
       }
     }
 

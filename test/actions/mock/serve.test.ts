@@ -347,47 +347,59 @@ describe('MockServeAction', () => {
         write(inProject('src', 'index.ts'), 'export {};');
       });
 
-      it('fails as it did when the directory is not there, uploading nothing', async () => {
+      const theSpecDirectoryOnce = () => [[new DirectoryPath(inProject('src', 'spec'))]];
+
+      it('says that it found no API specification, then fails as it did when the directory is not there, uploading nothing', async () => {
         const result = await serveProject();
 
+        sinon.assert.callOrder(prompts.specificationMissing, prompts.stubProblems);
         const [failure] = prompts.stubProblems.firstCall.args;
-        expect([result.isFailed(), failure, prompts.stubsMissing.called, generateStubs.called]).to.deep.equal([
+        expect([
+          result.isFailed(),
+          failure,
+          prompts.specificationMissing.args,
+          prompts.stubsMissing.called,
+          generateStubs.called
+        ]).to.deep.equal([
           true,
           { kind: 'directory', problem: { kind: 'missing' } },
+          theSpecDirectoryOnce(),
           false,
           false
         ]);
       });
 
-      it('serves no stub as it did when the directory is empty, uploading nothing', async () => {
+      it('says that it found no API specification and serves no stub as it did when the directory is empty, uploading nothing', async () => {
         fs.mkdirSync(stubsDirectory);
         const announced = served();
         const running = serveProject();
 
         await announced;
 
-        expect([prompts.mockServed.firstCall.args[2], prompts.stubsMissing.called, generateStubs.called]).to.deep.equal(
-          [0, false, false]
-        );
+        expect([
+          prompts.specificationMissing.args,
+          prompts.mockServed.firstCall.args[2],
+          prompts.stubsMissing.called,
+          generateStubs.called
+        ]).to.deep.equal([theSpecDirectoryOnce(), 0, false, false]);
         interrupt();
         await running;
       });
 
-      it('warns that it serves no stub before it announces the origin, which a harness may act on at once', async () => {
+      it('says that it found no API specification, then warns that it serves no stub, before it announces the origin, which a harness may act on at once', async () => {
         fs.mkdirSync(stubsDirectory);
         const announced = served();
         const running = serveProject();
 
         await announced;
 
-        sinon.assert.callOrder(prompts.noStubsServed, prompts.mockServed);
+        sinon.assert.callOrder(prompts.specificationMissing, prompts.noStubsServed, prompts.mockServed);
         expect(prompts.noStubsServed.firstCall.args).to.deep.equal([new DirectoryPath(stubsDirectory)]);
         interrupt();
         await running;
       });
 
       for (const [where, arrange] of [
-        ['src holds no spec directory', () => undefined],
         ['src/spec is empty', () => fs.mkdirSync(inProject('src', 'spec'))],
         ['there is no src at all', () => fs.rmSync(inProject('src'), { recursive: true })]
       ] as const) {
@@ -397,27 +409,9 @@ describe('MockServeAction', () => {
           const result = await serveProject();
 
           sinon.assert.callOrder(prompts.specificationMissing, prompts.stubProblems);
-          expect([result.isFailed(), prompts.specificationMissing.args]).to.deep.equal([
-            true,
-            [[new DirectoryPath(stubsDirectory), new DirectoryPath(inProject('src'))]]
-          ]);
+          expect([result.isFailed(), prompts.specificationMissing.args]).to.deep.equal([true, theSpecDirectoryOnce()]);
         });
       }
-
-      it('says that it found no API specification before it warns that it serves no stub from an empty directory', async () => {
-        fs.mkdirSync(stubsDirectory);
-        const announced = served();
-        const running = serveProject();
-
-        await announced;
-
-        sinon.assert.callOrder(prompts.specificationMissing, prompts.noStubsServed, prompts.mockServed);
-        expect(prompts.specificationMissing.args).to.deep.equal([
-          [new DirectoryPath(stubsDirectory), new DirectoryPath(inProject('src'))]
-        ]);
-        interrupt();
-        await running;
-      });
 
       it('says nothing of a specification when the stub files are there, as an SDK repository has them', async () => {
         write(path.join(stubsDirectory, 'a.json'), successStub());
