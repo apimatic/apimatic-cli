@@ -134,6 +134,11 @@ describe('apimatic.schema.json', () => {
         { brand: { logo: { light: 'static/logo-light.svg', dark: 'https://cdn.example.com/logo-dark.svg' } } }
       ],
       ['a favicon at an address', { brand: { favicon: 'https://cdn.example.com/favicon.ico?v=3' } }],
+      [
+        'a logo address with an @ in its path',
+        { brand: { logo: 'https://cdn.jsdelivr.net/npm/brand@1.2.0/logo.svg' } }
+      ],
+      ['a logo address with an @ in its query', { brand: { logo: 'https://cdn.example.com/logo.png?by=a@b' } }],
       ['a three-digit hex primary', { brand: { colors: { primary: ' #FFF ' } } }],
       ...['header', 'footer'].flatMap((part): [string, object][] => [
         [`a ${part} file in a folder of src`, { brand: { [part]: `components/${part}.html` } }],
@@ -265,6 +270,17 @@ describe('apimatic.schema.json', () => {
       ],
       ['a favicon outside static', { brand: { favicon: 'favicon.ico' } }],
       ['a favicon at an http address', { brand: { favicon: 'http://cdn.example.com/favicon.ico' } }],
+      [
+        'a logo address with a user name and password',
+        { brand: { logo: 'https://user:s3cret@cdn.example.com/a.png' } }
+      ],
+      ['a logo address with a user name alone', { brand: { logo: 'https://token@cdn.example.com/a.png' } }],
+      ['a logo address with an empty user name', { brand: { logo: 'https://@cdn.example.com/a.png' } }],
+      [
+        'a logo pair with a password in one mode',
+        { brand: { logo: { light: 'static/a.svg', dark: 'https://u:p@cdn.example.com/b.svg' } } }
+      ],
+      ['a favicon address with a password', { brand: { favicon: 'https://u:p@cdn.example.com/favicon.ico' } }],
       ['a named colour', { brand: { colors: { primary: 'blue' } } }],
       ['an oklch colour', { brand: { colors: { primary: 'oklch(0.5 0.2 240)' } } }],
       ['a four-digit hex colour', { brand: { colors: { primary: '#fffa' } } }],

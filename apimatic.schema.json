@@ -49,10 +49,18 @@
       "pattern": "^[hH][tT][tT][pP][sS]://[^\\s/\\\\?#]+(?:[/?#]\\S*)?$"
     },
     "imageSource": {
-      "description": "An address starting with 'https://' and a host, with no spaces, or a file in the 'static' directory, for example 'https://cdn.example.com/logo.png' or 'static/images/logo.png'.",
+      "description": "An address starting with 'https://' and a host, with no spaces, user name or password, or a file in the 'static' directory, for example 'https://cdn.example.com/logo.png' or 'static/images/logo.png'.",
       "anyOf": [
         {
-          "$ref": "#/definitions/httpsAddress"
+          "allOf": [
+            {
+              "$ref": "#/definitions/httpsAddress"
+            }
+          ],
+          "not": {
+            "type": "string",
+            "pattern": "^[^/]*//[^/?#]*@"
+          }
         },
         {
           "$ref": "#/definitions/staticPath"

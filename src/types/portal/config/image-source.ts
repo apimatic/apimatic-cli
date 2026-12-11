@@ -1,4 +1,4 @@
-import { err } from 'neverthrow';
+import { err, ok } from 'neverthrow';
 import { UrlPath } from '../../file/urlPath.js';
 import { Parsed } from './fields.js';
 import { httpsAddressOrStaticAsset, StaticAsset } from './static-asset.js';
@@ -31,8 +31,12 @@ export class ImageSource {
     if (typeof value !== 'string' || value.trim().length === 0) {
       return err([`'${path}' must be a non-empty string.`]);
     }
-    return httpsAddressOrStaticAsset(value, path, ADDRESS_EXAMPLE, [ADDRESS_EXAMPLE, FILE_EXAMPLE]).map(
-      (source) => new ImageSource(value, source)
+    return httpsAddressOrStaticAsset(value, path, ADDRESS_EXAMPLE, [ADDRESS_EXAMPLE, FILE_EXAMPLE]).andThen((source) =>
+      source instanceof UrlPath && ImageSource.namesUserInfo(value)
+        ? err([
+            `'${path}' must not hold a user name or password, which every page would show to its readers: use a public address, for example '${ADDRESS_EXAMPLE}'.`
+          ])
+        : ok(new ImageSource(value, source))
     );
   }
 
@@ -64,5 +68,13 @@ export class ImageSource {
 
   public toJSON(): string {
     return this.written;
+  }
+
+  // Before the host, as in `https://user:password@cdn.example.com`. Read from the text as written, as the schema reads
+  // it: the address parser drops an empty one, so `https://@cdn.example.com` would pass it and fail the schema.
+  private static namesUserInfo(address: string): boolean {
+    const afterScheme = address.slice(address.indexOf('//') + '//'.length);
+    const ends = ['/', '?', '#'].map((mark) => afterScheme.indexOf(mark)).filter((at) => at !== -1);
+    return (ends.length === 0 ? afterScheme : afterScheme.slice(0, Math.min(...ends))).includes('@');
   }
 }

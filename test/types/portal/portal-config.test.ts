@@ -171,6 +171,9 @@ describe('PortalConfig', () => {
     const neitherAddressNorFile = (path: string) =>
       `'${path}' must be an address starting with 'https://', or a path relative to 'src' inside the 'static' ` +
       "directory, for example 'https://cdn.example.com/logo.png' or 'static/images/logo.png'.";
+    const holdsCredentials = (path: string) =>
+      `'${path}' must not hold a user name or password, which every page would show to its readers: use a public ` +
+      "address, for example 'https://cdn.example.com/logo.png'.";
 
     describe('logo', () => {
       it('uses one path for both modes', () => {
@@ -294,6 +297,30 @@ describe('PortalConfig', () => {
         }
       });
 
+      // The address is written into every page, so a password in it would be published to every reader.
+      it('refuses an address with a user name or password, however little of one it holds', () => {
+        for (const logo of [
+          'https://user:s3cret@cdn.example.com/logo.png',
+          'https://token@cdn.example.com/logo.png',
+          'https://:s3cret@cdn.example.com/logo.png',
+          'https://@cdn.example.com/logo.png',
+          'HTTPS://User:Pass@CDN.Example.com:8443/logo.png',
+          'https://a@b@cdn.example.com/logo.png'
+        ]) {
+          expect(errorsOf({ brand: { logo } }), logo).to.deep.equal([holdsCredentials('portal.brand.logo')]);
+        }
+      });
+
+      it('takes an @ after the host, in the path, the query or the fragment', () => {
+        for (const logo of [
+          'https://cdn.jsdelivr.net/npm/brand@1.2.0/logo.svg',
+          'https://cdn.example.com/logo.png?by=a@b',
+          'https://cdn.example.com/logo.png#a@b'
+        ]) {
+          expect(parse({ brand: { logo } }).isOk(), logo).to.be.true;
+        }
+      });
+
       it('names the mode whose image it refuses', () => {
         expect(
           errorsOf({ brand: { logo: { light: 'cdn.example.com/logo.png', dark: 'http://cdn.example.com/logo.png' } } })
@@ -338,6 +365,9 @@ describe('PortalConfig', () => {
         ]);
         expect(errorsOf({ brand: { favicon: 'http://cdn.example.com/favicon.ico' } })).to.deep.equal([
           notAnAddress('portal.brand.favicon')
+        ]);
+        expect(errorsOf({ brand: { favicon: 'https://user:s3cret@cdn.example.com/favicon.ico' } })).to.deep.equal([
+          holdsCredentials('portal.brand.favicon')
         ]);
       });
     });
