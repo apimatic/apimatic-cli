@@ -33,6 +33,10 @@ describe('ProjectContext', () => {
       expect(project().sourceDirectory().toString()).to.equal(inProject('src'));
     });
 
+    it('reads the spec directory inside the source directory', () => {
+      expect(project().specDirectory().toString()).to.equal(inProject('src', 'spec'));
+    });
+
     it('writes each output beside the source directory', () => {
       expect(project().sdkDirectory(Language.PYTHON).toString()).to.equal(inProject('sdk', 'python'));
       expect(project().portalDirectory().toString()).to.equal(inProject('portal'));

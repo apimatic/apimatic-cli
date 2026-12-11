@@ -52,12 +52,12 @@ export class ProjectContext {
     return new FilePath(this.projectDirectory, new FileName(GITIGNORE));
   }
 
-  private get specDirectory(): DirectoryPath {
-    return this.source.join(SPEC_DIRECTORY_NAME);
-  }
-
   public sourceDirectory(): DirectoryPath {
     return this.source;
+  }
+
+  public specDirectory(): DirectoryPath {
+    return this.source.join(SPEC_DIRECTORY_NAME);
   }
 
   public isSourceDirectory(directory: DirectoryPath): boolean {
@@ -97,24 +97,23 @@ export class ProjectContext {
   }
 
   public async specsExist(): Promise<boolean> {
-    return await new SpecContext(this.specDirectory).validate();
+    return await new SpecContext(this.specDirectory()).validate();
   }
 
   public async specZip(tempDirectory: DirectoryPath): Promise<Result<FilePath, SpecZipProblem>> {
+    const specDirectory = this.specDirectory();
     if (!(await this.specsExist())) {
-      return err({ kind: 'noSpec', specDirectory: this.specDirectory });
+      return err({ kind: 'noSpec', specDirectory });
     }
-    const symlinks = await this.fileService.findSymlinks(this.specDirectory);
+    const symlinks = await this.fileService.findSymlinks(specDirectory);
     if (symlinks.isErr()) {
-      return err({ kind: 'unreadable', specDirectory: this.specDirectory, reason: symlinks.error });
+      return err({ kind: 'unreadable', specDirectory, reason: symlinks.error });
     }
     if (symlinks.value.length > 0) {
-      return err({ kind: 'symlinks', specDirectory: this.specDirectory, symlinks: symlinks.value });
+      return err({ kind: 'symlinks', specDirectory, symlinks: symlinks.value });
     }
-    const zipped = await new TempContext(tempDirectory).zip(this.specDirectory);
-    return zipped.mapErr(
-      ({ reason }): SpecZipProblem => ({ kind: 'zipFailed', specDirectory: this.specDirectory, reason })
-    );
+    const zipped = await new TempContext(tempDirectory).zip(specDirectory);
+    return zipped.mapErr(({ reason }): SpecZipProblem => ({ kind: 'zipFailed', specDirectory, reason }));
   }
 
   public async buildZip(

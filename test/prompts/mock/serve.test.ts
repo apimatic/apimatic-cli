@@ -64,6 +64,12 @@ describe('MockServePrompts', () => {
           "so its stub files are generated from './src' before the mock starts."
       ]);
     });
+
+    it('warns that no API specification was found to generate the stub files from, naming where it looked', () => {
+      const lines = written(process.stdout, () => prompts.specificationMissing(new DirectoryPath('src/spec')));
+
+      expect(lines).to.deep.equal(["No API specification was found in './src/spec' to generate the stub files from."]);
+    });
   });
 
   describe('stub problems', () => {

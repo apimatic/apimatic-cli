@@ -36,20 +36,24 @@ export class MockServeAction {
   public readonly execute = async (options: MockServeOptions): Promise<ActionResult> => {
     const { project, stubs, canAsk, listen, tokenLifetime, verbose } = options;
 
-    // Only where an API specification is: an SDK repository has a `src` of its own, which is no source of stubs.
-    if (!(await new StubsContext(stubs).exists()) && (await project.specsExist())) {
-      this.prompts.stubsMissing(stubs, project.sourceDirectory());
-      const generate = new MockGenerateAction(this.configDir, this.commandMetadata, this.authKey);
-      // An empty directory has nothing to ask about, and the mock serves the stubs without being told to.
-      const generated = await generate.execute({
-        project,
-        stubsDirectory: stubs,
-        force: false,
-        canAsk,
-        suggestServe: false
-      });
-      if (!generated.isSuccess()) {
-        return generated;
+    if (!(await new StubsContext(stubs).exists())) {
+      // Only where an API specification is: an SDK repository has a `src` of its own, which is no source of stubs.
+      if (await project.specsExist()) {
+        this.prompts.stubsMissing(stubs, project.sourceDirectory());
+        const generate = new MockGenerateAction(this.configDir, this.commandMetadata, this.authKey);
+        // An empty directory has nothing to ask about, and the mock serves the stubs without being told to.
+        const generated = await generate.execute({
+          project,
+          stubsDirectory: stubs,
+          force: false,
+          canAsk,
+          suggestServe: false
+        });
+        if (!generated.isSuccess()) {
+          return generated;
+        }
+      } else {
+        this.prompts.specificationMissing(project.specDirectory());
       }
     }
 
