@@ -38,6 +38,43 @@ USAGE
 ...
 ```
 
+# Self-Hosted Engine
+
+If your organization runs APIMatic's engine in its own network, set `APIMATIC_ENGINE_URL` to the
+engine's address, and sign in with your license token as the auth key:
+
+```sh-session
+$ export APIMATIC_ENGINE_URL=https://apimatic-engine.example.com
+$ apimatic auth login --auth-key=<license-token>
+$ apimatic sdk generate --language=typescript
+```
+
+In PowerShell, set the variable with `$env:APIMATIC_ENGINE_URL = 'https://apimatic-engine.example.com'`.
+
+The CLI then sends generation and validation to that engine. It makes no calls to the APIMatic
+platform and sends no usage data. Install the CLI from npm, or from your organization's npm mirror.
+
+- **Signing in:** store the token with `apimatic auth login --auth-key=<license-token>`, or pass
+  `--auth-key` to a command, reading the token from a pipeline secret. The stored token replaces
+  any APIMatic platform login; set `APIMATIC_CONFIG_DIR` to keep the two apart. Browser login is not
+  available.
+- **Not available:** `sdk publish` and `publishing profile list` (publish SDKs with each language's
+  own tools), and `api transform`. Each says so and exits.
+- **`quickstart`:** store your token first. Its sample spec downloads from GitHub; if your network
+  cannot reach GitHub, give the path or URL of your own spec.
+- **Remote references:** a spec whose `$ref` points at a URL the engine cannot reach fails
+  validation; bundle those references into the spec.
+- **Proxies and certificates:** if a proxy variable is set, add the engine's host to `NO_PROXY`. If
+  the engine's certificate comes from your organization's own certificate authority, set
+  `NODE_EXTRA_CA_CERTS` to that authority's PEM file.
+- **A refused token:** "Invalid API key provided.", "Authorization has been denied for this
+  request.", "Unauthorized access." or "You need to be signed in to generate a portal." means the
+  engine refused your token, most often because it has expired, or that no token is stored. Your
+  engine's operator can see why the engine refused it in the engine's log. Ignore the hint about
+  browser login: store a new token with `apimatic auth login --auth-key=<license-token>`.
+  "Your subscription does not include portal generation" or a message naming a language or feature
+  "not allowed by your licence" means your token does not cover it.
+
 # Commands
 <!-- commands -->
 * [`apimatic api transform`](#apimatic-api-transform)
