@@ -11,7 +11,7 @@ import { SharedEndpoint, UnplacedSamples } from '../../types/portal/code-samples
 import { ContentNotices } from '../../types/portal/content-notices.js';
 import { MissingArtifacts } from '../../types/portal/generated-pages.js';
 import { PortalArtifacts } from '../../types/portal/portal-artifacts.js';
-import { PortalSourceProblem } from '../../types/portal/portal-source.js';
+import { HtmlFileNotice, PortalSourceProblem } from '../../types/portal/portal-source.js';
 import { format as f } from '../format.js';
 import { notZippedForUpload } from '../prompt.js';
 import { describeMissingArtifacts, generateArtifacts } from './artifacts.js';
@@ -19,6 +19,7 @@ import { reportAuthorizationFailure } from './authorization.js';
 import { reportSharedEndpoints, reportUnplacedSamples } from './code-samples.js';
 import {
   reportContentNotices,
+  reportHtmlNotices,
   reportLeftOutSpecs,
   reportShadowedFiles,
   reportSourceProblem,
@@ -82,6 +83,10 @@ export class PreparePortalProjectPrompts {
 
   public contentNotices(notices: ContentNotices, sourceDirectory: DirectoryPath) {
     reportContentNotices(notices, sourceDirectory);
+  }
+
+  public htmlNotices(notices: HtmlFileNotice[], sourceDirectory: DirectoryPath) {
+    reportHtmlNotices(notices, sourceDirectory);
   }
 
   public unmergedSpecs(files: FilePath[], sourceDirectory: DirectoryPath) {

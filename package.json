@@ -23,7 +23,8 @@
         "./portal-template",
         "./portal-pages",
         "/oclif.manifest.json",
-        "/apimatic.schema.json"
+        "/apimatic.schema.json",
+        "/mock-stubs.schema.json"
     ],
     "repository": "git://github.com/apimatic/apimatic-cli.git",
     "homepage": "https://docs.apimatic.io/v4/quickstart/",
@@ -60,6 +61,7 @@
         "@fontsource-variable/geist": "5.3.0",
         "@fontsource-variable/geist-mono": "5.3.0",
         "@fumadocs/api-docs": "0.2.8",
+        "@fumadocs/json-schema": "0.3.5",
         "@oclif/core": "^4.2.8",
         "@oclif/plugin-autocomplete": "^3.2.24",
         "@oclif/plugin-help": "^6.2.26",
@@ -70,6 +72,7 @@
         "@tanstack/start-static-server-functions": "1.167.33",
         "@vitejs/plugin-react": "6.1.1",
         "adm-zip": "^0.5.17",
+        "ajv": "^8.20.0",
         "ansis": "^3.17.0",
         "async-mutex": "^0.5.0",
         "axios": "^1.8.1",
@@ -87,7 +90,10 @@
         "mustache": "^4.2.0",
         "neverthrow": "^8.2.0",
         "open": "^8.4.0",
+        "parse5": "7.3.0",
         "picocolors": "^1.1.1",
+        "postcss": "8.5.28",
+        "postcss-value-parser": "4.2.0",
         "prettier": "^2.8.8",
         "react": "19.2.8",
         "react-dom": "19.2.8",
@@ -131,7 +137,6 @@
         "@typescript-eslint/eslint-plugin": "^8.0.0",
         "@typescript-eslint/parser": "^8.0.0",
         "@typescript/native": "npm:typescript@^7.0.2",
-        "ajv": "^8.20.0",
         "chai": "^4.5.0",
         "conventional-changelog-conventionalcommits": "^9.3.1",
         "eslint": "^9.21.0",
@@ -171,6 +176,9 @@
             },
             "auth": {
                 "description": "Login using your APIMatic credentials, or view your authentication status."
+            },
+            "mock": {
+                "description": "Serve a mock of your API from stub files, for SDK tests to run against."
             },
             "plugin": {
                 "description": "Generate context plugins that teach AI coding assistants to use your SDKs."

@@ -93,13 +93,16 @@ describe('apimatic.schema.json', () => {
             logo: { light: 'static/light.svg', dark: '.\\static\\dark.svg' },
             favicon: './static/favicon.ico',
             colors: { primary: { light: '#1d4ed8', dark: '#93c5fd' } },
-            colorMode: 'dark'
+            colorMode: 'dark',
+            header: 'components/header.html',
+            footer: 'components/footer.html'
           },
           navigation: {
             links: [
               { label: 'Status', url: 'https://status.test' },
               { label: 'Home', url: '/' }
-            ]
+            ],
+            showLogoAndName: false
           },
           ai: { pageActions: false },
           analytics: {
@@ -125,9 +128,26 @@ describe('apimatic.schema.json', () => {
       ['one logo for both modes', { brand: { logo: 'static/images/logo.png' } }],
       ['a logo path with its dots inside a name', { brand: { logo: 'static/..hidden/logo.png' } }],
       ['a three-digit hex primary', { brand: { colors: { primary: ' #FFF ' } } }],
+      ...['header', 'footer'].flatMap((part): [string, object][] => [
+        [`a ${part} file in a folder of src`, { brand: { [part]: `components/${part}.html` } }],
+        [`a ${part} file at the top of src`, { brand: { [part]: `${part}.html` } }],
+        [
+          `a ${part} path written with backslashes, a leading dot and spaces around it`,
+          { brand: { [part]: ` .\\components\\${part}.html ` } }
+        ],
+        [`a ${part} file whose extension is in capitals`, { brand: { [part]: 'components/Part.HTML' } }],
+        [`a ${part} in a folder that only starts like static`, { brand: { [part]: 'statics/part.html' } }],
+        [`a ${part} in a folder with a space in its name`, { brand: { [part]: 'my parts/part.html' } }]
+      ]),
+      [
+        'a header and a footer in one file',
+        { brand: { header: 'components/part.html', footer: 'components/part.html' } }
+      ],
       ['a link with an http address', { navigation: { links: [{ label: 'Old', url: 'http://old.test/docs' }] } }],
       ['a link with a query and a fragment', { navigation: { links: [{ label: 'Tab', url: '/start?tab=1#top' }] } }],
       ['a link through a parent segment', { navigation: { links: [{ label: 'Start', url: '/guides/../start' }] } }],
+      ['the bar without its logo and name', { navigation: { showLogoAndName: false } }],
+      ['the bar with its logo and name, said outright', { navigation: { showLogoAndName: true } }],
       ['a link with two slashes in its query', { navigation: { links: [{ label: 'Next', url: '/start?next=//x' }] } }],
       ['a context plugin hosted elsewhere', { pluginUrl: 'https://plugins.acme.test/calc.zip?v=2' }],
       ['a plugin address with several query parameters', { pluginUrl: 'https://s3.test/calc.zip?a=1&b=2' }],
@@ -235,6 +255,40 @@ describe('apimatic.schema.json', () => {
       ['an hsl colour', { brand: { colors: { primary: 'hsl(221, 83%, 53%)' } } }],
       ['an unknown colour key', { brand: { colors: { accent: '#fff' } } }],
       ['an unknown colour mode', { brand: { colorMode: 'auto' } }],
+      ...['header', 'footer'].flatMap((part): [string, object][] => [
+        [`a ${part} that is a number`, { brand: { [part]: 7 } }],
+        [`an empty ${part}`, { brand: { [part]: '' } }],
+        [`a blank ${part}`, { brand: { [part]: '   ' } }],
+        [`a ${part} inside static`, { brand: { [part]: 'static/part.html' } }],
+        // Windows and macOS open `Static/` as `static/`, so the folders are refused in any case.
+        [`a ${part} inside static, written with a capital`, { brand: { [part]: 'Static/part.html' } }],
+        [`a ${part} inside spec, written in capitals`, { brand: { [part]: 'SPEC\\x.html' } }],
+        [`a ${part} inside content, written with a capital`, { brand: { [part]: './Content/x.html' } }],
+        [`a ${part} inside static, past a leading dot`, { brand: { [part]: './static/part.html' } }],
+        // The parser trims before it looks, so the pattern must not take a leading space for part of a folder's name.
+        [`a ${part} inside static, past a leading space`, { brand: { [part]: ' static/part.html' } }],
+        [`a ${part} inside static, past a leading space and dot`, { brand: { [part]: ' ./static/part.html' } }],
+        [`a ${part} inside content, past a leading tab`, { brand: { [part]: '\tcontent\\x.html' } }],
+        [`a ${part} that leaves src, past a leading space`, { brand: { [part]: ' ../part.html' } }],
+        [`a ${part} inside spec`, { brand: { [part]: 'spec\\x.html' } }],
+        [`a ${part} inside content`, { brand: { [part]: 'content/x.html' } }],
+        [`a ${part} that leaves src`, { brand: { [part]: '../part.html' } }],
+        // Written from the project rather than from src, it names `src/src/…`.
+        [`a ${part} written with src in front`, { brand: { [part]: 'src/components/part.html' } }],
+        [`a ${part} written with Src in front, past a leading dot`, { brand: { [part]: './Src\\part.html' } }],
+        [
+          `a ${part} that reaches static through a parent segment`,
+          { brand: { [part]: 'components/../static/x.html' } }
+        ],
+        [`a ${part} path through the directory it names`, { brand: { [part]: 'components/./part.html' } }],
+        [`a ${part} path from the root of the disk`, { brand: { [part]: '/components/part.html' } }],
+        [`a ${part} path with a drive`, { brand: { [part]: 'C:\\site\\part.html' } }],
+        [`a ${part} path with a drive and no folder`, { brand: { [part]: 'C:part.html' } }],
+        [`a ${part} that is not an .html file`, { brand: { [part]: 'components/part.htm' } }],
+        [`a ${part} path with a name missing`, { brand: { [part]: 'components//part.html' } }],
+        [`a ${part} path with a blank name in it`, { brand: { [part]: 'components/ /part.html' } }],
+        [`a ${part} path to a directory`, { brand: { [part]: 'components/' } }]
+      ]),
       ['links that are not a list', { navigation: { links: {} } }],
       ['a link that is a string', { navigation: { links: ['Status'] } }],
       ['a link without an address', { navigation: { links: [{ label: 'x' }] } }],
@@ -277,6 +331,8 @@ describe('apimatic.schema.json', () => {
       ['a blank link label', { navigation: { links: [{ label: ' ', url: '/' }] } }],
       ['a link with an unknown key', { navigation: { links: [{ label: 'x', url: '/', icon: 'x' }] } }],
       ['page actions that are not a boolean', { ai: { pageActions: 'no' } }],
+      ['a logo-and-name switch written as a string', { navigation: { showLogoAndName: 'false' } }],
+      ['a logo-and-name switch written as a number', { navigation: { showLogoAndName: 0 } }],
       ['a plugin address over http', { pluginUrl: 'http://plugins.acme.test/calc.zip' }],
       ['a plugin address on the portal itself', { pluginUrl: '/__downloads/plugin.zip' }],
       ['a plugin address without a host', { pluginUrl: 'https://' }],

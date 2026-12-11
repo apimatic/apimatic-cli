@@ -135,6 +135,10 @@ function portalBuilt(name: string, delivered: Delivered = {}, settings?: object)
 const cardLink = (page: string, title: string): string | null =>
   new RegExp(`<a [^>]*href="([^"]*)"[^>]*><h3[^>]*>${title}</h3>`).exec(page)?.[1] ?? null;
 
+/** What the shadow root of a header or footer file holds on a prerendered page, or null without one. */
+const shadowRootOf = (page: string, id: 'portalHeader' | 'portalFooter'): string | null =>
+  new RegExp(`<div id="${id}"><template shadowrootmode="open">([\\s\\S]*?)</template></div>`).exec(page)?.[1] ?? null;
+
 /** Where each tab's link sits in a prerendered page's header, or -1 for a tab that is not there. */
 const tabPositions = (page: string, tabs: [href: string, name: string][]): number[] =>
   tabs.map(([href, name]) => page.search(new RegExp(`href="${href}"[^>]*><span[^>]*>${name}</span></a>`)));
@@ -704,10 +708,11 @@ const stylesheetOf = (output: DirectoryPath) => {
 /**
  * A second portal, so one more build covers the brand and navigation settings the default
  * fixture leaves at their defaults: a logo per mode, a favicon, a primary colour, a forced
- * colour mode and header links. Its specification has a deprecated operation, an internal one
- * and one whose body is an image, and it has no content directory, so it also covers the
- * fallback home page and a portal with no `nav.json`, which has Home alone. Its `plugin` block
- * covers the context plugin page, and its TypeScript release the card of a published SDK.
+ * colour mode, links in the bar, and a header and a footer file. Its specification has a
+ * deprecated operation, an internal one and one whose body is an image, and it has no content
+ * directory, so it also covers the fallback home page and a portal with no `nav.json`, which
+ * has Home alone. Its `plugin` block covers the context plugin page, and its TypeScript release
+ * the card of a published SDK.
  */
 (enabled ? describe : describe.skip)('portal build, branded (end to end)', function () {
   this.timeout(10 * 60 * 1000);
@@ -826,6 +831,74 @@ const stylesheetOf = (output: DirectoryPath) => {
     expect(everything).to.contain('List pets');
     expect(everything).to.contain('Create a pet');
     expect(everything).to.not.contain('Audit the pets');
+  });
+
+  // The page as served, before any script runs.
+  it('puts the skip link first, then the header file, the page, and the footer file', () => {
+    const page = read('index.html');
+    const order = ['>Skip to content</a>', '<div id="portalHeader">', 'id="nd-page"', '<div id="portalFooter">'].map(
+      (marker) => page.indexOf(marker)
+    );
+
+    expect(
+      order.every((at) => at !== -1),
+      JSON.stringify(order)
+    ).to.be.true;
+    expect(order).to.deep.equal([...order].sort((left, right) => left - right));
+  });
+
+  // The wrapper is prerendered light; the script after it gives it the page's mode, dark here, before the first paint.
+  it("holds each file in a shadow root, after the portal's starting styles, in the mode wrapper its script sets", () => {
+    const page = read('index.html');
+    const parts: [id: 'portalHeader' | 'portalFooter', content: string][] = [
+      ['portalHeader', '<nav class="band" aria-label="Branded Pets">'],
+      ['portalFooter', '<footer>Branded Pets, 2026.']
+    ];
+
+    for (const [id, content] of parts) {
+      const root = shadowRootOf(page, id);
+      expect(root, id).to.match(
+        /^<style>:host \{ all: initial;[^<]*<\/style><div class="light" data-theme="light" style="display: contents">[\s\S]*<\/div><script data-portal-mode>[^<]*<\/script>$/
+      );
+      expect(root, id).to.contain(content);
+    }
+  });
+
+  it('leaves both files and the skip link off the sign-in callback page', () => {
+    const page = read('oauth/callback/index.html');
+
+    expect(page).to.not.contain('portalHeader');
+    expect(page).to.not.contain('portalFooter');
+    expect(page).to.not.contain('Skip to content');
+  });
+
+  // The fixture's header holds a font's `<link>` and an `@font-face`, as pasted from a site, and a `:host` rule.
+  it("leaves out the header's <link>, moves its @font-face to the stylesheet, and shows its rules as written", () => {
+    const header = shadowRootOf(read('index.html'), 'portalHeader');
+
+    expect(header).to.not.contain('<link');
+    expect(read('index.html')).to.not.contain('fonts.example.com/css');
+    expect(header).to.match(/:host \{\s*--branded-band: #1e3a8a;/);
+    expect(header).to.not.contain('@font-face');
+    // Outside the shadow root, where Chromium and Firefox load it.
+    expect(stylesheetOf(portal.output())).to.match(
+      /@font-face\{font-family:["']?Branded Sans["']?;src:url\(["']?https:\/\/fonts\.example\.com\/branded-sans\.woff2/
+    );
+  });
+
+  // The fixture's footer links a stylesheet from `static/`, which the page never asks for.
+  it('shows the CSS of the stylesheet the footer links from static/ in the place of its <link>', () => {
+    const footer = shadowRootOf(read('index.html'), 'portalFooter');
+
+    expect(footer).to.not.contain('<link');
+    expect(footer).to.match(
+      /<style>footer a \{\s*color: var\(--portal-primary\);\s*\}\s*<\/style>\s*<style>\s*footer \{/
+    );
+  });
+
+  // In the page's stylesheet, where a `:host` rule of the customer's does not undo it.
+  it('cuts a header or footer wider than the screen at its edge', () => {
+    expect(stylesheetOf(portal.output())).to.match(/#portalHeader,#portalFooter\{[^}]*overflow-x:clip/);
   });
 });
 
@@ -1126,6 +1199,15 @@ const stylesheetOf = (output: DirectoryPath) => {
     expect(page).to.contain('<meta property="og:url" content="https://docs.test/api/"');
     expect(locations).to.include('https://docs.test/api/api/apimatic-calculator/simple-calculator/Calculate');
     expect(locations.filter((location) => !location.startsWith('https://docs.test/api/'))).to.deep.equal([]);
+  });
+
+  // Written from the root, as on the customer's own site: `/`, `/figures` and `/images/mark.svg`.
+  it("puts the header file's links and image under the path", () => {
+    const header = shadowRootOf(read('index.html'), 'portalHeader');
+
+    expect(header).to.contain('<a href="/api/"><img src="/api/images/mark.svg"');
+    expect(header).to.contain('<a href="/api/figures">Figures</a>');
+    expect(exists('images/mark.svg')).to.be.true;
   });
 });
 
