@@ -9,6 +9,7 @@ import {
 import { createStartHandler } from '@tanstack/react-start/server';
 
 // TanStack's own handler starts streaming before every Suspense boundary resolves, leaving placeholders in prerendered pages.
+// The boundaries wait only on local modules (a page's content, the playground's chunk), so the wait needs no timeout.
 const renderWhenAllReady = defineHandlerCallback(async ({ request, router, responseHeaders }) => {
   const stream = await renderToReadableStream(<RouterServer router={router} />, {
     signal: request.signal,
