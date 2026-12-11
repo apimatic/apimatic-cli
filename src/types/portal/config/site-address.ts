@@ -65,6 +65,11 @@ export class SiteAddress {
     return `${this.origin}${this.basePath}${portalPath}`;
   }
 
+  /** A portal-relative path as the host serves it: `/pricing` is `/docs/pricing`. */
+  public pathOf(portalPath: string): string {
+    return `${this.basePath}${portalPath}`;
+  }
+
   /** The site address, with no trailing slash. */
   public toString(): string {
     return `${this.origin}${this.basePath}`;

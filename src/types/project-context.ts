@@ -1,6 +1,7 @@
 import { err, ok, Result } from 'neverthrow';
 import { FileService } from '../infrastructure/file-service.js';
 import { errorMessage } from '../utils/error-utils.js';
+import { removeQuotes } from '../utils/string-utils.js';
 import { ApimaticConfigContext } from './apimatic-config-context.js';
 import { DirectoryPath } from './file/directoryPath.js';
 import { FileName } from './file/fileName.js';
@@ -13,7 +14,8 @@ import {
   LOCAL_ONLY_DIRECTORY_NAMES,
   OUTPUT_DIRECTORY_NAMES,
   SOURCE_DIRECTORY_NAME,
-  SPEC_DIRECTORY_NAME
+  SPEC_DIRECTORY_NAME,
+  STUBS_DIRECTORY_NAME
 } from './project-layout.js';
 import { Language } from './sdk/generate.js';
 import { SpecContext } from './spec-context.js';
@@ -50,12 +52,12 @@ export class ProjectContext {
     return new FilePath(this.projectDirectory, new FileName(GITIGNORE));
   }
 
-  private get specDirectory(): DirectoryPath {
-    return this.source.join(SPEC_DIRECTORY_NAME);
-  }
-
   public sourceDirectory(): DirectoryPath {
     return this.source;
+  }
+
+  public specDirectory(): DirectoryPath {
+    return this.source.join(SPEC_DIRECTORY_NAME);
   }
 
   public isSourceDirectory(directory: DirectoryPath): boolean {
@@ -79,6 +81,12 @@ export class ProjectContext {
     return this.outputDirectory(OUTPUT_DIRECTORY_NAMES.plugin, destination);
   }
 
+  /** A value that names nothing is no value: `mock generate` empties this directory, so it never reads as the working directory. */
+  public stubsDirectory(written?: string): DirectoryPath {
+    const named = removeQuotes(written?.trim() ?? '');
+    return named ? new DirectoryPath(named) : this.projectDirectory.join(STUBS_DIRECTORY_NAME);
+  }
+
   public async sourceExists(): Promise<boolean> {
     return await this.fileService.directoryExists(this.source);
   }
@@ -89,24 +97,23 @@ export class ProjectContext {
   }
 
   public async specsExist(): Promise<boolean> {
-    return await new SpecContext(this.specDirectory).validate();
+    return await new SpecContext(this.specDirectory()).validate();
   }
 
   public async specZip(tempDirectory: DirectoryPath): Promise<Result<FilePath, SpecZipProblem>> {
+    const specDirectory = this.specDirectory();
     if (!(await this.specsExist())) {
-      return err({ kind: 'noSpec', specDirectory: this.specDirectory });
+      return err({ kind: 'noSpec', specDirectory });
     }
-    const symlinks = await this.fileService.findSymlinks(this.specDirectory);
+    const symlinks = await this.fileService.findSymlinks(specDirectory);
     if (symlinks.isErr()) {
-      return err({ kind: 'unreadable', specDirectory: this.specDirectory, reason: symlinks.error });
+      return err({ kind: 'unreadable', specDirectory, reason: symlinks.error });
     }
     if (symlinks.value.length > 0) {
-      return err({ kind: 'symlinks', specDirectory: this.specDirectory, symlinks: symlinks.value });
+      return err({ kind: 'symlinks', specDirectory, symlinks: symlinks.value });
     }
-    const zipped = await new TempContext(tempDirectory).zip(this.specDirectory);
-    return zipped.mapErr(
-      ({ reason }): SpecZipProblem => ({ kind: 'zipFailed', specDirectory: this.specDirectory, reason })
-    );
+    const zipped = await new TempContext(tempDirectory).zip(specDirectory);
+    return zipped.mapErr(({ reason }): SpecZipProblem => ({ kind: 'zipFailed', specDirectory, reason }));
   }
 
   public async buildZip(

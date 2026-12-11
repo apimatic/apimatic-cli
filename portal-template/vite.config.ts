@@ -10,6 +10,7 @@ import { generatedPagesReload } from './generated-pages-reload.ts';
 import { readBuildPaths, readPortalIdentity } from './portal-config.ts';
 import { prerenderPages } from './prerender-pages.ts';
 import { remarkJsxImages } from './remark-jsx-images.ts';
+import { sharedJsonMagic } from './shared-json-magic.ts';
 import { specReload } from './spec-reload.ts';
 import { remarkImageReferences } from './src/lib/remark-image-references.ts';
 import { rehypeCodeOptions } from './src/lib/transformer-language.ts';
@@ -28,6 +29,7 @@ export default defineConfig(async ({ command, isPreview }) => {
     base: paths.base,
     publicDir,
     plugins: [
+      sharedJsonMagic(portalProjectDirectory),
       generatedPagesReload(),
       downloads(paths.downloadsDir),
       staticFunctionsBase(),
@@ -67,7 +69,11 @@ export default defineConfig(async ({ command, isPreview }) => {
       react()
     ],
     // Only the fumadocs-mdx macro's output imports it, so Vite would find it on the first visit and reload the page.
-    optimizeDeps: { include: ['fumadocs-mdx/runtime/macro'] },
+    optimizeDeps: {
+      include: ['fumadocs-mdx/runtime/macro'],
+      // `portal serve` pre-bundles the dependencies with these plugins alone, not the ones above.
+      rolldownOptions: { plugins: [sharedJsonMagic(portalProjectDirectory)] }
+    },
     // The prerender pass fetches every page from a preview server on `localhost`. Where that
     // listens on `::1` alone, a connect that stalls under load falls back to 127.0.0.1 and is
     // refused, failing the build; binding IPv4 leaves the fetch a single address to reach.

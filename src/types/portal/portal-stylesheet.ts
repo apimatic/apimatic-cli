@@ -16,10 +16,14 @@ export const DARK_SELECTOR = '.dark';
  * can rewrite it whole when the block changes; rendered here so the CSS is tested without a build.
  */
 export class PortalStylesheet {
-  private constructor(private readonly primary: { light: Color; dark: Color } | null) {}
+  private constructor(
+    private readonly primary: { light: Color; dark: Color } | null,
+    private readonly fontFaces: string[]
+  ) {}
 
-  public static of(config: PortalConfig): PortalStylesheet {
-    return new PortalStylesheet(config.brandSettings().brandColors().primaryColors());
+  /** `fontFaces` are the header's and footer's, declared by the page as one in a shadow root does not load. */
+  public static of(config: PortalConfig, fontFaces: string[]): PortalStylesheet {
+    return new PortalStylesheet(config.brandSettings().brandColors().primaryColors(), fontFaces);
   }
 
   public toString(): string {
@@ -30,7 +34,7 @@ export class PortalStylesheet {
             PortalStylesheet.rule(LIGHT_SELECTOR, this.primary.light),
             PortalStylesheet.rule(DARK_SELECTOR, this.primary.dark)
           ];
-    return [HEADER, ...rules].join('\n\n').concat('\n');
+    return [HEADER, ...rules, ...this.fontFaces].join('\n\n').concat('\n');
   }
 
   private static rule(selector: string, primary: Color): string {

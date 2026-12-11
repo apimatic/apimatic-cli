@@ -4,13 +4,19 @@ import sinon from 'sinon';
 import { log } from '@clack/prompts';
 import { PortalServePrompts } from '../../../src/prompts/portal/serve.js';
 import { DirectoryPath } from '../../../src/types/file/directoryPath.js';
+import { FileName } from '../../../src/types/file/fileName.js';
 import { FilePath } from '../../../src/types/file/filePath.js';
 import { UrlPath } from '../../../src/types/file/urlPath.js';
 import { ContentNotices } from '../../../src/types/portal/content-notices.js';
-import { PortalSourceProblem } from '../../../src/types/portal/portal-source.js';
+import { PortalSourceProblem, WatchedSource } from '../../../src/types/portal/portal-source.js';
 import { Language } from '../../../src/types/sdk/generate.js';
 
 describe('PortalServePrompts', () => {
+  const saved = (source: DirectoryPath, ...names: string[]): WatchedSource => ({
+    kind: 'files',
+    files: names.map((each) => FilePath.resolve(source, each))
+  });
+
   afterEach(() => {
     sinon.restore();
   });
@@ -23,40 +29,23 @@ describe('PortalServePrompts', () => {
       sinon.stub(log, 'step');
       const write = sinon.stub(process.stdout, 'write').returns(true);
       try {
-        new PortalServePrompts().portalServed(new UrlPath('http://127.0.0.1:3000'), new DirectoryPath('src'));
+        new PortalServePrompts().portalServed(new UrlPath('http://127.0.0.1:3000'));
       } finally {
         write.restore();
       }
-      return message
-        .getCalls()
-        .map((call) => stripVTControlCharacters(String(call.args[0])))
-        .join('\n');
+      return message.getCalls().map((call) => stripVTControlCharacters(String(call.args[0])));
     };
 
-    it('says a language or the plugin block removed from apimatic.json follows without a restart', () => {
-      expect(printed()).to.contain(
-        "So does removing a language from 'languages' (updates the SDK pages) or the 'plugin' block " +
-          '(removes the Context Plugin pages).'
-      );
-    });
-
-    // The artifacts are fetched once and Vite reads its base once, so these wait for a restart.
-    it('says which edits need the preview restarted', () => {
-      expect(printed()).to.match(
-        /Restart the preview after adding a language or a 'plugin' block \(its SDK or plugin is fetched at startup\), adding or removing a page, creating '.*static', changing which documents are in '.*spec' or which folders its 'APIMATIC-META\.json' merges, or changing the path in 'portal\.site\.url'\./
-      );
-    });
-
-    it('says a mistake in a page or a nav.json is reported when it is saved, and kept from the preview', () => {
-      expect(printed()).to.contain(
-        'Mistakes in these files are reported on save, and the preview keeps what it last accepted.'
-      );
-    });
-
-    it('says a saved specification updates its reference, and what it cannot read is reported and left out', () => {
-      expect(printed()).to.match(
-        /Saving a document in '.*spec' updates its API reference; a mistake is reported on save, and the preview leaves what it cannot read out of the reference until it is fixed\./
-      );
+    // A new language, the plugin block and a change to the specs each say so when saved; these do not.
+    it('says changes show as they are saved, which three need a restart, and how to stop', () => {
+      expect(printed()).to.deep.equal([
+        'The portal is running at http://127.0.0.1:3000',
+        [
+          'Changes show here as you save.',
+          "Restart after adding or removing a page, creating 'src/static', or changing the path in 'portal.site.url'.",
+          'Press CTRL+C to stop.'
+        ].join('\n')
+      ]);
     });
   });
 
@@ -71,12 +60,20 @@ describe('PortalServePrompts', () => {
     return stripVTControlCharacters(String(stubs[level].lastCall.args[0]));
   };
 
-  // Content keeps what it last accepted; a specification has no earlier version to keep.
-  it('says the preview shows what it can still read of a refused specification, and that a build would stop', () => {
+  // Content and apimatic.json keep what they last accepted; a specification has no earlier version to keep.
+  it('says what the preview shows after a refused save, until it is fixed', () => {
+    const source = new DirectoryPath('src');
     const problem: PortalSourceProblem = { kind: 'emptySpecDirectory', folders: [] };
+    const kept = 'The preview keeps the last working version until you fix this.';
 
-    expect(lastLine('message', (prompts) => prompts.specRejected(problem, new DirectoryPath('src')))).to.match(
-      /^The preview shows what it can still read until '.*spec' is fixed; a build would stop here\.$/
+    expect(lastLine('message', (prompts) => prompts.specRejected(problem, source))).to.equal(
+      'The preview shows what it can still read until you fix this.'
+    );
+    sinon.restore();
+    expect(lastLine('message', (prompts) => prompts.configRejected({ kind: 'missingConfig' }, source))).to.equal(kept);
+    sinon.restore();
+    expect(lastLine('message', (prompts) => prompts.contentRejected([{ kind: 'unreadableContent' }], source))).to.equal(
+      kept
     );
   });
 
@@ -85,32 +82,37 @@ describe('PortalServePrompts', () => {
     const cases: [string, (prompts: PortalServePrompts) => void, RegExp][] = [
       [
         'apimatic.json, at the start',
-        (prompts) => prompts.notWatched('config', 'EMFILE', source),
+        (prompts) => prompts.notWatched(saved(source, 'apimatic.json'), 'EMFILE', source),
         /^'apimatic\.json' cannot be watched \(EMFILE\), so edits to it need the preview restarted\.$/
       ],
       [
         'apimatic.json, while serving',
-        (prompts) => prompts.watchFailed('config', 'EPERM', source),
+        (prompts) => prompts.watchFailed(saved(source, 'apimatic.json'), 'EPERM', source),
         /^'apimatic\.json' is no longer watched \(EPERM\), so edits to it need the preview restarted\.$/
       ],
       [
+        'a header or footer file, at the start',
+        (prompts) => prompts.notWatched(saved(source, 'components/nav.html'), 'ENOENT', source),
+        /^'components\/nav\.html' cannot be watched \(ENOENT\), so edits to it need the preview restarted\.$/
+      ],
+      [
         'the content, at the start',
-        (prompts) => prompts.notWatched('content', 'EMFILE', source),
+        (prompts) => prompts.notWatched({ kind: 'content' }, 'EMFILE', source),
         /^'.*content' cannot be watched \(EMFILE\), so a mistake in a page or a 'nav\.json' is only reported when the preview is restarted\.$/
       ],
       [
         'the content, while serving',
-        (prompts) => prompts.watchFailed('content', 'EPERM', source),
+        (prompts) => prompts.watchFailed({ kind: 'content' }, 'EPERM', source),
         /^'.*content' is no longer watched \(EPERM\), so a mistake in a page or a 'nav\.json' is only reported when the preview is restarted\.$/
       ],
       [
         'the specifications, at the start',
-        (prompts) => prompts.notWatched('spec', 'EMFILE', source),
+        (prompts) => prompts.notWatched({ kind: 'spec' }, 'EMFILE', source),
         /^'.*spec' cannot be watched \(EMFILE\), so a mistake in a specification is only reported when the preview is restarted\.$/
       ],
       [
         'the specifications, while serving',
-        (prompts) => prompts.watchFailed('spec', 'EPERM', source),
+        (prompts) => prompts.watchFailed({ kind: 'spec' }, 'EPERM', source),
         /^'.*spec' is no longer watched \(EPERM\), so a mistake in a specification is only reported when the preview is restarted\.$/
       ]
     ];
@@ -126,13 +128,13 @@ describe('PortalServePrompts', () => {
     const source = new DirectoryPath('src');
 
     it('names apimatic.json, and why', () => {
-      expect(lastLine('warn', (prompts) => prompts.notApplied('config', 'EACCES', source))).to.equal(
-        "The changes to 'apimatic.json' could not be applied to the preview: EACCES"
-      );
+      expect(
+        lastLine('warn', (prompts) => prompts.notApplied(saved(source, 'apimatic.json'), 'EACCES', source))
+      ).to.equal("The changes to 'apimatic.json' could not be applied to the preview: EACCES");
     });
 
     it('names the content directory, and why', () => {
-      expect(lastLine('warn', (prompts) => prompts.notApplied('content', 'EBUSY', source))).to.match(
+      expect(lastLine('warn', (prompts) => prompts.notApplied({ kind: 'content' }, 'EBUSY', source))).to.match(
         /^The changes to '.*content' could not be applied to the preview: EBUSY$/
       );
     });
@@ -147,7 +149,7 @@ describe('PortalServePrompts', () => {
       const message = sinon.stub(log, 'message');
       try {
         new PortalServePrompts().specsShown(
-          { fixed: false, change: { added: added.map(document), removed: removed.map(document) } },
+          { change: { added: added.map(document), removed: removed.map(document) } },
           new DirectoryPath('src')
         );
         return [warn, message].map((stub) => stripVTControlCharacters(String(stub.firstCall.args[0])));
@@ -179,10 +181,7 @@ describe('PortalServePrompts', () => {
       const success = sinon.stub(log, 'success');
       const warn = sinon.stub(log, 'warn');
 
-      new PortalServePrompts().specsShown(
-        { fixed: false, change: { added: [], removed: [] } },
-        new DirectoryPath('src')
-      );
+      new PortalServePrompts().specsShown({ change: { added: [], removed: [] } }, new DirectoryPath('src'));
 
       expect(warn.called).to.be.false;
       expect(stripVTControlCharacters(String(success.firstCall.args[0]))).to.match(
@@ -218,32 +217,60 @@ describe('PortalServePrompts', () => {
       }
     };
 
-    it('says the content or the specifications are fixed, when the save fixes one refused', () => {
-      const content = succeeded((prompts, source) =>
-        prompts.contentShown({ fixed: true, notices: NO_NOTICES }, source)
-      );
-      const specs = succeeded((prompts, source) => prompts.specsShown({ fixed: true, change: null }, source));
-
-      expect(content).to.have.length(1);
-      expect(content[0]).to.match(/^'.*content' is fixed; a build would accept it again\.$/);
-      expect(specs).to.have.length(1);
-      expect(specs[0]).to.match(/^'.*spec' is fixed; a build would accept it again\.$/);
-    });
-
-    it('says nothing of a save that fixes nothing', () => {
-      const content = succeeded((prompts, source) =>
-        prompts.contentShown({ fixed: false, notices: NO_NOTICES }, source)
-      );
-      const specs = succeeded((prompts, source) => prompts.specsShown({ fixed: false, change: null }, source));
+    // The page in the browser shows a fix, so a save that fixes a refused one is not said either.
+    it('says nothing of a save to the content or the specifications that brings nothing new', () => {
+      const content = succeeded((prompts, source) => prompts.contentShown({ notices: NO_NOTICES }, source));
+      const specs = succeeded((prompts, source) => prompts.specsShown({ change: null }, source));
 
       expect([...content, ...specs]).to.be.empty;
     });
 
     it('says the changes to apimatic.json were applied only when the preview says to', () => {
-      expect(succeeded((prompts) => prompts.configShown(true))).to.deep.equal([
-        "Applied the changes to 'apimatic.json'."
-      ]);
-      expect(succeeded((prompts) => prompts.configShown(false))).to.be.empty;
+      expect(
+        succeeded((prompts, source) =>
+          prompts.configShown({ applied: true, notices: [] }, saved(source, 'apimatic.json'), source)
+        )
+      ).to.deep.equal(["Applied the changes to 'apimatic.json'."]);
+      expect(
+        succeeded((prompts, source) =>
+          prompts.configShown({ applied: false, notices: [] }, saved(source, 'apimatic.json'), source)
+        )
+      ).to.be.empty;
+    });
+
+    it('names each file of a Save All', () => {
+      expect(
+        succeeded((prompts, source) =>
+          prompts.configShown(
+            { applied: true, notices: [] },
+            saved(source, 'apimatic.json', 'components/header.html'),
+            source
+          )
+        )
+      ).to.deep.equal(["Applied the changes to 'apimatic.json' and 'components/header.html'."]);
+    });
+
+    it('names the header or footer file that was saved, and gives the warnings its save brings', () => {
+      const source = new DirectoryPath('src');
+      const header = new FilePath(source.join('components'), new FileName('header.html'));
+      const warn = sinon.stub(log, 'warn');
+      try {
+        const said = succeeded((prompts) =>
+          prompts.configShown(
+            { applied: true, notices: [{ kind: 'linkDropped', line: 2, file: header }] },
+            saved(source, 'components/header.html'),
+            source
+          )
+        );
+
+        expect(said).to.deep.equal(["Applied the changes to 'components/header.html'."]);
+        expect(warn.calledOnce).to.be.true;
+        expect(stripVTControlCharacters(String(warn.firstCall.args[0]))).to.equal(
+          "'components/header.html'\n  line 2: '<link>' is not supported."
+        );
+      } finally {
+        warn.restore();
+      }
     });
   });
 

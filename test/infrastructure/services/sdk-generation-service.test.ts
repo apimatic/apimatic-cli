@@ -24,8 +24,11 @@ describe('SdkGenerationService generation status polling', () => {
   let configDir: DirectoryPath;
   let service: SdkGenerationService;
   let respondToStatus: (res: http.ServerResponse, attempt: number) => void;
+  let respondToGeneration: (res: http.ServerResponse) => void;
+  let respondToDownload: (res: http.ServerResponse) => void;
+  const generationRequests: { url: string; headers: http.IncomingHttpHeaders; body: string }[] = [];
   const statusRequests: { url: string; headers: http.IncomingHttpHeaders }[] = [];
-  const generateBodies: string[] = [];
+  const downloadRequests: { url: string; headers: http.IncomingHttpHeaders }[] = [];
 
   const json = (res: http.ServerResponse, statusCode: number, body: unknown) => {
     res.writeHead(statusCode, { 'Content-Type': 'application/json' });
@@ -41,6 +44,20 @@ describe('SdkGenerationService generation status polling', () => {
 
   const statusBody = (body: unknown) => (res: http.ServerResponse) => json(res, 200, body);
 
+  const acceptGeneration = (res: http.ServerResponse) =>
+    json(res, 202, {
+      id: GENERATION_ID,
+      links: {
+        status: `/sdk/v2/${GENERATION_ID}/status`,
+        download: `/sdk/v2/${GENERATION_ID}/download`
+      }
+    });
+
+  const serveSdk = (res: http.ServerResponse) => {
+    res.writeHead(200, { 'Content-Type': 'application/zip' });
+    res.end(Buffer.from('PK generated-artifact'));
+  };
+
   const drain = async (stream: NodeJS.ReadableStream) => {
     let size = 0;
     for await (const chunk of stream) size += chunk.length;
@@ -55,14 +72,8 @@ describe('SdkGenerationService generation status polling', () => {
         const chunks: Buffer[] = [];
         req.on('data', (chunk: Buffer) => chunks.push(chunk));
         req.on('end', () => {
-          generateBodies.push(Buffer.concat(chunks).toString('latin1'));
-          json(res, 202, {
-            id: GENERATION_ID,
-            links: {
-              status: `${url}/${GENERATION_ID}/status`,
-              download: `${url}/${GENERATION_ID}/download`
-            }
-          });
+          generationRequests.push({ url, headers: req.headers, body: Buffer.concat(chunks).toString() });
+          respondToGeneration(res);
         });
         return;
       }
@@ -74,8 +85,8 @@ describe('SdkGenerationService generation status polling', () => {
       }
 
       if (url.endsWith('/download')) {
-        res.writeHead(200, { 'Content-Type': 'application/zip' });
-        res.end(Buffer.from('PK generated-artifact'));
+        downloadRequests.push({ url, headers: req.headers });
+        respondToDownload(res);
         return;
       }
 
@@ -106,14 +117,80 @@ describe('SdkGenerationService generation status polling', () => {
 
   beforeEach(() => {
     statusRequests.length = 0;
-    generateBodies.length = 0;
+    generationRequests.length = 0;
+    downloadRequests.length = 0;
+    respondToGeneration = acceptGeneration;
+    respondToDownload = serveSdk;
   });
 
   const errorFrom = (result: { _unsafeUnwrapErr(): unknown }) => result._unsafeUnwrapErr() as ServiceError;
 
   describe('generateSdk', () => {
-    const generateSdk = () =>
-      service.generateSdk(buildPath, Language.TYPESCRIPT, Stability.BETA, configDir, metadata, AUTH_KEY);
+    const generateSdk = (includeTests = false) =>
+      service.generateSdk(buildPath, Language.TYPESCRIPT, Stability.BETA, includeTests, configDir, metadata, AUTH_KEY);
+
+    for (const includeTests of [true, false]) {
+      it(`sends includeTests=${includeTests} as a form field`, async () => {
+        respondToStatus = (res) => redirectToDownload(res);
+
+        await drain((await generateSdk(includeTests))._unsafeUnwrap());
+
+        expect(generationRequests[0].body).to.contain(`name="includeTests"\r\n\r\n${includeTests}\r\n`);
+      });
+    }
+
+    it('posts the build to /sdk/v2 with the language, the stability and the auth key', async () => {
+      respondToStatus = (res) => redirectToDownload(res);
+
+      await drain((await generateSdk())._unsafeUnwrap());
+
+      expect(generationRequests.map((request) => request.url)).to.deep.equal(['/sdk/v2']);
+      expect(generationRequests[0].headers.authorization).to.equal(`X-Auth-Key ${AUTH_KEY}`);
+      expect(generationRequests[0].body).to.contain('name="file"; filename="build.zip"');
+      expect(generationRequests[0].body).to.contain('name="language"\r\n\r\ntypescript\r\n');
+      expect(generationRequests[0].body).to.contain('name="stability"\r\n\r\nbeta\r\n');
+    });
+
+    it('reports the reason a generation request was refused as a bad request', async () => {
+      respondToGeneration = (res) =>
+        json(res, 400, {
+          title: 'One or more validation errors occurred.',
+          errors: { file: ['The build file is not a valid zip archive.'] }
+        });
+
+      const result = await generateSdk();
+
+      expect(errorFrom(result).code).to.equal(ServiceErrorCode.BadRequest);
+      expect(errorFrom(result).errorMessage).to.equal(
+        'One or more validation errors occurred.\n- The build file is not a valid zip archive.'
+      );
+      expect(statusRequests).to.be.empty;
+    });
+
+    it('tells the user to log in when the generation request is unauthorized', async () => {
+      respondToGeneration = (res) => json(res, 401, { message: 'Authorization has been denied for this request.' });
+
+      const result = await generateSdk();
+
+      expect(errorFrom(result).code).to.equal(ServiceErrorCode.UnAuthorized);
+      expect(errorFrom(result).errorMessage).to.contain('to log in via browser');
+    });
+
+    it('asks nothing of the API without an auth key', async () => {
+      const result = await service.generateSdk(
+        buildPath,
+        Language.TYPESCRIPT,
+        Stability.BETA,
+        false,
+        configDir,
+        metadata,
+        null
+      );
+
+      expect(errorFrom(result).code).to.equal(ServiceErrorCode.UnAuthorized);
+      expect(errorFrom(result).errorMessage).to.contain('to log in via browser');
+      expect(generationRequests).to.be.empty;
+    });
 
     it('polls the v4 status path and downloads once complete', async () => {
       respondToStatus = (res) => redirectToDownload(res);
@@ -123,6 +200,31 @@ describe('SdkGenerationService generation status polling', () => {
       expect(result.isOk(), 'generation should succeed').to.be.true;
       expect(await drain(result._unsafeUnwrap())).to.be.greaterThan(0);
       expect(statusRequests.map((request) => request.url)).to.deep.equal([`/sdk/v2/${GENERATION_ID}/status`]);
+      expect(downloadRequests.map((request) => request.url)).to.deep.equal([`/sdk/v2/${GENERATION_ID}/download`]);
+      expect(downloadRequests[0].headers.authorization).to.equal(`X-Auth-Key ${AUTH_KEY}`);
+    });
+
+    it('points an expired key at the login command when the download 401s', async () => {
+      respondToStatus = (res) => redirectToDownload(res);
+      respondToDownload = (res) => {
+        res.writeHead(401);
+        res.end();
+      };
+
+      const error = errorFrom(await generateSdk());
+
+      expect(error.code).to.equal(ServiceErrorCode.UnAuthorized);
+      expect(error.errorMessage).to.equal(ServiceError.unauthorizedWithHint(null).errorMessage);
+    });
+
+    it('maps a failed download onto a server error', async () => {
+      respondToStatus = (res) => redirectToDownload(res);
+      respondToDownload = (res) => {
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ title: 'boom' }));
+      };
+
+      expect(errorFrom(await generateSdk()).code).to.equal(ServiceErrorCode.ServerError);
     });
 
     // v4 renders Java at beta alone, and the service refuses stable for it, so an unasked run sends beta.
@@ -133,15 +235,15 @@ describe('SdkGenerationService generation status polling', () => {
         buildPath,
         Language.JAVA,
         defaultStability(Language.JAVA),
+        false,
         configDir,
         metadata,
         AUTH_KEY
       );
 
       expect(result.isOk(), 'generation should succeed').to.be.true;
-      const [body] = generateBodies;
-      expect(body).to.match(/name="language"\r\n(?:[^\r\n]+\r\n)*\r\njava\r\n/);
-      expect(body).to.match(/name="stability"\r\n(?:[^\r\n]+\r\n)*\r\nbeta\r\n/);
+      expect(generationRequests[0].body).to.contain('name="language"\r\n\r\njava\r\n');
+      expect(generationRequests[0].body).to.contain('name="stability"\r\n\r\nbeta\r\n');
     });
 
     it('turns the HTML sdk generation embeds in messages into lines under their bullet', async () => {
@@ -177,6 +279,7 @@ describe('SdkGenerationService generation status polling', () => {
         buildPath,
         Language.TYPESCRIPT,
         Stability.BETA,
+        false,
         configDir,
         metadata,
         AUTH_KEY
@@ -197,6 +300,7 @@ describe('SdkGenerationService generation status polling', () => {
         buildPath,
         Language.TYPESCRIPT,
         Stability.BETA,
+        false,
         configDir,
         metadata,
         AUTH_KEY

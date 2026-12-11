@@ -47,6 +47,7 @@ USAGE
 * [`apimatic auth status`](#apimatic-auth-status)
 * [`apimatic autocomplete [SHELL]`](#apimatic-autocomplete-shell)
 * [`apimatic help [COMMAND]`](#apimatic-help-command)
+* [`apimatic mock serve`](#apimatic-mock-serve)
 * [`apimatic plugin generate`](#apimatic-plugin-generate)
 * [`apimatic plugin publish`](#apimatic-plugin-publish)
 * [`apimatic portal generate`](#apimatic-portal-generate)
@@ -234,6 +235,55 @@ DESCRIPTION
 
 _See code: [@oclif/plugin-help](https://github.com/oclif/plugin-help/blob/6.2.46/src/commands/help.ts)_
 
+## `apimatic mock serve`
+
+Serve a mock of your API from stub files, for SDK tests to run against.
+
+```
+USAGE
+  $ apimatic mock serve [-p 4010] [--host <value>] [-s <value>] [--token-ttl <value>] [--verbose] [-i <value>]
+    [-k <value>]
+
+FLAGS
+  -i, --input=<value>      [default: ./] path to the parent directory containing the 'src' directory, which includes API
+                           specifications and configuration files.
+  -k, --auth-key=<value>   override current authentication state with an authentication key.
+  -p, --port=4010          [default: 4010] port to serve the mock on; 0 picks a free port on localhost.
+  -s, --stubs=<value>      [default: <input>/stubs] path to the directory containing the stub files.
+      --host=<value>       [default: localhost] localhost or an IP address to listen on, which needs a port other than
+                           0; 0.0.0.0 in a container.
+      --token-ttl=<value>  seconds the OAuth2 tokens live for, sent as expires_in and refused 2 seconds past it; an
+                           oauth2 stub's own expiresIn by default.
+      --verbose            log every request that reached the stubs to stderr.
+
+DESCRIPTION
+  Serve a mock of your API from stub files, for SDK tests to run against.
+
+  Answers exactly the requests its stub files describe. A request no stub describes is answered 418 with the difference
+  from the closest stub, so a failing test explains itself. An 'oauth2' stub adds an authorization server on the same
+  origin.
+
+  A line holding 'MOCKSERVER_URL=<origin>' is printed once the mock listens; a test harness reads the origin from it.
+  The requests the mock received are listed at '<origin>/__admin/requests', where DELETE clears them.
+
+  A busy port is an error, never replaced by another one. Use only the fixed test credentials of the stubs with the
+  mock: it echoes what a request presented.
+
+  A stubs directory that is missing or empty is filled first, from the API specification in the 'src' directory of the
+  input directory, which needs you to be logged in. Without an API specification there, nothing is generated.
+
+EXAMPLES
+  apimatic mock serve
+
+  apimatic mock serve --stubs=./stubs --port=0
+
+  apimatic mock serve --input="./"
+
+  apimatic mock serve --host=0.0.0.0 --port=4010 --token-ttl=5 --verbose
+```
+
+_See code: [src/commands/mock/serve.ts](https://github.com/apimatic/apimatic-cli/blob/dev/src/commands/mock/serve.ts)_
+
 ## `apimatic plugin generate`
 
 Generate a context plugin for your SDKs.
@@ -356,8 +406,8 @@ DESCRIPTION
   Preview your API Documentation Portal with live reload.
 
   Serves the portal described by 'src/apimatic.json' from your machine, reloading the browser as you edit the Markdown
-  pages in 'src/content', reorder them in a 'nav.json', edit the documents in 'src/spec', or change the 'portal',
-  'languages' or 'plugin' block of 'apimatic.json'.
+  pages in 'src/content', reorder them in a 'nav.json', edit the documents in 'src/spec', change the 'portal',
+  'languages' or 'plugin' block of 'apimatic.json', or edit a header or footer file it names.
 
   Adding a language or a 'plugin' block, adding or removing a page in 'src/content', creating 'src/static', changing
   which documents are in 'src/spec' or which folders its 'APIMATIC-META.json' merges, or changing the path in
@@ -419,7 +469,7 @@ Generate an SDK for your API
 ```
 USAGE
   $ apimatic sdk generate -l csharp|java|php|python|ruby|typescript|go [-d <value>] [--stability stable|beta]
-    [--git-init] [-i <value>] [-f] [-k <value>]
+    [--include-tests] [--git-init] [-i <value>] [-f] [-k <value>]
 
 FLAGS
   -d, --destination=<value>  [default: <input>/sdk/<language>] directory the SDK is generated into
@@ -432,6 +482,8 @@ FLAGS
                              <options: csharp|java|php|python|ruby|typescript|go>
       --git-init             Track the SDK directory with its own git repository so your customizations survive
                              regeneration.
+      --include-tests        Also generate the SDK's tests project. Available for C# only. Without it, tests generated
+                             earlier are removed.
       --stability=<option>   Stability level of the generated SDK. Defaults to the level the language offers.
                              <options: stable|beta>
 
@@ -448,6 +500,8 @@ EXAMPLES
 
   apimatic sdk generate --language=csharp --input=./
 
+  apimatic sdk generate --language=csharp --include-tests
+
   apimatic sdk generate --language=python --destination=./my-python-sdk
 ```
 
@@ -460,7 +514,8 @@ Generate and publish an SDK to a package registry and/or source repository
 ```
 USAGE
   $ apimatic sdk publish [-p <value>] [-v <value>] [-d <value>] [-l csharp|java|php|python|ruby|typescript|go]
-    [-f] [-i <value>] [--publish-type package|sourcecode...] [--dry-run] [--stability stable|beta] [--git-init]
+    [-f] [-i <value>] [--publish-type package|sourcecode...] [--dry-run] [--stability stable|beta] [--include-tests]
+    [--git-init]
 
 FLAGS
   -d, --destination=<value>       [default: <input>/sdk/<language>] path where the sdk will be generated.
@@ -475,6 +530,8 @@ FLAGS
       --dry-run                   Generate the SDK locally for review without publishing.
       --git-init                  In guided mode, make the SDK directory a git repository when it isn't one of its own,
                                   so your changes to the SDK are kept. With flags, sdk publish always does this.
+      --include-tests             Also generate the SDK's tests project. Available for C# only. Without it, tests
+                                  generated earlier are removed.
       --publish-type=<option>...  One or more publishing targets: 'package' for a package registry, 'sourcecode' for a
                                   git repository.
                                   <options: package|sourcecode>
@@ -495,7 +552,7 @@ EXAMPLES
 
   apimatic sdk publish --profile-id=a1b2c3d4e5f6a1b2c3d4e5f6 --language=typescript --version=1.0.0 --publish-type=package --publish-type=sourcecode
 
-  apimatic sdk publish --profile-id=b2c3d4e5f6a1b2c3d4e5f6a1 --language=csharp --version=2.0.0 --publish-type=sourcecode
+  apimatic sdk publish --profile-id=b2c3d4e5f6a1b2c3d4e5f6a1 --language=csharp --version=2.0.0 --publish-type=sourcecode --include-tests
 
   apimatic sdk publish --profile-id=c3d4e5f6a1b2c3d4e5f6a1b2 --language=python --version=1.0.0 --publish-type=package --dry-run
 ```

@@ -10,8 +10,13 @@ import { APIMATIC_CONFIG_FILE_NAME } from '../../types/apimatic-config/document.
 import { PluginConfig } from '../../types/plugin-config-context.js';
 import { PluginGenerationProblem } from '../../types/plugin/generation-problem.js';
 import { LANGUAGES_EXAMPLE } from '../../types/apimatic-config/languages-block.js';
-import { AVAILABLE_LANGUAGES, Language, languageChoiceLabel, languageLabel } from '../../types/sdk/generate.js';
-import { listedInProse } from '../../utils/string-utils.js';
+import {
+  AVAILABLE_LANGUAGES,
+  Language,
+  languageChoiceLabel,
+  languageLabel,
+  languagesInProse
+} from '../../types/sdk/generate.js';
 
 function describeGenerationProblem(problem: PluginGenerationProblem, sourceDirectory: DirectoryPath): string {
   const configFile = `${f.var(APIMATIC_CONFIG_FILE_NAME)} in ${f.path(sourceDirectory)}`;
@@ -107,7 +112,7 @@ export class PluginGeneratePrompts {
       return;
     }
     log.info(
-      `The plugin covers ${listedInProse(languages.map(languageLabel))}, as ${f.var(APIMATIC_CONFIG_FILE_NAME)} ` +
+      `The plugin covers ${languagesInProse(languages)}, as ${f.var(APIMATIC_CONFIG_FILE_NAME)} ` +
         `records them. Edit its ${f.var('languages')} block to change that.`
     );
   }
