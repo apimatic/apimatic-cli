@@ -1082,6 +1082,17 @@ const stylesheetOf = (output: DirectoryPath) => {
     expect(read('sdks/index.html')).to.contain('href="/api/__downloads/sdk/typescript.zip"');
   });
 
+  // The fixture's dark logo is at an address, which the build never fetches and the path must not go in front of.
+  it("leaves a logo's address as written, beside the logo file under the path", () => {
+    const page = read('index.html');
+
+    expect(page).to.match(
+      /<img src="https:\/\/cdn\.example\.com\/logo-dark\.svg"[^>]*class="[^"]*hidden[^"]*dark:block/
+    );
+    expect(page).to.match(/<img src="\/api\/images\/logo\.png"[^>]*class="[^"]*dark:hidden/);
+    expect(page).to.not.contain('/api/https:');
+  });
+
   // Fumadocs renders an external card as a plain link, outside the router that gives the others the path.
   // `/api/search.json` starts like the path, and still goes under it.
   it('links an external card under the path, as the router links the others', () => {
