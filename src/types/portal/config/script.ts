@@ -1,8 +1,8 @@
 import { err, ok, Result } from 'neverthrow';
 import { isJsonObject } from '../../../utils/json-utils.js';
-import { UrlPath } from '../../file/urlPath.js';
-import { allOf, httpsAddress, oneOf, Parsed, required, unknownKeys } from './fields.js';
+import { allOf, oneOf, Parsed, required, unknownKeys } from './fields.js';
 import { StaticAsset } from './static-asset.js';
+import { WebAsset } from './web-asset.js';
 
 const KNOWN = ['src', 'category'];
 
@@ -20,7 +20,7 @@ export interface PortalScript {
 /** A script of the customer's own, which the portal loads on every page. */
 export class Script {
   private constructor(
-    private readonly source: UrlPath | StaticAsset,
+    private readonly source: WebAsset,
     private readonly category: (typeof SCRIPT_CATEGORIES)[number]
   ) {}
 
@@ -38,7 +38,8 @@ export class Script {
 
   /** The file it names in the static directory; none for an address. */
   public staticFiles(): StaticAsset[] {
-    return this.source instanceof StaticAsset ? [this.source] : [];
+    const file = this.source.staticFile();
+    return file === null ? [] : [file];
   }
 
   /** Whether a portal built with `--no-analytics` still loads it. */
@@ -47,7 +48,7 @@ export class Script {
   }
 
   public identity(): PortalScript {
-    return { src: this.source instanceof StaticAsset ? this.source.portalPath() : this.source.toString() };
+    return { src: this.source.address() };
   }
 
   private static parse(value: unknown, path: string): Parsed<Script> {
@@ -57,20 +58,10 @@ export class Script {
     return allOf(
       unknownKeys(value, KNOWN, path),
       Result.combineWithAllErrors([
-        required(value.src, `${path}.src`, Script.parseSource),
+        required(value.src, `${path}.src`, (source, at) => WebAsset.parse(source, at, ADDRESS_EXAMPLE, [FILE_EXAMPLE])),
         // Never assumed: `--no-analytics` drops a script by its category, and a guess would drop one nobody meant to.
         required(value.category, `${path}.category`, (category, at) => oneOf(category, at, SCRIPT_CATEGORIES))
       ])
     ).map(([source, category]) => new Script(source, category));
-  }
-
-  // An address by its scheme, so an http one is told to be https rather than taken for a file.
-  private static parseSource(value: unknown, path: string): Parsed<UrlPath | StaticAsset> {
-    if (typeof value === 'string' && /^https?:/i.test(value.trim())) {
-      return httpsAddress(value, path, ADDRESS_EXAMPLE);
-    }
-    return StaticAsset.parse(value, path).mapErr(() => [
-      `'${path}' must be an address starting with 'https://', or a path relative to 'src' inside the 'static' directory, for example '${FILE_EXAMPLE}'.`
-    ]);
   }
 }

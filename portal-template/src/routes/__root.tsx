@@ -8,7 +8,7 @@ import { RootProvider } from 'fumadocs-ui/provider/tanstack';
 import written from '../../portal.frame.json';
 import SearchDialog from '@/components/search';
 import { ShadowHtml } from '@/components/shadow-html';
-import { withBasePath } from '@/lib/base-path';
+import { underBase } from '@/lib/base-path';
 import { portal } from '@/lib/portal';
 import { analytics } from '@/lib/portal-analytics';
 import type { Frame } from '@/lib/portal-types';
@@ -27,7 +27,7 @@ const iconLinks = portal.favicon
   ? [
       {
         rel: 'icon',
-        href: withBasePath(portal.favicon.url),
+        href: underBase(portal.favicon.url),
         ...(portal.favicon.type ? { type: portal.favicon.type } : {})
       }
     ]

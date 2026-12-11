@@ -127,6 +127,18 @@ describe('apimatic.schema.json', () => {
       ['an address whose path only starts like a page', { site: { url: 'https://x.test/docs.htmlx' } }],
       ['one logo for both modes', { brand: { logo: 'static/images/logo.png' } }],
       ['a logo path with its dots inside a name', { brand: { logo: 'static/..hidden/logo.png' } }],
+      ['a logo at an address', { brand: { logo: 'https://cdn.example.com/brand/logo.svg' } }],
+      ['a logo address in capitals, with a query', { brand: { logo: 'HTTPS://CDN.Example.com/logo.svg?v=2' } }],
+      [
+        'a logo with a file for one mode and an address for the other',
+        { brand: { logo: { light: 'static/logo-light.svg', dark: 'https://cdn.example.com/logo-dark.svg' } } }
+      ],
+      ['a favicon at an address', { brand: { favicon: 'https://cdn.example.com/favicon.ico?v=3' } }],
+      [
+        'a logo address with an @ in its path',
+        { brand: { logo: 'https://cdn.jsdelivr.net/npm/brand@1.2.0/logo.svg' } }
+      ],
+      ['a logo address with an @ in its query', { brand: { logo: 'https://cdn.example.com/logo.png?by=a@b' } }],
       ['a three-digit hex primary', { brand: { colors: { primary: ' #FFF ' } } }],
       ...['header', 'footer'].flatMap((part): [string, object][] => [
         [`a ${part} file in a folder of src`, { brand: { [part]: `components/${part}.html` } }],
@@ -246,7 +258,29 @@ describe('apimatic.schema.json', () => {
         'a logo pair with an unknown key',
         { brand: { logo: { light: 'static/a.svg', dark: 'static/b.svg', auto: 'x' } } }
       ],
+      ['a logo at an http address', { brand: { logo: 'http://cdn.example.com/logo.png' } }],
+      ['a logo address without its scheme', { brand: { logo: '//cdn.example.com/logo.png' } }],
+      ['a logo address without the slashes of its scheme', { brand: { logo: 'https:cdn.example.com/logo.png' } }],
+      ['a logo address without a host', { brand: { logo: 'https:///logo.png' } }],
+      ['a logo address with a space in it', { brand: { logo: 'https://cdn.example.com/my logo.png' } }],
+      ['a logo address after a space', { brand: { logo: ' https://cdn.example.com/logo.png' } }],
+      [
+        'a logo pair with an http address for one mode',
+        { brand: { logo: { light: 'static/a.svg', dark: 'http://cdn.example.com/b.svg' } } }
+      ],
       ['a favicon outside static', { brand: { favicon: 'favicon.ico' } }],
+      ['a favicon at an http address', { brand: { favicon: 'http://cdn.example.com/favicon.ico' } }],
+      [
+        'a logo address with a user name and password',
+        { brand: { logo: 'https://user:s3cret@cdn.example.com/a.png' } }
+      ],
+      ['a logo address with a user name alone', { brand: { logo: 'https://token@cdn.example.com/a.png' } }],
+      ['a logo address with an empty user name', { brand: { logo: 'https://@cdn.example.com/a.png' } }],
+      [
+        'a logo pair with a password in one mode',
+        { brand: { logo: { light: 'static/a.svg', dark: 'https://u:p@cdn.example.com/b.svg' } } }
+      ],
+      ['a favicon address with a password', { brand: { favicon: 'https://u:p@cdn.example.com/favicon.ico' } }],
       ['a named colour', { brand: { colors: { primary: 'blue' } } }],
       ['an oklch colour', { brand: { colors: { primary: 'oklch(0.5 0.2 240)' } } }],
       ['a four-digit hex colour', { brand: { colors: { primary: '#fffa' } } }],

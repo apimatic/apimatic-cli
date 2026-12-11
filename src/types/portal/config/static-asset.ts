@@ -5,25 +5,9 @@ import { isPlainName, Parsed, sourcePathNames } from './fields.js';
 
 const STATIC_PREFIX = 'static/';
 
-/** The image types a browser takes for an icon, by extension, for the `type` its link carries. */
-const IMAGE_TYPES: Record<string, string> = {
-  '.ico': 'image/x-icon',
-  '.png': 'image/png',
-  '.svg': 'image/svg+xml',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.gif': 'image/gif',
-  '.webp': 'image/webp',
-  '.avif': 'image/avif'
-};
-
 /** A file the block names inside `src/static/`, which the build copies to the root of the site. */
 export class StaticAsset {
-  private constructor(
-    /** As written, so the block serialises back to what the user typed. */
-    private readonly written: string,
-    private readonly relativePath: string
-  ) {}
+  private constructor(private readonly relativePath: string) {}
 
   public static parse(value: unknown, path: string): Parsed<StaticAsset> {
     if (typeof value !== 'string' || value.trim().length === 0) {
@@ -35,7 +19,7 @@ export class StaticAsset {
         `'${path}' must be a path relative to 'src' inside the 'static' directory, for example '${STATIC_PREFIX}images/logo.png'.`
       ]);
     }
-    return ok(new StaticAsset(value, normalized));
+    return ok(new StaticAsset(normalized));
   }
 
   public resolveIn(sourceDirectory: DirectoryPath): FilePath {
@@ -50,18 +34,8 @@ export class StaticAsset {
     return `/${this.relativePath.slice(STATIC_PREFIX.length).split('/').map(encodeURIComponent).join('/')}`;
   }
 
-  public imageType(): string | null {
-    const name = this.relativePath.slice(this.relativePath.lastIndexOf('/') + 1);
-    const dot = name.lastIndexOf('.');
-    return dot <= 0 ? null : IMAGE_TYPES[name.slice(dot).toLowerCase()] ?? null;
-  }
-
   public isEqual(other: StaticAsset): boolean {
     return this.relativePath === other.relativePath;
-  }
-
-  public toJSON(): string {
-    return this.written;
   }
 
   // Every name after `static` must be there: `static//logo.png` finds the file on disk, and is
