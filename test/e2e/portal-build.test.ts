@@ -338,6 +338,13 @@ const stylesheetOf = (output: DirectoryPath) => {
     }
   });
 
+  it('prerenders every page whole, with no part left for a script to stream in', () => {
+    for (const page of pages()) {
+      // React marks a part it streams in later with a pending comment and a template the part replaces.
+      expect(read(page), page).not.to.contain('<!--$?--><template id="B:');
+    }
+  });
+
   it('prerenders the operation page’s playground header inside the element session replays skip', () => {
     const parts = read('api/apimatic-calculator/simple-calculator/Calculate/index.html').split(
       'data-portal-playground'

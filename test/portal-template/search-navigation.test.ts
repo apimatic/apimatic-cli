@@ -25,11 +25,14 @@ describe('search navigation under a base', () => {
       basepath: '/api',
       history: createMemoryHistory({ initialEntries: ['/api/'] })
     });
-    await router.load();
+    // Under Node, navigate does nothing; in a browser it passes its href to buildLocation, whose type leaves href out.
+    const options = { href: '/api/api/calc/Calculate' } as Parameters<typeof router.buildLocation>[0];
+    const location = router.buildLocation(options);
+    // The browser then pushes the public href and reads it back, which strips the base a second time.
+    router.history.push(location.publicHref);
 
-    await router.navigate({ href: '/api/api/calc/Calculate' });
-
-    expect(router.state.location.pathname).to.equal('/api/calc/Calculate');
-    expect(router.history.location.pathname).to.equal('/api/api/calc/Calculate');
+    expect(location.pathname).to.equal('/api/calc/Calculate');
+    expect(location.publicHref).to.equal('/api/api/calc/Calculate');
+    expect(router.parseLocation(router.history.location).pathname).to.equal('/api/calc/Calculate');
   });
 });
