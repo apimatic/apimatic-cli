@@ -2,6 +2,7 @@ import axios from 'axios';
 import { ApiError, ProblemDetailsError } from '@apimatic/sdk';
 import { format as f } from '../prompts/format.js';
 import { discardStreamBody } from '../utils/utils.js';
+import { envInfo } from './env-info.js';
 
 export enum ServiceErrorCode {
   NotFound = 'NOT_FOUND',
@@ -37,14 +38,14 @@ export class ServiceError {
     return new ServiceError(ServiceErrorCode.Timeout, customMessage);
   }
   static unauthorizedWithHint(apiMessage: string | null): ServiceError {
-    // Both remedies name the full `auth login` command: the key is supplied to
-    // that command, not to whichever one hit the 401 — most of them don't accept
-    // an --auth-key flag at all.
+    // Each remedy names the full `auth login` command: most commands take no --auth-key.
+    // A self-hosted engine has no browser login, so its hint names the key alone.
     const loginCommand = f.cmdAlt('apimatic', 'auth', 'login');
-    const message =
-      `${apiMessage ?? 'Authorization has been denied for this request.'} ` +
-      `Please run ${loginCommand} to log in via browser, ` +
-      `or ${loginCommand} ${f.flag('auth-key', '{api-key}')} to log in with an auth key.`;
+    const withKey = `${loginCommand} ${f.flag('auth-key', '{api-key}')} to log in with an auth key.`;
+    const remedy = envInfo.isSelfHosted()
+      ? `Please run ${withKey}`
+      : `Please run ${loginCommand} to log in via browser, or ${withKey}`;
+    const message = `${apiMessage ?? 'Authorization has been denied for this request.'} ${remedy}`;
     return new ServiceError(ServiceErrorCode.UnAuthorized, message);
   }
 

@@ -70,8 +70,8 @@ platform and sends no usage data. Install the CLI from npm, or from your organiz
 - **A refused token:** "Invalid API key provided.", "Authorization has been denied for this
   request.", "Unauthorized access." or "You need to be signed in to generate a portal." means the
   engine refused your token, most often because it has expired, or that no token is stored. Your
-  engine's operator can see why the engine refused it in the engine's log. Ignore the hint about
-  browser login: store a new token with `apimatic auth login --auth-key=<license-token>`.
+  engine's operator can see why the engine refused it in the engine's log. Store a new token with
+  `apimatic auth login --auth-key=<license-token>`.
   "Your subscription does not include portal generation" or a message naming a language or feature
   "not allowed by your licence" means your token does not cover it.
 

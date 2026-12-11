@@ -1,8 +1,10 @@
 import { stripVTControlCharacters } from 'node:util';
 import { expect } from 'chai';
 import { ServiceError, ServiceErrorCode } from '../../src/infrastructure/service-error.js';
+import { withoutEnvironment } from '../helpers/environment.js';
 
 describe('ServiceError.unauthorizedWithHint', () => {
+  const engineUrl = withoutEnvironment('APIMATIC_ENGINE_URL');
   const messageFor = (apiMessage: string | null): string =>
     stripVTControlCharacters(ServiceError.unauthorizedWithHint(apiMessage).errorMessage);
 
@@ -23,6 +25,16 @@ describe('ServiceError.unauthorizedWithHint', () => {
     expect(messageFor(null)).to.contain(
       'Please run apimatic auth login to log in via browser, ' +
         'or apimatic auth login --auth-key={api-key} to log in with an auth key.'
+    );
+  });
+
+  // A self-hosted engine has no browser login, so the hint must not send the user there.
+  it('names only the auth key against a self-hosted engine', () => {
+    engineUrl.set('http://engine.internal:8080');
+
+    expect(messageFor(null)).to.equal(
+      'Authorization has been denied for this request. ' +
+        'Please run apimatic auth login --auth-key={api-key} to log in with an auth key.'
     );
   });
 });
