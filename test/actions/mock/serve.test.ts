@@ -244,9 +244,9 @@ describe('MockServeAction', () => {
       await announced;
 
       sinon.assert.callOrder(prompts.stubsMissing, generateStubs, prompts.mockServed);
-      expect(prompts.stubsMissing.firstCall.args).to.deep.equal([
-        new DirectoryPath(stubsDirectory),
-        new DirectoryPath(inProject('src'))
+      expect([prompts.stubsMissing.firstCall.args, prompts.specificationMissing.called]).to.deep.equal([
+        [new DirectoryPath(stubsDirectory), new DirectoryPath(inProject('src'))],
+        false
       ]);
       interrupt();
       await running;
@@ -312,7 +312,11 @@ describe('MockServeAction', () => {
 
       await announced;
 
-      expect([prompts.stubsMissing.called, generateStubs.called]).to.deep.equal([false, false]);
+      expect([prompts.stubsMissing.called, prompts.specificationMissing.called, generateStubs.called]).to.deep.equal([
+        false,
+        false,
+        false
+      ]);
       interrupt();
       await running;
     });
@@ -326,11 +330,12 @@ describe('MockServeAction', () => {
 
       expect([
         prompts.stubsMissing.called,
+        prompts.specificationMissing.called,
         generateStubs.called,
         prompts.noStubsServed.calledOnce,
         prompts.mockServed.firstCall.args[2],
         fs.readdirSync(stubsDirectory)
-      ]).to.deep.equal([false, false, true, 0, ['README.md']]);
+      ]).to.deep.equal([false, false, false, true, 0, ['README.md']]);
       interrupt();
       await running;
     });
@@ -342,41 +347,80 @@ describe('MockServeAction', () => {
         write(inProject('src', 'index.ts'), 'export {};');
       });
 
-      it('fails as it did when the directory is not there, uploading nothing', async () => {
+      const theSpecDirectoryOnce = () => [[new DirectoryPath(inProject('src', 'spec'))]];
+
+      it('says that it found no API specification, then fails as it did when the directory is not there, uploading nothing', async () => {
         const result = await serveProject();
 
+        sinon.assert.callOrder(prompts.specificationMissing, prompts.stubProblems);
         const [failure] = prompts.stubProblems.firstCall.args;
-        expect([result.isFailed(), failure, prompts.stubsMissing.called, generateStubs.called]).to.deep.equal([
+        expect([
+          result.isFailed(),
+          failure,
+          prompts.specificationMissing.args,
+          prompts.stubsMissing.called,
+          generateStubs.called
+        ]).to.deep.equal([
           true,
           { kind: 'directory', problem: { kind: 'missing' } },
+          theSpecDirectoryOnce(),
           false,
           false
         ]);
       });
 
-      it('serves no stub as it did when the directory is empty, uploading nothing', async () => {
+      it('says that it found no API specification and serves no stub as it did when the directory is empty, uploading nothing', async () => {
         fs.mkdirSync(stubsDirectory);
         const announced = served();
         const running = serveProject();
 
         await announced;
 
-        expect([prompts.mockServed.firstCall.args[2], prompts.stubsMissing.called, generateStubs.called]).to.deep.equal(
-          [0, false, false]
-        );
+        expect([
+          prompts.specificationMissing.args,
+          prompts.mockServed.firstCall.args[2],
+          prompts.stubsMissing.called,
+          generateStubs.called
+        ]).to.deep.equal([theSpecDirectoryOnce(), 0, false, false]);
         interrupt();
         await running;
       });
 
-      it('warns that it serves no stub before it announces the origin, which a harness may act on at once', async () => {
+      it('says that it found no API specification, then warns that it serves no stub, before it announces the origin, which a harness may act on at once', async () => {
         fs.mkdirSync(stubsDirectory);
         const announced = served();
         const running = serveProject();
 
         await announced;
 
-        sinon.assert.callOrder(prompts.noStubsServed, prompts.mockServed);
+        sinon.assert.callOrder(prompts.specificationMissing, prompts.noStubsServed, prompts.mockServed);
         expect(prompts.noStubsServed.firstCall.args).to.deep.equal([new DirectoryPath(stubsDirectory)]);
+        interrupt();
+        await running;
+      });
+
+      for (const [where, arrange] of [
+        ['src/spec is empty', () => fs.mkdirSync(inProject('src', 'spec'))],
+        ['there is no src at all', () => fs.rmSync(inProject('src'), { recursive: true })]
+      ] as const) {
+        it(`says that it found no API specification before it fails on a directory that is not there, when ${where}`, async () => {
+          arrange();
+
+          const result = await serveProject();
+
+          sinon.assert.callOrder(prompts.specificationMissing, prompts.stubProblems);
+          expect([result.isFailed(), prompts.specificationMissing.args]).to.deep.equal([true, theSpecDirectoryOnce()]);
+        });
+      }
+
+      it('says nothing of a specification when the stub files are there, as an SDK repository has them', async () => {
+        write(path.join(stubsDirectory, 'a.json'), successStub());
+        const announced = served();
+        const running = serveProject();
+
+        await announced;
+
+        expect([prompts.specificationMissing.called, prompts.mockServed.firstCall.args[2]]).to.deep.equal([false, 1]);
         interrupt();
         await running;
       });

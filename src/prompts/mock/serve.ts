@@ -33,6 +33,10 @@ export class MockServePrompts {
     log.warn(message);
   }
 
+  public specificationMissing(specDirectory: DirectoryPath) {
+    log.warn(`No API specification was found in ${f.relativePath(specDirectory)} to generate the stub files from.`);
+  }
+
   /** The marker line is plain text, no colour and nothing after the origin, because a harness in any language reads it. */
   public mockServed(url: string, stubsDirectory: DirectoryPath, stubCount: number) {
     log.message(`${URL_MARKER}${url}`);
