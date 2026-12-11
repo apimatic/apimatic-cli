@@ -151,6 +151,22 @@ describe('ZipService', () => {
       expect(unpacked.isErr()).to.be.true;
       expect(fs.readdirSync(destination)).to.be.empty;
     });
+
+    it('refuses an archive that names an entry twice, rather than keeping one of the copies', async () => {
+      write('a.json', '1');
+      write('b.json', '2');
+      (await new ZipService().archive(source, archive))._unsafeUnwrap();
+      // The names are the same length, so renaming one to the other in place keeps every offset right.
+      const bytes = fs.readFileSync(archive.toString()).toString('latin1').replaceAll('b.json', 'a.json');
+      fs.writeFileSync(archive.toString(), Buffer.from(bytes, 'latin1'));
+      const destination = path.join(root, 'destination');
+      fs.mkdirSync(destination);
+
+      const unpacked = await new ZipService().unArchive(archive, new DirectoryPath(destination));
+
+      expect(unpacked._unsafeUnwrapErr()).to.contain('a.json');
+      expect(fs.readdirSync(destination)).to.be.empty;
+    });
   });
 });
 
