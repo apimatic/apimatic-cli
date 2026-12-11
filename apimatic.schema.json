@@ -388,7 +388,7 @@
       "type": "object",
       "description": "The project's SDK languages, which 'apimatic sdk publish' adds to. An entry without 'publishing' is a language that is wanted but not yet published. Leave the block out to build a portal without SDKs; the portal commands refuse an empty one.",
       "propertyNames": {
-        "enum": ["csharp", "typescript", "python", "java"]
+        "enum": ["csharp", "typescript", "python", "java", "php"]
       },
       "properties": {
         "csharp": {
@@ -402,6 +402,9 @@
         },
         "java": {
           "$ref": "#/definitions/javaEntry"
+        },
+        "php": {
+          "$ref": "#/definitions/phpEntry"
         }
       },
       "additionalProperties": false
@@ -528,6 +531,32 @@
             },
             "packageConfiguration": {
               "$ref": "#/definitions/javaPackageConfiguration"
+            }
+          }
+        }
+      }
+    },
+    "phpEntry": {
+      "type": "object",
+      "description": "An SDK language. Without 'publishing', the language is wanted but not published yet.",
+      "additionalProperties": false,
+      "properties": {
+        "publishing": {
+          "type": "object",
+          "description": "Where the SDK is published.",
+          "additionalProperties": false,
+          "dependencies": {
+            "package": ["packageConfiguration"]
+          },
+          "properties": {
+            "source": {
+              "$ref": "#/definitions/source"
+            },
+            "package": {
+              "$ref": "#/definitions/release"
+            },
+            "packageConfiguration": {
+              "$ref": "#/definitions/phpPackageConfiguration"
             }
           }
         }
@@ -802,6 +831,95 @@
             },
             "url": {
               "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "phpPackageConfiguration": {
+      "type": "object",
+      "description": "How the Composer package is set up. Written by 'apimatic sdk publish' from the publishing profile.",
+      "additionalProperties": false,
+      "required": ["vendorName", "projectName"],
+      "properties": {
+        "vendorName": {
+          "type": "string",
+          "description": "The Composer vendor, the part before the '/' in the package name the SDK card installs."
+        },
+        "projectName": {
+          "type": "string",
+          "description": "The Composer project, the part after the '/' in the package name the SDK card installs."
+        },
+        "namespace": {
+          "type": "string",
+          "description": "The SDK's root PHP namespace. Without it, the namespace is derived from the API's name."
+        },
+        "description": {
+          "type": "string"
+        },
+        "type": {
+          "type": ["string", "null"]
+        },
+        "keywords": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "homepage": {
+          "type": ["string", "null"]
+        },
+        "authors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": ["string", "null"]
+              },
+              "email": {
+                "type": ["string", "null"]
+              },
+              "homepage": {
+                "type": ["string", "null"]
+              },
+              "role": {
+                "type": ["string", "null"]
+              }
+            }
+          }
+        },
+        "support": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "email": {
+              "type": ["string", "null"]
+            },
+            "issues": {
+              "type": ["string", "null"]
+            },
+            "forum": {
+              "type": ["string", "null"]
+            },
+            "wiki": {
+              "type": ["string", "null"]
+            },
+            "irc": {
+              "type": ["string", "null"]
+            },
+            "chat": {
+              "type": ["string", "null"]
+            },
+            "source": {
+              "type": ["string", "null"]
+            },
+            "docs": {
+              "type": ["string", "null"]
+            },
+            "rss": {
+              "type": ["string", "null"]
             }
           }
         }

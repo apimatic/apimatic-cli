@@ -227,24 +227,26 @@ describe('SdkGenerationService generation status polling', () => {
       expect(errorFrom(await generateSdk()).code).to.equal(ServiceErrorCode.ServerError);
     });
 
-    // v4 renders Java at beta alone, and the service refuses stable for it, so an unasked run sends beta.
-    it('asks for java at the level a run that names none takes', async () => {
-      respondToStatus = (res) => redirectToDownload(res);
+    // v4 renders Java and PHP at beta alone, and the service refuses stable for them, so an unasked run sends beta.
+    for (const language of [Language.JAVA, Language.PHP]) {
+      it(`asks for ${language} at the level a run that names none takes`, async () => {
+        respondToStatus = (res) => redirectToDownload(res);
 
-      const result = await service.generateSdk(
-        buildPath,
-        Language.JAVA,
-        defaultStability(Language.JAVA),
-        false,
-        configDir,
-        metadata,
-        AUTH_KEY
-      );
+        const result = await service.generateSdk(
+          buildPath,
+          language,
+          defaultStability(language),
+          false,
+          configDir,
+          metadata,
+          AUTH_KEY
+        );
 
-      expect(result.isOk(), 'generation should succeed').to.be.true;
-      expect(generationRequests[0].body).to.contain('name="language"\r\n\r\njava\r\n');
-      expect(generationRequests[0].body).to.contain('name="stability"\r\n\r\nbeta\r\n');
-    });
+        expect(result.isOk(), 'generation should succeed').to.be.true;
+        expect(generationRequests[0].body).to.contain(`name="language"\r\n\r\n${language}\r\n`);
+        expect(generationRequests[0].body).to.contain('name="stability"\r\n\r\nbeta\r\n');
+      });
+    }
 
     it('turns the HTML sdk generation embeds in messages into lines under their bullet', async () => {
       const message =
