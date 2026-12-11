@@ -670,12 +670,42 @@ const stylesheetOf = (output: DirectoryPath) => {
   });
 });
 
-/** No `languages` block, so the server is never asked; its `nav.json` still names the SDKs, as scaffolds do. */
+/**
+ * No `languages` block, so the server is never asked; its `nav.json` still names the SDKs, as scaffolds do. Its logo
+ * and favicon are addresses, which the build never fetches.
+ */
 (enabled ? describe : describe.skip)('portal build, without SDKs (end to end)', function () {
   this.timeout(10 * 60 * 1000);
 
-  const { read, exists } = portalBuilt('without-sdks');
+  const portal = portalBuilt(
+    'without-sdks',
+    {},
+    { brand: { logo: 'https://cdn.e2e.test/logo.svg', favicon: 'https://cdn.e2e.test/favicon.ico?v=3' } }
+  );
+  const { read, exists } = portal;
   const OPERATION = 'api/apimatic-calculator/simple-calculator/Calculate/index.html';
+
+  // One address for both modes; the favicon is typed by its address's path, past the query.
+  it('names the logo and the favicon by their addresses, as written', () => {
+    const page = read('index.html');
+
+    expect(page).to.match(/<img src="https:\/\/cdn\.e2e\.test\/logo\.svg"/);
+    expect(page).to.match(/<link rel="icon" href="https:\/\/cdn\.e2e\.test\/favicon\.ico\?v=3" type="image\/x-icon"/);
+  });
+
+  // `portal serve` marks a logo that didn't load. The marker is behind `import.meta.env.DEV`, which a build drops.
+  it("holds none of the preview's marker for a logo that didn't load", () => {
+    const files = fs
+      .readdirSync(portal.output().toString(), { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile());
+
+    expect(files).to.not.be.empty;
+    for (const entry of files) {
+      const text = fs.readFileSync(path.join(entry.parentPath, entry.name), 'utf8');
+      expect(text, entry.name).to.not.contain('Logo didn');
+      expect(text, entry.name).to.not.contain(' did not load.');
+    }
+  });
 
   it('writes the API reference and no SDK page', () => {
     expect(exists(OPERATION)).to.be.true;
