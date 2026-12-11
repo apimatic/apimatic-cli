@@ -1,7 +1,7 @@
 import { err } from 'neverthrow';
 import { UrlPath } from '../../file/urlPath.js';
-import { httpsAddress, Parsed } from './fields.js';
-import { StaticAsset } from './static-asset.js';
+import { Parsed } from './fields.js';
+import { httpsAddressOrStaticAsset, StaticAsset } from './static-asset.js';
 
 const ADDRESS_EXAMPLE = 'https://cdn.example.com/logo.png';
 
@@ -31,15 +31,9 @@ export class ImageSource {
     if (typeof value !== 'string' || value.trim().length === 0) {
       return err([`'${path}' must be a non-empty string.`]);
     }
-    // An address by its scheme, so an http one is told to be https rather than taken for a file.
-    if (ImageSource.hasWebScheme(value)) {
-      return httpsAddress(value, path, ADDRESS_EXAMPLE).map((address) => new ImageSource(value, address));
-    }
-    return StaticAsset.parse(value, path)
-      .map((file) => new ImageSource(value, file))
-      .mapErr(() => [
-        `'${path}' must be an address starting with 'https://', or a path relative to 'src' inside the 'static' directory, for example '${ADDRESS_EXAMPLE}' or '${FILE_EXAMPLE}'.`
-      ]);
+    return httpsAddressOrStaticAsset(value, path, ADDRESS_EXAMPLE, [ADDRESS_EXAMPLE, FILE_EXAMPLE]).map(
+      (source) => new ImageSource(value, source)
+    );
   }
 
   /** The file it names in the static directory; null for an address, which the build neither checks nor copies. */
@@ -70,10 +64,5 @@ export class ImageSource {
 
   public toJSON(): string {
     return this.written;
-  }
-
-  private static hasWebScheme(text: string): boolean {
-    const start = text.trim().toLowerCase();
-    return start.startsWith('http:') || start.startsWith('https:');
   }
 }
