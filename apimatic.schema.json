@@ -38,6 +38,11 @@
       "description": "A path relative to 'src' inside the 'static' directory, for example 'static/images/logo.png'.",
       "pattern": "^\\s*(?:\\.[\\\\/])?static(?:[\\\\/](?!\\.{1,2}(?:[\\\\/]|\\s*$))[^\\\\/]*[^\\\\/\\s][^\\\\/]*)+\\s*$"
     },
+    "htmlPath": {
+      "type": "string",
+      "description": "A path relative to 'src', without 'src/' in front, ending in '.html', outside 'static', 'spec' and 'content'.",
+      "pattern": "^\\s*(?!\\s)(?:\\.[\\\\/])?(?!(?:[sS][tT][aA][tT][iI][cC]|[sS][pP][eE][cC]|[cC][oO][nN][tT][eE][nN][tT]|[sS][rR][cC])[\\\\/])(?:(?!\\.{1,2}[\\\\/])[^\\\\/:]*[^\\\\/:\\s][^\\\\/:]*[\\\\/])*[^\\\\/:]*\\.[hH][tT][mM][lL]\\s*$"
+    },
     "httpsAddress": {
       "type": "string",
       "description": "An address starting with 'https://' and a host, with no spaces.",
@@ -155,6 +160,22 @@
               "enum": ["light", "dark", "both"],
               "default": "both",
               "description": "A forced mode hides the switch."
+            },
+            "header": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/htmlPath"
+                }
+              ],
+              "description": "A file of HTML shown above the portal's bar on every page: a path relative to 'src' ending in '.html', outside 'static', 'spec' and 'content', for example 'components/header.html'."
+            },
+            "footer": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/htmlPath"
+                }
+              ],
+              "description": "A file of HTML shown below every page, across its full width: a path relative to 'src' ending in '.html', outside 'static', 'spec' and 'content', for example 'components/footer.html'."
             }
           }
         },
@@ -168,6 +189,11 @@
               "items": {
                 "$ref": "#/definitions/link"
               }
+            },
+            "showLogoAndName": {
+              "type": "boolean",
+              "default": true,
+              "description": "Whether the portal's bar shows the logo and the site name; set it to false when a header file carries them."
             }
           }
         },

@@ -1,6 +1,5 @@
 import { FilePath } from '../file/filePath.js';
 import { PortalSpec } from './portal-source.js';
-import { PreviewRefusal } from './preview-refusal.js';
 
 /** Since the preview started: the documents now read from `spec/`, and the ones no longer read. */
 export interface SpecsChange {
@@ -9,11 +8,10 @@ export interface SpecsChange {
 }
 
 /**
- * What to say of a save the preview accepts: whether it fixes a refused one, and a change not yet said, which
- * adds and removes nothing once the documents are the ones the preview started with again.
+ * What to say of a save the preview accepts: a change not yet said, which adds and removes nothing once the
+ * documents are the ones the preview started with again.
  */
 export interface SpecsShown {
-  fixed: boolean;
   change: SpecsChange | null;
 }
 
@@ -21,16 +19,11 @@ export interface SpecsShown {
 export class PreviewSpecs {
   private readonly served: FilePath[];
   private shown: FilePath[];
-  private readonly refusal = new PreviewRefusal();
 
   /** `startup`: the documents the preview started with. */
   constructor(startup: PortalSpec[]) {
     this.served = startup.map(({ file }) => file);
     this.shown = this.served;
-  }
-
-  public refuse(): void {
-    this.refusal.refuse();
   }
 
   /** Records the documents as shown, and answers what to say of them. */
@@ -39,7 +32,7 @@ export class PreviewSpecs {
     const said = isSameSet(files, this.shown);
     this.shown = files;
     const change = { added: notIn(files, this.served), removed: notIn(this.served, files) };
-    return { fixed: this.refusal.accept(), change: said ? null : change };
+    return { change: said ? null : change };
   }
 }
 

@@ -5,15 +5,17 @@ import { Buffer } from 'node:buffer';
 import { pathToFileURL } from 'node:url';
 import Ajv from 'ajv';
 import { expect } from 'chai';
-import { Result } from 'neverthrow';
+import { err, Result } from 'neverthrow';
 import sinon from 'sinon';
 import { parse as parseYaml } from 'yaml';
 import { FileService } from '../../src/infrastructure/file-service';
 import { APIMATIC_SCHEMA_URL } from '../../src/types/apimatic-config/document';
 import { PortalSourceContext } from '../../src/types/portal-source-context';
+import { SuggestedSite } from '../../src/types/portal/config/site-config';
 import { GeneratedPages } from '../../src/types/portal/generated-pages';
 import {
   ContentProblem,
+  PortalBuildOptions,
   PortalSettings,
   PortalSource,
   PortalSourceProblem
@@ -49,6 +51,16 @@ describe('PortalSourceContext', () => {
 
   const resolve = () => new PortalSourceContext(new DirectoryPath(root)).resolve({ analytics: true });
 
+  /** What `portal serve` runs on each save: `apimatic.json` read again, then the files it names. */
+  const reload = async (
+    suggested: SuggestedSite | null,
+    build: PortalBuildOptions
+  ): Promise<Result<PortalSettings, PortalSourceProblem>> => {
+    const context = new PortalSourceContext(new DirectoryPath(root));
+    const parsed = await context.resolveConfig(suggested);
+    return parsed.isErr() ? err(parsed.error) : await context.resolveSettings(parsed.value, build);
+  };
+
   /** The ignored navigation files as the warning names them, relative to the source directory. */
   const ignored = (source: PortalSource): string[] =>
     source.contentNotices.ignoredNavigationFiles.map((file) => file.relativeTo(new DirectoryPath(root)));
@@ -72,18 +84,13 @@ describe('PortalSourceContext', () => {
     return problems[0];
   };
 
-  /** Each file the block names that is not on disk: its setting, its path, and its spelling on disk in another case. */
-  const missingFiles = (result: Result<unknown, PortalSourceProblem>): [string, string, string | null][] => {
+  /** Each file the block names that is not on disk as spelt, by its path. */
+  const missingFiles = (result: Result<unknown, PortalSourceProblem>): string[] => {
     const problem = result._unsafeUnwrapErr();
     if (problem.kind !== 'missingStaticFiles') {
       throw new Error(`expected missing static files, got ${JSON.stringify(problem)}`);
     }
-    const relative = (file: FilePath) => file.relativeTo(new DirectoryPath(root));
-    return problem.files.map(({ setting, file, foundAs }) => [
-      setting,
-      relative(file),
-      foundAs === null ? null : relative(foundAs)
-    ]);
+    return problem.files.map((file) => file.relativeTo(new DirectoryPath(root)));
   };
 
   beforeEach(() => {
@@ -304,34 +311,29 @@ describe('PortalSourceContext', () => {
     it('reports a configured logo that is not on disk', async () => {
       writeConfig({ brand: { logo: 'static/images/logo.png' } });
 
-      expect(missingFiles(await resolve())).to.deep.equal([['portal.brand.logo', 'static/images/logo.png', null]]);
+      expect(missingFiles(await resolve())).to.deep.equal(['static/images/logo.png']);
     });
 
-    it('reports every missing file at once, each with the setting that names it', async () => {
+    it('reports every missing file at once', async () => {
       writeConfig({
         brand: { logo: { light: 'static/light.svg', dark: 'static/dark.svg' }, favicon: 'static/favicon.ico' }
       });
       write('static/light.svg', 'x');
 
-      expect(missingFiles(await resolve())).to.deep.equal([
-        ['portal.brand.logo.dark', 'static/dark.svg', null],
-        ['portal.brand.favicon', 'static/favicon.ico', null]
-      ]);
+      expect(missingFiles(await resolve())).to.deep.equal(['static/dark.svg', 'static/favicon.ico']);
     });
 
     // Windows and macOS open `logo.png` for `Logo.PNG`, and the site then 404s on a host that
     // does not, so every name on the way is matched exactly.
-    it('reports a file spelt in another case, with its spelling on disk', async () => {
+    it('reports a file spelt in another case as missing', async () => {
       writeConfig({ brand: { logo: 'static/Images/Logo.PNG', favicon: 'static/favicon.ico' } });
       write('static/images/logo.png', 'x');
       write('static/favicon.ico', 'x');
 
-      expect(missingFiles(await resolve())).to.deep.equal([
-        ['portal.brand.logo', 'static/Images/Logo.PNG', 'static/images/logo.png']
-      ]);
+      expect(missingFiles(await resolve())).to.deep.equal(['static/Images/Logo.PNG']);
     });
 
-    it('reports a listed script file that is not on disk, or is spelt in another case, by the entry that names it', async () => {
+    it('reports a listed script file that is not on disk, or is spelt in another case', async () => {
       writeConfig({
         scripts: [
           { src: 'https://cdn.example.com/widget.js', category: 'analytics' },
@@ -343,10 +345,7 @@ describe('PortalSourceContext', () => {
       write('static/js/widget.js', 'x');
       write('static/js/chat.js', 'x');
 
-      expect(missingFiles(await resolve())).to.deep.equal([
-        ['portal.scripts[1].src', 'static/js/setup.js', null],
-        ['portal.scripts[2].src', 'static/js/Widget.js', 'static/js/widget.js']
-      ]);
+      expect(missingFiles(await resolve())).to.deep.equal(['static/js/setup.js', 'static/js/Widget.js']);
     });
 
     it('accepts files that are there', async () => {
@@ -364,17 +363,407 @@ describe('PortalSourceContext', () => {
     });
   });
 
+  describe('the header and footer files', () => {
+    beforeEach(() => write('spec/api.json', OPENAPI));
+
+    it('are read whole, as written', async () => {
+      const header = '<style>a { color: red; }</style>\n<nav><a href="/">Acme</a></nav>\n';
+      const footer = '<p>(c) Acme</p>\n';
+      writeConfig({ brand: { header: '.\\components\\header.html', footer: 'components/footer.html' } });
+      write('components/header.html', header);
+      write('components/footer.html', footer);
+
+      expect((await resolve())._unsafeUnwrap().frame.html).to.deep.equal({ header, footer });
+    });
+
+    it('are none when the block names none, and one is there without the other', async () => {
+      write('components/part.html', '<p>Acme</p>');
+
+      writeConfig({});
+      expect((await resolve())._unsafeUnwrap().frame.html).to.deep.equal({ header: null, footer: null });
+      writeConfig({ brand: { footer: 'components/part.html' } });
+      expect((await resolve())._unsafeUnwrap().frame.html).to.deep.equal({ header: null, footer: '<p>Acme</p>' });
+    });
+
+    // An open `<style>` in the footer would otherwise swallow the page's scripts after it.
+    it('are shown with every tag left open closed', async () => {
+      writeConfig({ brand: { header: 'components/header.html', footer: 'components/footer.html' } });
+      write('components/header.html', '<nav><ul><li>Guides');
+      write('components/footer.html', '<p>Acme</p><style>p { color: red }');
+
+      expect((await resolve())._unsafeUnwrap().frame.html).to.deep.equal({
+        header: '<nav><ul><li>Guides</li></ul></nav>',
+        footer: '<p>Acme</p><style>p { color: red }</style>'
+      });
+    });
+
+    it('are shown without a <link>, with a notice for each, header first', async () => {
+      writeConfig({ brand: { header: 'components/header.html', footer: 'components/footer.html' } });
+      write(
+        'components/header.html',
+        '<nav>Acme</nav>\n<link rel="stylesheet" href="https://fonts.example/inter.css">'
+      );
+      write('components/footer.html', '<link rel="stylesheet" href="https://acme.com/site.css"><p>(c) Acme</p>');
+
+      const settings = (await resolve())._unsafeUnwrap();
+
+      expect(settings.frame.html).to.deep.equal({ header: '<nav>Acme</nav>\n', footer: '<p>(c) Acme</p>' });
+      expect(
+        settings.frame.notices.map(({ kind, line, file }) => [kind, line, file.relativeTo(new DirectoryPath(root))])
+      ).to.deep.equal([
+        ['linkDropped', 2, 'components/header.html'],
+        ['linkDropped', 1, 'components/footer.html']
+      ]);
+    });
+
+    it('have a link into the portal put under the path site.url names', async () => {
+      writeConfig({
+        site: { url: 'https://example.com/docs' },
+        brand: { header: 'components/header.html', footer: 'components/footer.html' }
+      });
+      write('components/header.html', '<a href="/guides/intro">Intro</a>');
+      write('components/footer.html', '<form action="/search"></form>');
+
+      expect((await resolve())._unsafeUnwrap().frame.html).to.deep.equal({
+        header: '<a href="/docs/guides/intro">Intro</a>',
+        footer: '<form action="/docs/search"></form>'
+      });
+    });
+
+    // Where a link leads is the customer's to check: one to a page that is not there is not spoken of.
+    it('have no warning for where a link leads, even one written with the path site.url names', async () => {
+      writeConfig({
+        site: { url: 'https://example.com/docs' },
+        brand: { header: 'components/header.html', footer: 'components/footer.html' }
+      });
+      write('content/guides/intro.md', page('Intro'));
+      write(
+        'components/header.html',
+        [
+          '<link rel="stylesheet" href="https://acme.com/site.css">',
+          '<a href="/guides/intro">Intro</a> <a href="/pricing">Pricing</a>',
+          '<a href="/docs/guides/intro">Intro again</a>'
+        ].join('\n')
+      );
+      write('components/footer.html', '<a href="/">Home</a> <a href="/terms">Terms</a>');
+
+      const notices = (await resolve())._unsafeUnwrap().frame.notices;
+
+      expect(
+        notices.map(({ kind, line, file }) => [kind, line, file.relativeTo(new DirectoryPath(root))])
+      ).to.deep.equal([['linkDropped', 1, 'components/header.html']]);
+    });
+
+    it('have no notice when nothing was left out of them', async () => {
+      writeConfig({ brand: { header: 'components/header.html' } });
+      write('components/header.html', '<nav>Acme</nav>');
+
+      expect((await resolve())._unsafeUnwrap().frame.notices).to.be.empty;
+    });
+
+    it('may be one file, which is then shown in both places and spoken of once', async () => {
+      writeConfig({ brand: { header: 'components/part.html', footer: 'components/part.html' } });
+      write(
+        'components/part.html',
+        '<p>Acme</p><link rel="stylesheet" href="https://acme.com/site.css"><a href="/terms">Terms</a>'
+      );
+
+      const settings = (await resolve())._unsafeUnwrap();
+
+      expect(settings.frame.html).to.deep.equal({
+        header: '<p>Acme</p><a href="/terms">Terms</a>',
+        footer: '<p>Acme</p><a href="/terms">Terms</a>'
+      });
+      expect(settings.frame.notices.map(({ kind }) => kind)).to.deep.equal(['linkDropped']);
+    });
+
+    it('have their fonts declared once for the page, a font both files declare as one', async () => {
+      const acme = '@font-face { font-family: Acme; src: url(/fonts/acme.woff2); }';
+      writeConfig({ brand: { header: 'components/header.html', footer: 'components/footer.html' } });
+      write('static/fonts/acme.woff2', 'x');
+      write('components/header.html', `<style>${acme}</style><nav>Acme</nav>`);
+      write(
+        'components/footer.html',
+        `<style>${acme} @font-face { font-family: Mono; src: url(https://cdn.example.com/mono.woff2); }</style><p>(c)</p>`
+      );
+
+      expect((await resolve())._unsafeUnwrap().frame.fontFaces).to.deep.equal([
+        acme,
+        '@font-face { font-family: Mono; src: url(https://cdn.example.com/mono.woff2); }'
+      ]);
+    });
+
+    // The preview serves `static/` only when it was there at its start, so it asks what is loaded from it.
+    it('list the files of static/ that the block names and that they load', async () => {
+      writeConfig({ brand: { logo: 'static/logo.svg', header: 'components/header.html' } });
+      write('static/logo.svg', '<svg/>');
+      write('static/images/mark.png', 'x');
+      write('static/icons/sprite.svg', '<svg/>');
+      write(
+        'components/header.html',
+        '<img src="/images/mark.png" alt="Acme"><svg><use href="/icons/sprite.svg#menu"/></svg>'
+      );
+
+      const { filesFromStatic } = (await resolve())._unsafeUnwrap();
+
+      expect(filesFromStatic.map((file) => file.relativeTo(new DirectoryPath(root)))).to.deep.equal([
+        'static/logo.svg',
+        'static/images/mark.png',
+        'static/icons/sprite.svg'
+      ]);
+    });
+
+    it('show the CSS of a stylesheet they link from static/ in its place, which is not loaded from static/', async () => {
+      writeConfig({ site: { url: 'https://example.com/docs' }, brand: { header: 'components/header.html' } });
+      write('static/css/site.css', '.bar { background: url(../images/bar.png) }');
+      write('static/images/bar.png', 'x');
+      write('components/header.html', '<link rel="stylesheet" href="/css/site.css"><nav class="bar">Acme</nav>');
+
+      const settings = (await resolve())._unsafeUnwrap();
+      const fromSource = (files: FilePath[]) => files.map((file) => file.relativeTo(new DirectoryPath(root)));
+
+      expect(settings.frame.html.header).to.equal(
+        '<style>.bar { background: url(/docs/images/bar.png) }</style><nav class="bar">Acme</nav>'
+      );
+      expect(fromSource(settings.frame.stylesheets)).to.deep.equal(['static/css/site.css']);
+      expect(fromSource(settings.filesFromStatic)).to.deep.equal(['static/images/bar.png']);
+    });
+
+    // A mark left in would be a character before the first tag, which the page lays out as a line of text.
+    it('are read past a byte-order mark', async () => {
+      writeConfig({ brand: { header: 'components/header.html', footer: 'components/footer.html' } });
+      write('components/header.html', '\uFEFF<nav>Acme</nav>');
+      write('components/footer.html', '\uFEFF<p>Acme</p>');
+
+      expect((await resolve())._unsafeUnwrap().frame.html).to.deep.equal({
+        header: '<nav>Acme</nav>',
+        footer: '<p>Acme</p>'
+      });
+    });
+
+    it('are reported by their settings when they are not on disk, after the static files that are not', async () => {
+      writeConfig({
+        brand: { logo: 'static/logo.svg', header: 'components/header.html', footer: 'components/footer.html' }
+      });
+
+      expect(missingFiles(await resolve())).to.deep.equal([
+        'static/logo.svg',
+        'components/header.html',
+        'components/footer.html'
+      ]);
+    });
+
+    it('are reported once when both settings name one file that is not on disk', async () => {
+      writeConfig({ brand: { header: 'components/part.html', footer: 'components/part.html' } });
+
+      expect(missingFiles(await resolve())).to.deep.equal(['components/part.html']);
+    });
+
+    it('are reported as missing when only the case differs', async () => {
+      writeConfig({ brand: { header: 'components/header.html', footer: 'components/footer.html' } });
+      write('Components/Header.html', '<nav>Acme</nav>');
+      write('Components/footer.html', '<p>Acme</p>');
+
+      expect(missingFiles(await resolve())).to.deep.equal(['components/header.html', 'components/footer.html']);
+    });
+
+    describe('that cannot be shown', () => {
+      const BOTH = { header: 'components/header.html', footer: 'components/footer.html' };
+
+      afterEach(() => sinon.restore());
+
+      /** Each problem that refused the source: its kind, the settings that name the file, and the file. */
+      const htmlProblems = (result: Result<unknown, PortalSourceProblem>): [string, string, string][] => {
+        const problem = result._unsafeUnwrapErr();
+        if (problem.kind !== 'invalidHtml') {
+          throw new Error(`expected header or footer problems, got ${JSON.stringify(problem)}`);
+        }
+        return problem.problems.map(({ kind, settings, file }) => [
+          kind,
+          settings.join(', '),
+          file.relativeTo(new DirectoryPath(root))
+        ]);
+      };
+
+      const writeBytes = (relative: string, bytes: Buffer) => {
+        fs.mkdirSync(path.dirname(path.join(root, relative)), { recursive: true });
+        fs.writeFileSync(path.join(root, relative), bytes);
+      };
+
+      // The preview watches them, so a save that fixes one, or makes one that is missing, is heard.
+      it('refuses a stylesheet they link that is not there or cannot be read, naming every one they link', async () => {
+        writeConfig({ brand: { header: BOTH.header } });
+        write('static/css/site.css', '.bar { color: red');
+        write(
+          'components/header.html',
+          '<link rel="stylesheet" href="/css/site.css"><link rel="stylesheet" href="/css/none.css"><nav>Acme</nav>'
+        );
+
+        const resolved = await resolve();
+
+        expect(htmlProblems(resolved)).to.deep.equal([
+          ['missingFile', 'portal.brand.header', 'components/header.html'],
+          ['unreadableCss', 'portal.brand.header', 'static/css/site.css']
+        ]);
+        const problem = resolved._unsafeUnwrapErr();
+        expect(
+          problem.kind === 'invalidHtml' && problem.stylesheets.map((file) => file.relativeTo(new DirectoryPath(root)))
+        ).to.deep.equal(['static/css/site.css', 'static/css/none.css']);
+      });
+
+      // `static/` is copied to the root of the site, and the hosts portals go to match names exactly.
+      it('refuses a file loaded from the root that static/ does not hold as spelt', async () => {
+        writeConfig({ brand: BOTH });
+        write('static/images/logo.png', 'x');
+        write('static/images/my logo.png', 'x');
+        write(
+          'components/header.html',
+          '<img src="/images/logo.png" alt="a">\n<img src="/images/my%20logo.png?v=2" alt="b">\n' +
+            '<img src="/images/Logo.png" alt="c">'
+        );
+        write(
+          'components/footer.html',
+          '<style>\np { background: url(/images/none.png) }\n</style>\n<svg><image href="/images/gone.png"/></svg>'
+        );
+
+        const problem = (await resolve())._unsafeUnwrapErr();
+        if (problem.kind !== 'invalidHtml') {
+          throw new Error(`expected header or footer problems, got ${JSON.stringify(problem)}`);
+        }
+        expect(
+          problem.problems.map((found) =>
+            found.kind === 'missingFile'
+              ? [found.line, found.address, found.missing?.relativeTo(new DirectoryPath(root))]
+              : found.kind
+          )
+        ).to.deep.equal([
+          [3, '/images/Logo.png', 'static/images/Logo.png'],
+          [2, '/images/none.png', 'static/images/none.png'],
+          [4, '/images/gone.png', 'static/images/gone.png']
+        ]);
+      });
+
+      it('reads a file both settings name once, so each problem is one, naming both settings', async () => {
+        writeConfig({ brand: { header: 'components/part.html', footer: 'components/part.html' } });
+
+        write('components/part.html', '');
+        expect(htmlProblems(await resolve())).to.deep.equal([
+          ['empty', 'portal.brand.header, portal.brand.footer', 'components/part.html']
+        ]);
+        write('components/part.html', '<p>Acme</p>\n<script>menu()</script>');
+        expect(htmlProblems(await resolve())).to.deep.equal([
+          ['script', 'portal.brand.header, portal.brand.footer', 'components/part.html']
+        ]);
+      });
+
+      it('refuses a file that is empty, or holds only white space and a byte-order mark', async () => {
+        writeConfig({ brand: BOTH });
+        write('components/header.html', '');
+        write('components/footer.html', `${String.fromCharCode(0xfeff)} \n\t\n`);
+
+        expect(htmlProblems(await resolve())).to.deep.equal([
+          ['empty', 'portal.brand.header', 'components/header.html'],
+          ['empty', 'portal.brand.footer', 'components/footer.html']
+        ]);
+      });
+
+      it('refuses one and keeps nothing of the other, which is fine on its own', async () => {
+        writeConfig({ brand: BOTH });
+        write('components/header.html', '<nav>Acme</nav>');
+        write('components/footer.html', ' ');
+
+        expect(htmlProblems(await resolve())).to.deep.equal([
+          ['empty', 'portal.brand.footer', 'components/footer.html']
+        ]);
+      });
+
+      // Notepad's "Unicode" and Windows PowerShell 5's `>` write UTF-16, which every page would show garbled.
+      it('refuses a file saved as UTF-16, with its mark or without, and one with a byte that is not UTF-8', async () => {
+        writeConfig({ brand: BOTH });
+        writeBytes(
+          'components/header.html',
+          Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('<nav>Acme</nav>', 'utf16le')])
+        );
+        writeBytes('components/footer.html', Buffer.from('<p>Acme</p>', 'utf16le'));
+
+        expect(htmlProblems(await resolve())).to.deep.equal([
+          ['notUtf8', 'portal.brand.header', 'components/header.html'],
+          ['notUtf8', 'portal.brand.footer', 'components/footer.html']
+        ]);
+
+        writeConfig({ brand: { header: BOTH.header } });
+        writeBytes(
+          'components/header.html',
+          Buffer.from([0x3c, 0x70, 0x3e, 0x43, 0x61, 0x66, 0xe9, 0x3c, 0x2f, 0x70, 0x3e])
+        );
+        expect(htmlProblems(await resolve())).to.deep.equal([
+          ['notUtf8', 'portal.brand.header', 'components/header.html']
+        ]);
+      });
+
+      // A dangling link, or a file another program holds open, is listed and then cannot be opened.
+      it('reports a file it lists and cannot open, rather than throwing', async () => {
+        writeConfig({ brand: BOTH });
+        write('components/header.html', '<nav>Acme</nav>');
+        write('components/footer.html', '<p>Acme</p>');
+        const read = FileService.prototype.getBytes;
+        sinon.stub(FileService.prototype, 'getBytes').callsFake(function (this: FileService, file: FilePath) {
+          return file.name().toString() === 'footer.html'
+            ? Promise.reject(new Error("EBUSY: resource busy or locked, open 'footer.html'"))
+            : read.call(this, file);
+        });
+
+        const result = await resolve();
+
+        expect(htmlProblems(result)).to.deep.equal([['unreadable', 'portal.brand.footer', 'components/footer.html']]);
+        const problem = result._unsafeUnwrapErr();
+        expect(problem.kind === 'invalidHtml' ? problem.problems[0] : null).to.deep.include({
+          reason: "EBUSY: resource busy or locked, open 'footer.html'"
+        });
+      });
+
+      // In one run: a file fixed of its `<script>` is not then refused for an image it loaded all along.
+      it('lists a file each part loads and static/ does not hold beside what else a build refuses in it', async () => {
+        writeConfig({ brand: BOTH });
+        write('components/header.html', '<script>menu()</script>\n<img src="/images/none.png" alt="Acme">');
+        write('components/footer.html', '<img src="/images/gone.png" alt="Acme">');
+
+        expect(htmlProblems(await resolve())).to.deep.equal([
+          ['script', 'portal.brand.header', 'components/header.html'],
+          ['missingFile', 'portal.brand.header', 'components/header.html'],
+          ['missingFile', 'portal.brand.footer', 'components/footer.html']
+        ]);
+      });
+
+      it('lists what both files hold that a build refuses, each with its line', async () => {
+        writeConfig({ brand: BOTH });
+        write('components/header.html', '<nav>\n<script>menu()</script>\n</nav>');
+        write('components/footer.html', '<body>\n<p onclick="top()">(c) Acme</p>');
+
+        const result = await resolve();
+
+        expect(htmlProblems(result)).to.deep.equal([
+          ['script', 'portal.brand.header', 'components/header.html'],
+          ['pageTag', 'portal.brand.footer', 'components/footer.html'],
+          ['eventAttribute', 'portal.brand.footer', 'components/footer.html']
+        ]);
+        const problem = result._unsafeUnwrapErr();
+        const lines =
+          problem.kind === 'invalidHtml' ? problem.problems.map((found) => ('line' in found ? found.line : 0)) : [];
+        expect(lines).to.deep.equal([2, 1, 2]);
+      });
+    });
+  });
+
   // What `portal serve` runs on each save of `apimatic.json`.
   describe('resolveSettings', () => {
-    const context = () => new PortalSourceContext(new DirectoryPath(root));
-
     beforeEach(() => write('spec/api.json', OPENAPI));
 
     it('gives the config resolve gives, from the site the specifications suggested', async () => {
       writeConfig({ brand: { colors: { primary: '#1d4ed8' } } });
       const resolved = (await resolve())._unsafeUnwrap();
 
-      const reloaded = (await context().resolveSettings(resolved.suggestedSite, { analytics: true }))._unsafeUnwrap();
+      const reloaded = (await reload(resolved.suggestedSite, { analytics: true }))._unsafeUnwrap();
 
       expect(reloaded.config.toJSON()).to.deep.equal(resolved.config.toJSON());
       expect(reloaded.config.siteTitle()).to.equal(resolved.config.siteTitle());
@@ -384,7 +773,7 @@ describe('PortalSourceContext', () => {
     it('holds the file to the rules resolve holds it to', async () => {
       writeConfig({});
 
-      const errors = (await context().resolveSettings(null, { analytics: true }))._unsafeUnwrapErr();
+      const errors = (await reload(null, { analytics: true }))._unsafeUnwrapErr();
 
       expect(errors).to.deep.equal({
         kind: 'invalidConfig',
@@ -396,9 +785,7 @@ describe('PortalSourceContext', () => {
     it('reports a file the block names that is not on disk', async () => {
       writeConfig({ site: { name: 'Calc' }, brand: { favicon: 'static/favicon.ico' } });
 
-      expect(missingFiles(await context().resolveSettings(null, { analytics: true }))).to.deep.equal([
-        ['portal.brand.favicon', 'static/favicon.ico', null]
-      ]);
+      expect(missingFiles(await reload(null, { analytics: true }))).to.deep.equal(['static/favicon.ico']);
     });
 
     it('leaves out the vendor tags and the events under --no-analytics, and keeps the consent default and the query names', async () => {
@@ -413,8 +800,8 @@ describe('PortalSourceContext', () => {
       const off = { analytics: false };
 
       const resolved = (await new PortalSourceContext(new DirectoryPath(root)).resolve(off))._unsafeUnwrap();
-      const reloaded = (await context().resolveSettings(null, off))._unsafeUnwrap();
-      const kept = (await context().resolveSettings(null, { analytics: true }))._unsafeUnwrap();
+      const reloaded = (await reload(null, off))._unsafeUnwrap();
+      const kept = (await reload(null, { analytics: true }))._unsafeUnwrap();
 
       for (const { config } of [resolved, reloaded]) {
         expect(config.identity().analytics).to.deep.equal({
@@ -448,8 +835,8 @@ describe('PortalSourceContext', () => {
       const off = { analytics: false };
 
       const resolved = (await new PortalSourceContext(new DirectoryPath(root)).resolve(off))._unsafeUnwrap();
-      const reloaded = (await context().resolveSettings(null, off))._unsafeUnwrap();
-      const counted = (await context().resolveSettings(null, { analytics: true }))._unsafeUnwrap();
+      const reloaded = (await reload(null, off))._unsafeUnwrap();
+      const counted = (await reload(null, { analytics: true }))._unsafeUnwrap();
 
       for (const { config } of [resolved, reloaded]) {
         expect(config.identity().scripts).to.deep.equal([{ src: at('banner') }, { src: at('chat') }]);
@@ -462,14 +849,25 @@ describe('PortalSourceContext', () => {
       writeConfig({ site: { name: 'Calc' }, scripts: [{ src: 'static/js/counter.js', category: 'analytics' }] });
 
       for (const analytics of [false, true]) {
-        expect(missingFiles(await context().resolveSettings(null, { analytics })), `${analytics}`).to.deep.equal([
-          ['portal.scripts[0].src', 'static/js/counter.js', null]
-        ]);
+        expect(missingFiles(await reload(null, { analytics })), `${analytics}`).to.deep.equal(['static/js/counter.js']);
       }
     });
 
+    it('reads the header file again, and reports it once it is gone', async () => {
+      writeConfig({ site: { name: 'Calc' }, brand: { header: 'components/header.html' } });
+      write('components/header.html', '<nav>Acme</nav>');
+      (await resolve())._unsafeUnwrap();
+
+      write('components/header.html', '<nav>Acme Inc.</nav>');
+      const reloaded = (await reload(null, { analytics: false }))._unsafeUnwrap();
+      fs.rmSync(path.join(root, 'components/header.html'));
+
+      expect(reloaded.frame.html).to.deep.equal({ header: '<nav>Acme Inc.</nav>', footer: null });
+      expect(missingFiles(await reload(null, { analytics: true }))).to.deep.equal(['components/header.html']);
+    });
+
     it('reports a file removed while the preview runs', async () => {
-      expect((await context().resolveSettings(null, { analytics: true }))._unsafeUnwrapErr()).to.deep.equal({
+      expect((await reload(null, { analytics: true }))._unsafeUnwrapErr()).to.deep.equal({
         kind: 'missingConfig'
       });
     });
@@ -481,7 +879,7 @@ describe('PortalSourceContext', () => {
       throw new Error(`expected a file the specifications are read from, got ${JSON.stringify(problem)}`);
     }
     const relative = (file: FilePath) => file.relativeTo(new DirectoryPath(root));
-    const file = problem.kind === 'missingSpecReference' ? problem.missing.file : problem.file;
+    const file = problem.kind === 'missingSpecReference' ? problem.missing : problem.file;
     return [problem.kind, relative(file), problem.referencedBy === null ? null : relative(problem.referencedBy)];
   };
 
@@ -1091,7 +1489,7 @@ describe('PortalSourceContext', () => {
     });
 
     // As a file system that matches case, which the build may run on, would miss it.
-    it('names the file a missing reference is spelt as on disk, in another case', async () => {
+    it('names a missing reference as written when the file is on disk in another case', async () => {
       writeSpec({ Pet: { $ref: './schemas/pet.yaml' } });
       write('spec/schemas/Pet.yaml', 'type: object\n');
       const named = sinon.match((file: FilePath) => file.toString() === path.join(root, 'spec', 'schemas', 'pet.yaml'));
@@ -1105,27 +1503,25 @@ describe('PortalSourceContext', () => {
       const problem = (await resolve())._unsafeUnwrapErr();
 
       expect(specProblem(problem)).to.deep.equal(['missingSpecReference', 'spec/schemas/pet.yaml', 'spec/api.json']);
-      expect(
-        problem.kind === 'missingSpecReference' && problem.missing.foundAs?.relativeTo(new DirectoryPath(root))
-      ).to.equal('spec/schemas/Pet.yaml');
     });
 
     // Read here on a file system that ignores case, as Windows and macOS do; a build on Linux would miss it.
     it('refuses a file or a folder named in another case than on disk, wherever it reads', async () => {
       write('spec/schemas/Pet.yaml', 'type: object\n');
-      const foundAs = async () => {
-        const problem = (await resolve())._unsafeUnwrapErr();
-        expect(specProblem(problem)[0]).to.equal('missingSpecReference');
-        return problem.kind === 'missingSpecReference'
-          ? problem.missing.foundAs?.relativeTo(new DirectoryPath(root))
-          : null;
-      };
 
       writeSpec({ Pet: { $ref: './schemas/pet.yaml' } });
-      expect(await foundAs()).to.equal('spec/schemas/Pet.yaml');
+      expect(specProblem((await resolve())._unsafeUnwrapErr())).to.deep.equal([
+        'missingSpecReference',
+        'spec/schemas/pet.yaml',
+        'spec/api.json'
+      ]);
 
       writeSpec({ Pet: { $ref: './Schemas/Pet.yaml' } });
-      expect(await foundAs()).to.equal('spec/schemas/Pet.yaml');
+      expect(specProblem((await resolve())._unsafeUnwrapErr())).to.deep.equal([
+        'missingSpecReference',
+        'spec/Schemas/Pet.yaml',
+        'spec/api.json'
+      ]);
     });
 
     // As a name stored in another Unicode form, or a folder that cannot be listed, is.
@@ -1139,14 +1535,21 @@ describe('PortalSourceContext', () => {
       expect((await resolve()).isOk()).to.be.true;
     });
 
-    // Its folders above the source directory are where the build runs, not the user's to spell.
-    it('accepts a file outside the source directory', async () => {
+    // A build reads only what is in the source directory, so a file beyond it is refused even when it is there.
+    it('refuses a file outside the source directory, naming the file that refers to it', async () => {
       const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'portal-shared-'));
       try {
         fs.writeFileSync(path.join(outside, 'Pet.yaml'), 'type: object\n');
         writeSpec({ Pet: { $ref: path.relative(path.join(root, 'spec'), path.join(outside, 'Pet.yaml')) } });
 
-        expect((await resolve()).isOk()).to.be.true;
+        const problem = (await resolve())._unsafeUnwrapErr();
+        if (problem.kind !== 'specReferenceOutsideSource') {
+          throw new Error(`expected a reference outside src, got '${problem.kind}'`);
+        }
+        expect([problem.file.toString(), problem.referencedBy.relativeTo(new DirectoryPath(root))]).to.deep.equal([
+          path.join(outside, 'Pet.yaml'),
+          'spec/api.json'
+        ]);
       } finally {
         fs.rmSync(outside, { recursive: true, force: true });
       }
@@ -1625,9 +2028,7 @@ describe('PortalSourceContext', () => {
       // Named, because nothing suggests a site when the specifications are not read again.
       writeFile({ portal: { site: { name: 'Calc' } }, languages: { csharp: {} }, plugin: {} });
 
-      const reloaded = (
-        await new PortalSourceContext(new DirectoryPath(root)).resolveSettings(null, { analytics: true })
-      )._unsafeUnwrap();
+      const reloaded = (await reload(null, { analytics: true }))._unsafeUnwrap();
 
       expect(generated(reloaded)).to.deep.equal(['sdks/index.mdx', 'sdks/csharp.mdx', 'context-plugin/index.mdx']);
     });
@@ -1689,7 +2090,7 @@ describe('PortalSourceContext', () => {
       it('refuses a plugin block added while portal serve runs', async () => {
         writeFile({ portal: { site: { name: 'Calc' } }, plugin: {} });
 
-        const reloaded = await new PortalSourceContext(new DirectoryPath(root)).resolveSettings(null, {
+        const reloaded = await reload(null, {
           analytics: true
         });
 
@@ -1730,7 +2131,7 @@ describe('PortalSourceContext', () => {
       it('refuses a pluginUrl added while portal serve runs', async () => {
         writeFile({ portal: { site: { name: 'Calc' }, pluginUrl: PLUGIN_URL } });
 
-        const reloaded = await new PortalSourceContext(new DirectoryPath(root)).resolveSettings(null, {
+        const reloaded = await reload(null, {
           analytics: true
         });
 
@@ -2149,18 +2550,17 @@ describe('PortalSourceContext', () => {
       write('content/guides/diagram.png', 'png');
     });
 
-    /** Each missing image: its page and line, as written, where it was looked for and what is there instead. */
+    /** Each missing image: its page and line, as written, and where it was looked for. */
     const missingImages = async () => {
       const problem = contentProblem((await resolve())._unsafeUnwrapErr());
       if (problem.kind !== 'missingImages') {
         throw new Error(`expected missing images, got '${problem.kind}'`);
       }
       const relative = (file: FilePath | null) => (file === null ? null : file.relativeTo(new DirectoryPath(root)));
-      return problem.images.map(({ page, line, url, missing }) => [
-        `${relative(page)}:${line}`,
-        url,
-        relative(missing?.file ?? null),
-        relative(missing?.foundAs ?? null)
+      return problem.images.map(({ file, line, address, missing }) => [
+        `${relative(file)}:${line}`,
+        address,
+        relative(missing)
       ]);
     };
 
@@ -2183,17 +2583,17 @@ describe('PortalSourceContext', () => {
       );
 
       expect(await missingImages()).to.deep.equal([
-        ['content/guides/index.md:5', '/images/missing.png', 'static/images/missing.png', null],
-        ['content/guides/index.md:7', './missing.png', 'content/guides/missing.png', null]
+        ['content/guides/index.md:5', '/images/missing.png', 'static/images/missing.png'],
+        ['content/guides/index.md:7', './missing.png', 'content/guides/missing.png']
       ]);
     });
 
     // Found by this machine's file system, and lost by a build on one that matches case.
-    it('names the spelling on disk of an image written in another case', async () => {
+    it('refuses an image written in another case than on disk', async () => {
       write('content/index.md', page('Home') + '![Logo](/images/Logo.png)\n');
 
       expect(await missingImages()).to.deep.equal([
-        ['content/index.md:4', '/images/Logo.png', 'static/images/Logo.png', 'static/images/logo.png']
+        ['content/index.md:4', '/images/Logo.png', 'static/images/Logo.png']
       ]);
     });
 
@@ -2202,7 +2602,7 @@ describe('PortalSourceContext', () => {
       write('content/index.md', page('Home') + '![Logo](/images/logo.png)\n');
 
       expect(await missingImages()).to.deep.equal([
-        ['content/index.md:4', '/images/logo.png', 'static/images/logo.png', null]
+        ['content/index.md:4', '/images/logo.png', 'static/images/logo.png']
       ]);
     });
 
@@ -2212,9 +2612,19 @@ describe('PortalSourceContext', () => {
       write('content/index.md', page('Home') + '![Logo](../static/images/logo.png)\n\n![Sketch](.drafts/sketch.png)\n');
 
       expect(await missingImages()).to.deep.equal([
-        ['content/index.md:4', '../static/images/logo.png', null, null],
-        ['content/index.md:6', '.drafts/sketch.png', null, null]
+        ['content/index.md:4', '../static/images/logo.png', null],
+        ['content/index.md:6', '.drafts/sketch.png', null]
       ]);
+    });
+
+    // A browser would read it from the static directory, where the build would not look for it.
+    it('refuses a static image that a .. takes out of the static directory', async () => {
+      write(
+        'content/index.md',
+        page('Home') + '![Config](/images/../../apimatic.json)\n\n![Logo](/images/../images/logo.png)\n'
+      );
+
+      expect(await missingImages()).to.deep.equal([['content/index.md:4', '/images/../../apimatic.json', null]]);
     });
 
     it('reads an image in a code block or inline code as the text it is', async () => {
@@ -2227,7 +2637,7 @@ describe('PortalSourceContext', () => {
       write('content/index.mdx', page('Home') + '<Callout>\n\n![Logo](/images/missing.png)\n\n</Callout>\n');
 
       expect(await missingImages()).to.deep.equal([
-        ['content/index.mdx:6', '/images/missing.png', 'static/images/missing.png', null]
+        ['content/index.mdx:6', '/images/missing.png', 'static/images/missing.png']
       ]);
     });
 
@@ -2239,7 +2649,7 @@ describe('PortalSourceContext', () => {
       );
 
       expect(await missingImages()).to.deep.equal([
-        ['content/guides/index.mdx:8', './missing.png', 'content/guides/missing.png', null]
+        ['content/guides/index.mdx:8', './missing.png', 'content/guides/missing.png']
       ]);
     });
 

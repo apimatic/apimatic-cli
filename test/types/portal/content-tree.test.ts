@@ -87,10 +87,10 @@ describe('ContentTree', () => {
       JSON.stringify({ tabs: ['guides'], pages: ['index', 'missing'] })
     ]);
     const image = {
-      page: inContent('index.md'),
+      file: inContent('index.md'),
       line: 3,
-      url: '/images/logo.png',
-      missing: { file: new FilePath(source.join('static', 'images'), new FileName('logo.png')), foundAs: null }
+      address: '/images/logo.png',
+      missing: new FilePath(source.join('static', 'images'), new FileName('logo.png'))
     };
 
     const problems = tree.check({ pages, navigationFiles, missingImages: [image] }, [], GENERATED)._unsafeUnwrapErr();

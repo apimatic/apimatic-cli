@@ -3,6 +3,7 @@ import path from 'node:path';
 import { err, ok, Result } from 'neverthrow';
 import { DirectoryPath } from '../types/file/directoryPath.js';
 import { FileName } from '../types/file/fileName.js';
+import { FilePath } from '../types/file/filePath.js';
 import { errorMessage } from '../utils/error-utils.js';
 
 /**
@@ -26,40 +27,93 @@ export interface FileWatch {
   close(): Promise<void>;
 }
 
+/** A watch of several files, whose saves that settle together, as those of a Save All do, are handled as one. */
+export interface FilesWatch extends FileWatch {
+  /** Watches these files from now on, and no others, until closed; answers each it could not begin to watch, with why. */
+  follow(files: FilePath[]): { file: FilePath; reason: string }[];
+}
+
 /** Starts the platform's watch, reporting each event through `notify`; answers with what stops it. */
 type StartWatch = (notify: () => void, fail: (error: unknown) => void) => () => void;
 
 export class FileWatchService {
   public constructor(private readonly platform: NodeJS.Platform = process.platform) {}
 
-  /**
-   * Calls `onChange` once each save of the file has settled, and never twice at once. Saves
-   * that land while one is being handled are handled once more when it finishes, however many
-   * there were, since that one read of the file sees them all. The directory is watched rather
-   * than the file, because an editor that saves by renaming a new file over the old one leaves
-   * a watch on the file itself watching nothing. A watch that fails once running reports
-   * nothing further, and says why through `onFailed`.
-   */
-  public watch(
+  /** Calls `onChange` once per settled save of the files it follows, one at a time; their folders may come and go. */
+  public watchFiles(
     directory: DirectoryPath,
-    fileName: FileName,
-    onChange: () => Promise<void>,
-    onFailed: (reason: string) => void
-  ): Result<FileWatch, string> {
-    return settledWatch(onChange, onFailed, (notify, fail) => {
-      const watcher = fs.watch(realPath(directory), (_event, changed) => {
-        // Some platforms leave the name out of an event; one without it may be this file.
-        if (changed === null || fileName.is(changed.toString())) {
-          notify();
+    onChange: (saved: FilePath[]) => Promise<void>,
+    onFailed: (file: FilePath, reason: string) => void
+  ): Result<FilesWatch, string> {
+    const watched = new Map<string, { file: FilePath; stop: () => void }>();
+    const saved = new Map<string, FilePath>();
+    let root = '';
+    let closed = false;
+    let notifySave: () => void = () => undefined;
+    const unwatch = (key: string) => {
+      watched.get(key)?.stop();
+      watched.delete(key);
+    };
+    const handle = async () => {
+      const files = [...saved.values()];
+      saved.clear();
+      await onChange(files);
+    };
+    // No watch of its own that could fail: each file's fails alone, and is told through `onFailed`.
+    const settled = settledWatch(
+      handle,
+      () => undefined,
+      (notify) => {
+        root = realPath(directory);
+        notifySave = notify;
+        return () => [...watched.keys()].forEach(unwatch);
+      }
+    );
+    return settled.map((watch) => ({
+      close: async () => {
+        closed = true;
+        await watch.close();
+      },
+      recheck: () => {
+        for (const { file } of watched.values()) {
+          saved.set(file.toString(), file);
         }
-      });
-      watcher.on('error', fail);
-      return () => watcher.close();
-    });
+        watch.recheck();
+      },
+      follow: (files) => {
+        // A save still being handled as the watch closes follows its files, and must not watch them again.
+        if (closed) {
+          return [];
+        }
+        const named = new Set(files.map((file) => file.toString()));
+        [...watched.keys()].filter((key) => !named.has(key)).forEach(unwatch);
+        return files.flatMap((file) => {
+          const key = file.toString();
+          if (watched.has(key)) {
+            return [];
+          }
+          const names = path.relative(directory.toString(), key).split(path.sep);
+          const notify = () => {
+            saved.set(key, file);
+            notifySave();
+          };
+          const fail = (error: unknown) => {
+            unwatch(key);
+            onFailed(file, errorMessage(error));
+          };
+          try {
+            watched.set(key, { file, stop: watchEachFolderTo(root, names, notify, fail) });
+            return [];
+          } catch (error) {
+            return [{ file, reason: errorMessage(error) }];
+          }
+        });
+      }
+    }));
   }
 
   /**
-   * As `watch`, for a save of any file at any depth below `directory`, but for one whose name or
+   * As `watchFiles`, for a save of any file at any depth below `directory`, but for one whose name or
    * a folder on whose way `isIgnored` answers true for, such as an editor's swap file.
    */
   public watchTree(
@@ -153,7 +207,70 @@ function settledWatch(
   });
 }
 
-/** One watch per directory, as `watch` keeps on its one, since a directory's watch hears a file renamed over. */
+/** One watch per folder from `root` to the file `names` lead to: only the folder above hears one made again. */
+function watchEachFolderTo(
+  root: string,
+  names: string[],
+  notify: () => void,
+  fail: (error: unknown) => void
+): () => void {
+  // In order of depth: the first is on `root`, and the first folder that is not there ends them.
+  const watchers: fs.FSWatcher[] = [];
+
+  const closeFrom = (depth: number) => {
+    for (const watcher of watchers.splice(depth)) {
+      watcher.close();
+    }
+  };
+
+  const watchFolder = (folder: string, depth: number): fs.FSWatcher => {
+    const awaited = new FileName(names[depth]);
+    const watcher = fs.watch(folder, (event, changed) => {
+      // Some platforms leave the name out of an event; one without it may be of this name.
+      if (changed !== null && !awaited.is(changed.toString())) {
+        return;
+      }
+      if (depth === names.length - 1) {
+        notify();
+        return;
+      }
+      // A folder made, taken away or renamed. A 'change' is a save inside it, which its own watch hears.
+      if (event === 'rename' || changed === null) {
+        try {
+          watchFrom(depth + 1);
+        } catch (error) {
+          fail(error);
+          return;
+        }
+        notify();
+      }
+    });
+    watcher.on('error', (error) => (depth === 0 ? fail(error) : closeFrom(depth)));
+    return watcher;
+  };
+
+  const watchFrom = (depth: number) => {
+    // Windows goes on reporting a watched folder that was taken away until its watch closes.
+    closeFrom(depth);
+    for (let at = depth; at < names.length; at += 1) {
+      const folder = path.join(root, ...names.slice(0, at));
+      if (!fs.statSync(folder, { throwIfNoEntry: false })?.isDirectory()) {
+        return;
+      }
+      watchers.push(watchFolder(fs.realpathSync.native(folder), at));
+    }
+  };
+
+  try {
+    watchFrom(0);
+  } catch (error) {
+    closeFrom(0);
+    throw error;
+  }
+  return () => closeFrom(0);
+}
+
+/** One watch per directory, as `watchFiles` keeps one per folder: a directory's watch hears a file renamed over. */
 function watchEachDirectory(
   root: string,
   isIgnored: (name: string) => boolean,

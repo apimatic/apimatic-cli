@@ -27,7 +27,3 @@ export interface PortalArtifactsStatusResponse {
   status: PortalArtifactsGenerationStatus;
   errors?: Record<string, string[]>;
 }
-
-export interface PortalArtifactsInitiatedResponse {
-  id: string;
-}

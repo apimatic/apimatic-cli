@@ -255,23 +255,162 @@ describe('PortalConfig', () => {
       });
     });
 
-    it('lists every file it names once, each with the setting that names it', () => {
+    for (const part of ['header', 'footer'] as const) {
+      describe(part, () => {
+        const partFile = (value: unknown) => {
+          const brand = config({ brand: { [part]: value } }).brandSettings();
+          return part === 'header' ? brand.headerFile() : brand.footerFile();
+        };
+
+        it('names no file unless the block does', () => {
+          expect(partFile(undefined)).to.be.null;
+        });
+
+        it('takes a path inside src, with the backslashes, leading ./ and spaces of a hand-written one', () => {
+          const written = [`components/${part}.html`, `.\\components\\${part}.html`, ` ./components/${part}.html `];
+
+          for (const value of written) {
+            expect(partFile(value)?.resolveIn(source).relativeTo(source), value).to.equal(`components/${part}.html`);
+            expect(partFile(value)?.settingPath(), value).to.equal(`portal.brand.${part}`);
+          }
+        });
+
+        it('takes a file at the top of src, an extension in any case, and a folder that only starts like a taken one', () => {
+          for (const value of ['part.html', 'components/Part.HTML', 'statics/part.html']) {
+            expect(partFile(value)?.resolveIn(source).relativeTo(source)).to.equal(value);
+          }
+        });
+
+        const refusal = (value: unknown) => errorsOf({ brand: { [part]: value } });
+
+        it('says what the setting holds for anything but text, and that a blank one is empty', () => {
+          for (const value of [7, null, {}, [], true]) {
+            expect(refusal(value), JSON.stringify(value)).to.deep.equal([
+              `'portal.brand.${part}' must be the path of an HTML file.`
+            ]);
+          }
+          for (const value of ['', '   ']) {
+            expect(refusal(value), JSON.stringify(value)).to.deep.equal([`'portal.brand.${part}' is empty.`]);
+          }
+        });
+
+        it('says the setting holds a path, for a value that is HTML or a web address', () => {
+          for (const value of ['<div>Acme</div>', 'https://acme.com/partials/part.html', '//acme.com/part.html']) {
+            expect(refusal(value), value).to.deep.equal([
+              `'portal.brand.${part}' must be a file path, not HTML or a URL.`
+            ]);
+          }
+        });
+
+        it('says the path does not start with a slash', () => {
+          for (const value of ['/components/part.html', '\\components\\part.html']) {
+            expect(refusal(value), value).to.deep.equal([`'portal.brand.${part}' must not start with '/'.`]);
+          }
+        });
+
+        it('says the path must be inside src, for one with a drive or that climbs out anywhere along it', () => {
+          const outside = [
+            'C:\\site\\part.html',
+            'C:part.html',
+            '../part.html',
+            './../part.html',
+            'components/../../part.html',
+            'components\\..\\..\\part.html',
+            'a/b/../../../part.html'
+          ];
+          for (const value of outside) {
+            expect(refusal(value), value).to.deep.equal([`'portal.brand.${part}' must be inside 'src'.`]);
+          }
+        });
+
+        // Written from the project rather than from src, it names `src/src/…`; in any case, as Windows and macOS read it.
+        it('says the path does not start with src/', () => {
+          for (const value of ['src/components/part.html', './Src\\part.html', 'SRC/part.html']) {
+            expect(refusal(value), value).to.deep.equal([`'portal.brand.${part}' must not start with 'src/'.`]);
+          }
+        });
+
+        // `static/` is published as it is, and `spec/` and `content/` are read as specifications and pages.
+        it('names the folder the build reads in its own way, in any case, and says to move the file', () => {
+          const refused = [
+            ['static/part.html', 'static'],
+            ['Static/part.html', 'static'],
+            ['./static/part.html', 'static'],
+            ['SPEC\\x.html', 'spec'],
+            ['spec/x.html', 'spec'],
+            ['content/x.html', 'content']
+          ];
+
+          for (const [value, folder] of refused) {
+            expect(refusal(value), value).to.deep.equal([
+              `'portal.brand.${part}' can't be in '${folder}'. Move the file to 'components'.`
+            ]);
+          }
+        });
+
+        it('says the file ends in .html, for one that does not', () => {
+          for (const value of ['part.htm', 'components/part.md', 'components']) {
+            expect(refusal(value), value).to.deep.equal([`'portal.brand.${part}' must end in '.html'.`]);
+          }
+        });
+
+        it('says what the setting holds for any other: a folder, a blank name, a dot or two in the middle', () => {
+          const refused = [
+            'components/',
+            'components//part.html',
+            'components/ /part.html',
+            'components/./part.html',
+            'components/../static/part.html'
+          ];
+
+          for (const value of refused) {
+            expect(refusal(value), value).to.deep.equal([`'portal.brand.${part}' must be the path of an HTML file.`]);
+          }
+        });
+      });
+    }
+
+    describe('the header and the footer', () => {
+      const named = (brand: object) =>
+        config({ brand })
+          .brandSettings()
+          .htmlFiles()
+          .map(({ file, settings }) => [file.resolveIn(source).relativeTo(source), settings]);
+
+      it('are listed header first, each with the setting that names it, and are none when the block names none', () => {
+        expect(
+          named({ logo: 'static/logo.svg', header: 'components/header.html', footer: 'components/footer.html' })
+        ).to.deep.equal([
+          ['components/header.html', ['portal.brand.header']],
+          ['components/footer.html', ['portal.brand.footer']]
+        ]);
+        expect(named({ footer: 'components/footer.html' })).to.deep.equal([
+          ['components/footer.html', ['portal.brand.footer']]
+        ]);
+        expect(named({ logo: 'static/logo.svg' })).to.be.empty;
+      });
+
+      // It is then read, judged and reported once, as one image named for both colour modes is.
+      it('may be one file, which is then listed once, with both settings', () => {
+        const brand = { header: 'components/part.html', footer: './components\\part.html' };
+
+        expect(named(brand)).to.deep.equal([['components/part.html', ['portal.brand.header', 'portal.brand.footer']]]);
+      });
+    });
+
+    it('lists every file it names once', () => {
       const files = (brand: object) =>
         config({ brand })
           .staticFiles()
-          .map((file) => [file.settingPath(), file.resolveIn(source).relativeTo(source)]);
+          .map((file) => file.resolveIn(source).relativeTo(source));
 
-      expect(files({ logo: 'static/logo.svg' })).to.deep.equal([['portal.brand.logo', 'static/logo.svg']]);
+      expect(files({ logo: 'static/logo.svg' })).to.deep.equal(['static/logo.svg']);
       expect(
         files({ logo: { light: 'static/light.svg', dark: 'static/dark.svg' }, favicon: 'static/favicon.ico' })
-      ).to.deep.equal([
-        ['portal.brand.logo.light', 'static/light.svg'],
-        ['portal.brand.logo.dark', 'static/dark.svg'],
-        ['portal.brand.favicon', 'static/favicon.ico']
-      ]);
+      ).to.deep.equal(['static/light.svg', 'static/dark.svg', 'static/favicon.ico']);
       expect(
         files({ logo: { light: 'static/logo.svg', dark: 'static/logo.svg' }, favicon: './static/logo.svg' })
-      ).to.deep.equal([['portal.brand.logo.light', 'static/logo.svg']]);
+      ).to.deep.equal(['static/logo.svg']);
     });
 
     describe('colors', () => {
@@ -383,6 +522,31 @@ describe('PortalConfig', () => {
       expect(errorsOf({ navigation: { links: {} } })).to.deep.equal([
         "'portal.navigation.links' must be a list of links."
       ]);
+    });
+
+    describe('showLogoAndName', () => {
+      it('shows the logo and the name in the bar unless the block turns them off, and tells the browser', () => {
+        expect(config({}).identity().showLogoAndName).to.be.true;
+        expect(config({ navigation: { showLogoAndName: true } }).identity().showLogoAndName).to.be.true;
+        expect(config({ navigation: { showLogoAndName: false } }).identity().showLogoAndName).to.be.false;
+      });
+
+      it('refuses anything but true or false', () => {
+        for (const showLogoAndName of ['false', 0, null, {}]) {
+          expect(errorsOf({ navigation: { showLogoAndName } }), JSON.stringify(showLogoAndName)).to.deep.equal([
+            "'portal.navigation.showLogoAndName' must be true or false."
+          ]);
+        }
+      });
+
+      // Quickstart writes `toJSON()`, which spells out every default, this one as well.
+      it('is written in the block, as set or as its default', () => {
+        expect(config({ navigation: { showLogoAndName: false } }).toJSON().navigation).to.deep.equal({
+          links: [],
+          showLogoAndName: false
+        });
+        expect(config({}).toJSON().navigation).to.deep.equal({ links: [], showLogoAndName: true });
+      });
     });
   });
 
@@ -706,7 +870,7 @@ describe('PortalConfig', () => {
       }
     });
 
-    it("names its files after the brand's, each by its entry, for the check that they are on disk", () => {
+    it("names its files after the brand's, for the check that they are on disk", () => {
       const portal = config({
         brand: { favicon: 'static/favicon.ico' },
         scripts: [
@@ -716,10 +880,10 @@ describe('PortalConfig', () => {
         ]
       });
 
-      expect(portal.staticFiles().map((file) => [file.settingPath(), file.portalPath()])).to.deep.equal([
-        ['portal.brand.favicon', '/favicon.ico'],
-        ['portal.scripts[1].src', '/js/widget.js'],
-        ['portal.scripts[2].src', '/js/setup.js']
+      expect(portal.staticFiles().map((file) => file.portalPath())).to.deep.equal([
+        '/favicon.ico',
+        '/js/widget.js',
+        '/js/setup.js'
       ]);
     });
 
@@ -782,8 +946,8 @@ describe('PortalConfig', () => {
         portal
           .withoutAnalytics()
           .staticFiles()
-          .map((file) => file.settingPath())
-      ).to.deep.equal(['portal.scripts[2].src']);
+          .map((file) => file.portalPath())
+      ).to.deep.equal(['/js/banner.js']);
     });
 
     it('reports every entry at once, each by its place in the list', () => {
@@ -903,6 +1067,7 @@ describe('PortalConfig', () => {
           { label: 'Status', url: 'https://status.example.com', external: true },
           { label: 'Changelog', url: '/changelog', external: false }
         ],
+        showLogoAndName: true,
         pageActions: false,
         analytics: {
           googleTagManager: null,
@@ -925,6 +1090,7 @@ describe('PortalConfig', () => {
         favicon: null,
         colorMode: 'both',
         links: [],
+        showLogoAndName: true,
         pageActions: true,
         analytics: {
           googleTagManager: null,
@@ -971,7 +1137,7 @@ describe('PortalConfig', () => {
       expect(JSON.parse(JSON.stringify(PortalConfig.scaffolded(suggested)))).to.deep.equal({
         site: { name: 'Spec Title', description: 'What the spec says.' },
         brand: { colors: {}, colorMode: 'both' },
-        navigation: { links: [] },
+        navigation: { links: [], showLogoAndName: true },
         ai: { pageActions: true }
       });
     });
@@ -992,7 +1158,7 @@ describe('PortalConfig', () => {
           colors: { primary: '#1d4ed8' },
           colorMode: 'light'
         },
-        navigation: { links: [{ label: 'Status', url: 'https://status.test' }] },
+        navigation: { links: [{ label: 'Status', url: 'https://status.test' }], showLogoAndName: false },
         ai: { pageActions: false }
       };
 

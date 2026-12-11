@@ -3,13 +3,21 @@ import { PortalServePrompts } from '../../prompts/portal/serve.js';
 import { APIMATIC_CONFIG_FILE_NAME } from '../../types/apimatic-config/document.js';
 import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { FileName } from '../../types/file/fileName.js';
+import { FilePath } from '../../types/file/filePath.js';
 import { ActionResult } from '../action-result.js';
 import { CommandMetadata } from '../../types/common/command-metadata.js';
 import { ProjectContext } from '../../types/project-context.js';
 import { isSkippedByGlob } from '../../types/portal/content-tree.js';
 import { GeneratedPages } from '../../types/portal/generated-pages.js';
 import { PortalArtifacts } from '../../types/portal/portal-artifacts.js';
-import { PortalBuildOptions, PortalSettings, PortalSource, WatchedSource } from '../../types/portal/portal-source.js';
+import {
+  NamedHtmlFile,
+  PortalBuildOptions,
+  PortalSettings,
+  PortalSource,
+  PortalSourceProblem,
+  WatchedSource
+} from '../../types/portal/portal-source.js';
 import { PreviewConfig } from '../../types/portal/preview-config.js';
 import { PreviewContent } from '../../types/portal/preview-content.js';
 import { PreviewSpecs } from '../../types/portal/preview-specs.js';
@@ -23,6 +31,8 @@ import { errorMessage } from '../../utils/error-utils.js';
 import { PreparePortalProjectAction } from './prepare-project.js';
 
 export const DEFAULT_PORTAL_PORT = 23513;
+
+type WatchStarter = (onChange: () => Promise<void>, onFailed: (reason: string) => void) => Result<FileWatch, string>;
 
 export class PortalServeAction {
   private readonly prompts: PortalServePrompts = new PortalServePrompts();
@@ -63,7 +73,7 @@ export class PortalServeAction {
           return ActionResult.failed();
         }
 
-        this.prompts.portalServed(server.value.url, project.sourceDirectory());
+        this.prompts.portalServed(server.value.url);
         if (openInBrowser) {
           await this.launcherService.openUrlInBrowser(server.value.url);
         }
@@ -96,11 +106,11 @@ export class PortalServeAction {
           await contentWatch?.close();
         };
 
-        this.clearStandardInput();
+        terminal.releaseInput();
 
         try {
           // Raced with the exit too: waiting only on the signal left a crashed server advertised as running.
-          const interrupted = this.prompts.blockExecution().then(() => ({ kind: 'interrupted' as const }));
+          const interrupted = terminal.interrupted().then(() => ({ kind: 'interrupted' as const }));
           const stopped = server.value.exited.then((output) => ({ kind: 'exited' as const, output }));
           const outcome = await Promise.race([interrupted, stopped]);
           // First, so a save still being handled is not reported after the preview says it stops.
@@ -136,17 +146,58 @@ export class PortalServeAction {
   ): FileWatch | undefined {
     const sourceDirectory = project.sourceDirectory();
     const sourceContext = project.portalSource();
-    const preview = new PreviewConfig(source.config, source.staticDirectory !== null);
+    const preview = new PreviewConfig(source, source.staticDirectory !== null);
+    const configFile = new FilePath(sourceDirectory, new FileName(APIMATIC_CONFIG_FILE_NAME));
+    const refuse = (problem: PortalSourceProblem) => {
+      preview.refuse();
+      this.prompts.configRejected(problem, sourceDirectory);
+    };
 
-    const applyEdit = async () => {
-      const reloaded = await sourceContext.resolveSettings(source.suggestedSite, build);
+    // One watch for `apimatic.json` and the files it names: a Save All saves them together, and is one run.
+    const started = this.fileWatchService.watchFiles(
+      sourceDirectory,
+      async (saved) => {
+        try {
+          await applyEdit(saved);
+        } catch (error) {
+          this.prompts.notChecked({ kind: 'files', files: saved }, errorMessage(error), sourceDirectory);
+        }
+      },
+      (file, reason) => this.prompts.watchFailed({ kind: 'files', files: [file] }, reason, sourceDirectory)
+    );
+    if (started.isErr()) {
+      this.prompts.notWatched({ kind: 'files', files: [configFile] }, started.error, sourceDirectory);
+      return undefined;
+    }
+    const watch = started.value;
+    // Known once the header and footer are read: until then, the stylesheets they linked when last read.
+    let stylesheets = source.frame.stylesheets;
+    const follow = (htmlFiles: NamedHtmlFile[]) => {
+      const files = [configFile, ...htmlFiles.map((each) => each.file), ...stylesheets];
+      for (const { file, reason } of watch.follow(files)) {
+        this.prompts.notWatched({ kind: 'files', files: [file] }, reason, sourceDirectory);
+      }
+    };
+    const applyEdit = async (saved: FilePath[]) => {
+      const parsed = await sourceContext.resolveConfig(source.suggestedSite);
+      if (parsed.isErr()) {
+        refuse(parsed.error);
+        return;
+      }
+      // Before its files are read: one a build refuses is fixed by a save of its own, which has to be heard.
+      follow(parsed.value.htmlFiles);
+      const reloaded = await sourceContext.resolveSettings(parsed.value, build);
+      // A stylesheet a build refuses, or one not there yet, is fixed by a save of its own as well.
+      stylesheets = reloaded.match(
+        (read) => read.frame.stylesheets,
+        (problem) => (problem.kind === 'invalidHtml' ? problem.stylesheets : stylesheets)
+      );
+      follow(parsed.value.htmlFiles);
       if (reloaded.isErr()) {
-        preview.refuse();
-        this.prompts.configRejected(reloaded.error, sourceDirectory);
+        refuse(reloaded.error);
         return;
       }
       const settings = reloaded.value;
-      const { config } = settings;
 
       const missing = settings.generatedPages.missingFrom(artifacts);
       if (missing !== null) {
@@ -155,22 +206,22 @@ export class PortalServeAction {
         return;
       }
 
-      if (preview.staticDirectoryNotServed(config)) {
+      if (preview.staticDirectoryNotServed(settings)) {
         this.prompts.staticDirectoryNotServed(sourceDirectory);
       }
 
       const applied = await this.projectService.applyConfig(portalProjectDirectory, settings);
       if (applied.isErr()) {
-        this.prompts.notApplied('config', applied.error, sourceDirectory);
+        this.prompts.notApplied({ kind: 'files', files: saved }, applied.error, sourceDirectory);
         return;
       }
-      this.prompts.configShown(preview.show(config, applied.value));
+      this.prompts.configShown(preview.show(settings, applied.value), { kind: 'files', files: saved }, sourceDirectory);
       onApplied(settings);
     };
 
-    return this.startWatch('config', sourceDirectory, applyEdit, (onChange, onFailed) =>
-      this.fileWatchService.watch(sourceDirectory, new FileName(APIMATIC_CONFIG_FILE_NAME), onChange, onFailed)
-    );
+    follow(source.htmlFiles);
+    watch.recheck();
+    return watch;
   }
 
   /** Held to a build's rules, as `apimatic.json` is: a refused save is reported, and the preview kept as it was. */
@@ -191,7 +242,6 @@ export class PortalServeAction {
     const check = async () => {
       const checked = await sourceContext.resolveContent(source.specs, generatedPages());
       if (checked.isErr()) {
-        preview.refuse();
         this.prompts.contentRejected(checked.error, sourceDirectory);
         return;
       }
@@ -201,14 +251,14 @@ export class PortalServeAction {
         checked.value.files
       );
       if (applied.isErr()) {
-        this.prompts.notApplied('content', applied.error, sourceDirectory);
+        this.prompts.notApplied({ kind: 'content' }, applied.error, sourceDirectory);
         return;
       }
       this.prompts.contentShown(preview.show(checked.value.notices), sourceDirectory);
     };
 
     // What the build never reads, as an editor's swap file, would only have the check run again.
-    return this.startWatch('content', sourceDirectory, check, (onChange, onFailed) =>
+    return openWatch(this.prompts, { kind: 'content' }, sourceDirectory, check, (onChange, onFailed) =>
       this.fileWatchService.watchTree(contentDirectory, onChange, onFailed, isSkippedByGlob)
     );
   }
@@ -222,7 +272,6 @@ export class PortalServeAction {
     const check = async () => {
       const checked = await sourceContext.resolveSpecs();
       if (checked.isErr()) {
-        preview.refuse();
         this.prompts.specRejected(checked.error, sourceDirectory);
         return;
       }
@@ -230,43 +279,34 @@ export class PortalServeAction {
     };
 
     // As for content: an editor's swap file, saved while a document is refused, would only repeat the refusal.
-    return this.startWatch('spec', sourceDirectory, check, (onChange, onFailed) =>
+    return openWatch(this.prompts, { kind: 'spec' }, sourceDirectory, check, (onChange, onFailed) =>
       this.fileWatchService.watchTree(source.specDirectory, onChange, onFailed, isSkippedByGlob)
     );
   }
+}
 
-  /**
-   * Runs `handle` on each save the watch reports, and once at the start: what it handles was read
-   * before the preview started, which can take a minute, and a save made meanwhile reached no watch.
-   */
-  private startWatch(
-    watched: WatchedSource,
-    sourceDirectory: DirectoryPath,
-    handle: () => Promise<void>,
-    watch: (onChange: () => Promise<void>, onFailed: (reason: string) => void) => Result<FileWatch, string>
-  ): FileWatch | undefined {
-    // The watch drops whatever its handler throws, which would leave the preview stale without a word.
-    const onChange = async () => {
-      try {
-        await handle();
-      } catch (error) {
-        this.prompts.notChecked(watched, errorMessage(error), sourceDirectory);
-      }
-    };
-    const started = watch(onChange, (reason) => this.prompts.watchFailed(watched, reason, sourceDirectory));
-    if (started.isErr()) {
-      this.prompts.notWatched(watched, started.error, sourceDirectory);
-      return undefined;
+/** Runs `handle` now and on each save the watch reports, and says so when the watch cannot begin or fails. */
+function openWatch(
+  prompts: PortalServePrompts,
+  watched: WatchedSource,
+  sourceDirectory: DirectoryPath,
+  handle: () => Promise<void>,
+  watch: WatchStarter
+): FileWatch | undefined {
+  // The watch drops whatever its handler throws, which would leave the preview stale without a word.
+  const onChange = async () => {
+    try {
+      await handle();
+    } catch (error) {
+      prompts.notChecked(watched, errorMessage(error), sourceDirectory);
     }
-    started.value.recheck();
-    return started.value;
+  };
+  const started = watch(onChange, (reason) => prompts.watchFailed(watched, reason, sourceDirectory));
+  if (started.isErr()) {
+    prompts.notWatched(watched, started.error, sourceDirectory);
+    return undefined;
   }
-
-  // Clack leaves stdin in raw mode, which swallows CTRL+C until it is released.
-  private clearStandardInput() {
-    if (process.platform !== 'darwin' && terminal.isInteractive()) {
-      process.stdin.setRawMode(false);
-      process.stdin.pause();
-    }
-  }
+  // What it watches was read before the preview started, and may have been saved since.
+  started.value.recheck();
+  return started.value;
 }

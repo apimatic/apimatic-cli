@@ -71,6 +71,7 @@ export class PreparePortalProjectAction {
     }
     this.prompts.filesShadowedByStatic(source.value.shadowedFiles);
     this.prompts.contentNotices(source.value.contentNotices, sourceDirectory);
+    this.prompts.htmlNotices(source.value.frame.notices, sourceDirectory);
     this.prompts.unmergedSpecs(source.value.unmergedSpecs, sourceDirectory);
     this.prompts.leftOutSpecs(source.value.leftOutSpecs, sourceDirectory);
     if (source.value.config.usesGoogleAnalytics()) {
