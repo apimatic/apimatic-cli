@@ -61,6 +61,15 @@ describe('PortalSdk', () => {
       expect(published?.install).to.equal('implementation("io.acme:calculator:2.1.0")');
     });
 
+    it('is on Packagist for PHP, named by its vendor and project', () => {
+      const published = released(Language.PHP, { vendorName: 'acme', projectName: 'calculator', type: 'library' });
+
+      expect(published?.name).to.equal('acme/calculator');
+      expect(published?.registry).to.equal('Packagist');
+      expect(`${published?.url}`).to.equal('https://packagist.org/packages/acme/calculator');
+      expect(published?.install).to.equal('composer require acme/calculator');
+    });
+
     it('encodes what an address cannot carry as it is', () => {
       expect(`${released(Language.PYTHON, { name: 'calc tools' })?.url}`).to.equal(
         'https://pypi.org/project/calc%20tools/'
@@ -83,6 +92,8 @@ describe('PortalSdk', () => {
       expect(released(Language.PYTHON, { name: '  ' })).to.be.null;
       expect(released(Language.JAVA, { groupId: 'io.acme', artifactId: '' })).to.be.null;
       expect(released(Language.JAVA, { artifactId: 'calculator' })).to.be.null;
+      expect(released(Language.PHP, { vendorName: 'acme', projectName: ' ' })).to.be.null;
+      expect(released(Language.PHP, { projectName: 'calculator' })).to.be.null;
     });
 
     it('for a language with no registry the portal knows', () => {

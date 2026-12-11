@@ -467,7 +467,7 @@ describe('PluginGenerateAction', () => {
         expect(generatePlugin.called).to.be.false;
       });
 
-      // php, ruby and go have no v4 renderer, so the service drops them. The entry stays; the
+      // ruby and go have no v4 renderer, so the service drops them. The entry stays; the
       // omission is named, because nothing else would show it.
       it('names a language the plugin cannot include, and leaves its entry alone', async () => {
         const ruby = { publishing: { source: { repositoryUrl: 'https://github.com/acme/acme-ruby' } } };

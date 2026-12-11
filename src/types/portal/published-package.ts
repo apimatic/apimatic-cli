@@ -64,6 +64,19 @@ const RESOLVERS: { [L in Language]?: PackageResolver<L> } = {
       ),
       install: `implementation("${groupId}:${artifactId}:${version}")`
     };
+  },
+  [Language.PHP]: ({ vendorName, projectName }) => {
+    if (vendorName === undefined || projectName === undefined) {
+      return null;
+    }
+    return {
+      name: `${vendorName}/${projectName}`,
+      registry: 'Packagist',
+      url: new UrlPath(
+        `https://packagist.org/packages/${encodeURIComponent(vendorName)}/${encodeURIComponent(projectName)}`
+      ),
+      install: `composer require ${vendorName}/${projectName}`
+    };
   }
 };
 

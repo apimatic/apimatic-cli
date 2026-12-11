@@ -491,7 +491,7 @@ DESCRIPTION
   Generate an SDK for your API
 
   Generate a Software Development Kit (SDK) from an API specification.
-  C#, TypeScript, Python and Java are available; Ruby, Go and PHP are coming soon.
+  C#, TypeScript, Python, Java and PHP are available; Ruby and Go are coming soon.
   To keep your changes to the generated SDK when you regenerate it, install Git 2.38 or later and make the SDK directory
   its own Git repository (--git-init does this for you).
 

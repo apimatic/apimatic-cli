@@ -534,12 +534,13 @@ describe('apimatic.schema.json', () => {
     });
 
     // Each language names its package in its own fields, and the schema asks for the ones its
-    // settings reader refuses to map without. PHP, Ruby and Go have no reader, so none.
+    // settings reader refuses to map without. Ruby and Go have no reader, so none.
     const identity: [string, object][] = [
       ['csharp', { packageId: 'Acme.Calc' }],
       ['typescript', { name: '@acme/calc' }],
       ['python', { name: 'acme-calc' }],
-      ['java', { groupId: 'io.acme', artifactId: 'calc' }]
+      ['java', { groupId: 'io.acme', artifactId: 'calc' }],
+      ['php', { vendorName: 'acme', projectName: 'calc' }]
     ];
 
     for (const [language, packageConfiguration] of identity) {
@@ -564,6 +565,14 @@ describe('apimatic.schema.json', () => {
         const verdict = schemaVerdict({ languages });
         expect(verdict.valid, verdict.errors).to.be.true;
       }
+    });
+
+    // Codegen reads it from the Composer settings; no publish writes it, as the profile has no such field.
+    it('accepts a namespace in the PHP package settings, written by hand', () => {
+      const php = { vendorName: 'acme', projectName: 'calc', namespace: 'Acme\\Calc' };
+
+      const verdict = schemaVerdict({ languages: { php: { publishing: { packageConfiguration: php } } } });
+      expect(verdict.valid, verdict.errors).to.be.true;
     });
 
     // The editor asks for what the portal build requires, as it does for the plugin's identity;
@@ -614,7 +623,7 @@ describe('apimatic.schema.json', () => {
 
     // Nothing generates these yet, so nothing writes them: `sdk generate` refuses a language
     // outside `CODEGEN_OPTIONS`, and a publish records only what it generated.
-    for (const language of ['php', 'ruby', 'go']) {
+    for (const language of ['ruby', 'go']) {
       it(`refuses ${language}, which nothing can generate yet`, () => {
         const languages = { [language]: {} };
 
@@ -639,7 +648,7 @@ describe('apimatic.schema.json', () => {
   describe('accepts what `sdk publish` writes', () => {
     const person = { name: 'Acme', email: 'dev@acme.io', url: null };
 
-    const publishable = [Language.CSHARP, Language.TYPESCRIPT, Language.PYTHON, Language.JAVA] as const;
+    const publishable = [Language.CSHARP, Language.TYPESCRIPT, Language.PYTHON, Language.JAVA, Language.PHP] as const;
 
     it('covers every language the CLI can generate', () => {
       expect([...publishable]).to.have.members([...AVAILABLE_LANGUAGES]);
@@ -687,6 +696,26 @@ describe('apimatic.schema.json', () => {
         developers: [{ name: 'Acme', email: 'dev@acme.io', organization: null, organizationUrl: null }],
         distributionManagement: { snapShotRepository: { id: 'ossrh', name: null, url: null } },
         scm: { connection: 'scm:git:...', developerConnection: 'scm:git:...', url: 'https://github.com/acme/calc' }
+      },
+      [Language.PHP]: {
+        vendorName: 'acme',
+        projectName: 'calc',
+        description: 'Calc SDK',
+        type: null,
+        keywords: ['sdk'],
+        homepage: null,
+        authors: [{ name: 'Acme', email: 'dev@acme.io', homepage: null, role: null }],
+        support: {
+          email: null,
+          issues: 'https://github.com/acme/calc/issues',
+          forum: null,
+          wiki: null,
+          irc: null,
+          chat: null,
+          source: null,
+          docs: null,
+          rss: null
+        }
       }
     };
 

@@ -30,6 +30,7 @@ describe('the languages a generator renders', () => {
   it('answers for a language named in a config file, not just one already typed', () => {
     expect(isAvailableLanguage('typescript')).to.be.true;
     expect(isAvailableLanguage('java')).to.be.true;
+    expect(isAvailableLanguage('php')).to.be.true;
     expect(isAvailableLanguage('ruby')).to.be.false;
     expect(isAvailableLanguage('cobol')).to.be.false;
   });
