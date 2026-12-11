@@ -15,9 +15,19 @@ describe('self-hosted hook', () => {
     await hook.call({ config, error } as any, { Command: { id: commandId } } as any);
   };
 
-  for (const [commandId, typed] of [
-    ['sdk:publish', 'apimatic sdk publish'],
-    ['publishing:profile:list', 'apimatic publishing profile list']
+  const publishingReason =
+    'A self-hosted engine does not publish SDKs. ' +
+    "Publish them with each language's own tools, such as npm publish or dotnet nuget push.";
+
+  for (const [commandId, typed, reason] of [
+    ['sdk:publish', 'apimatic sdk publish', publishingReason],
+    ['publishing:profile:list', 'apimatic publishing profile list', publishingReason],
+    [
+      'api:transform',
+      'apimatic api transform',
+      'A self-hosted engine does not transform specs. ' +
+        'To transform one, unset APIMATIC_ENGINE_URL, log in to the APIMatic platform, and run this command again.'
+    ]
   ]) {
     it(`stops '${typed}' with a self-hosted engine, naming the command as the user typed it`, async () => {
       engineUrl.set('http://engine.internal:8080');
@@ -26,9 +36,7 @@ describe('self-hosted hook', () => {
 
       expect(error.calledOnce).to.be.true;
       expect(error.firstCall.args).to.deep.equal([
-        `'${typed}' is not available while APIMATIC_ENGINE_URL points the CLI at a self-hosted engine. ` +
-          'A self-hosted engine does not publish SDKs. ' +
-          "Publish them with each language's own tools, such as npm publish or dotnet nuget push.",
+        `'${typed}' is not available while APIMATIC_ENGINE_URL points the CLI at a self-hosted engine. ${reason}`,
         { exit: 1 }
       ]);
     });

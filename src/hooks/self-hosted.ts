@@ -1,7 +1,19 @@
 import { Hook, toConfiguredId } from '@oclif/core';
 import { envInfo } from '../infrastructure/env-info.js';
 
-const platformOnlyCommands = new Set(['sdk:publish', 'publishing:profile:list']);
+const publishingReason =
+  'A self-hosted engine does not publish SDKs. ' +
+  "Publish them with each language's own tools, such as npm publish or dotnet nuget push.";
+
+const platformOnlyCommands = new Map([
+  ['sdk:publish', publishingReason],
+  ['publishing:profile:list', publishingReason],
+  [
+    'api:transform',
+    'A self-hosted engine does not transform specs. ' +
+      'To transform one, unset APIMATIC_ENGINE_URL, log in to the APIMatic platform, and run this command again.'
+  ]
+]);
 
 const hook: Hook.Prerun = async function ({ Command }) {
   if (!envInfo.isSelfHosted()) {
@@ -18,12 +30,11 @@ const hook: Hook.Prerun = async function ({ Command }) {
     );
   }
 
-  if (platformOnlyCommands.has(Command.id)) {
+  const reason = platformOnlyCommands.get(Command.id);
+  if (reason !== undefined) {
     const typed = `${this.config.bin} ${toConfiguredId(Command.id, this.config)}`;
     this.error(
-      `'${typed}' is not available while APIMATIC_ENGINE_URL points the CLI at a self-hosted engine. ` +
-        'A self-hosted engine does not publish SDKs. ' +
-        "Publish them with each language's own tools, such as npm publish or dotnet nuget push.",
+      `'${typed}' is not available while APIMATIC_ENGINE_URL points the CLI at a self-hosted engine. ${reason}`,
       { exit: 1 }
     );
   }
