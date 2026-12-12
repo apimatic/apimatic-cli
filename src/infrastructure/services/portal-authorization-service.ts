@@ -1,6 +1,5 @@
 import { err, ok, Result } from 'neverthrow';
 import { DirectoryPath } from '../../types/file/directoryPath.js';
-import { envInfo } from '../env-info.js';
 import { ServiceError, ServiceErrorCode } from '../service-error.js';
 import { ApiService } from './api-service.js';
 
@@ -13,7 +12,7 @@ const PROFILE_TIMEOUT_MS = 10_000;
  * and the plan says no.
  */
 export type PortalAuthorizationFailure =
-  | { kind: 'unauthenticated'; selfHosted: boolean }
+  | { kind: 'unauthenticated' }
   | { kind: 'unverifiable'; error: ServiceError; host: string }
   | { kind: 'notEntitled' };
 
@@ -32,7 +31,7 @@ export class PortalAuthorizationService {
       // Fail closed: an unreachable profile endpoint never grants the entitlement.
       return err(
         account.error.code === ServiceErrorCode.UnAuthorized
-          ? { kind: 'unauthenticated', selfHosted: envInfo.isSelfHosted() }
+          ? { kind: 'unauthenticated' }
           : { kind: 'unverifiable', error: account.error, host: this.apiService.apiHost() }
       );
     }

@@ -84,7 +84,7 @@ export class PluginGenerateAction {
 
     // Asked before the config is written, so a declined run leaves no language claimed in it.
     const couldPublishInstead =
-      !envInfo.isSelfHosted() &&
+      !envInfo.engineUrl().isSelfHosted() &&
       selection.some((language) => !config.publishedLanguages().includes(language)) &&
       (
         await this.prompts.checkPublishingProfiles(

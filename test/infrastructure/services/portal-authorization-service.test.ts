@@ -24,7 +24,7 @@ const profile = (isOnPremGenerationAllowed: boolean) => ({
 });
 
 describe('PortalAuthorizationService', () => {
-  const engineUrl = withoutEnvironment('APIMATIC_ENGINE_URL');
+  withoutEnvironment('APIMATIC_ENGINE_URL');
   const service = new PortalAuthorizationService();
   let configDir: DirectoryPath;
   let configRoot: string;
@@ -109,13 +109,6 @@ describe('PortalAuthorizationService', () => {
 
     expect((await authorize())._unsafeUnwrapErr().kind).to.equal('unauthenticated');
     expect(scope.isDone(), 'no request should have been made').to.be.false;
-  });
-
-  it('says whether a signed-out user is on a self-hosted engine, which has no browser login', async () => {
-    expect((await authorize())._unsafeUnwrapErr()).to.deep.equal({ kind: 'unauthenticated', selfHosted: false });
-
-    engineUrl.set(BASE_URL);
-    expect((await authorize())._unsafeUnwrapErr()).to.deep.equal({ kind: 'unauthenticated', selfHosted: true });
   });
 
   it('fails closed when the subscription cannot be verified', async () => {

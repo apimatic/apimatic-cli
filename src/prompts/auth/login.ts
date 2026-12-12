@@ -2,8 +2,8 @@ import { log } from '@clack/prompts';
 import { ServiceError, ServiceErrorCode } from '../../infrastructure/service-error.js';
 import { SubscriptionInfo } from '../../types/api/account.js';
 import { Result } from 'neverthrow';
+import { ENGINE_URL_VARIABLE } from '../../infrastructure/env-info.js';
 import { withSpinner } from '../prompt.js';
-import { format as f } from '../format.js';
 
 export class LoginPrompts {
   public loginSuccessful(email: string) {
@@ -11,10 +11,8 @@ export class LoginPrompts {
   }
 
   public browserLoginNotAvailableWhenSelfHosted() {
-    log.error(
-      'Browser login is not available while APIMATIC_ENGINE_URL points the CLI at a self-hosted engine. ' +
-        `Run ${f.cmdAlt('apimatic', 'auth', 'login')} ${f.flag('auth-key', '{api-key}')} to log in with an auth key.`
-    );
+    const message = `Browser login is not available while ${ENGINE_URL_VARIABLE} is set. ${ServiceError.loginRemedy()}`;
+    log.error(message);
   }
 
   public openBrowser() {
@@ -29,7 +27,7 @@ export class LoginPrompts {
     // server error) already describes itself accurately.
     const message =
       serviceError.code === ServiceErrorCode.UnAuthorized
-        ? ServiceError.unauthorizedWithHint('Invalid API key provided.').errorMessage
+        ? ServiceError.refusedKey().errorMessage
         : serviceError.errorMessage;
     log.error(message);
   }

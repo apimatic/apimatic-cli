@@ -2,7 +2,6 @@ import { AuthService } from '../../infrastructure/services/auth-service.js';
 import { ApiService } from '../../infrastructure/services/api-service.js';
 import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { v4 as uuid } from 'uuid';
-import open from 'open';
 import { setAuthInfo } from '../../client-utils/auth-manager.js';
 import { LoginPrompts } from '../../prompts/auth/login.js';
 import { CommandMetadata } from '../../types/common/command-metadata.js';
@@ -10,18 +9,20 @@ import { ActionResult } from '../action-result.js';
 import { err, ok, Result } from 'neverthrow';
 import { sleep } from '../../infrastructure/timer-extensions.js';
 import { envInfo } from '../../infrastructure/env-info.js';
+import { LauncherService } from '../../infrastructure/launcher-service.js';
 
 type LoginTimeout = 'TIMEOUT';
 
 export class LoginAction {
   private readonly authService = new AuthService();
   private readonly apiService = new ApiService();
+  private readonly launcherService = new LauncherService();
   private readonly prompts = new LoginPrompts();
 
   constructor(private readonly configDir: DirectoryPath, private readonly commandMetadata: CommandMetadata) {}
 
   public async execute(apiKey: string | undefined = undefined): Promise<ActionResult> {
-    if (!apiKey && envInfo.isSelfHosted()) {
+    if (!apiKey && envInfo.engineUrl().isSelfHosted()) {
       this.prompts.browserLoginNotAvailableWhenSelfHosted();
       return ActionResult.failed();
     }
@@ -50,7 +51,7 @@ export class LoginAction {
     if (apiKey) return ok(apiKey);
     const state = uuid();
     this.prompts.openBrowser();
-    await open(this.authService.getDeviceLoginUrl(state));
+    await this.launcherService.openUrlInBrowser(this.authService.getDeviceLoginUrl(state));
 
     const timeoutDuration = 5 * 60 * 1000; // 5 minutes in milliseconds
     const startTime = Date.now();

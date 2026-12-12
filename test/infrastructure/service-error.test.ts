@@ -29,12 +29,33 @@ describe('ServiceError.unauthorizedWithHint', () => {
   });
 
   // A self-hosted engine has no browser login, so the hint must not send the user there.
-  it('names only the auth key against a self-hosted engine', () => {
+  it('names only the license token against a self-hosted engine', () => {
     engineUrl.set('http://engine.internal:8080');
 
     expect(messageFor(null)).to.equal(
       'Authorization has been denied for this request. ' +
-        'Please run apimatic auth login --auth-key={api-key} to log in with an auth key.'
+        'Please run apimatic auth login --auth-key={license-token} to log in with your license token.'
+    );
+  });
+});
+
+describe('ServiceError.refusedKey', () => {
+  const engineUrl = withoutEnvironment('APIMATIC_ENGINE_URL');
+  const message = (): string => stripVTControlCharacters(ServiceError.refusedKey().errorMessage);
+
+  it('says the API key was refused, and how to log in again', () => {
+    expect(message()).to.equal(
+      'Invalid API key provided. Please run apimatic auth login to log in via browser, ' +
+        'or apimatic auth login --auth-key={api-key} to log in with an auth key.'
+    );
+  });
+
+  it('says the license token was refused against a self-hosted engine', () => {
+    engineUrl.set('http://engine.internal:8080');
+
+    expect(message()).to.equal(
+      'Invalid license token provided. ' +
+        'Please run apimatic auth login --auth-key={license-token} to log in with your license token.'
     );
   });
 });

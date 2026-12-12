@@ -27,7 +27,12 @@ export class TelemetryService {
     const telemetryOptedOut = process.env.APIMATIC_CLI_TELEMETRY_OPTOUT === '1';
     const authKey = authInfo?.authKey;
 
-    if (envInfo.isSelfHosted() || telemetryOptedOut || authInfo?.APIMATIC_CLI_TELEMETRY_OPTOUT === '1' || !authKey) {
+    if (
+      envInfo.engineUrl().isSelfHosted() ||
+      telemetryOptedOut ||
+      authInfo?.APIMATIC_CLI_TELEMETRY_OPTOUT === '1' ||
+      !authKey
+    ) {
       return;
     }
 

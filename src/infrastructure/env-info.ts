@@ -3,12 +3,9 @@ import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import fs from 'fs-extra';
 import { DirectoryPath } from '../types/file/directoryPath.js';
+import { EngineUrl } from '../types/engine/engine-url.js';
 
-/** `APIMATIC_ENGINE_URL` without the spaces or the pair of quotes that cmd.exe's `set` and Docker env files keep around a value. */
-function selfHostedEngineSetting(): string {
-  const setting = process.env.APIMATIC_ENGINE_URL?.trim() ?? '';
-  return setting.replace(/^(["'])(.*)\1$/, '$2');
-}
+export const ENGINE_URL_VARIABLE = 'APIMATIC_ENGINE_URL';
 
 class EnvInfo {
   private static cachedCliVersion: string | null = null;
@@ -50,36 +47,28 @@ class EnvInfo {
     return new DirectoryPath(join(dirname(fileURLToPath(import.meta.url)), '..', '..'));
   }
 
-  /** A blank `APIMATIC_ENGINE_URL` counts as unset, which is how a pipeline passes a variable it has no value for. */
-  public isSelfHosted(): boolean {
-    return selfHostedEngineSetting() !== '';
-  }
-
-  /** Undefined unless the setting is an http or https URL; one holding a username or password is refused, not called without them. */
-  public selfHostedEngineUrl(): string | undefined {
-    const setting = selfHostedEngineSetting();
-    if (!URL.canParse(setting)) {
-      return undefined;
-    }
-    const url = new URL(setting);
-    const callable = ['http:', 'https:'].includes(url.protocol) && url.username === '' && url.password === '';
-    // The parsed form with single slashes: the two HTTP clients each read a scheme's case and a doubled slash their own way.
-    return callable ? url.origin + url.pathname.replace(/\/{2,}/g, '/') : undefined;
+  public engineUrl(): EngineUrl {
+    return EngineUrl.fromSetting(process.env[ENGINE_URL_VARIABLE]);
   }
 
   public getBaseUrl(): string | undefined {
-    const engineUrl = this.selfHostedEngineUrl();
-    if (engineUrl) {
-      return engineUrl;
-    }
-    if (EnvInfo.cachedBaseUrl) {
-      return EnvInfo.cachedBaseUrl;
-    }
-    const envBaseUrls = process.env.APIMATIC_BASE_URL;
-    if (envBaseUrls) {
-      EnvInfo.cachedBaseUrl = envBaseUrls.split(';')[0];
-    }
-    return EnvInfo.cachedBaseUrl;
+    return this.engineUrl().match<string | undefined>({
+      none: () => {
+        if (EnvInfo.cachedBaseUrl) {
+          return EnvInfo.cachedBaseUrl;
+        }
+        const envBaseUrls = process.env.APIMATIC_BASE_URL;
+        if (envBaseUrls) {
+          EnvInfo.cachedBaseUrl = envBaseUrls.split(';')[0];
+        }
+        return EnvInfo.cachedBaseUrl;
+      },
+      // Unreachable through a command, which the prerun hook stops first; never fall back to the platform.
+      unusable: () => {
+        throw new Error(`getBaseUrl: the prerun hook lets no unusable ${ENGINE_URL_VARIABLE} through.`);
+      },
+      url: (address) => address.toString()
+    });
   }
 
   public getAuthBaseUrl(): string | undefined {

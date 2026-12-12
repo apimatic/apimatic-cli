@@ -5,6 +5,8 @@ import { expect } from 'chai';
 import { ok } from 'neverthrow';
 import sinon from 'sinon';
 import { LoginAction } from '../../../src/actions/auth/login.js';
+import { getAuthInfo } from '../../../src/client-utils/auth-manager.js';
+import { LauncherService } from '../../../src/infrastructure/launcher-service.js';
 import { ApiService } from '../../../src/infrastructure/services/api-service.js';
 import { AuthService } from '../../../src/infrastructure/services/auth-service.js';
 import { LoginPrompts } from '../../../src/prompts/auth/login.js';
@@ -27,16 +29,19 @@ describe('LoginAction', () => {
     fs.rmSync(configDirectory, { recursive: true, force: true });
   });
 
-  it('starts the browser login on the APIMatic platform when no auth key is given', async () => {
+  it('logs in through the browser on the APIMatic platform when no auth key is given', async () => {
     const refused = sinon.stub(LoginPrompts.prototype, 'browserLoginNotAvailableWhenSelfHosted');
-    // Thrown from the step before the browser opens, so the test opens none.
-    sinon.stub(LoginPrompts.prototype, 'openBrowser').throws(new Error('browser login started'));
+    const openUrlInBrowser = sinon.stub(LauncherService.prototype, 'openUrlInBrowser').resolves();
+    sinon.stub(AuthService.prototype, 'getDeviceLoginToken').resolves(ok({ apiKey: 'api-key' }));
+    sinon.stub(ApiService.prototype, 'getAccountInfo').resolves(ok({ Email: 'dev@example.test' } as any));
+    sinon.stub(LoginPrompts.prototype, 'accountInfoSpinner').callsFake((accountInfo) => accountInfo);
+    sinon.stub(LoginPrompts.prototype, 'openBrowser');
+    sinon.stub(LoginPrompts.prototype, 'loginSuccessful');
 
-    const outcome = await action()
-      .execute()
-      .catch((error: Error) => error.message);
+    const result = await action().execute();
 
-    expect(outcome).to.equal('browser login started');
+    expect(result.isSuccess()).to.be.true;
+    expect(openUrlInBrowser.calledOnce).to.be.true;
     expect(refused.called).to.be.false;
   });
 
@@ -59,17 +64,15 @@ describe('LoginAction', () => {
       expect(deviceLoginUrl.called).to.be.false;
     });
 
-    it('logs in with an auth key, which the engine checks', async () => {
-      const getAccountInfo = sinon
-        .stub(ApiService.prototype, 'getAccountInfo')
-        .resolves(ok({ Email: 'dev@example.test' } as any));
+    it('stores the license token', async () => {
+      sinon.stub(ApiService.prototype, 'getAccountInfo').resolves(ok({ Email: 'dev@example.test' } as any));
       sinon.stub(LoginPrompts.prototype, 'accountInfoSpinner').callsFake((accountInfo) => accountInfo);
       const loggedIn = sinon.stub(LoginPrompts.prototype, 'loginSuccessful');
 
-      const result = await action().execute('auth-key');
+      const result = await action().execute('license-token');
 
       expect(result.isSuccess()).to.be.true;
-      expect(getAccountInfo.firstCall.args[2]).to.equal('auth-key');
+      expect((await getAuthInfo(configDirectory))?.authKey).to.equal('license-token');
       expect(loggedIn.calledOnceWith('dev@example.test')).to.be.true;
     });
   });

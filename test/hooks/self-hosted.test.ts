@@ -78,6 +78,15 @@ describe('self-hosted hook', () => {
     ]);
   });
 
+  it('stops a platform-only command once, with the unusable-URL message, when APIMATIC_ENGINE_URL is unusable', async () => {
+    engineUrl.set('ftp://engine.internal');
+
+    await run('sdk:publish');
+
+    expect(error.calledOnce).to.be.true;
+    expect(error.firstCall.args[0]).to.match(/^APIMATIC_ENGINE_URL is not an address the CLI can use\. /);
+  });
+
   it('is registered to run before every command', () => {
     const manifest = JSON.parse(fs.readFileSync(`${envInfo.packageRoot()}/package.json`, 'utf8'));
 

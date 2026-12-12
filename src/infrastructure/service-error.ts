@@ -37,16 +37,29 @@ export class ServiceError {
   static timeout(customMessage: string): ServiceError {
     return new ServiceError(ServiceErrorCode.Timeout, customMessage);
   }
+  static loginRemedy(): string {
+    return ServiceError.signInWording().remedy;
+  }
   static unauthorizedWithHint(apiMessage: string | null): ServiceError {
-    // Each remedy names the full `auth login` command: most commands take no --auth-key.
-    // A self-hosted engine has no browser login, so its hint names the key alone.
-    const loginCommand = f.cmdAlt('apimatic', 'auth', 'login');
-    const withKey = `${loginCommand} ${f.flag('auth-key', '{api-key}')} to log in with an auth key.`;
-    const remedy = envInfo.isSelfHosted()
-      ? `Please run ${withKey}`
-      : `Please run ${loginCommand} to log in via browser, or ${withKey}`;
-    const message = `${apiMessage ?? 'Authorization has been denied for this request.'} ${remedy}`;
+    const message = `${apiMessage ?? 'Authorization has been denied for this request.'} ${ServiceError.loginRemedy()}`;
     return new ServiceError(ServiceErrorCode.UnAuthorized, message);
+  }
+  static refusedKey(): ServiceError {
+    const { refusal, remedy } = ServiceError.signInWording();
+    return new ServiceError(ServiceErrorCode.UnAuthorized, `${refusal} ${remedy}`);
+  }
+
+  private static signInWording(): { refusal: string; remedy: string } {
+    // Each remedy names the full `auth login` command: most commands take no --auth-key.
+    const login = f.cmdAlt('apimatic', 'auth', 'login');
+    if (envInfo.engineUrl().isSelfHosted()) {
+      return {
+        refusal: 'Invalid license token provided.',
+        remedy: `Please run ${login} ${f.flag('auth-key', '{license-token}')} to log in with your license token.`
+      };
+    }
+    const withKey = `${login} ${f.flag('auth-key', '{api-key}')} to log in with an auth key.`;
+    return { refusal: 'Invalid API key provided.', remedy: `Please run ${login} to log in via browser, or ${withKey}` };
   }
 
   private constructor(public readonly code: ServiceErrorCode, private readonly defaultMessage: string) {}

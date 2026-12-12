@@ -3,11 +3,14 @@ import { expect } from 'chai';
 import sinon from 'sinon';
 import { log } from '@clack/prompts';
 import { reportAuthorizationFailure } from '../../../src/prompts/portal/authorization.js';
+import { withoutEnvironment } from '../../helpers/environment.js';
 
 describe('reportAuthorizationFailure', () => {
-  const unauthenticatedMessage = (selfHosted: boolean): string => {
+  const engineUrl = withoutEnvironment('APIMATIC_ENGINE_URL');
+
+  const unauthenticatedMessage = (): string => {
     const error = sinon.stub(log, 'error');
-    reportAuthorizationFailure({ kind: 'unauthenticated', selfHosted });
+    reportAuthorizationFailure({ kind: 'unauthenticated' });
     return stripVTControlCharacters(String(error.firstCall.args[0]));
   };
 
@@ -16,15 +19,19 @@ describe('reportAuthorizationFailure', () => {
   });
 
   it('points a signed-out user to auth login', () => {
-    expect(unauthenticatedMessage(false)).to.equal(
-      'You need to be signed in to generate a portal. Run apimatic auth login, or pass a key with --auth-key.'
+    expect(unauthenticatedMessage()).to.equal(
+      'You need to be signed in to generate a portal. ' +
+        'Please run apimatic auth login to log in via browser, ' +
+        'or apimatic auth login --auth-key={api-key} to log in with an auth key.'
     );
   });
 
-  it('points a signed-out user to the auth key against a self-hosted engine', () => {
-    expect(unauthenticatedMessage(true)).to.equal(
+  it('points a signed-out user to the license token against a self-hosted engine', () => {
+    engineUrl.set('http://engine.internal:8080');
+
+    expect(unauthenticatedMessage()).to.equal(
       'You need to be signed in to generate a portal. ' +
-        'Run apimatic auth login --auth-key={api-key} to store your key, or pass one with --auth-key.'
+        'Please run apimatic auth login --auth-key={license-token} to log in with your license token.'
     );
   });
 });

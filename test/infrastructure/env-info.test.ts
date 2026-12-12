@@ -15,95 +15,24 @@ describe('envInfo with a self-hosted engine', () => {
   const engineUrl = withoutEnvironment('APIMATIC_ENGINE_URL');
   const baseUrl = withoutEnvironment('APIMATIC_BASE_URL');
 
-  it('is not self-hosted until APIMATIC_ENGINE_URL is set', () => {
-    expect(envInfo.isSelfHosted()).to.be.false;
-    expect(envInfo.selfHostedEngineUrl()).to.be.undefined;
-  });
-
-  // A pipeline passes a variable it has no value for as blank; an env file may write that as an empty pair of quotes.
-  for (const blank of ['', '  ', '""', "''"]) {
-    it(`treats an APIMATIC_ENGINE_URL of '${blank}' as unset`, () => {
-      engineUrl.set(blank);
-
-      expect(envInfo.isSelfHosted()).to.be.false;
-    });
-  }
-
   it('sends API requests to the engine', () => {
     engineUrl.set('http://engine.internal:8080');
 
-    expect(envInfo.isSelfHosted()).to.be.true;
     expect(envInfo.getBaseUrl()).to.equal('http://engine.internal:8080/');
   });
-
-  it('keeps a path the engine is served under', () => {
-    engineUrl.set('https://tools.internal/generation');
-
-    expect(envInfo.getBaseUrl()).to.equal('https://tools.internal/generation');
-  });
-
-  // The API client calls a URL only when it starts with a lower-case scheme and `//`.
-  for (const typed of ['HTTP://Engine.Internal:8080', 'http:/engine.internal:8080', 'http:engine.internal:8080']) {
-    it(`reads '${typed}' as the URL it stands for`, () => {
-      engineUrl.set(typed);
-
-      expect(envInfo.getBaseUrl()).to.equal('http://engine.internal:8080/');
-    });
-  }
-
-  it('reads a doubled slash in the path as one', () => {
-    engineUrl.set('http://engine.internal:8080//tools///generation/');
-
-    expect(envInfo.getBaseUrl()).to.equal('http://engine.internal:8080/tools/generation/');
-  });
-
-  it('leaves a query string out of the engine URL', () => {
-    engineUrl.set('http://engine.internal:8080/?debug=1');
-
-    expect(envInfo.getBaseUrl()).to.equal('http://engine.internal:8080/');
-  });
-
-  // `set NAME=value && command` in cmd.exe stores the space before `&&` in the value.
-  it('ignores spaces around the engine URL', () => {
-    engineUrl.set(' http://engine.internal:8080 ');
-
-    expect(envInfo.getBaseUrl()).to.equal('http://engine.internal:8080/');
-  });
-
-  // `set NAME="value"` in cmd.exe and a Docker env file both store the quotes in the value.
-  for (const quoted of ['"http://engine.internal:8080"', "'http://engine.internal:8080'"]) {
-    it(`ignores the quotes around an APIMATIC_ENGINE_URL of '${quoted}'`, () => {
-      engineUrl.set(quoted);
-
-      expect(envInfo.getBaseUrl()).to.equal('http://engine.internal:8080/');
-    });
-  }
-
-  for (const unusable of [
-    'engine.internal:8080',
-    'ftp://engine.internal',
-    '/',
-    'https://',
-    'http://engine.internal:99999',
-    '"http://engine.internal:8080',
-    // Refused rather than called without the username or password the value holds.
-    'http://user:secret@engine.internal:8080',
-    'http://user@engine.internal:8080',
-    'http://:secret@engine.internal:8080'
-  ]) {
-    it(`is self-hosted with no engine URL when APIMATIC_ENGINE_URL is '${unusable}'`, () => {
-      engineUrl.set(unusable);
-
-      expect(envInfo.isSelfHosted()).to.be.true;
-      expect(envInfo.selfHostedEngineUrl()).to.be.undefined;
-    });
-  }
 
   it('prefers the engine over APIMATIC_BASE_URL', () => {
     baseUrl.set('https://api.example.test;https://auth.example.test;https://publishing.example.test');
     engineUrl.set('http://engine.internal:8080');
 
     expect(envInfo.getBaseUrl()).to.equal('http://engine.internal:8080/');
+  });
+
+  it('never answers the APIMatic platform when APIMATIC_ENGINE_URL is unusable', () => {
+    baseUrl.set('https://api.example.test;https://auth.example.test;https://publishing.example.test');
+    engineUrl.set('ftp://engine.internal');
+
+    expect(() => envInfo.getBaseUrl()).to.throw(/prerun hook/);
   });
 
   describe('requests', () => {

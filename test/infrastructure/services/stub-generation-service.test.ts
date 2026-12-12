@@ -8,6 +8,7 @@ import { ServiceError, ServiceErrorCode } from '../../../src/infrastructure/serv
 import { StubGenerationService } from '../../../src/infrastructure/services/stub-generation-service.js';
 import { DirectoryPath } from '../../../src/types/file/directoryPath.js';
 import { FilePath } from '../../../src/types/file/filePath.js';
+import { withoutEnvironment } from '../../helpers/environment.js';
 import {
   bare,
   cutShort,
@@ -21,6 +22,7 @@ import {
 } from '../../helpers/stub-generation-endpoint.js';
 
 describe('StubGenerationService', () => {
+  withoutEnvironment('APIMATIC_ENGINE_URL');
   const AUTH_KEY = 'test-auth-key';
   // The command's id as oclif spells it, which is what the command passes.
   const metadata = { commandName: 'mock:generate', shell: 'bash' };
