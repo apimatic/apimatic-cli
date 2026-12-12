@@ -11,8 +11,10 @@ import { DirectoryPath } from '../../../src/types/file/directoryPath';
 import { FilePath } from '../../../src/types/file/filePath';
 import { ServiceError, ServiceErrorCode } from '../../../src/infrastructure/service-error';
 import { envInfo } from '../../../src/infrastructure/env-info';
+import { withoutEnvironment } from '../../helpers/environment';
 
 describe('PluginService', () => {
+  withoutEnvironment('APIMATIC_ENGINE_URL');
   const GENERATION_ID = '019fdbef-91d5-7a1f-81c2-866af5d76fe9';
   const AUTH_KEY = 'test-auth-key';
   const metadata = { commandName: 'plugin generate', shell: 'bash' };

@@ -30,6 +30,20 @@ _Avoid_: Specs folder, spec folder
 An operation addressed by its HTTP method and path template, exactly as the spec writes them.
 _Avoid_: Operation ID, route
 
+### Where generation runs
+
+**APIMatic platform**:
+The services APIMatic hosts: generation, validation, login and publishing.
+_Avoid_: APIMatic's cloud, APIMatic host
+
+**Self-hosted engine**:
+A generation service the user runs in their own network, which `APIMATIC_ENGINE_URL` points the CLI at in place of the APIMatic platform.
+_Avoid_: On-prem, the customer's engine, local engine
+
+**License token**:
+The credential a self-hosted engine accepts, given to the CLI with `--auth-key`.
+_Avoid_: auth key, API key (when self-hosted)
+
 ### Code samples
 
 **Portal artifacts**:

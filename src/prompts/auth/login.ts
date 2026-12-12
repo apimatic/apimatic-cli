@@ -1,16 +1,22 @@
-import { log } from "@clack/prompts";
-import { ServiceError, ServiceErrorCode } from "../../infrastructure/service-error.js";
-import { SubscriptionInfo } from "../../types/api/account.js";
-import { Result } from "neverthrow";
-import { withSpinner } from "../prompt.js";
+import { log } from '@clack/prompts';
+import { ServiceError, ServiceErrorCode } from '../../infrastructure/service-error.js';
+import { SubscriptionInfo } from '../../types/api/account.js';
+import { Result } from 'neverthrow';
+import { ENGINE_URL_VARIABLE } from '../../infrastructure/env-info.js';
+import { withSpinner } from '../prompt.js';
 
 export class LoginPrompts {
   public loginSuccessful(email: string) {
     log.success(`Successfully logged in as ${email}`);
   }
 
+  public browserLoginNotAvailableWhenSelfHosted() {
+    const message = `Browser login is not available while ${ENGINE_URL_VARIABLE} is set. ${ServiceError.loginRemedy()}`;
+    log.error(message);
+  }
+
   public openBrowser() {
-    log.info("Please continue with authentication in the opened browser window.");
+    log.info('Please continue with authentication in the opened browser window.');
   }
 
   public invalidKeyProvided(serviceError: ServiceError) {
@@ -21,20 +27,20 @@ export class LoginPrompts {
     // server error) already describes itself accurately.
     const message =
       serviceError.code === ServiceErrorCode.UnAuthorized
-        ? ServiceError.unauthorizedWithHint("Invalid API key provided.").errorMessage
+        ? ServiceError.refusedKey().errorMessage
         : serviceError.errorMessage;
     log.error(message);
   }
 
   public loginTimeout() {
-    log.error("Authentication timed out. Please try again.");
+    log.error('Authentication timed out. Please try again.');
   }
 
   public accountInfoSpinner(fn: Promise<Result<SubscriptionInfo, ServiceError>>) {
     return withSpinner(
-      "Retrieving your subscription info",
-      "Retrieved subscription info",
-      "Error retrieving subscription info",
+      'Retrieving your subscription info',
+      'Retrieved subscription info',
+      'Error retrieving subscription info',
       fn
     );
   }

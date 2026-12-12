@@ -3,6 +3,9 @@ import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import fs from 'fs-extra';
 import { DirectoryPath } from '../types/file/directoryPath.js';
+import { EngineUrl } from '../types/engine/engine-url.js';
+
+export const ENGINE_URL_VARIABLE = 'APIMATIC_ENGINE_URL';
 
 class EnvInfo {
   private static cachedCliVersion: string | null = null;
@@ -44,15 +47,28 @@ class EnvInfo {
     return new DirectoryPath(join(dirname(fileURLToPath(import.meta.url)), '..', '..'));
   }
 
+  public engineUrl(): EngineUrl {
+    return EngineUrl.fromSetting(process.env[ENGINE_URL_VARIABLE]);
+  }
+
   public getBaseUrl(): string | undefined {
-    if (EnvInfo.cachedBaseUrl) {
-      return EnvInfo.cachedBaseUrl;
-    }
-    const envBaseUrls = process.env.APIMATIC_BASE_URL;
-    if (envBaseUrls) {
-      EnvInfo.cachedBaseUrl = envBaseUrls.split(';')[0];
-    }
-    return EnvInfo.cachedBaseUrl;
+    return this.engineUrl().match<string | undefined>({
+      none: () => {
+        if (EnvInfo.cachedBaseUrl) {
+          return EnvInfo.cachedBaseUrl;
+        }
+        const envBaseUrls = process.env.APIMATIC_BASE_URL;
+        if (envBaseUrls) {
+          EnvInfo.cachedBaseUrl = envBaseUrls.split(';')[0];
+        }
+        return EnvInfo.cachedBaseUrl;
+      },
+      // Unreachable through a command, which the prerun hook stops first; never fall back to the platform.
+      unusable: () => {
+        throw new Error(`getBaseUrl: the prerun hook lets no unusable ${ENGINE_URL_VARIABLE} through.`);
+      },
+      url: (address) => address.toString()
+    });
   }
 
   public getAuthBaseUrl(): string | undefined {
