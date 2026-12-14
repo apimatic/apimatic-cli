@@ -1,7 +1,6 @@
-import { err, ok } from 'neverthrow';
 import { DirectoryPath } from '../../file/directoryPath.js';
 import { FilePath } from '../../file/filePath.js';
-import { isPlainName, Parsed, sourcePathNames } from './fields.js';
+import { isPlainName, sourcePathNames } from './fields.js';
 
 const STATIC_PREFIX = 'static/';
 
@@ -9,17 +8,10 @@ const STATIC_PREFIX = 'static/';
 export class StaticAsset {
   private constructor(private readonly relativePath: string) {}
 
-  public static parse(value: unknown, path: string): Parsed<StaticAsset> {
-    if (typeof value !== 'string' || value.trim().length === 0) {
-      return err([`'${path}' must be a non-empty string.`]);
-    }
-    const normalized = sourcePathNames(value.trim()).join('/');
-    if (!StaticAsset.isInsideStatic(normalized)) {
-      return err([
-        `'${path}' must be a path relative to 'src' inside the 'static' directory, for example '${STATIC_PREFIX}images/logo.png'.`
-      ]);
-    }
-    return ok(new StaticAsset(normalized));
+  /** The file a path relative to `src` names; undefined for a path outside the static directory. */
+  public static create(written: string): StaticAsset | undefined {
+    const normalized = sourcePathNames(written.trim()).join('/');
+    return StaticAsset.isInsideStatic(normalized) ? new StaticAsset(normalized) : undefined;
   }
 
   public resolveIn(sourceDirectory: DirectoryPath): FilePath {

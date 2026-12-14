@@ -1,3 +1,4 @@
+import { err, ok } from 'neverthrow';
 import { UrlPath } from '../../file/urlPath.js';
 import { httpsAddress, Parsed, quotedList } from './fields.js';
 import { StaticAsset } from './static-asset.js';
@@ -19,12 +20,12 @@ export class WebAsset {
     if (typeof value === 'string' && hasWebScheme(value)) {
       return httpsAddress(value, path, addressExample).map((address) => new WebAsset(address));
     }
-    const shown = quotedList(examples, 'or');
-    return StaticAsset.parse(value, path)
-      .map((file) => new WebAsset(file))
-      .mapErr(() => [
-        `'${path}' must be an address starting with 'https://', or a path relative to 'src' inside the 'static' directory, for example ${shown}.`
-      ]);
+    const file = typeof value === 'string' ? StaticAsset.create(value) : undefined;
+    return file === undefined
+      ? err([
+          `'${path}' must be an address starting with 'https://', or a path relative to 'src' inside the 'static' directory, for example ${quotedList(examples, 'or')}.`
+        ])
+      : ok(new WebAsset(file));
   }
 
   /** The file it names in the static directory; null for an address, which the build neither checks nor copies. */
