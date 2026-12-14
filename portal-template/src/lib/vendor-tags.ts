@@ -1,4 +1,4 @@
-import { withBasePath } from './base-path';
+import { underBase } from './base-path';
 import { isOAuthCallbackPath } from './oauth-callback';
 import type { PortalAnalytics, PortalScript } from './portal-types';
 
@@ -90,8 +90,7 @@ export function insertTags(live: Adapter[], scripts: PortalScript[], inserted: S
   // A listed script is not async, so the browser runs them in the order listed, whichever arrives first.
   const wanted = [
     ...live.map(({ script: src }) => ({ src, async: true })),
-    // A file of the portal's own is named from its root, which a host may serve under a path.
-    ...scripts.map(({ src }) => ({ src: src.startsWith('/') ? withBasePath(src) : src, async: false }))
+    ...scripts.map(({ src }) => ({ src: underBase(src), async: false }))
   ];
   for (const { src, async } of wanted) {
     // Remembered, not looked up in the head: a vendor's loader may take its own element out once it has run.
