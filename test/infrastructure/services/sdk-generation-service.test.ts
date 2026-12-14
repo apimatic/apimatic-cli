@@ -12,8 +12,10 @@ import { FilePath } from '../../../src/types/file/filePath';
 import { defaultStability, Language, Stability } from '../../../src/types/sdk/generate';
 import { ServiceError, ServiceErrorCode } from '../../../src/infrastructure/service-error';
 import { envInfo } from '../../../src/infrastructure/env-info';
+import { withoutEnvironment } from '../../helpers/environment';
 
 describe('SdkGenerationService generation status polling', () => {
+  withoutEnvironment('APIMATIC_ENGINE_URL');
   const GENERATION_ID = '11111111-2222-3333-4444-555555555555';
   const AUTH_KEY = 'test-auth-key';
   const metadata = { commandName: 'portal generate', shell: 'bash' };

@@ -60,6 +60,11 @@ export class LauncherService {
 
   public openUrlInBrowser(url: UrlPath) {
     if (isInCi) return;
+    return this.openUrlInBrowserEvenInCi(url);
+  }
+
+  // Browser login is the user's own request, so a CI variable in their shell does not stop it.
+  public openUrlInBrowserEvenInCi(url: UrlPath) {
     try {
       return open(url.toString());
     } catch {

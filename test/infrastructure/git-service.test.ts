@@ -13,7 +13,8 @@ import { StageEntry } from '../../src/types/git/merge-tree.js';
 import { GitOperation } from '../../src/types/git/git-operation.js';
 import { RemoteName } from '../../src/types/git/remote-name.js';
 import { TreeId } from '../../src/types/git/tree-id.js';
-import { emptyGlobalGitConfig, withEnvironment, withHome } from '../helpers/git-environment.js';
+import { withEnvironment } from '../helpers/environment.js';
+import { emptyGlobalGitConfig, withHome } from '../helpers/git-environment.js';
 import { leftUnmerged, rel } from '../helpers/merge.js';
 import { describeCommit, snapshotFiles } from '../helpers/snapshots.js';
 
