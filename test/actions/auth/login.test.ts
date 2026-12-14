@@ -29,9 +29,10 @@ describe('LoginAction', () => {
     fs.rmSync(configDirectory, { recursive: true, force: true });
   });
 
+  // The launcher's usual CI check would leave the user waiting on a browser window that never opened.
   it('logs in through the browser on the APIMatic platform when no auth key is given', async () => {
     const refused = sinon.stub(LoginPrompts.prototype, 'browserLoginNotAvailableWhenSelfHosted');
-    const openUrlInBrowser = sinon.stub(LauncherService.prototype, 'openUrlInBrowser').resolves();
+    const openUrlInBrowser = sinon.stub(LauncherService.prototype, 'openUrlInBrowserEvenInCi').resolves();
     sinon.stub(AuthService.prototype, 'getDeviceLoginToken').resolves(ok({ apiKey: 'api-key' }));
     sinon.stub(ApiService.prototype, 'getAccountInfo').resolves(ok({ Email: 'dev@example.test' } as any));
     sinon.stub(LoginPrompts.prototype, 'accountInfoSpinner').callsFake((accountInfo) => accountInfo);

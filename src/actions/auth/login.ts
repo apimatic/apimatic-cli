@@ -51,7 +51,7 @@ export class LoginAction {
     if (apiKey) return ok(apiKey);
     const state = uuid();
     this.prompts.openBrowser();
-    await this.launcherService.openUrlInBrowser(this.authService.getDeviceLoginUrl(state));
+    await this.launcherService.openUrlInBrowserEvenInCi(this.authService.getDeviceLoginUrl(state));
 
     const timeoutDuration = 5 * 60 * 1000; // 5 minutes in milliseconds
     const startTime = Date.now();
