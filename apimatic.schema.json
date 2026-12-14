@@ -234,6 +234,7 @@
           "properties": {
             "googleTagManager": {
               "type": "object",
+              "description": "A Google Tag Manager container, loaded on every page except the OAuth callback page. Its custom HTML tags can read what readers type into the API playground, and the token an OAuth 2.0 sign-in leaves in the browser's session storage. Anyone who can publish the container can change its tags without a rebuild, so give publish access only to people you'd trust with the portal's repository.",
               "additionalProperties": false,
               "required": ["containerId"],
               "properties": {
