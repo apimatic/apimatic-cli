@@ -3,7 +3,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { expect } from 'chai';
 import { ok } from 'neverthrow';
+import nock from 'nock';
 import sinon from 'sinon';
+import { log } from '@clack/prompts';
 import { LoginAction } from '../../../src/actions/auth/login.js';
 import { getAuthInfo } from '../../../src/client-utils/auth-manager.js';
 import { LauncherService } from '../../../src/infrastructure/launcher-service.js';
@@ -26,6 +28,7 @@ describe('LoginAction', () => {
 
   afterEach(() => {
     sinon.restore();
+    nock.cleanAll();
     fs.rmSync(configDirectory, { recursive: true, force: true });
   });
 
@@ -75,6 +78,25 @@ describe('LoginAction', () => {
       expect(result.isSuccess()).to.be.true;
       expect((await getAuthInfo(configDirectory))?.authKey).to.equal('license-token');
       expect(loggedIn.calledOnceWith('dev@example.test')).to.be.true;
+    });
+
+    it('stores nothing when the address answers with a page that is not an account', async () => {
+      nock('http://engine.internal:8080')
+        .get('/account/profile')
+        .reply(200, '<html>Sign in</html>', { 'Content-Type': 'text/html' });
+      sinon.stub(LoginPrompts.prototype, 'accountInfoSpinner').callsFake((accountInfo) => accountInfo);
+      const loggedIn = sinon.stub(LoginPrompts.prototype, 'loginSuccessful');
+      const error = sinon.stub(log, 'error');
+
+      const result = await action().execute('license-token');
+
+      expect(result.isFailed()).to.be.true;
+      expect(loggedIn.called).to.be.false;
+      expect(await getAuthInfo(configDirectory)).to.be.null;
+      expect(String(error.firstCall.args[0])).to.equal(
+        'The address in APIMATIC_ENGINE_URL did not answer like a self-hosted engine. ' +
+          "Check that it is your engine's address."
+      );
     });
   });
 });

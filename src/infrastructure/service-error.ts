@@ -2,7 +2,7 @@ import axios from 'axios';
 import { ApiError, ProblemDetailsError } from '@apimatic/sdk';
 import { format as f } from '../prompts/format.js';
 import { discardStreamBody } from '../utils/utils.js';
-import { envInfo } from './env-info.js';
+import { ENGINE_URL_VARIABLE, envInfo } from './env-info.js';
 
 export enum ServiceErrorCode {
   NotFound = 'NOT_FOUND',
@@ -47,6 +47,15 @@ export class ServiceError {
   static refusedKey(): ServiceError {
     const { refusal, remedy } = ServiceError.signInWording();
     return new ServiceError(ServiceErrorCode.UnAuthorized, `${refusal} ${remedy}`);
+  }
+  static unrecognizedProfile(): ServiceError {
+    if (!envInfo.engineUrl().isSelfHosted()) {
+      return ServiceError.InvalidResponse;
+    }
+    const message =
+      `The address in ${ENGINE_URL_VARIABLE} did not answer like a self-hosted engine. ` +
+      "Check that it is your engine's address.";
+    return new ServiceError(ServiceErrorCode.InvalidResponse, message);
   }
 
   private static signInWording(): { refusal: string; remedy: string } {

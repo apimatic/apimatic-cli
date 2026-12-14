@@ -59,3 +59,24 @@ describe('ServiceError.refusedKey', () => {
     );
   });
 });
+
+describe('ServiceError.unrecognizedProfile', () => {
+  const engineUrl = withoutEnvironment('APIMATIC_ENGINE_URL');
+
+  it('is the general invalid response on the APIMatic platform', () => {
+    expect(ServiceError.unrecognizedProfile()).to.equal(ServiceError.InvalidResponse);
+  });
+
+  // The address is the user's own to get wrong, so the message sends them to it and not to support.
+  it('points at the address against a self-hosted engine', () => {
+    engineUrl.set('http://engine.internal:8080');
+
+    const error = ServiceError.unrecognizedProfile();
+
+    expect(error.code).to.equal(ServiceErrorCode.InvalidResponse);
+    expect(error.errorMessage).to.equal(
+      'The address in APIMATIC_ENGINE_URL did not answer like a self-hosted engine. ' +
+        "Check that it is your engine's address."
+    );
+  });
+});
