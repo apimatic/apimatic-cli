@@ -40,12 +40,10 @@ export class ImageSource {
     );
   }
 
-  /** The file it names in the static directory; null for an address, which the build neither checks nor copies. */
   public staticFile(): StaticAsset | null {
     return this.asset.staticFile();
   }
 
-  /** What the browser loads: the file's place in the portal, or the address. */
   public address(): string {
     return this.asset.address();
   }
@@ -67,8 +65,7 @@ export class ImageSource {
     return this.written;
   }
 
-  // Before the host, as in `https://user:password@cdn.example.com`. Read from the text as written, as the schema reads
-  // it: the address parser drops an empty one, so `https://@cdn.example.com` would pass it and fail the schema.
+  // Read as written, as the schema reads it: the URL parser drops an empty user name, as in `https://@cdn.example.com`.
   private static namesUserInfo(address: string): boolean {
     const afterScheme = address.slice(address.indexOf('//') + '//'.length);
     const ends = ['/', '?', '#'].map((mark) => afterScheme.indexOf(mark)).filter((at) => at !== -1);

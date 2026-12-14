@@ -34,23 +34,21 @@ const LOGO_SIZE = 'h-6 w-auto max-w-none';
 function Logo() {
   const { logo } = portal;
   if (!logo) return null;
-  // A file is served under the base; an address is loaded as written.
   const [light, dark] = [underBase(logo.light), underBase(logo.dark)];
   // Keyed by mode and address, so one that `portal serve` changes or swaps loads and reports afresh.
   if (light === dark) return <LogoImage key={light} src={light} setting="portal.brand.logo" />;
   // Both are in the page and CSS shows one, so the right one is there before any script runs.
   return (
     <>
-      <LogoImage key={`light ${light}`} src={light} setting="portal.brand.logo.light" mode="dark:hidden" />
-      <LogoImage key={`dark ${dark}`} src={dark} setting="portal.brand.logo.dark" mode="hidden dark:block" />
+      <LogoImage key={`light ${light}`} src={light} setting="portal.brand.logo.light" modeClasses="dark:hidden" />
+      <LogoImage key={`dark ${dark}`} src={dark} setting="portal.brand.logo.dark" modeClasses="hidden dark:block" />
     </>
   );
 }
 
 interface LogoImageProps {
   src: string;
-  /** The classes that keep it to one colour mode; none when it serves both. */
-  mode?: string;
+  modeClasses?: string;
 }
 
 interface PreviewLogoImageProps extends LogoImageProps {
@@ -58,17 +56,15 @@ interface PreviewLogoImageProps extends LogoImageProps {
   setting: string;
 }
 
-const withMode = (classes: string, mode: string | undefined) => (mode ? `${classes} ${mode}` : classes);
+const withMode = (classes: string, modeClasses?: string) => (modeClasses ? `${classes} ${modeClasses}` : classes);
 
-// The built portal's: `setting` reaches it too, and goes unread.
-function PortalLogoImage({ src, mode }: Readonly<LogoImageProps>) {
-  return <img src={src} alt="" className={withMode(LOGO_SIZE, mode)} />;
+function PortalLogoImage({ src, modeClasses }: Readonly<LogoImageProps>) {
+  return <img src={src} alt="" className={withMode(LOGO_SIZE, modeClasses)} />;
 }
 
 const MARKER = 'rounded border border-dashed border-current px-1.5 py-0.5 text-xs font-normal text-nowrap';
 
-// It stands where the image would, in the image's colour mode, with the address a hover away.
-function PreviewLogoImage({ src, setting, mode }: Readonly<PreviewLogoImageProps>) {
+function PreviewLogoImage({ src, setting, modeClasses }: Readonly<PreviewLogoImageProps>) {
   const image = useRef<HTMLImageElement>(null);
   const reported = useRef(false);
   const [failed, setFailed] = useState(false);
@@ -85,14 +81,13 @@ function PreviewLogoImage({ src, setting, mode }: Readonly<PreviewLogoImageProps
   }, []);
   if (failed) {
     return (
-      <span title={src} className={withMode(MARKER, mode)}>
+      <span title={src} className={withMode(MARKER, modeClasses)}>
         Logo didn't load
       </span>
     );
   }
-  return <img ref={image} src={src} alt="" className={withMode(LOGO_SIZE, mode)} onError={fail} />;
+  return <img ref={image} src={src} alt="" className={withMode(LOGO_SIZE, modeClasses)} onError={fail} />;
 }
 
-// A build checks that a file is there and never loads an address, so `portal serve` marks a logo that did
-// not load. A built portal draws nothing for one, as a browser does.
+// Only `portal serve` marks a logo that didn't load: a build never loads an address, and a built portal draws nothing.
 const LogoImage = import.meta.env.DEV ? PreviewLogoImage : PortalLogoImage;
