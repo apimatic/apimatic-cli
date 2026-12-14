@@ -1,5 +1,6 @@
+import { useEffect, useRef, useState } from 'react';
 import type { BaseLayoutProps } from 'fumadocs-ui/layouts/shared';
-import { withBasePath } from './base-path';
+import { underBase } from './base-path';
 import { portal } from './portal';
 
 export function baseOptions(): BaseLayoutProps {
@@ -33,13 +34,60 @@ const LOGO_SIZE = 'h-6 w-auto max-w-none';
 function Logo() {
   const { logo } = portal;
   if (!logo) return null;
-  const [light, dark] = [withBasePath(logo.light), withBasePath(logo.dark)];
-  if (light === dark) return <img src={light} alt="" className={LOGO_SIZE} />;
+  const [light, dark] = [underBase(logo.light), underBase(logo.dark)];
+  // Keyed by mode and address, so one that `portal serve` changes or swaps loads and reports afresh.
+  if (light === dark) return <LogoImage key={light} src={light} setting="portal.brand.logo" />;
   // Both are in the page and CSS shows one, so the right one is there before any script runs.
   return (
     <>
-      <img src={light} alt="" className={`${LOGO_SIZE} dark:hidden`} />
-      <img src={dark} alt="" className={`hidden ${LOGO_SIZE} dark:block`} />
+      <LogoImage key={`light ${light}`} src={light} setting="portal.brand.logo.light" modeClasses="dark:hidden" />
+      <LogoImage key={`dark ${dark}`} src={dark} setting="portal.brand.logo.dark" modeClasses="hidden dark:block" />
     </>
   );
 }
+
+interface LogoImageProps {
+  src: string;
+  modeClasses?: string;
+}
+
+interface PreviewLogoImageProps extends LogoImageProps {
+  /** The setting that names the image, which the preview's report points to. */
+  setting: string;
+}
+
+const withMode = (classes: string, modeClasses?: string) => (modeClasses ? `${classes} ${modeClasses}` : classes);
+
+function PortalLogoImage({ src, modeClasses }: Readonly<LogoImageProps>) {
+  return <img src={src} alt="" className={withMode(LOGO_SIZE, modeClasses)} />;
+}
+
+const MARKER = 'rounded border border-dashed border-current px-1.5 py-0.5 text-xs font-normal text-nowrap';
+
+function PreviewLogoImage({ src, setting, modeClasses }: Readonly<PreviewLogoImageProps>) {
+  const image = useRef<HTMLImageElement>(null);
+  const reported = useRef(false);
+  const [failed, setFailed] = useState(false);
+  const fail = () => {
+    setFailed(true);
+    // Once, though the StrictMode `portal serve` runs under mounts the page twice.
+    if (reported.current) return;
+    reported.current = true;
+    console.warn(`${setting}: ${src} did not load.`);
+  };
+  // An image in the page as served can fail before React is there to hear of it.
+  useEffect(() => {
+    if (image.current?.complete && image.current.naturalWidth === 0) fail();
+  }, []);
+  if (failed) {
+    return (
+      <span title={src} className={withMode(MARKER, modeClasses)}>
+        Logo didn't load
+      </span>
+    );
+  }
+  return <img ref={image} src={src} alt="" className={withMode(LOGO_SIZE, modeClasses)} onError={fail} />;
+}
+
+// Only `portal serve` marks a logo that didn't load: a build never loads an address, and a built portal draws nothing.
+const LogoImage = import.meta.env.DEV ? PreviewLogoImage : PortalLogoImage;
