@@ -36,14 +36,13 @@ function Logo() {
   if (!logo) return null;
   // A file is served under the base; an address is loaded as written.
   const [light, dark] = [underBase(logo.light), underBase(logo.dark)];
-  // Each is keyed by its address: `portal serve` swaps the address in place when the block is saved, and the
-  // new one must be loaded afresh rather than inherit the old one's failure.
+  // Keyed by mode and address, so one that `portal serve` changes or swaps loads and reports afresh.
   if (light === dark) return <LogoImage key={light} src={light} setting="portal.brand.logo" />;
   // Both are in the page and CSS shows one, so the right one is there before any script runs.
   return (
     <>
-      <LogoImage key={light} src={light} setting="portal.brand.logo.light" mode="dark:hidden" />
-      <LogoImage key={dark} src={dark} setting="portal.brand.logo.dark" mode="hidden dark:block" />
+      <LogoImage key={`light ${light}`} src={light} setting="portal.brand.logo.light" mode="dark:hidden" />
+      <LogoImage key={`dark ${dark}`} src={dark} setting="portal.brand.logo.dark" mode="hidden dark:block" />
     </>
   );
 }
