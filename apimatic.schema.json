@@ -322,7 +322,7 @@
             "required": ["src", "category"],
             "properties": {
               "src": {
-                "description": "An address starting with 'https://' and a host, with no spaces, or a file in the 'static' directory, for example 'static/analytics.js'.",
+                "description": "An address starting with 'https://' and a host, with no spaces, or a file in the 'static' directory, for example 'https://cdn.example.com/widget.js' or 'static/analytics.js'.",
                 "anyOf": [
                   {
                     "$ref": "#/definitions/httpsAddress"

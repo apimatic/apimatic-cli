@@ -31,7 +31,7 @@ export class ImageSource {
     if (typeof value !== 'string' || value.trim().length === 0) {
       return err([`'${path}' must be a non-empty string.`]);
     }
-    return WebAsset.parse(value, path, ADDRESS_EXAMPLE, [ADDRESS_EXAMPLE, FILE_EXAMPLE]).andThen((asset) =>
+    return WebAsset.parse(value, path, { address: ADDRESS_EXAMPLE, file: FILE_EXAMPLE }).andThen((asset) =>
       asset.staticFile() === null && ImageSource.namesUserInfo(value)
         ? err([
             `'${path}' must not hold a user name or password, which every page would show to its readers: use a public address, for example '${ADDRESS_EXAMPLE}'.`

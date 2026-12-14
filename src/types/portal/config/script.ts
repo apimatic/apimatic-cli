@@ -58,7 +58,9 @@ export class Script {
     return allOf(
       unknownKeys(value, KNOWN, path),
       Result.combineWithAllErrors([
-        required(value.src, `${path}.src`, (source, at) => WebAsset.parse(source, at, ADDRESS_EXAMPLE, [FILE_EXAMPLE])),
+        required(value.src, `${path}.src`, (source, at) =>
+          WebAsset.parse(source, at, { address: ADDRESS_EXAMPLE, file: FILE_EXAMPLE })
+        ),
         // Never assumed: `--no-analytics` drops a script by its category, and a guess would drop one nobody meant to.
         required(value.category, `${path}.category`, (category, at) => oneOf(category, at, SCRIPT_CATEGORIES))
       ])

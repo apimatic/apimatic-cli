@@ -1038,7 +1038,7 @@ describe('PortalConfig', () => {
       ]) {
         expect(errorsOf({ scripts: [{ src, category: 'analytics' }] }), JSON.stringify(src)).to.deep.equal([
           "'portal.scripts[0].src' must be an address starting with 'https://', or a path relative to 'src' inside " +
-            "the 'static' directory, for example 'static/analytics.js'."
+            "the 'static' directory, for example 'https://cdn.example.com/widget.js' or 'static/analytics.js'."
         ]);
       }
     });
