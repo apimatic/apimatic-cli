@@ -1,7 +1,4 @@
-/**
- * A JSON document as it was written: a number keeps its text, so `9007199254740993` and `250.00`
- * are compared and served unchanged, and an object keeps its members in order under any name.
- */
+/** A JSON document as it was written: a number keeps its text, so `9007199254740993` and `250.00` are compared and served unchanged. */
 export type JsonValue =
   | { readonly kind: 'null' }
   | { readonly kind: 'boolean'; readonly value: boolean }

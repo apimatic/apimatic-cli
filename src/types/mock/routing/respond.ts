@@ -5,16 +5,18 @@ import { loggedRequest, RequestLog } from './request-log.js';
 import { StubRouter } from './stub-router.js';
 import { wireMismatch, WireResponse, wireResponseOf } from './wire-response.js';
 
-/**
- * What the mock sends back to a request that arrived on `origin`. The admin API answers first and
- * is not logged; every other request is decided by the router and logged with what came of it.
- */
-export function respond(router: StubRouter, log: RequestLog, request: RequestModel, origin: string): WireResponse {
+export function respond(
+  router: StubRouter,
+  log: RequestLog,
+  request: RequestModel,
+  origin: string,
+  now: Date
+): WireResponse {
   const admin = adminAnswer(request, log);
   if (admin !== undefined) {
     return admin;
   }
-  const verdict = router.decide(request);
+  const verdict = router.decide(request, now);
   log.add(loggedRequest(request, verdict));
   return isAnswer(verdict)
     ? wireResponseOf(responseOn(verdict, origin), request.method)

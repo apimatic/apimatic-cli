@@ -3,6 +3,7 @@ import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { FlagsProvider } from '../../types/flags-provider.js';
 import { Language, Stability } from '../../types/sdk/generate.js';
 import { StabilityChoice } from '../../types/sdk/stability-choice.js';
+import { TestsChoice } from '../../types/sdk/tests-choice.js';
 import { CommandMetadata } from '../../types/common/command-metadata.js';
 import { ProjectContext } from '../../types/project-context.js';
 import { format, intro, outro } from '../../prompts/format.js';
@@ -52,6 +53,7 @@ Your changes to the SDK are merged before it is published, as sdk generate does 
       description: 'Stability level of the generated SDK. Defaults to the level the language offers.',
       options: Object.values(Stability).map((s) => s.valueOf())
     }),
+    ...FlagsProvider.includeTests,
     'git-init': Flags.boolean({
       default: false,
       description:
@@ -71,7 +73,9 @@ Your changes to the SDK are merged before it is published, as sdk generate does 
     `${SdkPublish.cmdTxt} ${format.flag('profile-id', 'b2c3d4e5f6a1b2c3d4e5f6a1')} ${format.flag(
       'language',
       'csharp'
-    )} ${format.flag('version', '2.0.0')} ${format.flag('publish-type', PublishType.SourceCodePublishing)}`,
+    )} ${format.flag('version', '2.0.0')} ${format.flag('publish-type', PublishType.SourceCodePublishing)} ${format.flag(
+      'include-tests'
+    )}`,
     `${SdkPublish.cmdTxt} ${format.flag('profile-id', 'c3d4e5f6a1b2c3d4e5f6a1b2')} ${format.flag(
       'language',
       'python'
@@ -97,6 +101,7 @@ Your changes to the SDK are merged before it is published, as sdk generate does 
         'publish-type': publishType,
         'dry-run': dryRun,
         stability,
+        'include-tests': includeTests,
         'git-init': gitInit
       }
     } = await this.parse(SdkPublish);
@@ -126,7 +131,8 @@ Your changes to the SDK are merged before it is published, as sdk generate does 
               language,
               ...(force && { force }),
               'publish-type': publishTypes,
-              stability
+              stability,
+              ...(includeTests && { 'include-tests': includeTests })
             }),
             commandMetadata.shell
           );
@@ -147,6 +153,7 @@ Your changes to the SDK are merged before it is published, as sdk generate does 
           force,
           dryRun,
           StabilityChoice.for(language as Language, stability),
+          TestsChoice.for(language as Language, includeTests),
           onPublishSdkError,
           profileId,
           version

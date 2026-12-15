@@ -123,6 +123,17 @@ describe('PortalPagesService', () => {
     expect(JSON.parse(read('sdks/nav.json')).pages).to.deep.equal(['python']);
   });
 
+  it('deletes the SDKs folder once the last language goes, and writes it again when one returns', async () => {
+    (await service.write(generated, pagesFor({ typescript: {} })))._unsafeUnwrap();
+    const noLanguages = GeneratedPages.of(PortalLanguages.fromBlock(undefined, [])._unsafeUnwrap(), null);
+
+    expect((await service.write(generated, noLanguages))._unsafeUnwrap()).to.be.true;
+    expect(fs.readdirSync(generated.toString())).to.be.empty;
+
+    expect((await service.write(generated, pagesFor({ typescript: {} })))._unsafeUnwrap()).to.be.true;
+    expect(files()).to.include('sdks/typescript.mdx');
+  });
+
   it('deletes the context plugin folder when the block goes, and writes it again when it returns', async () => {
     (await service.write(generated, pagesFor({ typescript: {} }, true)))._unsafeUnwrap();
 

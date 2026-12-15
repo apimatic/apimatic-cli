@@ -75,12 +75,18 @@ describe('MockGenerateAction', () => {
       return ok(Readable.from([download]));
     });
 
-  const execute = (force = false, destination = stubsDirectory) =>
+  const execute = (options: { force?: boolean; destination?: string; suggestServe?: boolean; canAsk?: boolean } = {}) =>
     new MockGenerateAction(
       new DirectoryPath(root),
       { commandName: 'mock:generate', shell: 'test' },
       'auth-key'
-    ).execute(ProjectContext.in(new DirectoryPath(projectDirectory)), new DirectoryPath(destination), force);
+    ).execute({
+      project: ProjectContext.in(new DirectoryPath(projectDirectory)),
+      stubsDirectory: new DirectoryPath(options.destination ?? stubsDirectory),
+      force: options.force ?? false,
+      canAsk: options.canAsk ?? true,
+      suggestServe: options.suggestServe ?? true
+    });
 
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'apimatic-mock-generate-'));
@@ -101,7 +107,7 @@ describe('MockGenerateAction', () => {
 
   describe('before anything is sent', () => {
     it('refuses a destination that is the source directory, which it would empty', async () => {
-      const result = await execute(true, inProject('src'));
+      const result = await execute({ force: true, destination: inProject('src') });
 
       expect(result.isFailed()).to.be.true;
       expect(prompts.destinationContainsSource.calledOnce).to.be.true;
@@ -110,7 +116,7 @@ describe('MockGenerateAction', () => {
     });
 
     it('refuses a destination that holds the source directory', async () => {
-      const result = await execute(true, projectDirectory);
+      const result = await execute({ force: true, destination: projectDirectory });
 
       expect(result.isFailed()).to.be.true;
       expect(generateStubs.called).to.be.false;
@@ -150,15 +156,33 @@ describe('MockGenerateAction', () => {
       expect(held()).to.deep.equal(Object.keys(NEW_SET));
     });
 
+    it('is not asked where nobody can answer it: the run fails, naming --force', async () => {
+      const result = await execute({ canAsk: false });
+
+      expect(result.isFailed()).to.be.true;
+      expect(prompts.overwriteStubs.called).to.be.false;
+      expect(prompts.cannotAskToOverwrite.firstCall.args[0].toString()).to.equal(stubsDirectory);
+      expect(generateStubs.called).to.be.false;
+      expect(held()).to.deep.equal(Object.keys(OLD_SET));
+    });
+
     it('is replaced without a question under --force', async () => {
-      const result = await execute(true);
+      const result = await execute({ force: true });
 
       expect(result.isSuccess()).to.be.true;
       expect(prompts.overwriteStubs.called).to.be.false;
     });
 
+    it('is replaced under --force where nobody can answer a question', async () => {
+      const result = await execute({ force: true, canAsk: false });
+
+      expect(result.isSuccess()).to.be.true;
+      expect(prompts.cannotAskToOverwrite.called).to.be.false;
+      expect(held()).to.deep.equal(Object.keys(NEW_SET));
+    });
+
     it('keeps no file of the last set, so no stub is served twice', async () => {
-      await execute(true);
+      await execute({ force: true });
 
       const files = held();
 
@@ -172,6 +196,23 @@ describe('MockGenerateAction', () => {
 
       expect(result.isSuccess()).to.be.true;
       expect(prompts.overwriteStubs.called).to.be.false;
+    });
+
+    it('asks nothing about a stubs directory that holds only a hidden file', async () => {
+      holding({ '.gitkeep': '' });
+
+      const result = await execute();
+
+      expect(result.isSuccess()).to.be.true;
+      expect(prompts.overwriteStubs.called).to.be.false;
+      expect(held()).to.deep.equal(Object.keys(NEW_SET));
+    });
+
+    it('needs nobody to answer for a stubs directory that is not there yet', async () => {
+      const result = await execute({ canAsk: false });
+
+      expect(result.isSuccess()).to.be.true;
+      expect(prompts.cannotAskToOverwrite.called).to.be.false;
     });
 
     it('uploads the src directory of the project', async () => {
@@ -190,12 +231,31 @@ describe('MockGenerateAction', () => {
       expect(written).to.deep.equal(NEW_SET);
     });
 
-    it('says where the stubs are and how many, for the line that serves them', async () => {
+    it('says where the stubs are and how many', async () => {
       await execute();
 
       const [directory, stubCount] = prompts.stubsGenerated.firstCall.args;
 
       expect([directory.toString(), stubCount]).to.deep.equal([stubsDirectory, 2]);
+    });
+
+    it('then names the command that serves that directory', async () => {
+      await execute();
+
+      const [directory] = prompts.serveCommand.firstCall.args;
+
+      sinon.assert.callOrder(prompts.stubsGenerated, prompts.serveCommand);
+      expect(directory.toString()).to.equal(stubsDirectory);
+    });
+
+    it('names no command when the caller serves the stubs itself', async () => {
+      const result = await execute({ suggestServe: false });
+
+      expect([result.isSuccess(), prompts.stubsGenerated.calledOnce, prompts.serveCommand.called]).to.deep.equal([
+        true,
+        true,
+        false
+      ]);
     });
 
     it('reads no apimatic.json and writes none', async () => {
@@ -215,7 +275,7 @@ describe('MockGenerateAction', () => {
       );
       generateStubs.resolves(err(refused));
 
-      const result = await execute(true);
+      const result = await execute({ force: true });
 
       expect(result.isFailed()).to.be.true;
       expect(prompts.stubsNotGenerated.firstCall.args).to.deep.equal([refused]);
@@ -225,7 +285,7 @@ describe('MockGenerateAction', () => {
     it('when the download is no zip', async () => {
       downloading(Buffer.from('not a zip'));
 
-      const result = await execute(true);
+      const result = await execute({ force: true });
 
       expect(result.isFailed()).to.be.true;
       expect(prompts.downloadNotUnzipped.firstCall.args[0].kind).to.equal('unzipFailed');
@@ -235,23 +295,37 @@ describe('MockGenerateAction', () => {
     it('when mock serve would refuse a stub file, naming each problem', async () => {
       downloading(zipOf({ ...NEW_SET, '03-getHealth.json': NEW_SET['02-getHealth.json'], '04-broken.json': '{' }));
 
-      const result = await execute(true);
+      const result = await execute({ force: true });
 
-      const [problems] = prompts.stubProblems.firstCall.args;
+      const [failure] = prompts.stubProblems.firstCall.args;
       expect(result.isFailed()).to.be.true;
-      expect(problems.map((problem) => problem.file)).to.deep.equal(['03-getHealth.json', '04-broken.json']);
+      expect(failure.kind === 'stubFiles' && failure.problems.map((problem) => problem.file)).to.deep.equal([
+        '03-getHealth.json',
+        '04-broken.json'
+      ]);
       expect(held()).to.deep.equal(Object.keys(OLD_SET));
     });
 
     it('when the download holds no stub at all', async () => {
       downloading(zipOf({ 'README.md': 'No operation of this specification can be stubbed.' }));
 
-      const result = await execute(true);
+      const result = await execute({ force: true });
 
       expect(result.isFailed()).to.be.true;
       expect(prompts.noStubsGenerated.calledOnce).to.be.true;
       expect(held()).to.deep.equal(Object.keys(OLD_SET));
     });
+  });
+
+  it('fails, saying why, when the destination is a file it cannot replace', async () => {
+    const notes = inProject('notes.txt');
+    write(notes, 'kept by hand');
+
+    const result = await execute({ force: true, destination: notes });
+
+    const [directory, problem] = prompts.stubsNotWritten.firstCall.args;
+    expect([result.isFailed(), directory.toString(), problem.kind]).to.deep.equal([true, notes, 'notEmptied']);
+    expect(fs.readFileSync(notes, 'utf8')).to.equal('kept by hand');
   });
 
   describe('against the endpoint, then served', () => {
@@ -290,7 +364,7 @@ describe('MockGenerateAction', () => {
       holding(OLD_SET);
       endpoint.download = cutShort(zipOf(NEW_SET).subarray(0, 40));
 
-      const result = await execute(true);
+      const result = await execute({ force: true });
 
       expect(result.isFailed()).to.be.true;
       expect(prompts.stubsNotGenerated.calledOnce).to.be.true;

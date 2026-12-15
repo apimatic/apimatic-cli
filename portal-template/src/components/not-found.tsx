@@ -18,7 +18,10 @@ export function NotFound() {
   }, [settled]);
   return (
     <HomeLayout {...baseOptions()}>
-      <DefaultNotFound />
+      {/* Fumadocs' id for the page's content, which a docs page carries and the skip link jumps to. */}
+      <div id="nd-page" className="flex flex-1 flex-col">
+        <DefaultNotFound />
+      </div>
       <ListedScripts />
     </HomeLayout>
   );

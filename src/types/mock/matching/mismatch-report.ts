@@ -16,12 +16,7 @@ const LINE_BREAKS = [[13, 10], [13], [10], [12], [0x85], [0x2028], [0x2029]].map
   String.fromCharCode(...units)
 );
 
-/**
- * The body of the 418 answer: problem details naming the closest stub and every difference, so a
- * failing test explains itself. Few APIs declare 418, so a miss rarely decodes as a typed error;
- * where an API does declare it, the X-Mock-Mismatch header, which only this report carries, tells
- * the two apart. A refused OAuth2 request gets the same report, never an RFC 6749 error body.
- */
+/** Few APIs declare 418, so a miss rarely decodes as a typed error; where one does, the X-Mock-Mismatch header tells the two apart. */
 export function mismatchReport(request: RequestModel, miss: Miss): JsonValue {
   switch (miss.kind) {
     case 'mismatch': {

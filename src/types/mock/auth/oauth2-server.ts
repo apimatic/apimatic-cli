@@ -18,6 +18,7 @@ import { wholeNumber } from '../text/whole-number.js';
 import { ClientAuthentication, clientAuthenticationOf } from './client-authentication.js';
 import { Fields } from './fields.js';
 import { readIssuedCode, writeIssuedCode } from './issued-code.js';
+import { IssuedToken, writeIssuedToken } from './issued-token.js';
 import { expectVerifier, isChallenge } from './pkce.js';
 
 const TOKEN_REQUEST = 'OAuth2 token request';
@@ -27,15 +28,7 @@ const MAX_REFRESH_NUMBER = 2_147_483_646;
 
 type AuthorizationCodeFlow = Extract<OAuth2Flow, { kind: 'authorizationCode' }>;
 
-/**
- * The authorization server an `oauth2` stub describes, served on the mock's origin at the stub's
- * token path and at the authorize path of each redirecting flow. It is stateless: the
- * authorization code carries the PKCE challenge, the granted scope and the redirect URI, and
- * refresh tokens are numbered, so refresh token n yields access and refresh token n + 1. A replayed
- * refresh token or code is therefore accepted. A wrong request is refused with the same 418 report
- * the stubs use rather than an RFC 6749 error body, so a generated test fails with the reason
- * spelled out instead of a bare "invalid_client".
- */
+/** Stateless, so a replayed code or refresh token is accepted and an access token carries its own expiry; a refusal is the stubs' 418 report, not an RFC 6749 error body, so a failing test shows the reason. */
 export class OAuth2Server {
   private readonly settings: OAuth2Settings;
 
@@ -44,8 +37,9 @@ export class OAuth2Server {
   }
 
   /** Nothing for any path but the token path and the authorize paths, which leaves the request to the stubs. */
-  public answer(request: RequestModel): Verdict | undefined {
+  public answer(request: RequestModel, now: Date): Verdict | undefined {
     const { settings } = this;
+    const expiresAt = new Date(now.getTime() + settings.expiresIn * 1000);
     if (request.path === settings.tokenPath) {
       const differences = [
         ...expectMethod(request, 'POST'),
@@ -53,24 +47,29 @@ export class OAuth2Server {
           asciiUpperCase(value).startsWith(asciiUpperCase(FORM_CONTENT_TYPE))
         )
       ];
-      return unless(TOKEN_REQUEST, differences, () => grant(settings, request));
+      return unless(TOKEN_REQUEST, differences, () => grant(settings, request, expiresAt));
     }
     const flows = settings.flows.filter(isRedirecting).filter((flow) => flow.authorizePath === request.path);
     if (flows.length === 0) {
       return undefined;
     }
     return unless(AUTHORIZATION_REQUEST, expectMethod(request, 'GET'), () =>
-      consent(settings, Fields.query(request), flows)
+      consent(settings, Fields.query(request), flows, expiresAt)
+    );
+  }
+
+  /** Whether a token without its stamp is one a flow here hands out; a numbered one is read as a refresh token's number is. */
+  public issues(token: string): boolean {
+    return this.settings.flows.some((flow) =>
+      flow.kind === 'authorizationCode'
+        ? numberAfter(flow.accessTokenPrefix, token) !== undefined
+        : flow.accessToken === token
     );
   }
 }
 
-/**
- * Auto-consent: a request that passes every check is redirected at once. The response type picks
- * the flow among those at this path; the checks every flow shares come first in a refusal, the
- * flow's own after them.
- */
-function consent(settings: OAuth2Settings, query: Fields, flows: readonly RedirectingFlow[]): Verdict {
+/** Auto-consent: a request that passes every check is redirected at once; a refusal lists the checks every flow shares before the flow's own. */
+function consent(settings: OAuth2Settings, query: Fields, flows: readonly RedirectingFlow[], expiresAt: Date): Verdict {
   const scope = requestedScope(settings, query);
   const redirectUri = query.text('redirect_uri');
   const state = query.text('state');
@@ -110,7 +109,7 @@ function consent(settings: OAuth2Settings, query: Fields, flows: readonly Redire
   }
   return unless(AUTHORIZATION_REQUEST, shared, () =>
     redirect(redirectUri, '#', [
-      ['access_token', flow.accessToken],
+      ['access_token', writeIssuedToken({ token: flow.accessToken, expiresAt })],
       ['token_type', 'Bearer'],
       ['expires_in', String(settings.expiresIn)],
       ...(scope.length > 0 ? [['scope', scope] as const] : []),
@@ -119,23 +118,14 @@ function consent(settings: OAuth2Settings, query: Fields, flows: readonly Redire
   );
 }
 
-/**
- * The consent redirect. The authorization-code flow puts the code in the query (RFC 6749 section
- * 4.1.2); the implicit flow puts the token in the fragment (section 4.2.2), which a user agent
- * keeps from the server the URI names.
- */
+/** The code goes in the query (RFC 6749 section 4.1.2) and the implicit token in the fragment (section 4.2.2), which a user agent keeps from the server. */
 function redirect(redirectUri: string, separator: string, parameters: readonly (readonly [string, string])[]): Verdict {
   const encoded = parameters.map(([name, value]) => `${name}=${percentEncode(value)}`).join('&');
   const headers = [{ name: 'Location', value: `${redirectUri}${separator}${encoded}` }];
   return { kind: 'served', response: { status: 302, headers, body: { kind: 'empty' } } };
 }
 
-/**
- * The redirect URI is echoed into Location as sent, so it must be one a header carries intact:
- * printable ASCII without a space; no fragment, which RFC 6749 section 3.1.2 forbids and which
- * would swallow the code; and no file path, which one OS would read as a URI and another not. A
- * private-use scheme (RFC 8252, `com.example.app:/cb`) passes.
- */
+/** The redirect URI is echoed into Location as sent, so it is printable ASCII with no space, no fragment (RFC 6749 section 3.1.2) and no file path. */
 function isRedirectUri(value: string): boolean {
   const colon = value.indexOf(':');
   const scheme = value.slice(0, Math.max(colon, 0));
@@ -154,7 +144,7 @@ function isRedirectUri(value: string): boolean {
 }
 
 /** The grant goes to the flow that offers it; any other grant type is refused naming every offered one. */
-function grant(settings: OAuth2Settings, request: RequestModel): Verdict {
+function grant(settings: OAuth2Settings, request: RequestModel, expiresAt: Date): Verdict {
   const form = Fields.form(request);
   const client = clientAuthenticationOf(request, form);
   const grantType = form.text('grant_type');
@@ -167,7 +157,7 @@ function grant(settings: OAuth2Settings, request: RequestModel): Verdict {
       ...expectDeclaredScopes(settings, form)
     ];
     return unless(TOKEN_REQUEST, differences, () =>
-      issued(settings, flow.accessToken, undefined, requestedScope(settings, form))
+      issued(settings, { token: flow.accessToken, expiresAt }, undefined, requestedScope(settings, form))
     );
   }
   if (offering.length === 1 && flow.kind === 'password') {
@@ -180,30 +170,26 @@ function grant(settings: OAuth2Settings, request: RequestModel): Verdict {
       ...expectDeclaredScopes(settings, form)
     ];
     return unless(TOKEN_REQUEST, differences, () =>
-      issued(settings, flow.accessToken, undefined, requestedScope(settings, form))
+      issued(settings, { token: flow.accessToken, expiresAt }, undefined, requestedScope(settings, form))
     );
   }
   if (offering.length === 1 && flow.kind === 'authorizationCode') {
     return grantType === 'refresh_token'
-      ? refreshTokenGrant(settings, form, client, flow)
-      : authorizationCodeGrant(settings, form, client, flow);
+      ? refreshTokenGrant(settings, form, client, flow, expiresAt)
+      : authorizationCodeGrant(settings, form, client, flow, expiresAt);
   }
   const offered = settings.flows.flatMap(grantTypesOf);
   const expected = offered.length === 0 ? 'none (only the implicit flow is offered)' : alternatives(offered);
   return { kind: 'rejected', what: TOKEN_REQUEST, differences: [form.wrong('grant_type', expected)] };
 }
 
-/**
- * The code must be one this server issued, the verifier must hash to its challenge, and the
- * redirect URI must be the one it was issued for. A code whose scope the stub does not declare was
- * not issued here, whatever its shape: the consent endpoint refuses such a scope, so only a
- * hand-built code carries one.
- */
+/** A code whose scope the stub does not declare was not issued here: the consent endpoint refuses such a scope, so only a hand-built code carries one. */
 function authorizationCodeGrant(
   settings: OAuth2Settings,
   form: Fields,
   client: ClientAuthentication,
-  flow: AuthorizationCodeFlow
+  flow: AuthorizationCodeFlow,
+  expiresAt: Date
 ): Verdict {
   const clientDifferences = [...expectClientId(settings, client), ...expectClientSecretIfSent(settings, client)];
   const code = readIssuedCode(form.text('code'));
@@ -224,19 +210,17 @@ function authorizationCodeGrant(
     )
   ];
   return unless(TOKEN_REQUEST, differences, () =>
-    issued(settings, `${flow.accessTokenPrefix}1`, `${flow.refreshTokenPrefix}1`, code.scope)
+    issued(settings, { token: `${flow.accessTokenPrefix}1`, expiresAt }, `${flow.refreshTokenPrefix}1`, code.scope)
   );
 }
 
-/**
- * RFC 6749 section 6: a refresh may narrow the scope but names declared scopes only. The server
- * keeps no record of what the code granted, so the refreshed token leaves the scope out.
- */
+/** RFC 6749 section 6 lets a refresh narrow the scope; the server keeps no record of what the code granted, so the refreshed token leaves the scope out. */
 function refreshTokenGrant(
   settings: OAuth2Settings,
   form: Fields,
   client: ClientAuthentication,
-  flow: AuthorizationCodeFlow
+  flow: AuthorizationCodeFlow,
+  expiresAt: Date
 ): Verdict {
   const differences = [
     ...expectClientId(settings, client),
@@ -253,15 +237,23 @@ function refreshTokenGrant(
     };
   }
   return unless(TOKEN_REQUEST, differences, () =>
-    issued(settings, `${flow.accessTokenPrefix}${number + 1}`, `${flow.refreshTokenPrefix}${number + 1}`, '')
+    issued(
+      settings,
+      { token: `${flow.accessTokenPrefix}${number + 1}`, expiresAt },
+      `${flow.refreshTokenPrefix}${number + 1}`,
+      ''
+    )
   );
 }
 
 /** The n of a refresh token that has a successor; the largest 32-bit number has none, so it is refused as a larger one is. */
 function refreshNumber(token: string, prefix: string): number | undefined {
-  const digits = token.startsWith(prefix) ? token.slice(prefix.length) : '';
-  const number = wholeNumber(digits);
+  const number = numberAfter(prefix, token);
   return number === undefined || number > MAX_REFRESH_NUMBER ? undefined : number;
+}
+
+function numberAfter(prefix: string, token: string): number | undefined {
+  return wholeNumber(token.startsWith(prefix) ? token.slice(prefix.length) : '');
 }
 
 function expectClientId(settings: OAuth2Settings, client: ClientAuthentication): Difference[] {
@@ -272,21 +264,13 @@ function expectClientSecret(settings: OAuth2Settings, client: ClientAuthenticati
   return checkValue('auth', 'client_secret', { kind: 'exact', value: settings.clientSecret }, client.secret);
 }
 
-/**
- * A public client proves itself with PKCE alone; a secret it does send must still be right. An
- * empty secret is none (RFC 6749 section 2.3.1 lets a client omit an empty one), whether a Basic
- * header carries it (`id:`) or the form, where an empty parameter is already left out.
- */
+/** A public client proves itself with PKCE alone, but a secret it does send must be right; an empty one is none (RFC 6749 section 2.3.1). */
 function expectClientSecretIfSent(settings: OAuth2Settings, client: ClientAuthentication): Difference[] {
   const none = client.secret.length === 0 || (client.secret.length === 1 && client.secret[0] === '');
   return none ? [] : expectClientSecret(settings, client);
 }
 
-/**
- * Declared scopes only, in one parameter: a repeat read as absent would grant every declared
- * scope. RFC 6749 section 3.3 has no empty scope token, so a leading, trailing or doubled space
- * names an undeclared scope, the empty one.
- */
+/** A repeated scope parameter read as absent would grant every declared scope; RFC 6749 section 3.3 has no empty token, so a stray space names an undeclared one. */
 function expectDeclaredScopes(settings: OAuth2Settings, fields: Fields): Difference[] {
   const sent = fields.values('scope');
   if (sent.length >= 2) {
@@ -314,12 +298,12 @@ function alternatives(choices: readonly string[]): string {
 
 function issued(
   settings: OAuth2Settings,
-  accessToken: string,
+  accessToken: IssuedToken,
   refreshToken: string | undefined,
   scope: string
 ): Verdict {
   const token: [string, JsonValue][] = [
-    ['access_token', jsonText(accessToken)],
+    ['access_token', jsonText(writeIssuedToken(accessToken))],
     ['token_type', jsonText('Bearer')],
     ['expires_in', jsonWhole(settings.expiresIn)],
     ...(refreshToken === undefined ? [] : [['refresh_token', jsonText(refreshToken)] as [string, JsonValue]]),

@@ -4,7 +4,8 @@ import os from 'os';
 import path from 'path';
 import { expect } from 'chai';
 import { occupied, portOf, released, send } from '../helpers/mock-http.js';
-import { TestRequest } from '../helpers/mock-requests.js';
+import { oauth2 } from '../helpers/mock-oauth2.js';
+import { ledger, sampleRequests, TestRequest } from '../helpers/mock-requests.js';
 import { sampleFiles } from '../helpers/mock-sample.js';
 import { stubDirectory } from '../helpers/mock-stubs.js';
 
@@ -113,6 +114,39 @@ interface Run {
     const response = await send(origin, request);
 
     expect(response.expectJson(200).expires_in).to.equal(5);
+  });
+
+  it('stamps a token with the end of the lifetime --token-ttl names', async () => {
+    const origin = await originOf(run('--stubs', sampleDirectory, '--port', '0', '--token-ttl', '5'));
+    const before = Date.now();
+
+    const response = await send(origin, oauth2.clientCredentials());
+
+    const token: string = response.expectJson(200).access_token;
+    const stamp = Number(token.slice(token.lastIndexOf('.') + 1));
+    expect([
+      token.startsWith(`${ledger.clientCredentialsToken}.`),
+      stamp >= before + 5000,
+      stamp <= Date.now() + 5000
+    ]).to.deep.equal([true, true, true]);
+  });
+
+  it('serves an operation to the token it has just issued', async () => {
+    const origin = await originOf(run('--stubs', sampleDirectory, '--port', '0', '--token-ttl', '5'));
+    const token: string = (await send(origin, oauth2.clientCredentials())).expectJson(200).access_token;
+
+    const response = await send(origin, sampleRequests.createAccount({ token }));
+
+    expect(response.status).to.equal(201);
+  });
+
+  it('answers 418 to a token whose stamp has passed, naming the token as the reason', async () => {
+    const origin = await originOf(run('--stubs', sampleDirectory, '--port', '0', '--token-ttl', '5'));
+    const stale = `${ledger.clientCredentialsToken}.${Date.now() - 60_000}`;
+
+    const response = await send(origin, sampleRequests.createAccount({ token: stale }));
+
+    expect(response.expectJson(418).title).to.equal('OAuth2 access token rejected');
   });
 
   it('exits 1 and lists the problems when a stub file is wrong', async () => {

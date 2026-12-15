@@ -4,18 +4,14 @@ import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import { URL } from 'node:url';
+import { inspect } from 'node:util';
 import { FREE_PORT } from '../../src/infrastructure/mock/listen.js';
-import {
-  MockHost,
-  MockHostOptions,
-  notListeningMessage,
-  StartResult
-} from '../../src/infrastructure/mock/mock-host.js';
+import { ListenHost } from '../../src/infrastructure/mock/listen-host.js';
+import { MockHost, MockHostOptions, StartResult } from '../../src/infrastructure/mock/mock-host.js';
 import { DirectoryPath } from '../../src/types/file/directoryPath.js';
 import { readJson } from '../../src/types/mock/json/json-reader.js';
 import { compareJson } from '../../src/types/mock/matching/json-diff.js';
 import { LIFETIME_FROM_STUB } from '../../src/types/mock/routing/token-lifetime.js';
-import { describeProblems } from '../../src/types/mock/stub-format/stub-problem.js';
 import { TestRequest } from './mock-requests.js';
 import { stubDirectory, StubFiles } from './mock-stubs.js';
 
@@ -223,16 +219,17 @@ export function hasIpv6Loopback(): boolean {
   );
 }
 
-/** The host of a start that had to succeed; a failed one throws what the command would print. */
+/** A host a test names as the flag would, which has to be one the mock can listen on. */
+export function listenHost(written: string): ListenHost {
+  return ListenHost.parse(written)._unsafeUnwrap();
+}
+
+/** The host of a start that had to succeed; a failed one throws what it came to. */
 export function running(result: StartResult): MockHost {
-  switch (result.kind) {
-    case 'running':
-      return result.host;
-    case 'stubProblems':
-      throw new Error(describeProblems(result.problems));
-    case 'notListening':
-      throw new Error(notListeningMessage(result.where, result.reason));
+  if (result.kind === 'running') {
+    return result.host;
   }
+  throw new Error(`The mock did not start: ${inspect(result, { depth: 4 })}`);
 }
 
 export function optionsFor(directory: string, settings: HostSettings = {}): MockHostOptions {
@@ -271,12 +268,12 @@ export class TestMock {
 }
 
 /** One mock over a stub set for a whole `describe` block, on a free port. */
-export function mockOver(files: StubFiles): () => TestMock {
+export function mockOver(files: StubFiles, settings: HostSettings = {}): () => TestMock {
   let mock: TestMock | undefined;
   let directory: string | undefined;
   before(async () => {
     directory = stubDirectory(files);
-    mock = new TestMock(running(await MockHost.start(optionsFor(directory))));
+    mock = new TestMock(running(await MockHost.start(optionsFor(directory, settings))));
   });
   after(async () => {
     await mock?.host.stop();

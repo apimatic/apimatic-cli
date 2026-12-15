@@ -66,8 +66,16 @@ describe('StubsContext', () => {
       expect(exists).to.be.true;
     });
 
-    it('is true for a directory that holds only a hidden file, since a new set removes it', async () => {
+    it('is false for a directory that holds only a hidden file, as it is for a plugin directory', async () => {
       write(stubsDirectory, '.gitkeep', '');
+
+      const exists = await context.exists();
+
+      expect(exists).to.be.false;
+    });
+
+    it('is true for a directory that holds a file that is no stub file, since a new set removes it', async () => {
+      write(stubsDirectory, 'README.txt', 'kept by hand');
 
       const exists = await context.exists();
 
@@ -126,6 +134,27 @@ describe('StubsContext', () => {
       await replace();
 
       expect(held()).to.deep.equal(['01-listAccounts.json', 'nested/extra.json', 'oauth2.json']);
+    });
+
+    it('answers that nothing was emptied, rather than throwing, when the stubs directory is a file', async () => {
+      fs.writeFileSync(stubsDirectory, 'notes');
+
+      const problem = (await replace())._unsafeUnwrapErr();
+
+      expect([problem.kind, problem.reason.length > 0, fs.readFileSync(stubsDirectory, 'utf8')]).to.deep.equal([
+        'notEmptied',
+        true,
+        'notes'
+      ]);
+    });
+
+    it('answers that the new set was not written, with the last one already removed, when the download is gone', async () => {
+      write(stubsDirectory, '01-getHealth.json');
+      fs.rmSync(stubFiles, { recursive: true });
+
+      const problem = (await replace())._unsafeUnwrapErr();
+
+      expect([problem.kind, problem.reason.length > 0, held()]).to.deep.equal(['notWritten', true, []]);
     });
   });
 });

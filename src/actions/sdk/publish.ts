@@ -9,11 +9,13 @@ import { PublishingInfo } from '../../types/publish-api/publishing-info.js';
 import { ProfileId } from '../../types/publish/profile-id.js';
 import { SemVersion } from '../../types/publish/version.js';
 import { Language, Stability } from '../../types/sdk/generate.js';
+import { TestsChoice } from '../../types/sdk/tests-choice.js';
 import { PublishingProfile } from '../../types/publish/publishing-profile.js';
 import { PackageSettingsContext } from '../../types/package-settings-context.js';
 import { ProjectContext } from '../../types/project-context.js';
 import { ActionResult } from '../action-result.js';
 import { GenerateAction } from './generate.js';
+import { RecordPublishedSdkAction } from './record-published-sdk.js';
 import { FileName } from '../../types/file/fileName.js';
 import { FilePath } from '../../types/file/filePath.js';
 import { GitContext } from '../../types/git-context.js';
@@ -33,6 +35,7 @@ export class SdkPublishAction {
     sdkDirectory: DirectoryPath,
     language: Language,
     stability: Stability,
+    tests: TestsChoice,
     publishType: PublishType[],
     force: boolean,
     canAsk: boolean,
@@ -44,6 +47,10 @@ export class SdkPublishAction {
     publishingSummary: string,
     onPublishSdkError: (errorMessage: string) => void
   ): Promise<ActionResult> => {
+    if (!publishType.includes(PublishType.PackagePublishing)) {
+      this.prompts.sourceCodeOnlyPublishingNotice();
+    }
+
     const publishResult = await withDirPath(async (tempDirectory): Promise<ActionResult<PublishingInfo>> => {
       const packageConfigurationData = publishingProfile.getPackageConfigurationDataForLanguage(language);
       let packageSettingsDirectory: DirectoryPath | undefined;
@@ -60,6 +67,7 @@ export class SdkPublishAction {
         sdkDirectory,
         language,
         stability,
+        tests,
         force,
         canAsk,
         gitInit,
@@ -112,8 +120,9 @@ export class SdkPublishAction {
       return publishResult.discardValue();
     }
 
-    // Since publishing was not initiated, skip the next steps for polling.
+    // A dry run publishes nothing, so recording it would claim an SDK that does not exist anywhere.
     if (dryRun) {
+      this.prompts.dryRunPluginConfigNotice();
       return ActionResult.success();
     }
 
@@ -131,6 +140,7 @@ export class SdkPublishAction {
 
     switch (publishingOutcome) {
       case 'succeeded':
+        await new RecordPublishedSdkAction().execute(project, language, publishingProfile, publishType, semVersion);
         return ActionResult.success();
       case 'cancelled':
         return ActionResult.cancelled();

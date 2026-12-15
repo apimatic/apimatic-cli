@@ -10,14 +10,14 @@ export interface PortalLink {
   external: boolean;
 }
 
-/** Portal-relative, one per colour mode; the same URL twice when one image serves both. */
+/** Portal-relative or an https address, one per colour mode; the same URL twice when one image serves both. */
 export interface PortalLogo {
   light: string;
   dark: string;
 }
 
 export interface PortalFavicon {
-  /** Portal-relative, and inside the static directory. */
+  /** Portal-relative and inside the static directory, or an https address. */
   url: string;
   type: string | null;
 }
@@ -60,6 +60,12 @@ export interface PortalScript {
   src: string;
 }
 
+/** The customer's own HTML shown around every page, as the CLI writes it to `portal.frame.json`. */
+export interface Frame {
+  header: string | null;
+  footer: string | null;
+}
+
 export interface Portal {
   name: string;
   description: string | null;
@@ -69,6 +75,7 @@ export interface Portal {
   favicon: PortalFavicon | null;
   colorMode: PortalColorMode;
   links: PortalLink[];
+  showLogoAndName: boolean;
   /** Whether each page offers to open itself in an external AI assistant. */
   pageActions: boolean;
   analytics: PortalAnalytics;

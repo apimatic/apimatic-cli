@@ -187,7 +187,7 @@ export const sampleFiles: Record<string, string> = {
         "Content-Type": {
           "startsWith": "application/json"
         },
-        "Prefer": {
+        "X-Dry-Run": {
           "absent": true
         }
       },

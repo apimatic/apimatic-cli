@@ -93,13 +93,16 @@ describe('apimatic.schema.json', () => {
             logo: { light: 'static/light.svg', dark: '.\\static\\dark.svg' },
             favicon: './static/favicon.ico',
             colors: { primary: { light: '#1d4ed8', dark: '#93c5fd' } },
-            colorMode: 'dark'
+            colorMode: 'dark',
+            header: 'components/header.html',
+            footer: 'components/footer.html'
           },
           navigation: {
             links: [
               { label: 'Status', url: 'https://status.test' },
               { label: 'Home', url: '/' }
-            ]
+            ],
+            showLogoAndName: false
           },
           ai: { pageActions: false },
           analytics: {
@@ -124,10 +127,39 @@ describe('apimatic.schema.json', () => {
       ['an address whose path only starts like a page', { site: { url: 'https://x.test/docs.htmlx' } }],
       ['one logo for both modes', { brand: { logo: 'static/images/logo.png' } }],
       ['a logo path with its dots inside a name', { brand: { logo: 'static/..hidden/logo.png' } }],
+      ['a logo at an address', { brand: { logo: 'https://cdn.example.com/brand/logo.svg' } }],
+      ['a logo address in capitals, with a query', { brand: { logo: 'HTTPS://CDN.Example.com/logo.svg?v=2' } }],
+      [
+        'a logo with a file for one mode and an address for the other',
+        { brand: { logo: { light: 'static/logo-light.svg', dark: 'https://cdn.example.com/logo-dark.svg' } } }
+      ],
+      ['a favicon at an address', { brand: { favicon: 'https://cdn.example.com/favicon.ico?v=3' } }],
+      [
+        'a logo address with an @ in its path',
+        { brand: { logo: 'https://cdn.jsdelivr.net/npm/brand@1.2.0/logo.svg' } }
+      ],
+      ['a logo address with an @ in its query', { brand: { logo: 'https://cdn.example.com/logo.png?by=a@b' } }],
       ['a three-digit hex primary', { brand: { colors: { primary: ' #FFF ' } } }],
+      ...['header', 'footer'].flatMap((part): [string, object][] => [
+        [`a ${part} file in a folder of src`, { brand: { [part]: `components/${part}.html` } }],
+        [`a ${part} file at the top of src`, { brand: { [part]: `${part}.html` } }],
+        [
+          `a ${part} path written with backslashes, a leading dot and spaces around it`,
+          { brand: { [part]: ` .\\components\\${part}.html ` } }
+        ],
+        [`a ${part} file whose extension is in capitals`, { brand: { [part]: 'components/Part.HTML' } }],
+        [`a ${part} in a folder that only starts like static`, { brand: { [part]: 'statics/part.html' } }],
+        [`a ${part} in a folder with a space in its name`, { brand: { [part]: 'my parts/part.html' } }]
+      ]),
+      [
+        'a header and a footer in one file',
+        { brand: { header: 'components/part.html', footer: 'components/part.html' } }
+      ],
       ['a link with an http address', { navigation: { links: [{ label: 'Old', url: 'http://old.test/docs' }] } }],
       ['a link with a query and a fragment', { navigation: { links: [{ label: 'Tab', url: '/start?tab=1#top' }] } }],
       ['a link through a parent segment', { navigation: { links: [{ label: 'Start', url: '/guides/../start' }] } }],
+      ['the bar without its logo and name', { navigation: { showLogoAndName: false } }],
+      ['the bar with its logo and name, said outright', { navigation: { showLogoAndName: true } }],
       ['a link with two slashes in its query', { navigation: { links: [{ label: 'Next', url: '/start?next=//x' }] } }],
       ['a context plugin hosted elsewhere', { pluginUrl: 'https://plugins.acme.test/calc.zip?v=2' }],
       ['a plugin address with several query parameters', { pluginUrl: 'https://s3.test/calc.zip?a=1&b=2' }],
@@ -226,7 +258,29 @@ describe('apimatic.schema.json', () => {
         'a logo pair with an unknown key',
         { brand: { logo: { light: 'static/a.svg', dark: 'static/b.svg', auto: 'x' } } }
       ],
+      ['a logo at an http address', { brand: { logo: 'http://cdn.example.com/logo.png' } }],
+      ['a logo address without its scheme', { brand: { logo: '//cdn.example.com/logo.png' } }],
+      ['a logo address without the slashes of its scheme', { brand: { logo: 'https:cdn.example.com/logo.png' } }],
+      ['a logo address without a host', { brand: { logo: 'https:///logo.png' } }],
+      ['a logo address with a space in it', { brand: { logo: 'https://cdn.example.com/my logo.png' } }],
+      ['a logo address after a space', { brand: { logo: ' https://cdn.example.com/logo.png' } }],
+      [
+        'a logo pair with an http address for one mode',
+        { brand: { logo: { light: 'static/a.svg', dark: 'http://cdn.example.com/b.svg' } } }
+      ],
       ['a favicon outside static', { brand: { favicon: 'favicon.ico' } }],
+      ['a favicon at an http address', { brand: { favicon: 'http://cdn.example.com/favicon.ico' } }],
+      [
+        'a logo address with a user name and password',
+        { brand: { logo: 'https://user:s3cret@cdn.example.com/a.png' } }
+      ],
+      ['a logo address with a user name alone', { brand: { logo: 'https://token@cdn.example.com/a.png' } }],
+      ['a logo address with an empty user name', { brand: { logo: 'https://@cdn.example.com/a.png' } }],
+      [
+        'a logo pair with a password in one mode',
+        { brand: { logo: { light: 'static/a.svg', dark: 'https://u:p@cdn.example.com/b.svg' } } }
+      ],
+      ['a favicon address with a password', { brand: { favicon: 'https://u:p@cdn.example.com/favicon.ico' } }],
       ['a named colour', { brand: { colors: { primary: 'blue' } } }],
       ['an oklch colour', { brand: { colors: { primary: 'oklch(0.5 0.2 240)' } } }],
       ['a four-digit hex colour', { brand: { colors: { primary: '#fffa' } } }],
@@ -235,6 +289,40 @@ describe('apimatic.schema.json', () => {
       ['an hsl colour', { brand: { colors: { primary: 'hsl(221, 83%, 53%)' } } }],
       ['an unknown colour key', { brand: { colors: { accent: '#fff' } } }],
       ['an unknown colour mode', { brand: { colorMode: 'auto' } }],
+      ...['header', 'footer'].flatMap((part): [string, object][] => [
+        [`a ${part} that is a number`, { brand: { [part]: 7 } }],
+        [`an empty ${part}`, { brand: { [part]: '' } }],
+        [`a blank ${part}`, { brand: { [part]: '   ' } }],
+        [`a ${part} inside static`, { brand: { [part]: 'static/part.html' } }],
+        // Windows and macOS open `Static/` as `static/`, so the folders are refused in any case.
+        [`a ${part} inside static, written with a capital`, { brand: { [part]: 'Static/part.html' } }],
+        [`a ${part} inside spec, written in capitals`, { brand: { [part]: 'SPEC\\x.html' } }],
+        [`a ${part} inside content, written with a capital`, { brand: { [part]: './Content/x.html' } }],
+        [`a ${part} inside static, past a leading dot`, { brand: { [part]: './static/part.html' } }],
+        // The parser trims before it looks, so the pattern must not take a leading space for part of a folder's name.
+        [`a ${part} inside static, past a leading space`, { brand: { [part]: ' static/part.html' } }],
+        [`a ${part} inside static, past a leading space and dot`, { brand: { [part]: ' ./static/part.html' } }],
+        [`a ${part} inside content, past a leading tab`, { brand: { [part]: '\tcontent\\x.html' } }],
+        [`a ${part} that leaves src, past a leading space`, { brand: { [part]: ' ../part.html' } }],
+        [`a ${part} inside spec`, { brand: { [part]: 'spec\\x.html' } }],
+        [`a ${part} inside content`, { brand: { [part]: 'content/x.html' } }],
+        [`a ${part} that leaves src`, { brand: { [part]: '../part.html' } }],
+        // Written from the project rather than from src, it names `src/src/…`.
+        [`a ${part} written with src in front`, { brand: { [part]: 'src/components/part.html' } }],
+        [`a ${part} written with Src in front, past a leading dot`, { brand: { [part]: './Src\\part.html' } }],
+        [
+          `a ${part} that reaches static through a parent segment`,
+          { brand: { [part]: 'components/../static/x.html' } }
+        ],
+        [`a ${part} path through the directory it names`, { brand: { [part]: 'components/./part.html' } }],
+        [`a ${part} path from the root of the disk`, { brand: { [part]: '/components/part.html' } }],
+        [`a ${part} path with a drive`, { brand: { [part]: 'C:\\site\\part.html' } }],
+        [`a ${part} path with a drive and no folder`, { brand: { [part]: 'C:part.html' } }],
+        [`a ${part} that is not an .html file`, { brand: { [part]: 'components/part.htm' } }],
+        [`a ${part} path with a name missing`, { brand: { [part]: 'components//part.html' } }],
+        [`a ${part} path with a blank name in it`, { brand: { [part]: 'components/ /part.html' } }],
+        [`a ${part} path to a directory`, { brand: { [part]: 'components/' } }]
+      ]),
       ['links that are not a list', { navigation: { links: {} } }],
       ['a link that is a string', { navigation: { links: ['Status'] } }],
       ['a link without an address', { navigation: { links: [{ label: 'x' }] } }],
@@ -277,6 +365,8 @@ describe('apimatic.schema.json', () => {
       ['a blank link label', { navigation: { links: [{ label: ' ', url: '/' }] } }],
       ['a link with an unknown key', { navigation: { links: [{ label: 'x', url: '/', icon: 'x' }] } }],
       ['page actions that are not a boolean', { ai: { pageActions: 'no' } }],
+      ['a logo-and-name switch written as a string', { navigation: { showLogoAndName: 'false' } }],
+      ['a logo-and-name switch written as a number', { navigation: { showLogoAndName: 0 } }],
       ['a plugin address over http', { pluginUrl: 'http://plugins.acme.test/calc.zip' }],
       ['a plugin address on the portal itself', { pluginUrl: '/__downloads/plugin.zip' }],
       ['a plugin address without a host', { pluginUrl: 'https://' }],
@@ -477,12 +567,13 @@ describe('apimatic.schema.json', () => {
       expect(schemaVerdict({ languages }).valid, 'schema').to.be.false;
     });
 
-    // Each language names its package in its own field, and the schema asks for the one its
-    // settings reader refuses to map without. Java, PHP, Ruby and Go have no reader, so none.
+    // Each language names its package in its own fields, and the schema asks for the ones its
+    // settings reader refuses to map without. PHP, Ruby and Go have no reader, so none.
     const identity: [string, object][] = [
       ['csharp', { packageId: 'Acme.Calc' }],
       ['typescript', { name: '@acme/calc' }],
-      ['python', { name: 'acme-calc' }]
+      ['python', { name: 'acme-calc' }],
+      ['java', { groupId: 'io.acme', artifactId: 'calc' }]
     ];
 
     for (const [language, packageConfiguration] of identity) {
@@ -496,6 +587,18 @@ describe('apimatic.schema.json', () => {
         ).to.be.false;
       });
     }
+
+    // Codegen reads it from the Maven settings; no publish writes it, as the profile has no such field.
+    it('accepts a copyright in the Java package settings, written by hand', () => {
+      const java = { groupId: 'io.acme', artifactId: 'calc' };
+
+      for (const copyright of ['Acme Inc.', null]) {
+        const languages = { java: { publishing: { packageConfiguration: { ...java, copyright } } } };
+
+        const verdict = schemaVerdict({ languages });
+        expect(verdict.valid, verdict.errors).to.be.true;
+      }
+    });
 
     // The editor asks for what the portal build requires, as it does for the plugin's identity;
     // the parser stays lenient, so a file another APIMatic tool wrote is still read.
@@ -535,15 +638,17 @@ describe('apimatic.schema.json', () => {
       });
     }
 
-    // A file `sdk publish` alone wrote is valid; needing a language is the portal command's rule.
-    it('leaves the one-language minimum to the portal command', () => {
+    // A file `sdk publish` alone wrote is valid; refusing an empty block is the portal command's rule.
+    it('leaves refusing an empty block to the portal command, which builds without SDKs from none', () => {
       expect(schemaVerdict({ languages: {} }).valid).to.be.true;
       expect(languagesAccepted({})).to.be.false;
+      expect(schemaVerdict({}).valid).to.be.true;
+      expect(languagesAccepted(undefined)).to.be.true;
     });
 
     // Nothing generates these yet, so nothing writes them: `sdk generate` refuses a language
     // outside `CODEGEN_OPTIONS`, and a publish records only what it generated.
-    for (const language of ['java', 'php', 'ruby', 'go']) {
+    for (const language of ['php', 'ruby', 'go']) {
       it(`refuses ${language}, which nothing can generate yet`, () => {
         const languages = { [language]: {} };
 
@@ -568,7 +673,7 @@ describe('apimatic.schema.json', () => {
   describe('accepts what `sdk publish` writes', () => {
     const person = { name: 'Acme', email: 'dev@acme.io', url: null };
 
-    const publishable = [Language.CSHARP, Language.TYPESCRIPT, Language.PYTHON] as const;
+    const publishable = [Language.CSHARP, Language.TYPESCRIPT, Language.PYTHON, Language.JAVA] as const;
 
     it('covers every language the CLI can generate', () => {
       expect([...publishable]).to.have.members([...AVAILABLE_LANGUAGES]);
@@ -606,6 +711,16 @@ describe('apimatic.schema.json', () => {
         keywords: ['sdk'],
         homepage: null,
         repository: { type: null, url: null, directory: null }
+      },
+      [Language.JAVA]: {
+        groupId: 'io.acme',
+        artifactId: 'calc',
+        name: 'Acme Calc',
+        description: 'Calc SDK',
+        url: 'https://acme.io',
+        developers: [{ name: 'Acme', email: 'dev@acme.io', organization: null, organizationUrl: null }],
+        distributionManagement: { snapShotRepository: { id: 'ossrh', name: null, url: null } },
+        scm: { connection: 'scm:git:...', developerConnection: 'scm:git:...', url: 'https://github.com/acme/calc' }
       }
     };
 

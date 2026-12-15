@@ -222,6 +222,59 @@ describe('rankStubs', () => {
     ]);
   });
 
+  it('puts the stub of the operation asked for first, though a stub of another operation is nearer', () => {
+    const stubs = endpoints({
+      'a.json': successStub({ name: 'messaging', operation: 'fetchMessagingService' }),
+      'b.json': successStub({
+        name: 'proxy',
+        operation: 'fetchProxyService',
+        extraRequest: '"query": { "a": "1", "b": "2", "c": "3" }'
+      })
+    });
+
+    const [first] = rankStubs(stubs, TestRequest.get('/v1/x').prefer('operation=fetchProxyService').build());
+
+    expect(first.stub.name).to.equal('proxy');
+  });
+
+  it("puts the operation asked for first on another path, above a stub on the request's own path", () => {
+    const stubs = endpoints({
+      'a.json': successStub({ name: 'accounts', path: '/v1/accounts', operation: 'listAccounts' }),
+      'b.json': successStub({ name: 'transfers', path: '/v1/transfers', operation: 'listTransfers' })
+    });
+    const request = TestRequest.get('/v1/accounts').query('verbose', 'true').prefer('operation=listTransfers');
+
+    const [first] = rankStubs(stubs, request.build());
+
+    expect(first.stub.name).to.equal('transfers');
+  });
+
+  it("puts the error stub of the operation asked for above another operation's success stub", () => {
+    const stubs = endpoints({
+      'a.json': successStub({ name: 'messaging 200', operation: 'fetchMessagingService' }),
+      'b.json': errorStub({ name: 'proxy 404', operation: 'fetchProxyService' })
+    });
+
+    const first = closest(stubs, TestRequest.get('/v1/x').prefer('operation=fetchProxyService'));
+
+    expect(first).to.deep.equal(['proxy 404', [new Difference('header', 'Prefer', 'code=404', 'absent')]]);
+  });
+
+  it('keeps the ranking by distance when no operation is asked for', () => {
+    const stubs = endpoints({
+      'a.json': successStub({
+        name: 'messaging',
+        operation: 'fetchMessagingService',
+        extraRequest: '"query": { "a": "1", "b": "2", "c": "3" }'
+      }),
+      'b.json': successStub({ name: 'proxy', operation: 'fetchProxyService', extraRequest: '"query": { "a": "1" }' })
+    });
+
+    const [first] = rankStubs(stubs, TestRequest.get('/v1/x').build());
+
+    expect(first.stub.name).to.equal('proxy');
+  });
+
   it('ranks nothing when there are no stubs', () => {
     const ranked = rankStubs([], TestRequest.get('/v1/x').build());
 

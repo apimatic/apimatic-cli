@@ -279,7 +279,7 @@ describe('MergePlan.from', () => {
 });
 
 describe('MergePlan.taking', () => {
-  it('settles every conflict the generator’s way when asked to, keeping an edited file it no longer produces', () => {
+  it('settles every conflict the generator’s way when asked to, removing an edited file it no longer produces', () => {
     const plan = conflicted();
 
     const taken = plan.taking('generated');
@@ -291,13 +291,13 @@ describe('MergePlan.taking', () => {
       ['logo.png', 'lg'],
       ['deleted-by-you.ts', 'bg']
     ]);
-    expect(taken.deletes).to.deep.equal(['gone.ts'].map(rel));
+    expect(taken.deletes).to.deep.equal(['gone.ts', 'dropped.ts'].map(rel));
     expect(taken.hasConflicts()).to.be.false;
     expect(taken.stages).to.deep.equal([]);
     expect(named(taken.files).updated).to.have.members(['other.ts', 'logo.png', 'deleted-by-you.ts']);
     expect(named(taken.files).merged).to.deep.equal(['same.ts', 'added.ts']);
-    expect(named(taken.files).kept).to.deep.equal(['dropped.ts']);
-    expect(named(taken.files).removed).to.deep.equal(['gone.ts']);
+    expect(named(taken.files).kept).to.deep.equal([]);
+    expect(named(taken.files).removed).to.deep.equal(['gone.ts', 'dropped.ts']);
     expect(plan.hasConflicts()).to.be.true;
   });
 

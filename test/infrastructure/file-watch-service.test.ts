@@ -5,15 +5,17 @@ import os from 'os';
 import path from 'path';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { FileWatch, FileWatchService, SETTLE_MS } from '../../src/infrastructure/file-watch-service';
+import { FilesWatch, FileWatch, FileWatchService, SETTLE_MS } from '../../src/infrastructure/file-watch-service';
 import { DirectoryPath } from '../../src/types/file/directoryPath';
 import { FileName } from '../../src/types/file/fileName';
+import { FilePath } from '../../src/types/file/filePath';
 
 /** Against the real filesystem: what matters is how the platform reports an editor's save. */
 describe('FileWatchService', () => {
   const service = new FileWatchService();
   let root: string;
   let watch: FileWatch | undefined;
+  let files: FilesWatch | undefined;
 
   const file = () => path.join(root, 'apimatic.json');
   const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -38,13 +40,14 @@ describe('FileWatchService', () => {
    * thread of its own, and can drop a save made the moment `fs.watch` returns.
    */
   const watchFile = async (
-    onChange: () => Promise<void>,
-    onFailed: (reason: string) => void = () => undefined,
+    onChange: (saved: FilePath[]) => Promise<void>,
+    onFailed: (file: FilePath, reason: string) => void = () => undefined,
     directory = root
   ) => {
-    watch = service
-      .watch(new DirectoryPath(directory), new FileName('apimatic.json'), onChange, onFailed)
-      ._unsafeUnwrap();
+    const watched = new DirectoryPath(directory);
+    files = service.watchFiles(watched, onChange, onFailed)._unsafeUnwrap();
+    files.follow([new FilePath(watched, new FileName('apimatic.json'))]);
+    watch = files;
     await pause(SETTLE_MS * 2);
   };
 
@@ -58,6 +61,7 @@ describe('FileWatchService', () => {
   afterEach(async () => {
     await watch?.close();
     watch = undefined;
+    files = undefined;
     fs.rmSync(root, { recursive: true, force: true });
   });
 
@@ -176,7 +180,7 @@ describe('FileWatchService', () => {
     expect(calls).to.equal(1);
   });
 
-  it('says why when the watch fails once running, and reports nothing after', async () => {
+  it('says which file is no longer watched and why when its watch fails once running', async () => {
     const watcher = Object.assign(new EventEmitter(), { close: sinon.stub() });
     const fsWatch = sinon.stub(fs, 'watch').returns(watcher as unknown as fs.FSWatcher);
     const failures: string[] = [];
@@ -186,17 +190,16 @@ describe('FileWatchService', () => {
         async () => {
           calls += 1;
         },
-        (reason) => failures.push(reason)
+        (failed, reason) => failures.push(`${failed.name().toString()}: ${reason}`)
       );
 
       watcher.emit('error', new Error('EPERM: operation not permitted'));
-      watch?.recheck();
       await settled();
     } finally {
       fsWatch.restore();
     }
 
-    expect(failures).to.deep.equal(['EPERM: operation not permitted']);
+    expect(failures).to.deep.equal(['apimatic.json: EPERM: operation not permitted']);
     expect(watcher.close.calledOnce).to.be.true;
     expect(calls).to.equal(0);
   });
@@ -231,6 +234,32 @@ describe('FileWatchService', () => {
     expect(finished).to.be.true;
   });
 
+  // `portal serve` follows the files a save it applies names, and an open watch would keep the CLI from exiting.
+  it('watches nothing it is told to follow while closing, or once closed', async () => {
+    const inRoot = (name: string) => FilePath.resolve(new DirectoryPath(root), name);
+    let started = false;
+    let resume: () => void = () => undefined;
+    await watchFile(async () => {
+      started = true;
+      await new Promise<void>((resolve) => (resume = resolve));
+      files?.follow([inRoot('apimatic.json'), inRoot('header.html')]);
+    });
+
+    fs.writeFileSync(file(), '{"a":1}');
+    await waitFor(() => started);
+    const fsWatch = sinon.spy(fs, 'watch');
+    try {
+      const closing = watch?.close();
+      resume();
+      await closing;
+      files?.follow([inRoot('header.html')]);
+    } finally {
+      fsWatch.restore();
+    }
+
+    expect(fsWatch.called).to.be.false;
+  });
+
   // Without the real path this aborts the whole run rather than failing the test.
   it('watches a directory named by its 8.3 short name', async function () {
     // Windows gives the short name only where the volume keeps them, and the long one otherwise.
@@ -257,9 +286,9 @@ describe('FileWatchService', () => {
   });
 
   it('says so when the directory cannot be watched', () => {
-    const result = service.watch(
-      new DirectoryPath(path.join(root, 'missing')),
-      new FileName('apimatic.json'),
+    const missing = new DirectoryPath(path.join(root, 'missing'));
+    const result = service.watchFiles(
+      missing,
       async () => {
         /* never called */
       },
@@ -267,6 +296,169 @@ describe('FileWatchService', () => {
     );
 
     expect(result.isErr()).to.be.true;
+  });
+
+  // `portal serve` follows `apimatic.json` and the header and footer files it names, which a save of it may change.
+  describe('several files', () => {
+    const header = () => path.join(root, 'header.html');
+    const named = (saved: FilePath[]) => saved.map((each) => each.name().toString()).sort();
+    let runs: string[][];
+
+    const follow = (...names: string[]) =>
+      files?.follow(names.map((each) => FilePath.resolve(new DirectoryPath(root), each))) ?? [];
+
+    beforeEach(async () => {
+      runs = [];
+      fs.writeFileSync(header(), '<nav>Acme</nav>');
+      await settled();
+      await watchFile(async (saved) => {
+        runs.push(named(saved));
+      });
+    });
+
+    // A Save All writes them a moment apart.
+    it('handles the saves of two files that settle together as one, and names both', async () => {
+      follow('apimatic.json', 'header.html');
+      await pause(SETTLE_MS * 2);
+
+      fs.writeFileSync(file(), '{"a":1}');
+      fs.writeFileSync(header(), '<nav>Acme Inc.</nav>');
+      await until(() => runs.length >= 1);
+
+      expect(runs).to.deep.equal([['apimatic.json', 'header.html']]);
+    });
+
+    it('reports a file from when it is followed, and no longer once it is not', async () => {
+      fs.writeFileSync(header(), '<nav>Unheard</nav>');
+      await settled();
+      follow('apimatic.json', 'header.html');
+      await pause(SETTLE_MS * 2);
+      fs.writeFileSync(header(), '<nav>Heard</nav>');
+      await until(() => runs.length >= 1);
+      follow('apimatic.json');
+      fs.writeFileSync(header(), '<nav>Unheard again</nav>');
+      await settled();
+
+      expect(runs).to.deep.equal([['header.html']]);
+    });
+
+    it('names every file it follows as saved when asked to handle them', async () => {
+      follow('apimatic.json', 'header.html');
+
+      watch?.recheck();
+      await until(() => runs.length >= 1);
+
+      expect(runs).to.deep.equal([['apimatic.json', 'header.html']]);
+    });
+
+    it('answers the file it cannot begin to watch, with why, and goes on watching the others', async () => {
+      const fsWatch = sinon.stub(fs, 'watch').throws(new Error('EMFILE: too many open files'));
+      let unwatched: { file: FilePath; reason: string }[];
+      try {
+        unwatched = follow('apimatic.json', 'header.html');
+      } finally {
+        fsWatch.restore();
+      }
+      fs.writeFileSync(file(), '{"a":1}');
+      await until(() => runs.length >= 1);
+
+      expect(unwatched.map(({ file: each, reason }) => `${each.name().toString()}: ${reason}`)).to.deep.equal([
+        'header.html: EMFILE: too many open files'
+      ]);
+      expect(runs).to.deep.equal([['apimatic.json']]);
+    });
+  });
+
+  // `portal serve` watches a header or footer file from `src`: the folder `apimatic.json` names it in may be made
+  // after the setting is saved, and taken away and made again while the preview runs.
+  describe('a file in a folder below the directory', () => {
+    const folder = () => path.join(root, 'components');
+    const header = () => path.join(folder(), 'header.html');
+    let calls: number;
+
+    const watchBelow = async (relativePath = 'components/header.html') => {
+      calls = 0;
+      const directory = new DirectoryPath(root);
+      files = service
+        .watchFiles(
+          directory,
+          async () => {
+            calls += 1;
+          },
+          () => undefined
+        )
+        ._unsafeUnwrap();
+      files.follow([FilePath.resolve(directory, relativePath)]);
+      watch = files;
+      await pause(SETTLE_MS * 2);
+    };
+
+    /** One step, then the count of reports it made once it had settled. */
+    const reportsFor = async (step: () => void) => {
+      const before = calls;
+      step();
+      await until(() => calls > before);
+      return calls - before;
+    };
+
+    it('reports a file made in a folder that was not there when the watch began', async () => {
+      await watchBelow();
+      await reportsFor(() => fs.mkdirSync(folder()));
+
+      const reports = await reportsFor(() => fs.writeFileSync(header(), '<nav>Acme</nav>'));
+
+      expect(reports).to.equal(1);
+    });
+
+    it('reports a file made two folders down, each made after the watch began', async () => {
+      const deep = path.join(root, 'parts', 'deep');
+      await watchBelow('parts/deep/header.html');
+      await reportsFor(() => fs.mkdirSync(deep, { recursive: true }));
+
+      const reports = await reportsFor(() => fs.writeFileSync(path.join(deep, 'header.html'), '<nav>Acme</nav>'));
+
+      expect(reports).to.equal(1);
+    });
+
+    // As a checkout or an unzipped folder leaves one: the file is there before its folder can be watched.
+    it('reports a file that comes with its folder', async () => {
+      const prepared = path.join(root, 'prepared');
+      fs.mkdirSync(prepared);
+      fs.writeFileSync(path.join(prepared, 'header.html'), '<nav>Acme</nav>');
+      await settled();
+      await watchBelow();
+
+      const reports = await reportsFor(() => fs.renameSync(prepared, folder()));
+
+      expect(reports).to.equal(1);
+    });
+
+    // The watch on the folder goes with it, and on Windows reports the folder itself without end until closed.
+    it('goes on reporting after the folder is taken away and made again', async () => {
+      fs.mkdirSync(folder());
+      fs.writeFileSync(header(), '<nav>Acme</nav>');
+      await settled();
+      await watchBelow();
+      await reportsFor(() => fs.rmSync(folder(), { recursive: true }));
+      await reportsFor(() => fs.mkdirSync(folder()));
+
+      const reports = await reportsFor(() => fs.writeFileSync(header(), '<nav>Acme, again</nav>'));
+
+      expect(reports).to.equal(1);
+    });
+
+    // Windows reports the folder changed, to the watch above it, for a save of any file in it.
+    it('reports no save of another file, in the folder or above it', async () => {
+      fs.mkdirSync(folder());
+      await settled();
+      await watchBelow();
+
+      fs.writeFileSync(path.join(folder(), 'footer.html'), '<p>(c) Acme</p>');
+      fs.writeFileSync(path.join(root, 'notes.md'), '# notes');
+      await settled();
+
+      expect(calls).to.equal(0);
+    });
   });
 
   // `portal serve` checks the content directory on any save in it, a page or a nav.json alike.

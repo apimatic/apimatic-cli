@@ -3,11 +3,7 @@ import { decodeBase64Url, encodeBase64Url } from '../text/base64.js';
 
 const PREFIX = 'ac-code';
 
-/**
- * What an authorization code carries so that the token endpoint needs no session: the challenge as
- * sent, then the granted scope and the redirect URI, both base64url-encoded because they may hold
- * the separator.
- */
+/** Carried by the code so that the token endpoint needs no session; the scope and the redirect URI are in base64url because they may hold the separator. */
 export interface IssuedCode {
   readonly challenge: string;
   readonly scope: string;

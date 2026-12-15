@@ -4,10 +4,7 @@ import { decodeUtf8 } from './utf8.js';
 
 const UNRESERVED_MARKS = '-._~';
 
-/**
- * Lenient, as a server reads a URL: an escape that is no `%XX`, and bytes that are no UTF-8, stay
- * as written rather than failing the whole request.
- */
+/** Lenient, as a server reads a URL: an escape that is no `%XX`, and bytes that are no UTF-8, stay as written rather than failing the whole request. */
 export function percentDecode(text: string): string {
   let decoded = '';
   let position = 0;

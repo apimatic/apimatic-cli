@@ -1,33 +1,37 @@
 import { err, ok, Result } from 'neverthrow';
 import { Color } from './color.js';
 import { allOf, LightDark, lightDark, namespace, oneOf, optional, Parsed, unknownKeys } from './fields.js';
+import { HtmlFile } from './html-file.js';
+import { ImageSource } from './image-source.js';
 import { StaticAsset } from './static-asset.js';
 
 export const COLOR_MODES = ['light', 'dark', 'both'] as const;
 
 export type ColorMode = (typeof COLOR_MODES)[number];
 
-const KNOWN = ['logo', 'favicon', 'colors', 'colorMode'];
+const KNOWN = ['logo', 'favicon', 'colors', 'colorMode', 'header', 'footer'];
 
 const KNOWN_COLORS = ['primary'];
 
 export class Logo {
-  private constructor(private readonly images: LightDark<StaticAsset>) {}
+  private constructor(private readonly images: LightDark<ImageSource>) {}
 
   public static parse(value: unknown, path: string): Parsed<Logo> {
-    return lightDark(value, path, StaticAsset.parse).map((images) => new Logo(images));
+    return lightDark(value, path, ImageSource.parse).map((images) => new Logo(images));
   }
 
-  public light(): StaticAsset {
+  public light(): ImageSource {
     return this.images.light;
   }
 
-  public dark(): StaticAsset {
+  public dark(): ImageSource {
     return this.images.dark;
   }
 
+  /** The files it names in the static directory, each once; none for an address. */
   public files(): StaticAsset[] {
-    return this.images.light.isEqual(this.images.dark) ? [this.images.light] : [this.images.light, this.images.dark];
+    const { light, dark } = this.images;
+    return (light.isEqual(dark) ? [light] : [light, dark]).flatMap((image) => image.staticFile() ?? []);
   }
 
   public toJSON(): string | { light: string; dark: string } {
@@ -76,12 +80,14 @@ export class BrandColors {
 export class BrandConfig {
   private constructor(
     private readonly logo: Logo | null,
-    private readonly favicon: StaticAsset | null,
+    private readonly favicon: ImageSource | null,
     private readonly colors: BrandColors,
-    private readonly colorMode: ColorMode
+    private readonly colorMode: ColorMode,
+    private readonly header: HtmlFile | null,
+    private readonly footer: HtmlFile | null
   ) {}
 
-  public static readonly defaults = new BrandConfig(null, null, BrandColors.defaults, 'both');
+  public static readonly defaults = new BrandConfig(null, null, BrandColors.defaults, 'both', null, null);
 
   public static parse(value: unknown, path: string): Parsed<BrandConfig> {
     return namespace(value, path).andThen((data) =>
@@ -89,13 +95,15 @@ export class BrandConfig {
         unknownKeys(data, KNOWN, path),
         Result.combineWithAllErrors([
           optional(data.logo, (logo) => Logo.parse(logo, `${path}.logo`)),
-          optional(data.favicon, (favicon) => StaticAsset.parse(favicon, `${path}.favicon`)),
+          optional(data.favicon, (favicon) => ImageSource.parse(favicon, `${path}.favicon`)),
           BrandColors.parse(data.colors, `${path}.colors`),
-          optional(data.colorMode, (colorMode) => oneOf(colorMode, `${path}.colorMode`, COLOR_MODES))
+          optional(data.colorMode, (colorMode) => oneOf(colorMode, `${path}.colorMode`, COLOR_MODES)),
+          optional(data.header, (header) => HtmlFile.parse(header, `${path}.header`)),
+          optional(data.footer, (footer) => HtmlFile.parse(footer, `${path}.footer`))
         ])
       ).map(
-        ([logo, favicon, colors, colorMode]) =>
-          new BrandConfig(logo, favicon, colors, colorMode ?? BrandConfig.defaults.colorMode)
+        ([logo, favicon, colors, colorMode, header, footer]) =>
+          new BrandConfig(logo, favicon, colors, colorMode ?? BrandConfig.defaults.colorMode, header, footer)
       )
     );
   }
@@ -104,7 +112,7 @@ export class BrandConfig {
     return this.logo;
   }
 
-  public faviconImage(): StaticAsset | null {
+  public faviconImage(): ImageSource | null {
     return this.favicon ?? this.logo?.light() ?? null;
   }
 
@@ -116,9 +124,26 @@ export class BrandConfig {
     return this.colorMode;
   }
 
+  public headerFile(): HtmlFile | null {
+    return this.header;
+  }
+
+  public footerFile(): HtmlFile | null {
+    return this.footer;
+  }
+
+  /** The header and footer files, each with the settings that name it; a file both name is listed once. */
+  public htmlFiles(): { file: HtmlFile; settings: string[] }[] {
+    const { header, footer } = this;
+    if (header !== null && footer !== null && header.isEqual(footer)) {
+      return [{ file: header, settings: [header.settingPath(), footer.settingPath()] }];
+    }
+    return [header, footer].flatMap((file) => (file === null ? [] : [{ file, settings: [file.settingPath()] }]));
+  }
+
   public files(): StaticAsset[] {
     const logos = this.logo?.files() ?? [];
-    const favicon = this.favicon;
+    const favicon = this.favicon?.staticFile() ?? null;
     return favicon === null || logos.some((logo) => logo.isEqual(favicon)) ? logos : [...logos, favicon];
   }
 

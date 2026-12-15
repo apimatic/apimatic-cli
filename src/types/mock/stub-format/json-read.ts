@@ -4,12 +4,7 @@ import { Site } from './site.js';
 
 const MAX_INT32 = 2_147_483_647;
 
-/**
- * Reads over a schema-valid tree. The lenient readers answer nothing or an empty list for a
- * missing or differently typed node, so the parser states what it expects without a check at every
- * step; the required ones demand what the schema guarantees, so a drift between the schema and the
- * parser fails loudly instead of producing an empty name or path.
- */
+/** The tree is schema-valid, so these readers answer nothing for a missing or differently typed node and the parser needs no check at every step. */
 export function member(node: JsonValue | undefined, name: string): JsonValue | undefined {
   return node?.kind === 'object' ? node.members.get(name) : undefined;
 }

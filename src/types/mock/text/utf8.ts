@@ -18,10 +18,7 @@ const UTF16_MARKS: [number[], string][] = [
   [[0xfe, 0xff], 'utf-16be']
 ];
 
-/**
- * The text of a file as an editor saved it: UTF-8 with or without a byte-order mark, or UTF-16
- * behind its own, which Windows tools still write. Nothing for bytes that are neither.
- */
+/** As an editor saved it: UTF-8 with or without a byte-order mark, or UTF-16 behind its own, which Windows tools still write. */
 export function decodeFileText(bytes: Uint8Array): string | undefined {
   const startsWith = (mark: number[]) => mark.every((byte, index) => bytes[index] === byte);
   if (startsWith(UTF8_MARK)) {

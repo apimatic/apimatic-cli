@@ -48,10 +48,7 @@ export type Report = (site: Site, message: string) => void;
 
 const ERROR_STUB_FORBIDS = ['body', 'query', 'queryMode'];
 
-/**
- * Headers a stub's response does not state: the server writes the first three itself, and the rest
- * are request headers. The reference's engine dropped each without a word, so the format refuses them.
- */
+/** The reference's engine dropped each of these from a stub's response without a word, so the format refuses them. */
 const UNSTATED_HEADERS = [
   'Accept',
   'Connection',
@@ -73,12 +70,7 @@ const WITHOUT_CONTENT: ReadonlyMap<number, string> = new Map([
   [304, '15.4.5']
 ]);
 
-/**
- * Turns one schema-valid stub object into a stub. The schema has settled the shape, so this decides
- * meaning and reports what the schema leaves open: base64 that does not decode, a malformed path, a
- * date-time in no accepted spelling, a `$` rule spelled wrong, a header not every client can send,
- * a body on a status that has none, and the rules that depend on the stub's kind.
- */
+/** The schema has settled the shape, so this decides meaning and reports only what the schema leaves open. */
 export function parseStub(stub: JsonValue, site: Site, file: string, report: Report): Stub {
   const named = { stub: requiredText(member(stub, 'name'), at(site, 'name')), pointer: site.pointer };
   const kind = textOf(member(stub, 'kind')) ?? 'success';
@@ -107,7 +99,7 @@ function parseSuccess(stub: JsonValue, site: Site, file: string, report: Report)
     name: site.stub,
     file,
     ...optional('description', textOf(member(stub, 'description'))),
-    operation: requiredText(member(stub, 'operation'), at(site, 'operation')),
+    operation: parseOperation(member(stub, 'operation'), at(site, 'operation'), report),
     ...optional('example', parseExample(given(stub, 'example'), at(site, 'example'), report)),
     route,
     query: { rules: parseRules(member(request, 'query'), at(requestSite, 'query'), compareOrdinal, report), mode },
@@ -137,28 +129,36 @@ function parseError(stub: JsonValue, site: Site, file: string, report: Report): 
     name: site.stub,
     file,
     ...optional('description', textOf(member(stub, 'description'))),
-    operation: requiredText(member(stub, 'operation'), at(site, 'operation')),
+    operation: parseOperation(member(stub, 'operation'), at(site, 'operation'), report),
     ...optional('example', parseExample(given(stub, 'example'), at(site, 'example'), report)),
     route,
     response
   };
 }
 
-/**
- * A request names the example in its Prefer header, which is split at every `,` and `;` before a
- * quoted value is read, and a quoted value has no escape for `"`; a name holding one could never be
- * asked for, and only file order could reach its stub.
- */
+function parseOperation(node: JsonValue | undefined, site: Site, report: Report): string {
+  return selectable(requiredText(node, site), site, 'operation', report);
+}
+
 function parseExample(node: JsonValue | undefined, site: Site, report: Report): string | undefined {
-  if (node === undefined) {
-    return undefined;
-  }
-  const name = requiredText(node, site);
+  return node === undefined ? undefined : selectable(requiredText(node, site), site, 'example', report);
+}
+
+/** A request names the example or the operation in its Prefer header, so a name that header cannot carry could never be asked for. */
+function selectable(name: string, site: Site, named: 'example' | 'operation', report: Report): string {
   if (Array.from(name).some((character) => ',;"'.includes(character))) {
     report(
       site,
       "Prefer separates preferences at ',' and ';' and has no escape for '\"' in a quoted value, so no request " +
-        "could ask for this example; replace the character in the name and in the test's Prefer."
+        `could ask for this ${named}; replace the character in the name and in the test's Prefer.`
+    );
+  }
+  if (!isPrintableAscii(name)) {
+    report(
+      site,
+      'A header carries printable ASCII only (some clients refuse to send anything else), so no request could ' +
+        `ask for this ${named}; percent-encode each character outside printable ASCII as UTF-8 (U+00E9 as ` +
+        "%C3%A9) in the name and in the test's Prefer."
     );
   }
   return name;
@@ -263,12 +263,7 @@ function parseRoute(request: JsonValue | undefined, site: Site, report: Report):
   };
 }
 
-/**
- * A header or cookie the stub expects must be one every client can send. Some clients refuse a
- * name outside the token set and a value outside printable ASCII; others send such a value as
- * Latin-1 and others as UTF-8. No one encoding serves them all, so the rule is refused rather than
- * passing in some languages only.
- */
+/** Clients send a value outside printable ASCII as Latin-1, as UTF-8 or not at all, so the rule is refused rather than passing in some languages only. */
 function checkSendable(name: string, texts: string[], site: Site, report: Report): void {
   if (!isToken(name)) {
     report(
@@ -451,11 +446,7 @@ function parseContent(node: JsonValue, site: Site, report: Report): ContentExpec
     : { kind: 'bytes', bytes: parseBase64(member(node, 'bytes'), at(site, 'bytes'), report) };
 }
 
-/**
- * Every `$` rule spelled wrong anywhere in the document. The tree is kept as written: a misspelt
- * rule would compare as an ordinary object, so the report says why the stub does not do what its
- * author meant.
- */
+/** A misspelt `$` rule would compare as an ordinary object, so each one is reported wherever it sits in the document. */
 function malformedRules(node: JsonValue, site: Site): { name: string; message: string; site: Site }[] {
   if (node.kind === 'array') {
     return node.items.flatMap((item, index) => malformedRules(item, at(site, index)));
@@ -482,11 +473,7 @@ function parseBase64(node: JsonValue | undefined, site: Site, report: Report): U
   return bytes ?? new Uint8Array();
 }
 
-/**
- * The chunk delay belongs to a streamed body, so it is applied to one and reported on any other. A
- * body on a status that HTTP ends at the headers is reported too. The request's method is needed
- * because a HEAD response is the one a stub may give a Content-Length without a body.
- */
+/** The request's method is needed because a HEAD response is the one a stub may give a Content-Length without a body. */
 function parseResponse(node: JsonValue | undefined, site: Site, method: string, report: Report): StubResponse {
   const status = requiredInteger(member(node, 'status'), at(site, 'status'));
   const body = parseResponseBody(given(node, 'body'), at(site, 'body'), report);
@@ -504,12 +491,7 @@ function parseResponse(node: JsonValue | undefined, site: Site, method: string, 
   return { status, headers, body: streamed && delay !== undefined ? { ...body, chunkDelayMs: delay } : body };
 }
 
-/**
- * Content-Length is set from the body the server writes, so a stub states one only where a response
- * has a length and no body: on a HEAD or a 304 (RFC 9110 section 8.6). A stated Content-Type on a
- * multipart body that does not name its boundary would serve parts no client can find, and one that
- * names another charset on a json or text body would mislabel the UTF-8 it is sent as.
- */
+/** A stated header must not contradict the body the server writes: its length (RFC 9110 section 8.6), its multipart boundary or its UTF-8 charset. */
 function checkTransport(
   headers: readonly Header[],
   site: Site,

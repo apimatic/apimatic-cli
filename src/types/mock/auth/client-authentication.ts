@@ -7,22 +7,13 @@ import { Fields } from './fields.js';
 
 const BASIC = 'Basic ';
 
-/**
- * The client's id and secret as a token request presented them, as lists so the report reads a
- * missing one as absent and a second one, such as a form secret beside a Basic header, as a value
- * too many.
- */
+/** Lists, so the report reads a missing credential as absent and a second one, such as a form secret beside a Basic header, as a value too many. */
 export interface ClientAuthentication {
   readonly id: readonly string[];
   readonly secret: readonly string[];
 }
 
-/**
- * client_secret_basic (the Authorization header) or client_secret_post (the form), never both
- * (RFC 6749 section 2.3). A request carries one Authorization header at most, so two are presented
- * as the id, as a malformed one is, and every grant refuses them: read as none, they would let the
- * form's credentials through beside them.
- */
+/** Two Authorization headers are presented as the id, as a malformed one is, and refused: read as none, they would let the form's credentials through. */
 export function clientAuthenticationOf(request: RequestModel, form: Fields): ClientAuthentication {
   const headers = request.header('Authorization');
   if (headers.length === 1 && asciiUpperCase(headers[0]).startsWith(asciiUpperCase(BASIC))) {
@@ -33,12 +24,7 @@ export function clientAuthenticationOf(request: RequestModel, form: Fields): Cli
     : { id: form.values('client_id'), secret: form.values('client_secret') };
 }
 
-/**
- * RFC 6749 section 2.3.1: base64 of the form-encoded id, a colon and the form-encoded secret, so
- * `+` is a space. Anything else is presented as the id, the whole header as sent: its payload alone
- * could be the client id itself (`Basic test-client-id`), which a grant that checks a secret only
- * if one is sent would accept.
- */
+/** A malformed Basic header is presented whole as the id: its payload alone could be the client id, which a grant that needs no secret would accept. */
 function fromBasic(header: string, form: Fields): ClientAuthentication {
   const decoded = decodeBase64(header.slice(BASIC.length).trim());
   const credentials = decoded === undefined ? '' : Buffer.from(decoded).toString('utf8');

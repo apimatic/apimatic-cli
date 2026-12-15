@@ -30,6 +30,20 @@ _Avoid_: Specs folder, spec folder
 An operation addressed by its HTTP method and path template, exactly as the spec writes them.
 _Avoid_: Operation ID, route
 
+### Where generation runs
+
+**APIMatic platform**:
+The services APIMatic hosts: generation, validation, login and publishing.
+_Avoid_: APIMatic's cloud, APIMatic host
+
+**Self-hosted engine**:
+A generation service the user runs in their own network, which `APIMATIC_ENGINE_URL` points the CLI at in place of the APIMatic platform.
+_Avoid_: On-prem, the customer's engine, local engine
+
+**License token**:
+The credential a self-hosted engine accepts, given to the CLI with `--auth-key`.
+_Avoid_: auth key, API key (when self-hosted)
+
 ### Code samples
 
 **Portal artifacts**:
@@ -85,7 +99,7 @@ A JSON array of stubs, by convention one file per operation, checked against `mo
 _Avoid_: Mapping file, mock file
 
 **Stubs directory**:
-The directory whose top-level `*.json` files `mock serve` loads, in file-name order: `--stubs`, else `./stubs` in the working directory. `mock generate` replaces its contents: `--destination`, else `stubs` in the project directory.
+The directory whose top-level `*.json` files `mock serve` loads, in file-name order: `--stubs`, else `stubs` in the project directory, which is the working directory unless `--input` names another. `mock generate` replaces its contents: `--destination`, else the same `stubs`. `mock serve` fills a stubs directory that is missing or empty, hidden files aside, in the same way before it starts, where the project has an API specification; without one it generates nothing. One that holds other files but no stub file is served as no stubs.
 _Avoid_: Stubs folder, data directory, mock directory
 
 **Miss**:

@@ -2,11 +2,7 @@ import { JsonValue } from './json-value.js';
 
 const INDENT = '  ';
 
-/**
- * The compact wire form. A number is written as it was read, and a string as `JSON.stringify`
- * writes it: accents, apostrophes and ampersands stay as they are, since people read these bodies
- * in test failures.
- */
+/** A string is written as `JSON.stringify` writes it: accents, apostrophes and ampersands stay as they are, since people read these bodies in test failures. */
 export function writeJson(value: JsonValue): string {
   switch (value.kind) {
     case 'null':

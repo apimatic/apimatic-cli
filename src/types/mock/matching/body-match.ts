@@ -26,12 +26,7 @@ export function bodyDifferences(expected: BodyExpectation, request: RequestModel
   }
 }
 
-/**
- * The JSON / text / bytes comparison shared by whole bodies and multipart parts. Empty text and
- * empty bytes are legitimate expectations (an empty form field), so only JSON treats an empty body
- * as "no content". Text is read as UTF-8 whatever charset the request declares; bytes that are not
- * UTF-8 are named as such rather than shown as replacement characters beside text that looks the same.
- */
+/** Empty text and empty bytes are legitimate expectations (an empty form field), so only JSON treats an empty body as "no content". */
 function contentDifferences(
   expected: ContentExpectation,
   actual: Uint8Array,
@@ -68,11 +63,7 @@ function contentDifferences(
   }
 }
 
-/**
- * A whole body's difference is named by its pointer, the root by nothing; a part's by the part and
- * then the pointer, and by the part alone at its root. Joined without the space, part `a/b` could
- * not be told from part `a` with key `b`.
- */
+/** Joined without the space, part `a/b` could not be told from part `a` with key `b`. */
 function placed(part: string, pointer: string): string {
   if (part.length === 0) {
     return pointer;

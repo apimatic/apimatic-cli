@@ -10,13 +10,13 @@ export type Answer =
   | { readonly kind: 'matched'; readonly stub: EndpointStub }
   | { readonly kind: 'served'; readonly response: StubResponse };
 
-/** Nothing to send but the 418 report: the closest stub, no stubs at all, or why the OAuth2 server refused. */
+/** Nothing to send but the 418 report: the closest stub, no stubs at all, or why the OAuth2 server or an expired token had the request refused. */
 export type Miss =
   | { readonly kind: 'mismatch'; readonly closest: Candidate }
   | { readonly kind: 'noStubs' }
   | {
       readonly kind: 'rejected';
-      /** The request in the report's words, for example "OAuth2 token request". */
+      /** What was refused, in the report's words, for example "OAuth2 token request". */
       readonly what: string;
       readonly differences: readonly Difference[];
     };
@@ -24,10 +24,7 @@ export type Miss =
 /** What the mock does with a request. The report takes a `Miss`, so it never has to reject an answer. */
 export type Verdict = Answer | Miss;
 
-/**
- * The first matching stub in file order wins, and no stub after it is examined. Only a miss diffs
- * every stub in full, to rank them and explain the closest one.
- */
+/** The first matching stub in file order wins; only a miss diffs every stub in full, to rank them and explain the closest one. */
 export function verdictOf(stubs: readonly EndpointStub[], request: RequestModel): Verdict {
   const match = stubs.find((stub) => answers(stub, request));
   if (match !== undefined) {
@@ -41,11 +38,7 @@ export function isAnswer(verdict: Verdict): verdict is Answer {
   return verdict.kind === 'matched' || verdict.kind === 'served';
 }
 
-/**
- * The response as sent to a request that arrived on this origin. Only a stub's answer resolves
- * {{origin}}: what the OAuth2 server composed echoes the client's own values, so a redirect_uri
- * holding the placeholder goes back in Location as sent.
- */
+/** Only a stub's answer resolves {{origin}}: the OAuth2 server echoes the client's own values, so a redirect_uri holding the placeholder goes back as sent. */
 export function responseOn(answer: Answer, origin: string): StubResponse {
   return answer.kind === 'matched' ? withOrigin(answer.stub.response, origin) : answer.response;
 }

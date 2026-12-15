@@ -19,7 +19,3 @@ export interface PluginGenerationStatusResponse {
   status: PluginGenerationStatus;
   errors?: Record<string, string[]>;
 }
-
-export interface PluginGenerationInitiatedResponse {
-  id: string;
-}

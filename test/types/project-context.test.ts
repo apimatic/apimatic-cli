@@ -33,6 +33,10 @@ describe('ProjectContext', () => {
       expect(project().sourceDirectory().toString()).to.equal(inProject('src'));
     });
 
+    it('reads the spec directory inside the source directory', () => {
+      expect(project().specDirectory().toString()).to.equal(inProject('src', 'spec'));
+    });
+
     it('writes each output beside the source directory', () => {
       expect(project().sdkDirectory(Language.PYTHON).toString()).to.equal(inProject('sdk', 'python'));
       expect(project().portalDirectory().toString()).to.equal(inProject('portal'));
@@ -46,6 +50,18 @@ describe('ProjectContext', () => {
       );
       expect(project().portalDirectory('').toString()).to.equal(inProject('portal'));
       expect(project().stubsDirectory('mock/stubs').toString()).to.equal(path.resolve('mock', 'stubs'));
+    });
+
+    it('reads a stubs directory as typed, without the spaces and quotes a shell may leave around it', () => {
+      for (const written of [' mock/stubs ', '"mock/stubs"', ` 'mock/stubs' `]) {
+        expect(project().stubsDirectory(written).toString()).to.equal(path.resolve('mock', 'stubs'));
+      }
+    });
+
+    it('takes a stubs directory that names nothing as none, since mock generate empties the one it is given', () => {
+      for (const written of ['', '  ', '""', ` '' `]) {
+        expect(project().stubsDirectory(written).toString()).to.equal(inProject('stubs'));
+      }
     });
 
     it('takes the project from the input flag, or the directory it runs in without one', () => {

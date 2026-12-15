@@ -9,34 +9,42 @@ import { StubSet } from '../../types/mock/stub-format/stub.js';
 import { errorMessage } from '../../utils/error-utils.js';
 import { envInfo } from '../env-info.js';
 
-const SCHEMA_FILE_NAME = 'mock-stubs.schema.json';
+export const STUB_SCHEMA_FILE_NAME = 'mock-stubs.schema.json';
+
+export type StubDirectoryProblem =
+  | { readonly kind: 'missing' }
+  | { readonly kind: 'notADirectory' }
+  | { readonly kind: 'unreadable'; readonly reason: string };
+
+/** `schemaRefused` carries the sentence of `StubSchema.read`; `schemaUnreadable` is the file that could not be read or parsed. */
+export type StubLoadFailure =
+  | { readonly kind: 'directory'; readonly problem: StubDirectoryProblem }
+  | { readonly kind: 'schemaUnreadable'; readonly reason: string }
+  | { readonly kind: 'schemaRefused'; readonly message: string }
+  | { readonly kind: 'stubFiles'; readonly problems: readonly StubProblem[] };
 
 export class StubDirectoryService {
-  /**
-   * Loads the stub files at the top of a directory; subfolders are not read. A directory that is
-   * missing, is a file or may not be listed is a problem of the directory, so a container running
-   * as another user than the one who made the folder gets the report, not a stack trace.
-   */
-  public async load(directory: DirectoryPath): Promise<Result<StubSet, StubProblem[]>> {
+  /** Loads the stub files at the top of a directory; subfolders are not read. */
+  public async load(directory: DirectoryPath): Promise<Result<StubSet, StubLoadFailure>> {
     const schema = await StubDirectoryService.schema();
     if (schema.isErr()) {
-      return err([{ file: SCHEMA_FILE_NAME, path: '', message: schema.error }]);
+      return err(schema.error);
     }
     const names = await StubDirectoryService.stubFileNames(directory);
     if (names.isErr()) {
-      return err([{ file: directory.toString(), path: '', message: names.error }]);
+      return err({ kind: 'directory', problem: names.error });
     }
     const files = await Promise.all(names.value.map((name) => StubDirectoryService.read(directory, name)));
-    return loadStubs(files, schema.value);
+    return loadStubs(files, schema.value).mapErr((problems): StubLoadFailure => ({ kind: 'stubFiles', problems }));
   }
 
-  private static async stubFileNames(directory: DirectoryPath): Promise<Result<string[], string>> {
+  private static async stubFileNames(directory: DirectoryPath): Promise<Result<string[], StubDirectoryProblem>> {
     try {
       if (!(await fs.stat(directory.toString())).isDirectory()) {
-        return err('This is a file; the stubs directory is the folder that holds the stub files.');
+        return err({ kind: 'notADirectory' });
       }
     } catch {
-      return err('The stubs directory does not exist.');
+      return err({ kind: 'missing' });
     }
     try {
       const entries = await fs.readdir(directory.toString(), { withFileTypes: true });
@@ -44,7 +52,7 @@ export class StubDirectoryService {
         entries.filter((entry) => !entry.isDirectory() && isStubFileName(entry.name)).map((entry) => entry.name)
       );
     } catch (error) {
-      return err(`The stubs directory could not be read: ${errorMessage(error)}`);
+      return err({ kind: 'unreadable', reason: errorMessage(error) });
     }
   }
 
@@ -56,12 +64,14 @@ export class StubDirectoryService {
     }
   }
 
-  private static async schema(): Promise<Result<StubSchema, string>> {
-    const file = FilePath.resolve(envInfo.packageRoot(), SCHEMA_FILE_NAME);
+  private static async schema(): Promise<Result<StubSchema, StubLoadFailure>> {
+    const file = FilePath.resolve(envInfo.packageRoot(), STUB_SCHEMA_FILE_NAME);
+    let document: unknown;
     try {
-      return StubSchema.read(JSON.parse(await fs.readFile(file.toString(), 'utf8')));
+      document = JSON.parse(await fs.readFile(file.toString(), 'utf8'));
     } catch (error) {
-      return err(`The stub schema could not be read: ${errorMessage(error)}`);
+      return err({ kind: 'schemaUnreadable', reason: errorMessage(error) });
     }
+    return StubSchema.read(document).mapErr((message): StubLoadFailure => ({ kind: 'schemaRefused', message }));
   }
 }

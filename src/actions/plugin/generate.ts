@@ -1,4 +1,5 @@
 import { ResultAsync } from 'neverthrow';
+import { envInfo } from '../../infrastructure/env-info.js';
 import { terminal } from '../../infrastructure/terminal.js';
 import { withDirPath } from '../../infrastructure/tmp-extensions.js';
 import { PluginService } from '../../infrastructure/services/plugin-service.js';
@@ -83,6 +84,7 @@ export class PluginGenerateAction {
 
     // Asked before the config is written, so a declined run leaves no language claimed in it.
     const couldPublishInstead =
+      !envInfo.engineUrl().isSelfHosted() &&
       selection.some((language) => !config.publishedLanguages().includes(language)) &&
       (
         await this.prompts.checkPublishingProfiles(

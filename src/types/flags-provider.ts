@@ -1,4 +1,6 @@
 import { Flags } from '@oclif/core';
+import { LANGUAGES_WITH_TESTS, languagesInProse } from './sdk/generate.js';
+import { EARLIER_TESTS_REMOVED } from './sdk/tests-choice.js';
 
 export class FlagsProvider {
   private static readonly inputFlagName: string = 'input' as const;
@@ -65,4 +67,13 @@ export class FlagsProvider {
   public static readonly sdkForce = FlagsProvider.forceWith(
     "Never ask. Conflicts are resolved using the generator's changes, and an SDK that can't be merged is replaced, with a warning."
   );
+
+  public static readonly includeTests = {
+    'include-tests': Flags.boolean({
+      default: false,
+      description: `Also generate the SDK's tests project. Available for ${languagesInProse(
+        LANGUAGES_WITH_TESTS
+      )} only. ${EARLIER_TESTS_REMOVED}`
+    })
+  };
 }

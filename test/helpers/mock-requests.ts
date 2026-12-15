@@ -13,7 +13,7 @@ export const ledger = {
   clientCredentialsToken: 'cc-access-token',
   username: 'test-user',
   password: 'test-password', // NOSONAR - the mock's fixed test credential, never a real one
-  passwordToken: 'pw-access-token',
+  passwordToken: 'pw-access-token', // NOSONAR - the mock's fixed test token, never a real one
   implicitToken: 'im-access-token',
   partnerClientId: 'partner-client-id',
   partnerClientSecret: 'partner-client-secret',
@@ -166,11 +166,13 @@ export const sampleRequests = {
     return authenticated ? request.bearer() : request;
   },
 
-  createAccount(options: { body?: string; idempotencyKey?: string; sessionCookie?: string } = {}): TestRequest {
+  createAccount(
+    options: { body?: string; idempotencyKey?: string; sessionCookie?: string; token?: string } = {}
+  ): TestRequest {
     return TestRequest.post('/v1/accounts')
       .header('Idempotency-Key', options.idempotencyKey ?? ledger.createAccountIdempotencyKey)
       .cookie('ledger_session', options.sessionCookie ?? ledger.sessionCookie)
-      .bearer(ledger.clientCredentialsToken)
+      .bearer(options.token ?? ledger.clientCredentialsToken)
       .json(options.body ?? ledger.createAccountBody);
   },
 

@@ -16,6 +16,14 @@ export function stripByteOrderMark(contents: string): string {
   return contents.codePointAt(0) === 0xfeff ? contents.slice(1) : contents;
 }
 
+export function withoutTrailing(text: string, character: string): string {
+  let end = text.length;
+  while (end > 0 && text[end - 1] === character) {
+    end -= 1;
+  }
+  return text.slice(0, end);
+}
+
 const PROSE_LISTS = {
   and: new Intl.ListFormat('en-GB', { type: 'conjunction' }),
   or: new Intl.ListFormat('en-GB', { type: 'disjunction' })

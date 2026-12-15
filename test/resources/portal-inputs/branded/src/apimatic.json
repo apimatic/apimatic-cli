@@ -7,7 +7,9 @@
       "logo": { "light": "static/logo-light.svg", "dark": "static/logo-dark.svg" },
       "favicon": "static/favicon.svg",
       "colors": { "primary": "#1d4ed8" },
-      "colorMode": "dark"
+      "colorMode": "dark",
+      "header": "components/header.html",
+      "footer": "components/footer.html"
     },
     "navigation": {
       "links": [{ "label": "Status", "url": "https://status.example.com" }]

@@ -12,6 +12,15 @@ import { StubsContext } from '../../types/stubs-context.js';
 import { TempContext } from '../../types/temp-context.js';
 import { ActionResult } from '../action-result.js';
 
+export interface MockGenerateOptions {
+  readonly project: ProjectContext;
+  readonly stubsDirectory: DirectoryPath;
+  readonly force: boolean;
+  readonly canAsk: boolean;
+  /** Whether the run ends by naming the command that serves the stubs; `mock serve` itself has no use for it. */
+  readonly suggestServe: boolean;
+}
+
 export class MockGenerateAction {
   private readonly prompts: MockGeneratePrompts = new MockGeneratePrompts();
   private readonly stubGenerationService: StubGenerationService = new StubGenerationService();
@@ -26,11 +35,8 @@ export class MockGenerateAction {
     this.authKey = authKey;
   }
 
-  public readonly execute = async (
-    project: ProjectContext,
-    stubsDirectory: DirectoryPath,
-    force: boolean
-  ): Promise<ActionResult> => {
+  public readonly execute = async (options: MockGenerateOptions): Promise<ActionResult> => {
+    const { project, stubsDirectory, force, canAsk, suggestServe } = options;
     const sourceDirectory = project.sourceDirectory();
     // The stubs directory is emptied before the stub files are written, so one holding the source would delete it.
     if (project.isSourceWithin(stubsDirectory)) {
@@ -43,9 +49,15 @@ export class MockGenerateAction {
     }
 
     const stubsContext = new StubsContext(stubsDirectory);
-    if (!force && (await stubsContext.exists()) && !(await this.prompts.overwriteStubs(stubsDirectory))) {
-      this.prompts.stubsDirectoryNotEmpty();
-      return ActionResult.cancelled();
+    if (!force && (await stubsContext.exists())) {
+      if (!canAsk) {
+        this.prompts.cannotAskToOverwrite(stubsDirectory);
+        return ActionResult.failed();
+      }
+      if (!(await this.prompts.overwriteStubs(stubsDirectory))) {
+        this.prompts.stubsDirectoryNotEmpty();
+        return ActionResult.cancelled();
+      }
     }
 
     return await withDirPath(async (tempDirectory) => {
@@ -74,7 +86,7 @@ export class MockGenerateAction {
       const stubFiles = download.value.join(STUB_FILES_IN_DOWNLOAD);
       const loaded = await this.stubDirectoryService.load(stubFiles);
       if (loaded.isErr()) {
-        this.prompts.stubProblems(loaded.error, stubFiles, stubsDirectory);
+        this.prompts.stubProblems(loaded.error, stubsDirectory);
         return ActionResult.failed();
       }
       const stubCount = loaded.value.all.length;
@@ -83,8 +95,15 @@ export class MockGenerateAction {
         return ActionResult.failed();
       }
 
-      await stubsContext.replaceWith(stubFiles);
+      const replaced = await stubsContext.replaceWith(stubFiles);
+      if (replaced.isErr()) {
+        this.prompts.stubsNotWritten(stubsDirectory, replaced.error);
+        return ActionResult.failed();
+      }
       this.prompts.stubsGenerated(stubsDirectory, stubCount);
+      if (suggestServe) {
+        this.prompts.serveCommand(stubsDirectory);
+      }
       return ActionResult.success();
     });
   };

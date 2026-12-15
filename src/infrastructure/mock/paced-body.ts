@@ -1,12 +1,7 @@
 import { Writable } from 'node:stream';
 import { sleep } from '../timer-extensions.js';
 
-/**
- * Each chunk is written on its own with a pause before the next, so a client that buffers the
- * whole body is told apart from one that streams; nothing is waited for after the last. The body
- * ends early when the client leaves or the host stops: a stream no one reads would keep its
- * connection, and a stop would wait for it.
- */
+/** One chunk at a time, so a client that buffers is told apart from one that streams; the body ends early once nobody reads it. */
 export async function writePaced(
   body: Writable,
   chunks: readonly string[],

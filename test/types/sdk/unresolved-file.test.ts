@@ -34,12 +34,13 @@ describe('UnresolvedFile.settledFor', () => {
     expect(settled('generated', file(undefined, 'yours', 'generated'))).to.equal('left alone');
   });
 
-  it('leaves a file the generator no longer produces as it is on disk, for either side', () => {
+  it('removes a file the generator no longer produces for its side, and leaves it as it is on disk for yours', () => {
     const dropped = file('your edited file, edited again', 'your edited file', undefined);
 
-    expect(settled('generated', dropped)).to.equal('left alone');
+    expect(settled('generated', dropped)).to.equal('removed');
     expect(settled('yours', dropped)).to.equal('left alone');
-    expect(named(dropped.settledFor('generated').countedIn(NO_FILES)).kept).to.deep.equal(['a.ts']);
+    expect(named(dropped.settledFor('generated').countedIn(NO_FILES)).removed).to.deep.equal(['a.ts']);
+    expect(named(dropped.settledFor('yours').countedIn(NO_FILES)).kept).to.deep.equal(['a.ts']);
   });
 
   it('removes a file you deleted for your side, and writes the generator’s version for its own', () => {

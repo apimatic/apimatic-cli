@@ -44,6 +44,18 @@ describe('sdk publish flags', () => {
     expect(flags.stability).to.equal(Stability.BETA);
   });
 
+  it('generates the SDK alone unless --include-tests is passed', async () => {
+    const given = (await parse(['--include-tests'])) as never as { flags: Record<string, unknown> };
+    const omitted = (await parse([])) as never as { flags: Record<string, unknown> };
+
+    expect(given.flags['include-tests']).to.be.true;
+    expect(omitted.flags['include-tests']).to.be.false;
+  });
+
+  it('runs --include-tests alone with flags, not guided', () => {
+    expect(SdkPublish.isGuided(['--include-tests'])).to.be.false;
+  });
+
   it('accepts --git-init for guided mode, off unless passed', async () => {
     const given = (await parse(['--git-init'])) as never as { flags: Record<string, unknown> };
     const omitted = (await parse([])) as never as { flags: Record<string, unknown> };

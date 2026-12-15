@@ -20,7 +20,7 @@ import {
 } from './portal-navigation.js';
 import {
   ContentProblem,
-  MissingImage,
+  MissingLoadedFile,
   PortalSpec,
   ReservedAddress,
   ReservedAddressPage,
@@ -74,7 +74,7 @@ export interface ReadPage extends ContentFile {
 export interface ContentRead {
   pages: ReadPage[];
   navigationFiles: ContentFile[];
-  missingImages: MissingImage[];
+  missingImages: MissingLoadedFile[];
 }
 
 /** A page or `nav.json` a build would accept, as the checks read it. */

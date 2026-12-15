@@ -38,10 +38,34 @@
       "description": "A path relative to 'src' inside the 'static' directory, for example 'static/images/logo.png'.",
       "pattern": "^\\s*(?:\\.[\\\\/])?static(?:[\\\\/](?!\\.{1,2}(?:[\\\\/]|\\s*$))[^\\\\/]*[^\\\\/\\s][^\\\\/]*)+\\s*$"
     },
+    "htmlPath": {
+      "type": "string",
+      "description": "A path relative to 'src', without 'src/' in front, ending in '.html', outside 'static', 'spec' and 'content'.",
+      "pattern": "^\\s*(?!\\s)(?:\\.[\\\\/])?(?!(?:[sS][tT][aA][tT][iI][cC]|[sS][pP][eE][cC]|[cC][oO][nN][tT][eE][nN][tT]|[sS][rR][cC])[\\\\/])(?:(?!\\.{1,2}[\\\\/])[^\\\\/:]*[^\\\\/:\\s][^\\\\/:]*[\\\\/])*[^\\\\/:]*\\.[hH][tT][mM][lL]\\s*$"
+    },
     "httpsAddress": {
       "type": "string",
       "description": "An address starting with 'https://' and a host, with no spaces.",
       "pattern": "^[hH][tT][tT][pP][sS]://[^\\s/\\\\?#]+(?:[/?#]\\S*)?$"
+    },
+    "imageSource": {
+      "description": "An address starting with 'https://' and a host, with no spaces, user name or password, or a file in the 'static' directory, for example 'https://cdn.example.com/logo.png' or 'static/images/logo.png'.",
+      "anyOf": [
+        {
+          "allOf": [
+            {
+              "$ref": "#/definitions/httpsAddress"
+            }
+          ],
+          "not": {
+            "type": "string",
+            "pattern": "^[^/]*//[^/?#]*@"
+          }
+        },
+        {
+          "$ref": "#/definitions/staticPath"
+        }
+      ]
     },
     "color": {
       "type": "string",
@@ -96,10 +120,10 @@
           "additionalProperties": false,
           "properties": {
             "logo": {
-              "description": "One image for both colour modes, or one per mode.",
+              "description": "One image for both colour modes, or one per mode. Each is an address starting with 'https://', or a file in the 'static' directory.",
               "anyOf": [
                 {
-                  "$ref": "#/definitions/staticPath"
+                  "$ref": "#/definitions/imageSource"
                 },
                 {
                   "type": "object",
@@ -107,10 +131,10 @@
                   "required": ["light", "dark"],
                   "properties": {
                     "light": {
-                      "$ref": "#/definitions/staticPath"
+                      "$ref": "#/definitions/imageSource"
                     },
                     "dark": {
-                      "$ref": "#/definitions/staticPath"
+                      "$ref": "#/definitions/imageSource"
                     }
                   }
                 }
@@ -119,10 +143,10 @@
             "favicon": {
               "allOf": [
                 {
-                  "$ref": "#/definitions/staticPath"
+                  "$ref": "#/definitions/imageSource"
                 }
               ],
-              "description": "Defaults to the light logo."
+              "description": "An address starting with 'https://', or a file in the 'static' directory. Defaults to the light logo."
             },
             "colors": {
               "type": "object",
@@ -155,6 +179,22 @@
               "enum": ["light", "dark", "both"],
               "default": "both",
               "description": "A forced mode hides the switch."
+            },
+            "header": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/htmlPath"
+                }
+              ],
+              "description": "A file of HTML shown above the portal's bar on every page: a path relative to 'src' ending in '.html', outside 'static', 'spec' and 'content', for example 'components/header.html'."
+            },
+            "footer": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/htmlPath"
+                }
+              ],
+              "description": "A file of HTML shown below every page, across its full width: a path relative to 'src' ending in '.html', outside 'static', 'spec' and 'content', for example 'components/footer.html'."
             }
           }
         },
@@ -168,6 +208,11 @@
               "items": {
                 "$ref": "#/definitions/link"
               }
+            },
+            "showLogoAndName": {
+              "type": "boolean",
+              "default": true,
+              "description": "Whether the portal's bar shows the logo and the site name; set it to false when a header file carries them."
             }
           }
         },
@@ -277,7 +322,7 @@
             "required": ["src", "category"],
             "properties": {
               "src": {
-                "description": "An address starting with 'https://' and a host, with no spaces, or a file in the 'static' directory, for example 'static/analytics.js'.",
+                "description": "An address starting with 'https://' and a host, with no spaces, or a file in the 'static' directory, for example 'https://cdn.example.com/widget.js' or 'static/analytics.js'.",
                 "anyOf": [
                   {
                     "$ref": "#/definitions/httpsAddress"
@@ -301,13 +346,13 @@
               "$ref": "#/definitions/httpsAddress"
             }
           ],
-          "description": "Where the context plugin is hosted, starting with 'https://' and with no spaces. The Context Plugin page installs it from here, and the portal carries no copy of its own."
+          "description": "Where the context plugin is hosted, starting with 'https://' and with no spaces. The Context Plugin page installs it from here, and the portal carries no copy of its own. The portal commands refuse it without a 'languages' block."
         }
       }
     },
     "plugin": {
       "type": "object",
-      "description": "The context plugin's identity, which 'apimatic plugin generate' records. Its ID, name and version are required to generate the plugin.",
+      "description": "The context plugin's identity, which 'apimatic plugin generate' records. Its ID, name and version are required to generate the plugin. The portal commands refuse it without a 'languages' block.",
       "additionalProperties": true,
       "required": ["pluginId", "pluginName", "pluginVersion"],
       "properties": {
@@ -360,9 +405,9 @@
     },
     "languages": {
       "type": "object",
-      "description": "The project's SDK languages, which 'apimatic sdk publish' adds to. An entry without 'publishing' is a language that is wanted but not yet published.",
+      "description": "The project's SDK languages, which 'apimatic sdk publish' adds to. An entry without 'publishing' is a language that is wanted but not yet published. Leave the block out to build a portal without SDKs; the portal commands refuse an empty one.",
       "propertyNames": {
-        "enum": ["csharp", "typescript", "python"]
+        "enum": ["csharp", "typescript", "python", "java"]
       },
       "properties": {
         "csharp": {
@@ -373,6 +418,9 @@
         },
         "python": {
           "$ref": "#/definitions/pythonEntry"
+        },
+        "java": {
+          "$ref": "#/definitions/javaEntry"
         }
       },
       "additionalProperties": false
@@ -473,6 +521,32 @@
             },
             "packageConfiguration": {
               "$ref": "#/definitions/typescriptPackageConfiguration"
+            }
+          }
+        }
+      }
+    },
+    "javaEntry": {
+      "type": "object",
+      "description": "An SDK language. Without 'publishing', the language is wanted but not published yet.",
+      "additionalProperties": false,
+      "properties": {
+        "publishing": {
+          "type": "object",
+          "description": "Where the SDK is published.",
+          "additionalProperties": false,
+          "dependencies": {
+            "package": ["packageConfiguration"]
+          },
+          "properties": {
+            "source": {
+              "$ref": "#/definitions/source"
+            },
+            "package": {
+              "$ref": "#/definitions/release"
+            },
+            "packageConfiguration": {
+              "$ref": "#/definitions/javaPackageConfiguration"
             }
           }
         }
@@ -662,6 +736,91 @@
             },
             "directory": {
               "type": ["string", "null"]
+            }
+          }
+        }
+      }
+    },
+    "javaPackageConfiguration": {
+      "type": "object",
+      "description": "How the Maven package is set up. Written by 'apimatic sdk publish' from the publishing profile.",
+      "additionalProperties": false,
+      "required": ["groupId", "artifactId"],
+      "properties": {
+        "groupId": {
+          "type": "string",
+          "description": "The Maven group id, which the SDK card's dependency names."
+        },
+        "artifactId": {
+          "type": "string",
+          "description": "The Maven artifact id, which the SDK card's dependency names."
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "copyright": {
+          "type": ["string", "null"]
+        },
+        "developers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string"
+              },
+              "organization": {
+                "type": ["string", "null"]
+              },
+              "organizationUrl": {
+                "type": ["string", "null"]
+              }
+            }
+          }
+        },
+        "distributionManagement": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "snapShotRepository": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": ["string", "null"]
+                },
+                "url": {
+                  "type": ["string", "null"]
+                }
+              }
+            }
+          }
+        },
+        "scm": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection": {
+              "type": "string"
+            },
+            "developerConnection": {
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
             }
           }
         }

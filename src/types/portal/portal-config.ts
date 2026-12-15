@@ -30,12 +30,13 @@ export interface PortalIdentity {
   description: string | null;
   /** The site address, with no trailing slash. */
   siteUrl: string | null;
-  /** Portal-relative, one per colour mode; the same URL twice when one image serves both. */
+  /** Portal-relative or an https address, one per colour mode; the same URL twice when one image serves both. */
   logo: { light: string; dark: string } | null;
-  /** Portal-relative, with the image type its extension names, when it names one. */
+  /** Portal-relative or an https address, with the image type its extension names, when it names one. */
   favicon: { url: string; type: string | null } | null;
   colorMode: ColorMode;
   links: PortalLink[];
+  showLogoAndName: boolean;
   /** Whether each page offers to open itself in an external AI assistant. */
   pageActions: boolean;
   analytics: PortalAnalytics;
@@ -49,6 +50,9 @@ const BLOCK = 'portal';
 const NAMESPACES = ['site', 'brand', 'navigation', 'ai', 'analytics', 'seo'];
 
 const SCRIPTS = 'scripts';
+
+/** Where a script for the portal is listed, which messages point to. */
+export const SCRIPTS_SETTING = `${BLOCK}.${SCRIPTS}`;
 
 /** The one setting outside the namespaces, named as the portal artifacts endpoint reads it. */
 const PLUGIN_URL = 'pluginUrl';
@@ -103,7 +107,7 @@ export class PortalConfig {
         AiConfig.parse(block.ai, `${BLOCK}.ai`),
         AnalyticsConfig.parse(block.analytics, `${BLOCK}.analytics`),
         SeoConfig.parse(block.seo, `${BLOCK}.seo`),
-        Script.parseList(block.scripts, `${BLOCK}.${SCRIPTS}`),
+        Script.parseList(block.scripts, SCRIPTS_SETTING),
         optional(block.pluginUrl, (value) => httpsAddress(value, `${BLOCK}.${PLUGIN_URL}`, PLUGIN_URL_EXAMPLE))
       ])
     ).map((settings) => new PortalConfig(...settings));
@@ -144,10 +148,11 @@ export class PortalConfig {
       name: this.site.siteName(),
       description: this.site.siteDescription(),
       siteUrl: address === null ? null : address.toString(),
-      logo: logo === null ? null : { light: logo.light().portalPath(), dark: logo.dark().portalPath() },
-      favicon: favicon === null ? null : { url: favicon.portalPath(), type: favicon.imageType() },
+      logo: logo === null ? null : { light: logo.light().address(), dark: logo.dark().address() },
+      favicon: favicon === null ? null : { url: favicon.address(), type: favicon.imageType() },
       colorMode: this.brand.mode(),
       links: this.navigation.headerLinks().map(portalLink),
+      showLogoAndName: this.navigation.showsLogoAndName(),
       pageActions: this.ai.offersPageActions(),
       analytics: this.analytics.identity(),
       seo: this.seo.identity(),

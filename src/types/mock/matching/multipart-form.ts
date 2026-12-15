@@ -23,11 +23,7 @@ const MALFORMED = 'a well-formed multipart body';
 
 class Malformed extends Error {}
 
-/**
- * Another media type is not a form, however it is framed, and a boundary is 1 to 70 characters
- * (RFC 2046 section 5.1.1). Every form-data section is kept, grouped by name in wire order: a file
- * input that takes several files sends them all under one name.
- */
+/** A boundary is 1 to 70 characters (RFC 2046 section 5.1.1); a file input that takes several files sends them all under one name. */
 export function parseMultipartForm(contentType: string, body: Uint8Array): MultipartForm {
   const mediaType = parseMediaType(contentType);
   const boundary = mediaType?.parameters.get('boundary') ?? '';
@@ -66,10 +62,7 @@ function sections(body: Buffer, delimiter: string): Buffer[] {
   return parts;
 }
 
-/**
- * RFC 7578 section 4.2 gives every section of a form a form-data disposition, so any other section
- * makes the body unreadable instead of passing unseen. `filename*` (RFC 5987) wins over `filename`.
- */
+/** RFC 7578 section 4.2 gives every section of a form a form-data disposition, so any other section makes the body unreadable instead of passing unseen. */
 function partOf(section: Buffer): FormPart {
   const withoutHeaders = section.indexOf(CRLF) === 0;
   const blank = withoutHeaders ? 0 : section.indexOf(CRLF + CRLF);

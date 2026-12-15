@@ -10,22 +10,18 @@ import { StubRouter } from '../../types/mock/routing/stub-router.js';
 import { TokenLifetime } from '../../types/mock/routing/token-lifetime.js';
 import { headerValues, requestModelOf } from '../../types/mock/routing/wire-request.js';
 import { wireRefusal, WireResponse } from '../../types/mock/routing/wire-response.js';
-import { StubProblem } from '../../types/mock/stub-format/stub-problem.js';
 import { StubSet } from '../../types/mock/stub-format/stub.js';
 import { decodeUtf8 } from '../../types/mock/text/utf8.js';
 import { errorMessage } from '../../utils/error-utils.js';
 import { sleep } from '../timer-extensions.js';
-import { describeListen, fixedPlace, FixedPlace, Listen, LOCALHOST, originOf } from './listen.js';
-import { addressesOf, busyReason, closed, Listening, listenOnAll } from './listeners.js';
+import { FixedPlace, Listen } from './listen.js';
+import { ListenHost } from './listen-host.js';
+import { busyRefusal, closed, Listening, ListenRefusal, listenOnAll } from './listeners.js';
 import { writePaced } from './paced-body.js';
 import { readBody } from './request-body.js';
-import { StubDirectoryService } from './stub-directory-service.js';
+import { StubDirectoryService, StubLoadFailure } from './stub-directory-service.js';
 
-/**
- * How often a free port is tried: the port the system chose on one loopback can be held by
- * another process on the other. One such collision is chance, three in a row mean something else
- * is wrong.
- */
+/** The port the system chose on one loopback can be held by another process on the other: once is chance, three times is not. */
 export const FREE_PORT_ATTEMPTS = 3;
 
 /** How long a stop waits for the requests being answered before it closes their connections. */
@@ -51,22 +47,17 @@ export interface MockHostOptions {
   readonly tokenLifetime: TokenLifetime;
   /** Hears of every request that reached the router, with what came of it. */
   readonly onRequest?: (request: LoggedRequest) => void;
+  /** The system's clock unless given; a token's stamp is judged by it, so it has to mean the same after a restart. */
+  readonly now?: () => Date;
 }
 
 /** What starting the mock came to: a running host, or one of the two failures a harness tells apart. */
 export type StartResult =
   | { readonly kind: 'running'; readonly host: MockHost }
-  | { readonly kind: 'stubProblems'; readonly problems: readonly StubProblem[] }
-  | { readonly kind: 'notListening'; readonly where: Listen; readonly reason: string };
+  | { readonly kind: 'stubProblems'; readonly failure: StubLoadFailure }
+  | { readonly kind: 'notListening'; readonly refusal: ListenRefusal };
 
-export function notListeningMessage(where: Listen, reason: string): string {
-  return `The mock could not start on ${describeListen(where)}: ${reason}`;
-}
-
-/**
- * The running mock: plain `node:http` servers that hand every request to the `StubRouter` and
- * write what it decided. The host reads and writes; it decides nothing about a stub.
- */
+/** The host reads and writes; every decision about a stub is the `StubRouter`'s. */
 export class MockHost {
   /** The origin that was asked for, for example http://localhost:51234. */
   public readonly url: string;
@@ -92,14 +83,10 @@ export class MockHost {
   /** Loads the stubs and listens; each expected failure is a case of the result, never an exception. */
   public static async start(options: MockHostOptions): Promise<StartResult> {
     const stubs = await new StubDirectoryService().load(options.stubs);
-    return stubs.isErr() ? { kind: 'stubProblems', problems: stubs.error } : MockHost.serve(stubs.value, options);
+    return stubs.isErr() ? { kind: 'stubProblems', failure: stubs.error } : MockHost.serve(stubs.value, options);
   }
 
-  /**
-   * `pick` names the port a free-port attempt tries, 0 leaving the choice to the system. It is a
-   * parameter so a test can offer a port that is already taken, as another process may take one of
-   * the loopbacks between the two binds.
-   */
+  /** `pick` is a parameter so a test can offer a port already taken, as another process may take a loopback between the two binds. */
   public static async serve(
     stubs: StubSet,
     options: MockHostOptions,
@@ -109,9 +96,10 @@ export class MockHost {
     const log = new RequestLog(REQUEST_LOG_CAPACITY, options.onRequest);
     const exchanges = new Set<Promise<void>>();
     const stopping = new AbortController();
+    const now = options.now ?? (() => new Date());
     const create = () =>
       createServer(SERVER_OPTIONS, (request, response) => {
-        const exchange = answer(router, log, request, response, stopping.signal);
+        const exchange = answer(router, log, request, response, stopping.signal, now());
         exchanges.add(exchange);
         void exchange.finally(() => exchanges.delete(exchange));
       }).on('clientError', refuseUnreadable);
@@ -119,19 +107,16 @@ export class MockHost {
     const { listen } = options;
     const opened = listen.kind === 'fixed' ? await openFixed(create, listen) : await openFree(create, pick);
     if (opened.isErr()) {
-      return { kind: 'notListening', where: listen, reason: opened.error };
+      return { kind: 'notListening', refusal: opened.error };
     }
-    const place = listen.kind === 'fixed' ? listen : fixedPlace(LOCALHOST, opened.value.port);
+    const host = listen.kind === 'fixed' ? listen.host : ListenHost.localhost;
     return {
       kind: 'running',
-      host: new MockHost(originOf(place), stubs, opened.value.servers, exchanges, stopping)
+      host: new MockHost(host.origin(opened.value.port), stubs, opened.value.servers, exchanges, stopping)
     };
   }
 
-  /**
-   * Stops listening, ends every stream where it stands and lets the requests being answered
-   * finish; a connection still open after the grace is closed, so a stop never hangs on a client.
-   */
+  /** Requests being answered may finish; a connection still open after the grace is closed, so a stop never hangs on a client. */
   public async stop(): Promise<void> {
     this.stopping.abort();
     const closing = this.servers.map(closed);
@@ -144,16 +129,16 @@ export class MockHost {
 }
 
 /** One try at the origin as given: a busy port is the answer there, never another port. */
-async function openFixed(create: () => Server, place: FixedPlace): Promise<Result<Listening, string>> {
-  const addresses = addressesOf(place.host);
-  const busy = await busyReason(addresses, place.port);
+async function openFixed(create: () => Server, place: FixedPlace): Promise<Result<Listening, ListenRefusal>> {
+  const addresses = place.host.addresses();
+  const busy = await busyRefusal(addresses, place.port);
   return busy === undefined ? listenOnAll(create, addresses, place.port) : err(busy);
 }
 
-async function openFree(create: () => Server, pick: () => number): Promise<Result<Listening, string>> {
-  let opened = await listenOnAll(create, addressesOf(LOCALHOST), pick());
+async function openFree(create: () => Server, pick: () => number): Promise<Result<Listening, ListenRefusal>> {
+  let opened = await listenOnAll(create, ListenHost.localhost.addresses(), pick());
   for (let attempt = 1; attempt < FREE_PORT_ATTEMPTS && opened.isErr(); attempt++) {
-    opened = await listenOnAll(create, addressesOf(LOCALHOST), pick());
+    opened = await listenOnAll(create, ListenHost.localhost.addresses(), pick());
   }
   return opened;
 }
@@ -164,10 +149,11 @@ async function answer(
   log: RequestLog,
   request: IncomingMessage,
   response: ServerResponse,
-  stopping: AbortSignal
+  stopping: AbortSignal,
+  arrived: Date
 ): Promise<void> {
   try {
-    await send(response, await decide(router, log, request), stopping);
+    await send(response, await decide(router, log, request, arrived), stopping);
   } catch (error) {
     if (response.headersSent || response.destroyed) {
       response.destroy();
@@ -178,7 +164,13 @@ async function answer(
   }
 }
 
-async function decide(router: StubRouter, log: RequestLog, request: IncomingMessage): Promise<WireResponse> {
+/** `arrived` was read before the body, so a token is not judged late for a slow upload. */
+async function decide(
+  router: StubRouter,
+  log: RequestLog,
+  request: IncomingMessage,
+  arrived: Date
+): Promise<WireResponse> {
   const lines = headerLines(request.rawHeaders);
   const hosts = headerValues(lines, 'Host');
   const origin = requestOrigin(hosts);
@@ -189,7 +181,8 @@ async function decide(router: StubRouter, log: RequestLog, request: IncomingMess
   if (body.isErr()) {
     return wireRefusal(413, body.error);
   }
-  return respond(router, log, requestModelOf(request.method ?? '', request.url ?? '', lines, body.value), origin);
+  const model = requestModelOf(request.method ?? '', request.url ?? '', lines, body.value);
+  return respond(router, log, model, origin, arrived);
 }
 
 /** Header lines one by one: Node's own `headers` joins or drops a header sent twice, and a stub must see both. */
@@ -219,12 +212,11 @@ async function send(response: ServerResponse, wire: WireResponse, stopping: Abor
   await done;
 }
 
-/**
- * A request Node's parser rejects (a method it does not know, a malformed request line, headers
- * past its limit) never reaches the router, so it gets the parser's reason instead of a 418.
- */
+/** A request Node's parser rejects never reaches the router, so it gets the parser's reason instead of a 418. */
 function refuseUnreadable(error: NodeJS.ErrnoException, socket: Duplex): void {
-  if (!socket.writable || error.code === 'ECONNRESET') {
+  // As Node's own default does: a refusal written after an answer has begun would land inside that answer's body.
+  const answering = (socket as Duplex & { _httpMessage?: ServerResponse })._httpMessage;
+  if (!socket.writable || error.code === 'ECONNRESET' || answering?.headersSent === true) {
     socket.destroy();
     return;
   }

@@ -47,7 +47,9 @@ Which pages exist, and in what order, comes from `apimatic.json`: the
 written, and the presence of the `plugin` block gives the plugin page.
 `nav.json` positions the SDKs tab through `apimatic:sdks`, which #355 already
 accepts, and the Context Plugin tab through a new `apimatic:plugin`; it cannot
-remove either (portal-navigation, section 2).
+remove either (portal-navigation, section 2). *(Amended 2026-11-30: the block is
+no longer required. Without it there is no SDKs section, and the token names
+nothing; an empty block is still refused. See `.ai/plans/http-only-portal.md`, D1.)*
 
 This change ships the **flow**: deciding the pages, rendering them from
 templates, writing them into the build project, compiling them as a second
@@ -187,6 +189,9 @@ the SDKs one also lists the languages in the order written. An index page is
 its folder's own link and is not named (portal-navigation, section 10), so the
 plugin's file orders nothing. The CLI writes these files into its own
 directory, not the user's, so `PortalNavigation.validate` never sees them.
+*(Amended 2026-11-30: the directory still always exists, as `prepare` creates
+it, but holds `sdks/` only when `apimatic.json` names a language; see
+`.ai/plans/http-only-portal.md`, 3.3 and 3.5.)*
 
 ### The templates
 
@@ -817,6 +822,8 @@ local build, the same day it was written. Kept so the reasoning is not redone.
    holding only its index would not have been recognised as injected. The
    detection checks `index` first. Impossible today, since at least one
    language page always exists, but one line keeps it from becoming a puzzle.
+   *(Amended 2026-11-30: a portal without SDKs has no SDKs folder at all, so
+   this stays out of reach.)*
 5. **The tab label.** The draft named the tab from the index page's title;
    portal-config section 2 had decided the CLI names its tabs. The generated
    `nav.json` carries `title: "SDKs"`, which the transformer already applies,

@@ -9,6 +9,7 @@ import { DirectoryPath } from '../../src/types/file/directoryPath.js';
 import { FileName } from '../../src/types/file/fileName.js';
 import { FilePath } from '../../src/types/file/filePath.js';
 import { UrlPath } from '../../src/types/file/urlPath.js';
+import { SomePluginSettings } from '../../src/types/portal/portal-source.js';
 import { ServiceError } from '../../src/infrastructure/service-error.js';
 
 describe('QuickstartPrompts', () => {
@@ -80,6 +81,48 @@ describe('QuickstartPrompts', () => {
 
     expect(printed()[0]).to.contain('could not be read. Check that it can be read and try again.');
     expect(printed()[1]).to.contain('could not be written. Check that it can be written and try again.');
+  });
+
+  // Not "no languages were chosen": choosing none builds a portal without SDKs.
+  it('calls a cancelled language question a cancel, and says where to run the quickstart again', () => {
+    const info = sinon.stub(log, 'info');
+    const project = new DirectoryPath('project');
+
+    prompts.languageSelectionCancelled(project);
+
+    expect(stripVTControlCharacters(String(info.firstCall.args[0]))).to.equal(
+      `Quickstart cancelled. To choose the SDK languages and build the portal later, run apimatic quickstart from inside '${project}'.`
+    );
+  });
+
+  // Said before the language question, which then takes no empty answer.
+  describe('pluginNeedsLanguages', () => {
+    const said = (settings: SomePluginSettings) => {
+      const info = sinon.stub(log, 'info');
+      prompts.pluginNeedsLanguages(settings);
+      return stripVTControlCharacters(String(info.firstCall.args[0]));
+    };
+
+    it('names a plugin block, which is built from the languages', () => {
+      expect(said('plugin')).to.equal(
+        `'apimatic.json' has a 'plugin' block, and a context plugin is built from SDK languages, so pick at least ` +
+          `one. To build a portal without SDKs, remove 'plugin' and run the quickstart again.`
+      );
+    });
+
+    it('names a pluginUrl, which links a plugin built elsewhere', () => {
+      expect(said('portal.pluginUrl')).to.equal(
+        `'apimatic.json' sets 'portal.pluginUrl', which links a context plugin for the project's SDK languages, so ` +
+          `pick at least one. To build a portal without SDKs, remove 'portal.pluginUrl' and run the quickstart again.`
+      );
+    });
+
+    it('names both, and says to remove both', () => {
+      expect(said('both')).to.equal(
+        `'apimatic.json' has a 'plugin' block and sets 'portal.pluginUrl', and a context plugin needs the project's ` +
+          `SDK languages, so pick at least one. To build a portal without SDKs, remove both and run the quickstart again.`
+      );
+    });
   });
 
   it('gives a spec that names no OpenAPI version the fix portal generate gives', () => {

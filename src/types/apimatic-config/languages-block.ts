@@ -6,7 +6,7 @@ import {
 } from '../publish/package-settings-configuration.js';
 import { SemVersion, SemVersionString } from '../publish/version.js';
 import { Language } from '../sdk/generate.js';
-import { ApimaticConfigDocument } from './document.js';
+import { ApimaticConfigDocument, ConfigFinding } from './document.js';
 
 const GITHUB_BASE_URL = 'https://github.com';
 
@@ -40,6 +40,10 @@ export type PluginLanguages = Partial<{ [L in Language]: PluginLanguageEntry<L> 
 
 export const languagesOf = (document: ApimaticConfigDocument): PluginLanguages =>
   (document.languages() ?? {}) as PluginLanguages;
+
+/** False for a block of the wrong shape, which `findings` reports instead. */
+export const namesNone = (block: Record<string, unknown> | undefined, findings: readonly ConfigFinding[]): boolean =>
+  Object.keys(block ?? {}).length === 0 && findings.length === 0;
 
 export const isPublished = (entry: PluginLanguageEntry<Language> | undefined): boolean =>
   Boolean(entry?.publishing?.source ?? entry?.publishing?.package);

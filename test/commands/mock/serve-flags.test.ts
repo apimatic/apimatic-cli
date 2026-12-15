@@ -1,3 +1,4 @@
+import { Errors } from '@oclif/core';
 import { expect } from 'chai';
 import MockServe from '../../../src/commands/mock/serve.js';
 import { flagParser } from '../flag-parser.js';
@@ -23,7 +24,11 @@ describe('mock serve flags', () => {
       '--stubs',
       './my-stubs',
       '--port',
-      '4010'
+      '4010',
+      '--auth-key',
+      'key',
+      '--input',
+      './api'
     ]);
 
     expect(flags).to.deep.equal({
@@ -31,8 +36,16 @@ describe('mock serve flags', () => {
       host: '0.0.0.0',
       stubs: './my-stubs',
       'token-ttl': 5,
-      verbose: true
+      verbose: true,
+      input: './api',
+      'auth-key': 'key'
     });
+  });
+
+  it('reads the short forms mock generate has for the project and the login', async () => {
+    const flags = await flagsOf(['-i', './api', '-k', 'key']);
+
+    expect([flags.input, flags['auth-key']]).to.deep.equal(['./api', 'key']);
   });
 
   for (const port of ['0', '1', '65535']) {
@@ -56,6 +69,7 @@ describe('mock serve flags', () => {
     ['a negative port', ['--port', '-1'], 'port'],
     ['a port written with a sign', ['--port', '+4010'], 'port'],
     ['a stubs flag without a value', ['--stubs'], 'stubs'],
+    ['an input flag without a value', ['--input'], 'input'],
     ['an empty stubs directory', ['--stubs', ''], 'stubs'],
     ['a blank stubs directory', ['--stubs', ' '], 'stubs'],
     ['an empty host', ['--host', ''], 'host'],
@@ -64,6 +78,7 @@ describe('mock serve flags', () => {
     ['a token lifetime of 0', ['--token-ttl', '0'], 'token-ttl'],
     ['a negative token lifetime', ['--token-ttl', '-5'], 'token-ttl'],
     ['a token lifetime written with a sign', ['--token-ttl', '+7'], 'token-ttl'],
+    ["a token lifetime above an oauth2 stub's own limit", ['--token-ttl', '2147483648'], 'token-ttl'],
     ['an option it does not have', ['--bogus'], 'bogus'],
     ['an option it does not have after valid ones', ['--port', '4010', '--verbose', '--bogus'], 'bogus'],
     ['an argument that is no flag', ['4010'], '4010']
@@ -74,6 +89,20 @@ describe('mock serve flags', () => {
       const error = await rejects(argv);
 
       expect(error.message).to.contain(named);
+    });
+  }
+
+  for (const argv of [
+    ['--stubs', ''],
+    ['--stubs', ' '],
+    ['--host', ''],
+    ['--host', ' ']
+  ]) {
+    it(`ends with exit code 2, as any bad flag, for ${argv[0]} given ${JSON.stringify(argv[1])}`, async () => {
+      const error = await rejects(argv);
+
+      expect(error.message).to.contain('The value is empty');
+      expect((error as Errors.CLIError).oclif.exit).to.equal(2);
     });
   }
 });

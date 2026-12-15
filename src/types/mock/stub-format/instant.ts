@@ -15,13 +15,7 @@ interface Moment {
   readonly fraction: number;
 }
 
-/**
- * One point in time, read from any spelling SDKs put on the wire: RFC 3339 with `Z` or a `±hh:mm`
- * offset and any number of fraction digits, RFC 1123, or Unix seconds, negative before 1970. A
- * stub writes the instant once and the comparison is on the instant, so a generator never has to
- * know how each language's serializer spells a date-time. A bare date is no instant: every
- * language spells one the same way, so an exact value serves it.
- */
+/** Compared as a point in time, so a stub writes a date-time once and no generator has to know how each language's serializer spells it. */
 export class Instant {
   private readonly seconds: number;
   private readonly fraction: number;
@@ -121,10 +115,7 @@ function rfc1123(text: string): Moment | undefined {
   return text.startsWith(weekday) ? { seconds, fraction: 0 } : undefined;
 }
 
-/**
- * Seconds since 1970 of a date and a time read as UTC, or nothing for a value no calendar or clock
- * has: a 13th month, 29 February 2025, 24:00, a 60th second.
- */
+/** Seconds since 1970 of a date and a time read as UTC, or nothing for one no calendar or clock has: 29 February 2025, 24:00, a 60th second. */
 function localSeconds(parts: readonly (number | undefined)[] | undefined): number | undefined {
   const [year, month, day, hour, minute, second] = parts ?? [];
   if (year === undefined || month === undefined || day === undefined) return undefined;

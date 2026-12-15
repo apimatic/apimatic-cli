@@ -64,7 +64,7 @@ export class Settlement {
     return new Settlement([], [], [{ as: 'kept', path }]);
   }
 
-  /** The file goes from the disk, counted among the removed files: a deletion of yours that the last run had written over. */
+  /** The file goes from the disk, counted among the removed files: the side taken has no such file. */
   public static removed(path: RelativeFilePath): Settlement {
     return new Settlement([], [path], [{ as: 'removed', path }]);
   }

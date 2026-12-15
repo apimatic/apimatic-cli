@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer';
 import { createHash } from 'node:crypto';
 import { URL } from 'node:url';
+import { writeIssuedToken } from '../../src/types/mock/auth/issued-token.js';
 import { parseQuery } from '../../src/types/mock/matching/query-string.js';
 import { percentEncode } from '../../src/types/mock/text/percent.js';
 import type { TestMock } from './mock-http.js';
@@ -32,6 +33,16 @@ const implicitParameters: Pairs = [
   ['scope', SCOPE],
   ['state', 's1']
 ];
+
+/** Where a test's clock stands when a token is issued: 2027-01-15T08:00:00.000Z. */
+export const ISSUED_AT = new Date(1_800_000_000_000);
+
+/** The instant so many seconds after `ISSUED_AT`. */
+export const secondsLater = (seconds: number): Date => new Date(ISSUED_AT.getTime() + seconds * 1000);
+
+/** A token as the mock issues it at `ISSUED_AT`, stamped with the end of its lifetime. */
+export const stamped = (token: string, expiresIn = 3600): string =>
+  writeIssuedToken({ token, expiresAt: secondsLater(expiresIn) });
 
 const authorizeWith = (parameters: Pairs): TestRequest =>
   parameters.reduce((request, [key, value]) => request.query(key, value), TestRequest.get(AUTHORIZE_PATH));

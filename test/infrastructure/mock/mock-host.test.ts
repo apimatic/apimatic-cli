@@ -3,16 +3,12 @@ import os from 'os';
 import { URL } from 'node:url';
 import { expect } from 'chai';
 import { fixedPlace } from '../../../src/infrastructure/mock/listen.js';
-import {
-  FREE_PORT_ATTEMPTS,
-  MockHost,
-  notListeningMessage,
-  StartResult
-} from '../../../src/infrastructure/mock/mock-host.js';
-import { describeProblems } from '../../../src/types/mock/stub-format/stub-problem.js';
+import { ListenHost } from '../../../src/infrastructure/mock/listen-host.js';
+import { FREE_PORT_ATTEMPTS, MockHost, StartResult } from '../../../src/infrastructure/mock/mock-host.js';
 import { stubSetOf } from '../../../src/types/mock/stub-format/stub.js';
 import {
   hasIpv6Loopback,
+  listenHost,
   occupied,
   optionsFor,
   portOf,
@@ -67,7 +63,7 @@ describe('MockHost', () => {
     const holder = await occupied(host);
     const port = portOf(holder);
     await released(holder);
-    const result = await temp.tryStart({}, { listen: fixedPlace(host, port) });
+    const result = await temp.tryStart({}, { listen: fixedPlace(listenHost(host), port) });
     return result.kind === 'notListening' && attemptsLeft > 1
       ? startOnFixedPort(host, attemptsLeft - 1)
       : new TestMock(running(result));
@@ -143,8 +139,8 @@ describe('MockHost', () => {
 
       const result = await MockHost.serve(stubsOf({}), optionsFor(temp.directory()), pick);
 
-      expect([result.kind === 'notListening' && result.reason, picks.length]).to.deep.equal([
-        'the port is already in use',
+      expect([result.kind === 'notListening' && result.refusal, picks.length]).to.deep.equal([
+        { kind: 'portInUse' },
         FREE_PORT_ATTEMPTS
       ]);
     });
@@ -164,32 +160,32 @@ describe('MockHost', () => {
       });
     }
 
-    it('refuses a busy port, naming the origin, and tries no other', async () => {
+    it('refuses a busy port, naming where something answers, and tries no other', async () => {
       const port = await hold(IPV4);
-      const where = fixedPlace('localhost', port);
 
-      const result = await temp.tryStart({}, { listen: where });
+      const result = await temp.tryStart({}, { listen: fixedPlace(ListenHost.localhost, port) });
 
       expect(result).to.deep.equal({
         kind: 'notListening',
-        where,
-        reason: `the port is already in use (something answers at 127.0.0.1:${port})`
+        refusal: { kind: 'portAnswered', at: listenHost(IPV4), port }
       });
     });
 
     it('refuses localhost when the port is busy on the IPv6 loopback alone', async () => {
       const port = await hold(IPV6);
 
-      const result = await temp.tryStart({}, { listen: fixedPlace('localhost', port) });
+      const result = await temp.tryStart({}, { listen: fixedPlace(ListenHost.localhost, port) });
 
-      expect(result.kind === 'notListening' && result.reason).to.equal(
-        `the port is already in use (something answers at [::1]:${port})`
-      );
+      expect(result.kind === 'notListening' && result.refusal).to.deep.equal({
+        kind: 'portAnswered',
+        at: listenHost(IPV6),
+        port
+      });
     });
 
     it('binds 127.0.0.1 alone, so a port busy on the IPv6 loopback does not stop it', async () => {
       const port = await hold(IPV6);
-      const mock = new TestMock(running(await temp.tryStart({}, { listen: fixedPlace(IPV4, port) })));
+      const mock = new TestMock(running(await temp.tryStart({}, { listen: fixedPlace(listenHost(IPV4), port) })));
 
       const response = await mock.send(anything());
 
@@ -198,17 +194,11 @@ describe('MockHost', () => {
 
     it('binds ::1 alone, so a port busy on the IPv4 loopback does not stop the IPv6 one', async () => {
       const port = await hold(IPV4);
-      const mock = new TestMock(running(await temp.tryStart({}, { listen: fixedPlace(IPV6, port) })));
+      const mock = new TestMock(running(await temp.tryStart({}, { listen: fixedPlace(listenHost(IPV6), port) })));
 
       const response = await mock.send(anything());
 
       expect(response.status).to.equal(418);
-    });
-
-    it('says what stopped it in one sentence that names the place', () => {
-      const message = notListeningMessage(fixedPlace('localhost', 4010), 'the port is already in use');
-
-      expect(message).to.equal('The mock could not start on http://localhost:4010: the port is already in use');
     });
   });
 
@@ -238,12 +228,10 @@ describe('MockHost', () => {
         'b.json': errorStub({ status: 200 })
       });
 
-      const problems = result.kind === 'stubProblems' ? result.problems : [];
+      const problems =
+        result.kind === 'stubProblems' && result.failure.kind === 'stubFiles' ? result.failure.problems : [];
 
-      expect([
-        problems.map((problem) => problem.file),
-        describeProblems(problems).startsWith('2 problem(s) in the stubs:')
-      ]).to.deep.equal([['a.json', 'b.json'], true]);
+      expect(problems.map((problem) => problem.file)).to.deep.equal(['a.json', 'b.json']);
     });
   });
 
@@ -307,6 +295,30 @@ describe('MockHost', () => {
       expect([answer.startsWith('HTTP/1.1 400 Bad Request\r\n'), answer.split('\r\n\r\n')[1]]).to.deep.equal([
         true,
         'The mock could not read this request as HTTP: Parse Error: Invalid method encountered'
+      ]);
+    });
+
+    it('closes the connection, rather than write its refusal into an answer already under way', async () => {
+      const mock = await temp.start({
+        's.json': successStub({
+          response:
+            '{ "status": 200, "chunkDelayMs": 20000, "body": { "sse": [ { "data": "one" }, { "data": "two" } ] } }'
+        })
+      });
+      const socket = net.connect({ host: IPV4, port: portIn(mock.url) });
+      let received = '';
+      const closed = new Promise((resolve) => socket.once('close', resolve));
+      const streaming = new Promise((resolve) => socket.once('data', resolve));
+      socket.on('data', (chunk) => (received += String(chunk)));
+      socket.write('GET /v1/x HTTP/1.1\r\nHost: localhost\r\n\r\n');
+      await streaming;
+
+      socket.write('get /v1/x HTTP/1.1\r\nHost: localhost\r\n\r\n');
+      await closed;
+
+      expect([received.startsWith('HTTP/1.1 200 OK\r\n'), received.includes('HTTP/1.1 400')]).to.deep.equal([
+        true,
+        false
       ]);
     });
 

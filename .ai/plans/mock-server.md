@@ -29,7 +29,7 @@ writes TypeScript.
 | Topic | Decision |
 |---|---|
 | Command | `apimatic mock serve`, a new `mock` topic beside `portal serve` |
-| Defaults | `--port 4010`; a busy port fails and is never swapped for another. `--port 0` picks a free loopback port. `--stubs` defaults to `./stubs` in the working directory |
+| Defaults | `--port 4010`; a busy port fails and is never swapped for another. `--port 0` picks a free loopback port. `--stubs` defaults to `<input>/stubs`, which is `./stubs` in the working directory without `--input` (phase 9) |
 | Stub files | Rendered by codegen-v2 and fetched by `apimatic mock generate` (phase 8), which writes `<input>/stubs`: with no flags, the directory `mock serve` reads |
 | Stub checking | `ajv` (draft 2020-12) against `mock-stubs.schema.json`, then the typed parser. Problem wording is the mock's own |
 | Admin API | A bounded request log of its own: `GET` and `DELETE /__admin/requests`. No WireMock shape |
@@ -108,6 +108,9 @@ array with its comparer stated.
 12. **Messages that described the reference's engine say what is true here.** The rules are
     unchanged: a dot segment, `%` or `+` in a path, the eleven response headers a stub may not state,
     an empty response header value, and a request header or cookie rule outside printable ASCII.
+13. **An issued access token carries its expiry and is refused once it has passed** (phase 12).
+    The reference issued the fixed token and accepted it for ever, so `--token-ttl` changed
+    `expires_in` and nothing else. The fixed token alone is still accepted, and never expires.
 
 ## 5. Phases
 
@@ -123,6 +126,7 @@ array with its comparer stated.
 | 6 | Command, action, prompts | `Program.cs` | `CommandLineTests`, `ExitCodeTests` (as a gated e2e test) | Done |
 | 7 | Acceptance: the C# SDK's contract suite on :4010; docs; the command shown | n/a | n/a | 103 contract tests pass |
 | 8 | `mock generate`: the stub files fetched from codegen-v2 | n/a | n/a | Built and hidden; shown once the endpoint is live |
+| 9 | `mock serve` generates the stub files a project has none of | n/a | n/a | Done; it reaches the endpoint of phase 8 |
 
 ## 6. Findings
 
@@ -332,8 +336,8 @@ Phase 7:
   | `-p, --port` | Port to serve the mock on. Defaults to `4010`. `0` picks a free port on localhost. |
   | `--host` | `localhost` or an IP address to listen on. An IP address needs a port other than `0`. Use `0.0.0.0` in a container. Defaults to `localhost`. |
   | `-s, --stubs` | Path to the directory containing the stub files. Defaults to `./stubs`. |
-  | `--token-ttl` | Seconds the OAuth2 tokens live for, sent as `expires_in`. Defaults to an `oauth2` stub's own `expiresIn`. |
-  | `--verbose` | Log every request to stderr. |
+  | `--token-ttl` | Seconds the OAuth2 tokens live for, sent as `expires_in` and refused 2 seconds past it. Defaults to an `oauth2` stub's own `expiresIn`. |
+  | `--verbose` | Log every request that reached the stubs to stderr. |
   ```
 - Not run anywhere yet: exit 130 on a real SIGINT or SIGTERM (the gated end-to-end cases skip on
   Windows, the only platform tried so far; the CI matrix runs them).
@@ -388,8 +392,8 @@ Phase 8:
   `mock serve --stubs` command that serves them.
 - A new set replaces the directory's contents and is never merged into them, because the loader
   reads every file there and an operation's number moves when the specification changes. Only a
-  `.git` folder is kept. A directory that holds anything else is asked about first, and `--force`
-  skips the question.
+  `.git` folder is kept. A directory that holds anything but hidden files is asked about first, and
+  `--force` skips the question.
 - **The download is loaded before it is written**, with the `StubDirectoryService` that `mock
   serve` uses. A set it refuses is listed problem by problem, the command exits 1, and the stubs
   directory keeps the last set; a download without a stub ends the same way. This is the first
@@ -418,11 +422,151 @@ Phase 8:
   Reference proposal of phase 7 (its four flags are `FlagsProvider`'s, as `plugin generate` has
   them); and say in section 6 of the handoff that the endpoint is live behind the gateway.
 
+Phase 9:
+
+- `apimatic mock serve` fills a stubs directory that holds no stub files before it starts. The
+  action asks `StubsContext.exists()`, the question `mock generate` asks before it overwrites: a
+  directory that is not there, is empty or holds only hidden files such as `.git` and `.gitkeep`, as
+  `PluginContext.exists()` has it. It then warns (`stubsMissing` in
+  `prompts/mock/serve.ts`), runs `MockGenerateAction` and serves what that wrote. A generation that
+  fails ends the command with exit code 1 and no mock.
+- The spinner of that generation leaves stdin in raw mode on Windows, where CTRL+C is then a key
+  and no signal, so the mock could not be stopped. The action releases stdin before it waits for the
+  signal (`clearStandardInput`, as `portal serve` has it).
+- **It generates only where `src/spec` holds an API specification** (`ProjectContext.specsExist()`,
+  as `quickstart` tells a project from any other directory), not wherever `src` exists.
+  `mock generate` uploads the whole of `src`, and an SDK repository has a `src` of its own, so the
+  weaker check would upload an SDK's source when its test harness finds no stubs. Without a
+  specification nothing changes: a directory that is not there is the stub problem it was, and an
+  empty one is served as no stubs. Each says one line more: a problem of the directory itself is
+  followed by the flags to pass (`--stubs`, or `--input` of a project with a specification), and a
+  mock that starts with no stub warns, before the marker line, that every request is answered 418.
+- New flags, both optional and both `FlagsProvider`'s: `--input` (`-i`) and `--auth-key` (`-k`).
+  `--stubs` now defaults to `<input>/stubs` through `ProjectContext.stubsDirectory()`, the default
+  of `mock generate`; `DEFAULT_STUBS_DIRECTORY` is gone. With no flags it is still `./stubs`.
+- `MockGenerateAction.execute` takes `suggestServe`. `mock generate` passes true and still ends
+  with the `mock serve --stubs` command; `mock serve` passes false, since it is the command
+  running. The count and the command are two messages now, with an empty gutter line between.
+- The call from `mock serve` carries the `origin` `APIMATIC CLI mock:serve`.
+- The warning and the count name the directories as `mock generate` does, relative to the working
+  directory (`'./stubs'`); the line that says the mock is running still gives the full path.
+- **The built CLI was run against the stand-in for the endpoint** (2026-12-03, Windows), with the
+  sample set as the download. In a project without a stubs directory, and in one with an empty
+  one, `apimatic mock serve` warned, generated 20 stubs and printed the marker line, without the
+  `mock serve --stubs` command. With stub files already there it warned of nothing and called
+  nothing. In a directory with a `src` but no specification it ended as before, with "The stubs
+  directory does not exist." and exit code 1. With `--input` it wrote to and served from
+  `<input>/stubs`.
+- The whole suite ran once (4054 passing). Two portal tests failed in that run and pass when their
+  files are run alone: "writes nothing, and says so, when the block makes the same site" of
+  `PortalProjectService`, which compares modification times, and "imports only packages the temp
+  project installs" of the portal template packaging.
+- The README section is what `pnpm readme` writes. A shell with `NO_COLOR` set, as the first run
+  here had, makes the script put `$ ` before the examples of every command, which the committed
+  README does not have; with `FORCE_COLOR=1` and `NO_COLOR` unset it changed the `mock serve`
+  section alone.
+
+Phase 10:
+
+- This phase answers the review of pull request 474. It moves code to one home and words to the
+  prompts; what a user reads changes in the four places marked below, and nowhere else.
+- `MockGenerateAction.execute` takes one `MockGenerateOptions` in place of three booleans in a
+  row, as `MockServeAction` has `MockServeOptions`.
+- `ProjectContext.stubsDirectory(written)` is the one home of the stubs directory. `--stubs` and
+  `--destination` are both trimmed and unquoted there. A value that names nothing, blank or quotes
+  alone, gives the default and never the working directory, which `mock generate` would empty.
+- `StubsContext.replaceWith` fails with a `StubsReplaceProblem` (`notEmptied` or `notWritten`), as
+  `PortalContext` has `PortalSaveProblem`. **A user reads one sentence more** where the new files
+  could not be written: the stub files the directory held were removed first.
+- `terminal.releaseInput()` and `terminal.interrupted()` take the place of `clearStandardInput` on
+  both serve actions and of `blockExecution` on both serve prompts, so `portal serve` changed with
+  `mock serve`. Waiting for a signal prints nothing and was never a prompt.
+- Three exports only tests used are gone: `notListeningMessage`, `describeProblems`, and
+  `problemLine`, which is a test helper now.
+- Infrastructure names a kind and the prompts word it. `StubDirectoryService.load` fails with a
+  `StubLoadFailure` (`directory`, `schemaUnreadable`, `schemaRefused`, `stubFiles`), `listenAt`
+  with a `ListenProblem`, and a bind or the probe before it with a `ListenRefusal`. Each prompt
+  reads its union with a `switch` that has no `default`, so a new kind fails the build. The
+  sentences moved word for word, and the `--stubs`/`--input` hint follows a directory kind alone,
+  with no path compared to tell one. One sentence went: "the host ... is not known". A bind
+  address is always an IP literal, so nothing could raise it.
+- `problemsByFile` in `stub-problem.ts` groups the problems and places each; both prompts print
+  what it returns. **A user reads** "serving 1 stub" and "1 problem" where it was `stub(s)` and
+  `problem(s)`. The `problem(s)` of the 418 report is the wire text the reference has and stays.
+- `ListenHost` owns the brackets of an IPv6 host, its canonical form and the origin. It lives in
+  `src/infrastructure/mock/listen-host.ts` and not in the core, because it needs `isIP` of
+  `node:net`, which the ESLint rule keeps out of `src/types/mock`.
+- **A user reads "missing or empty"** where the help, the warning and the docs said "holds no stub
+  files": `StubsContext.exists()` asks whether the directory is empty, hidden files aside, and that
+  check stays. A directory that holds only a `README.md` is therefore not filled; it is served as
+  no stubs, and a test pins that. The warning of a mock that starts with no stub says "holds no
+  stubs", since the schema lets a stub file hold an empty array.
+- **A user reads** that `--verbose` logs "every request that reached the stubs": a 400, a 413 and
+  the admin requests never did.
+- Every comment of more than one line under `src/infrastructure/mock` and `src/types/mock` is one
+  line of why, or gone. What was cut is kept nowhere else. The JavaScript `tsc --removeComments`
+  writes is the same before and after.
+- Two comments are answered by a reply and no change. `mock serve` keeps the generation of phase
+  9: the gateway route is released before the CLI build that carries it (section 7). And
+  `StubGenerationService` keeps its own upload and status fetch beside `PluginService`:
+  `.ai/skills/service.md` says the status fetch "is deliberately not shared".
+- Left as they are: the count bound of the request log, the reach of the regex ban, the array
+  assertions of the tests, the complexity of `StubSchema.ownFaults`, and `_httpMessage`.
+
+Phase 11:
+
+- This phase answers the second review of pull request 474.
+- The words of a `StubLoadFailure` live once, in `src/prompts/mock/stub-load.ts`. Each prompt
+  passes how it words a problem of its own directory: `mock serve` adds the `--stubs`/`--input`
+  hint, and `mock generate` says "The downloaded stub files could not be read.", since the
+  directory it loads is the unpacked download and never the user's stubs directory.
+- A blank `--stubs` or `--host` ends `mock serve` with exit code 2, as any bad flag.
+  `FlagsProvider.nonEmpty` is unchanged, so `api validate` still ends with 1.
+- **A user reads one sentence more** where the stubs directory could not be emptied: a part of
+  the stub files it held may be gone. The removal runs in parallel, so one locked file leaves the
+  others removed. The sentence starts with "If it held stub files", because the same kind is
+  reported when the destination could not be opened at all.
+- `stub-format.md` says again to clear the request log with `DELETE /__admin/requests` between
+  suites when bodies are large, and names the 500 that follows when it is not.
+
+Phase 12:
+
+- This phase answers a finding from running the PayPal SDK's tests against the command: with
+  `--token-ttl 5` the token was still accepted 7 seconds later, so no test could catch an SDK
+  that keeps using an expired token.
+- **An access token is issued with a stamp**, `cc-access-token.<Unix milliseconds of its expiry>`,
+  at the token endpoint and in the implicit flow's fragment. The mock still keeps no state: a
+  token is judged by its own stamp, whichever server issued it and in whichever run. Refresh
+  tokens and the authorization code are as they were.
+- **A token used more than 2 seconds past its expiry is answered 418**, titled `OAuth2 access
+  token rejected`, before any stub is looked at. The 2 seconds cover a client that starts counting
+  when the token arrives and counts in whole seconds. It holds for a stub's own `expiresIn` as for
+  `--token-ttl`, so a harness that reuses one token for over an hour is refused too.
+- **Stub files and the generator are unchanged.** An `Authorization: Bearer` credential of `auth`
+  is compared without the stamp and reported as sent. A hand-written rule on the token elsewhere
+  (a plain `headers` rule, a query key, a cookie) compares it as sent and no longer matches an
+  issued token.
+- **The fixed token without a stamp is accepted and never expires**, so a test that configures
+  the token itself is served as before.
+- **A test that compares an issued `access_token` with the fixed token fails.** The C# contract
+  suite (103 tests, phase 7) was not rerun against this.
+- The clock is the host's: `MockHostOptions.now`, read when a request arrives and handed to
+  `respond`, `StubRouter.decide` and `OAuth2Server.answer` as a value.
+- **`--token-ttl` stops at 2147483647**, as a stub's own `expiresIn` does; a larger one is a bad
+  flag. A review found that such a lifetime stamped a token past what a stamp is read as, so the
+  mock refused every token it had just issued.
+
 ## 7. Risks
 
 - `mock generate` has been run against codegen-v2's endpoint only on a local function app, not
   through the gateway. A difference the gateway makes in a route, the status answer or the zip is a
   change to `stub-generation-service.ts`; a difference in how a run is started or finished is more.
+- `mock serve` is shown and `mock generate` is not, yet since phase 9 the first calls the endpoint
+  of the second, for a project with an API specification and a stubs directory that is missing or
+  empty. Until the gateway route exists that case ends with a failed call where it used to end with
+  "The stubs directory does not exist."; it also needs a login, which `mock serve` never needed
+  before. The order of release closes this: the gateway route (apimatic-io#2368) goes out first,
+  and the CLI build that carries `mock serve` after it.
 - Every SDK's CI needs Node and this CLI to run the mock, including SDKs in other languages. The
   core imports nothing from the CLI so that a package or binary of its own stays possible.
 - The 4010 default follows what generated SDK settings assume; `--port 0` is the hermetic choice.

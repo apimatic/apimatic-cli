@@ -42,6 +42,12 @@ describe('SiteAddress', () => {
       );
     });
 
+    it('serves a portal-relative path under the path it carries, or as it is at the root', () => {
+      expect(address('https://acme.github.io/docs/').pathOf('/guides/intro')).to.equal('/docs/guides/intro');
+      expect(address('https://acme.github.io/docs').pathOf('/')).to.equal('/docs/');
+      expect(address('https://docs.example.com/').pathOf('/guides/intro')).to.equal('/guides/intro');
+    });
+
     it('refuses what is not a web address', () => {
       for (const value of [
         'ftp://x.test',

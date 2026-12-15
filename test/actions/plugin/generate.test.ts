@@ -27,10 +27,12 @@ import { PublishingApiService } from '../../../src/infrastructure/services/publi
 import { ProjectContext } from '../../../src/types/project-context.js';
 import { TempContext } from '../../../src/types/temp-context.js';
 import { AVAILABLE_LANGUAGES, Language } from '../../../src/types/sdk/generate.js';
+import { withoutEnvironment } from '../../helpers/environment.js';
 
 const COMMAND_METADATA: CommandMetadata = { commandName: 'plugin generate', shell: 'test' };
 
 describe('PluginGenerateAction', () => {
+  const engineUrl = withoutEnvironment('APIMATIC_ENGINE_URL');
   let tmpDirResult: DirectoryResult;
   let sourceDirectory: string;
   let pluginDirectory: string;
@@ -298,17 +300,17 @@ describe('PluginGenerateAction', () => {
     });
 
     // A published entry records where the SDK actually went; a selection may add to the file but
-    // never edit what is recorded. Java cannot go into a plugin, so the languages are still asked.
+    // never edit what is recorded. Ruby cannot go into a plugin, so the languages are still asked.
     it('leaves a published entry byte-identical while adding the languages selected beside it', async () => {
-      const java = { publishing: { source: { repositoryUrl: 'https://github.com/acme/acme-java' } } };
-      await writeConfig({ languages: { java } });
+      const ruby = { publishing: { source: { repositoryUrl: 'https://github.com/acme/acme-ruby' } } };
+      await writeConfig({ languages: { ruby } });
       answersMetadata();
       selectLanguages.resolves([Language.TYPESCRIPT]);
       generated();
 
       await execute();
 
-      expect(writtenConfig().languages).to.deep.equal({ java, typescript: {} });
+      expect(writtenConfig().languages).to.deep.equal({ ruby, typescript: {} });
     });
 
     it('generates for a language recorded with neither a source nor a package', async () => {
@@ -366,7 +368,7 @@ describe('PluginGenerateAction', () => {
       });
 
       it('asks only for the languages when the plugin block is there and no language the plugin can carry is recorded', async () => {
-        await writeConfig({ plugin: METADATA, languages: { java: {} } });
+        await writeConfig({ plugin: METADATA, languages: { ruby: {} } });
         const inputPluginMetadata = PluginRecordMetadataPrompts.prototype.inputPluginMetadata as sinon.SinonStub;
         generated();
 
@@ -467,18 +469,18 @@ describe('PluginGenerateAction', () => {
         expect(generatePlugin.called).to.be.false;
       });
 
-      // java, php and ruby have no v4 renderer, so the service drops them. The entry stays; the
+      // php, ruby and go have no v4 renderer, so the service drops them. The entry stays; the
       // omission is named, because nothing else would show it.
       it('names a language the plugin cannot include, and leaves its entry alone', async () => {
-        const java = { publishing: { source: { repositoryUrl: 'https://github.com/acme/acme-java' } } };
-        await writeConfig({ plugin: METADATA, languages: { csharp: CSHARP, java } });
+        const ruby = { publishing: { source: { repositoryUrl: 'https://github.com/acme/acme-ruby' } } };
+        await writeConfig({ plugin: METADATA, languages: { csharp: CSHARP, ruby } });
         const notIncluded = sinon.stub(PluginGeneratePrompts.prototype, 'languagesNotIncluded');
         generated();
 
         await execute();
 
-        expect(notIncluded.calledOnceWith(['java'])).to.be.true;
-        expect(writtenConfig().languages.java).to.deep.equal(java);
+        expect(notIncluded.calledOnceWith(['ruby'])).to.be.true;
+        expect(writtenConfig().languages.ruby).to.deep.equal(ruby);
       });
     });
 
@@ -553,6 +555,22 @@ describe('PluginGenerateAction', () => {
         expect((await execute()).isSuccess()).to.be.true;
         expect(prompts.confirm.called).to.be.false;
         expect(prompts.preview.called).to.be.false;
+      });
+
+      // Publishing runs on the APIMatic platform only, which a self-hosted setup does not call.
+      it('does not look up publishing profiles with a self-hosted engine', async () => {
+        engineUrl.set('http://engine.internal:8080');
+        await writeConfig({ plugin: METADATA, languages: {} });
+        selectLanguages.resolves([Language.CSHARP]);
+        hasProfile();
+        const prompts = stubProfilePrompts();
+        const generatePlugin = generated();
+
+        expect((await execute()).isSuccess()).to.be.true;
+        expect(getPublishingProfiles.called).to.be.false;
+        expect(prompts.confirm.called).to.be.false;
+        expect(prompts.preview.called).to.be.false;
+        expect(generatePlugin.called).to.be.true;
       });
 
       // A run that asks nothing can be unattended, which the prompt is told, so the recommendation stands alone.

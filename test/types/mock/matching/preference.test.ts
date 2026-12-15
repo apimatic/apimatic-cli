@@ -57,8 +57,46 @@ describe('parsePreference', () => {
     });
   }
 
+  for (const [prefer, operation] of [
+    ['operation=listAccounts', 'listAccounts'],
+    ['code=404, operation=getAccount', 'getAccount'],
+    ['OPERATION=repos/get', 'repos/get'],
+    ['operation=get grant offers', 'get grant offers'],
+    ['operation=cr%C3%A9erCompte', 'cr%C3%A9erCompte'],
+    ['operation = "get grant offers"', 'get grant offers']
+  ] as const) {
+    it(`reads the operation name as written in '${prefer}'`, () => {
+      const preference = parsePreference([prefer]);
+
+      expect(preference).to.deep.include({ operation });
+    });
+  }
+
+  for (const prefer of [
+    'operation=',
+    'operation=""',
+    'operations=listAccounts',
+    'operation=, operation=listAccounts'
+  ]) {
+    it(`reads no operation in '${prefer}'`, () => {
+      const preference = parsePreference([prefer]);
+
+      expect(preference).to.deep.equal({});
+    });
+  }
+
   for (const [title, values, expected] of [
     ['asks for nothing without a header', [], {}],
+    [
+      'takes the first of two operation tokens',
+      ['operation=listAccounts', 'operation=getAccount'],
+      { operation: 'listAccounts' }
+    ],
+    [
+      'reads an operation, a code and an example from one header',
+      ['operation=listTransactions, code=404, example=unknownAccount'],
+      { code: 404, example: 'unknownAccount', operation: 'listTransactions' }
+    ],
     ['takes the first of two code tokens', ['code=404', 'code=500'], { code: 404 }],
     ['takes the first of two example tokens', ['example=noItems', 'example=firstPage'], { example: 'noItems' }],
     [

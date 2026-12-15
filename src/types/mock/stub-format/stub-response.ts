@@ -19,10 +19,7 @@ export type ContentResponse =
   | { readonly kind: 'text'; readonly text: string }
   | { readonly kind: 'bytes'; readonly bytes: Uint8Array };
 
-/**
- * A body flushed chunk by chunk with a pause between, so a client that buffers the whole body is
- * told apart from one that streams.
- */
+/** A body flushed chunk by chunk with a pause between, so a client that buffers the whole body is told apart from one that streams. */
 export type StreamedResponse =
   | { readonly kind: 'sse'; readonly events: readonly SseEvent[]; readonly chunkDelayMs: number }
   | { readonly kind: 'ndjson'; readonly lines: readonly string[]; readonly chunkDelayMs: number };
@@ -101,10 +98,7 @@ export function chunksOf(body: StreamedResponse): string[] {
   return body.kind === 'sse' ? body.events.map(renderSseEvent) : body.lines.map((line) => `${line}\n`);
 }
 
-/**
- * The wire form of an event, with the blank line that ends it. SSE ends a line at CRLF, a lone CR
- * or LF, so data is split at each: a CR left inside a `data:` line would end it there for the client.
- */
+/** SSE ends a line at CRLF, a lone CR or LF, so data is split at each: a CR left inside a `data:` line would end it there for the client. */
 export function renderSseEvent(event: SseEvent): string {
   const lines = [
     ...(event.id === undefined ? [] : [`id: ${event.id}`]),

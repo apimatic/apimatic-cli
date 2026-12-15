@@ -3,11 +3,7 @@ import { isAsciiDigit, isAsciiLetter } from './characters.js';
 
 const WHITESPACE = ' \t\r\n';
 
-/**
- * Strict where `Buffer.from` is not: it drops any character it does not know and never fails, so
- * a typo in a stub's bytes or in a Basic credential would decode to something nobody wrote.
- * Whitespace between characters is allowed, as a wrapped value has it.
- */
+/** Strict where `Buffer.from` is not: it drops any character it does not know and never fails, so a typo would decode to something nobody wrote. */
 export function decodeBase64(text: string): Uint8Array | undefined {
   const compact = Array.from(text)
     .filter((character) => !WHITESPACE.includes(character))

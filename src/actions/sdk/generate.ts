@@ -6,6 +6,7 @@ import { ConflictChoice, SdkGeneratePrompts, UnresolvedChoice } from '../../prom
 import { CommandMetadata } from '../../types/common/command-metadata.js';
 import { TempContext } from '../../types/temp-context.js';
 import { isAvailableLanguage, Language, Stability } from '../../types/sdk/generate.js';
+import { TestsChoice } from '../../types/sdk/tests-choice.js';
 import { ProjectContext } from '../../types/project-context.js';
 import { GitContext } from '../../types/git-context.js';
 import { GitVersion } from '../../types/git/git-version.js';
@@ -35,6 +36,7 @@ export class GenerateAction {
     sdk: DirectoryPath,
     language: Language,
     stability: Stability,
+    tests: TestsChoice,
     force: boolean,
     canAsk: boolean,
     gitInit: boolean,
@@ -157,11 +159,16 @@ export class GenerateAction {
         return ActionResult.failed();
       }
 
+      // Said here, not first, so a run that stops before generating does not claim the SDK alone was generated.
+      if (tests.unavailable()) {
+        this.prompts.testsNotAvailable(language);
+      }
       const response = await this.prompts.generateSdk(
         this.sdkGenerationService.generateSdk(
           build.value,
           language,
           stability,
+          tests.generated(),
           this.configDir,
           this.commandMetadata,
           this.authKey

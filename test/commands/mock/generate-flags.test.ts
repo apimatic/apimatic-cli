@@ -1,8 +1,8 @@
 import { expect } from 'chai';
-import { DEFAULT_STUBS_DIRECTORY } from '../../../src/actions/mock/serve.js';
 import MockGenerate from '../../../src/commands/mock/generate.js';
 import { DirectoryPath } from '../../../src/types/file/directoryPath.js';
 import { ProjectContext } from '../../../src/types/project-context.js';
+import { STUBS_DIRECTORY_NAME } from '../../../src/types/project-layout.js';
 import { flagParser } from '../flag-parser.js';
 
 const { parse, rejects } = flagParser(MockGenerate);
@@ -16,10 +16,10 @@ describe('mock generate flags', () => {
     expect(flags).to.deep.equal({ force: false });
   });
 
-  it('writes by default to the stubs directory mock serve reads by default', () => {
+  it('writes by default to the stubs directory of the working directory, which mock serve reads by default', () => {
     const written = ProjectContext.at(undefined).stubsDirectory(undefined);
 
-    expect(written.isEqual(DirectoryPath.fromUserInput(DEFAULT_STUBS_DIRECTORY))).to.be.true;
+    expect(written.isEqual(DirectoryPath.fromUserInput(`./${STUBS_DIRECTORY_NAME}`))).to.be.true;
   });
 
   it('reads every flag, in any order', async () => {
