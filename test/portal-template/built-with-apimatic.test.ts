@@ -1,0 +1,55 @@
+import { expect } from 'chai';
+import { renderedUnder } from '../helpers/template-render';
+
+const fixture = `
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { BuiltWithApimatic } from '/portal-template/src/components/built-with-apimatic.tsx';
+
+export function render() {
+  return renderToStaticMarkup(createElement(BuiltWithApimatic));
+}
+`;
+
+/** The words before the link, where the link goes, and what a screen reader calls it. */
+interface Shown {
+  before: string;
+  href: string | null;
+  target: string | null;
+  rel: string | null;
+  name: string;
+}
+
+function shown(markup: string): Shown {
+  const badge = /^<div[^>]*>([^<]*)<a ([^>]*)>(.*)<\/a><\/div>$/s.exec(markup);
+  expect(badge, markup).to.not.be.null;
+  const [, before, attributes, content] = badge!;
+  const attribute = (name: string) => new RegExp(`(?:^|\\s)${name}="([^"]*)"`).exec(attributes)?.[1] ?? null;
+  return {
+    before: before.trim(),
+    href: attribute('href'),
+    target: attribute('target'),
+    rel: attribute('rel'),
+    name: content
+      .replace(/<span role="img" aria-label="([^"]*)"[^>]*><\/span>/g, '$1')
+      .replace(/<[^>]+>/g, '')
+      .trim()
+  };
+}
+
+describe('the "Built with APIMatic" badge', function () {
+  this.timeout(60 * 1000);
+
+  const render = renderedUnder<[]>('/', fixture);
+
+  // Without noreferrer, so apimatic.io can tell which portal sent the visitor.
+  it("links the APIMatic logo after the words, to APIMatic's home page in a new tab, and says so to a screen reader", () => {
+    expect(shown(render())).to.deep.equal({
+      before: 'Built with',
+      href: 'https://www.apimatic.io/',
+      target: '_blank',
+      rel: 'noopener',
+      name: 'APIMatic (opens in a new tab)'
+    });
+  });
+});

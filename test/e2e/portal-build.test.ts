@@ -345,6 +345,28 @@ const stylesheetOf = (output: DirectoryPath) => {
     }
   });
 
+  // The shell, and the not-found page copied from it, prerender no page to end.
+  it('ends every prerendered page with the APIMatic logo, and leaves it off the sign-in callback', () => {
+    const callback = path.join('oauth', 'callback', 'index.html');
+    const logosOn = (page: string) => read(page).split('class="apimatic-wordmark"').length - 1;
+    const prerendered = pages().filter((page) => !['_shell.html', '404.html', callback].includes(page));
+
+    expect(prerendered).to.include(
+      path.join('api', 'apimatic-calculator', 'simple-calculator', 'Calculate', 'index.html')
+    );
+    expect(prerendered.filter((page) => logosOn(page) !== 1)).to.deep.equal([]);
+    expect(logosOn(callback)).to.equal(0);
+  });
+
+  // Inlined, so the logo costs no request and needs no base path.
+  it('carries the APIMatic logo in the stylesheet', () => {
+    const css = stylesheetOf(portal.output());
+    const rule = css.slice(css.indexOf('.apimatic-wordmark{'));
+
+    expect(css).to.contain('.apimatic-wordmark{');
+    expect(rule.slice(0, rule.indexOf('}'))).to.contain('url("data:image/svg+xml');
+  });
+
   it('prerenders the operation page’s playground header inside the element session replays skip', () => {
     const parts = read('api/apimatic-calculator/simple-calculator/Calculate/index.html').split(
       'data-portal-playground'
