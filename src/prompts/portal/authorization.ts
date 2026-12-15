@@ -1,4 +1,5 @@
 import { log } from '@clack/prompts';
+import { ServiceError } from '../../infrastructure/service-error.js';
 import { PortalAuthorizationFailure } from '../../infrastructure/services/portal-authorization-service.js';
 import { format as f } from '../format.js';
 
@@ -11,10 +12,7 @@ const PRICING_URL = 'https://www.apimatic.io/pricing';
 export function reportAuthorizationFailure(failure: PortalAuthorizationFailure): void {
   switch (failure.kind) {
     case 'unauthenticated': {
-      const message =
-        `You need to be signed in to generate a portal. ` +
-        `Run ${f.cmdAlt('apimatic', 'auth', 'login')}, ` +
-        `or pass a key with ${f.flag('auth-key')}.`;
+      const message = `You need to be signed in to generate a portal. ${ServiceError.loginRemedy()}`;
       log.error(message);
       return;
     }

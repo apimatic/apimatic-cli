@@ -6,6 +6,11 @@ import { envInfo } from '../env-info.js';
 import { err, ok, Result } from 'neverthrow';
 import { handleServiceError, ServiceError } from '../service-error.js';
 
+// A sign-in page or a gateway's catch-all route also answers 200, so the status alone proves no account.
+function isProfile(body: unknown): body is SubscriptionInfo {
+  return typeof body === 'object' && body !== null && 'Email' in body && typeof body.Email === 'string';
+}
+
 export class ApiService {
   private readonly apiBaseUrl = 'https://api.apimatic.io' as const;
 
@@ -24,10 +29,10 @@ export class ApiService {
       const token = authKey || authInfo?.authKey;
       const response = await this.axiosInstance(shell, token, timeoutMs).get('/account/profile');
 
-      if (response.status === 200) {
-        return ok(response.data as SubscriptionInfo);
+      if (response.status === 200 && isProfile(response.data)) {
+        return ok(response.data);
       }
-      return err(ServiceError.InvalidResponse);
+      return err(ServiceError.unrecognizedProfile());
     } catch (error: unknown) {
       return err(handleServiceError(error));
     }

@@ -26,6 +26,8 @@ import { PluginConfigContext, PluginConfigWriteFailure } from '../../src/types/p
 import { ProjectContext } from '../../src/types/project-context';
 import { PortalConfig } from '../../src/types/portal/portal-config';
 import { completeArtifacts } from './portal/prepare-project-stubs';
+import { LoginPrompts } from '../../src/prompts/auth/login';
+import { withoutEnvironment } from '../helpers/environment';
 
 const COMMAND_METADATA: CommandMetadata = { commandName: 'portal quickstart', shell: 'test' };
 const SPEC = new FilePath(
@@ -43,6 +45,7 @@ const downloadOf = (filename: string) =>
   ok({ stream: fs.createReadStream(SPEC.toString()), filename: new FileName(filename) });
 
 describe('QuickstartAction', () => {
+  const engineUrl = withoutEnvironment('APIMATIC_ENGINE_URL');
   let root: string;
   let projectDirectory: DirectoryPath;
   let prompts: sinon.SinonStubbedInstance<QuickstartPrompts>;
@@ -95,6 +98,17 @@ describe('QuickstartAction', () => {
 
     expect((await execute()).isFailed()).to.be.true;
     expect(prompts.authorizationFailed.calledOnceWith({ kind: 'notEntitled' })).to.be.true;
+    expect(prompts.specPathPrompt.called).to.be.false;
+  });
+
+  it('stops, pointing to the license token, when no token is stored with a self-hosted engine', async () => {
+    fs.writeFileSync(path.join(root, 'config.json'), JSON.stringify({ email: 'a@b.test' }));
+    engineUrl.set('http://engine.internal:8080');
+    const refused = sinon.stub(LoginPrompts.prototype, 'browserLoginNotAvailableWhenSelfHosted');
+
+    expect((await execute()).isFailed()).to.be.true;
+    expect(refused.calledOnce).to.be.true;
+    expect(authorize.called).to.be.false;
     expect(prompts.specPathPrompt.called).to.be.false;
   });
 

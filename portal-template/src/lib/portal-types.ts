@@ -10,14 +10,14 @@ export interface PortalLink {
   external: boolean;
 }
 
-/** Portal-relative, one per colour mode; the same URL twice when one image serves both. */
+/** Portal-relative or an https address, one per colour mode; the same URL twice when one image serves both. */
 export interface PortalLogo {
   light: string;
   dark: string;
 }
 
 export interface PortalFavicon {
-  /** Portal-relative, and inside the static directory. */
+  /** Portal-relative and inside the static directory, or an https address. */
   url: string;
   type: string | null;
 }

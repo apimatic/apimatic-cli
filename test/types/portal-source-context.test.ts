@@ -361,6 +361,21 @@ describe('PortalSourceContext', () => {
 
       expect((await resolve()).isOk()).to.be.true;
     });
+
+    // An address is the browser's to load, so nothing on disk stands for it.
+    it('looks for no file when the logo and the favicon are at addresses', async () => {
+      writeConfig({
+        brand: { logo: 'https://cdn.example.com/logo.svg', favicon: 'https://cdn.example.com/favicon.ico' }
+      });
+
+      expect((await resolve()).isOk()).to.be.true;
+    });
+
+    it('still reports the missing file of a logo whose other mode is at an address', async () => {
+      writeConfig({ brand: { logo: { light: 'static/light.svg', dark: 'https://cdn.example.com/dark.svg' } } });
+
+      expect(missingFiles(await resolve())).to.deep.equal(['static/light.svg']);
+    });
   });
 
   describe('the header and footer files', () => {

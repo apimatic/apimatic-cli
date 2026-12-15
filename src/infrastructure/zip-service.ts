@@ -89,11 +89,10 @@ function extract(sourceFile: FilePath, destinationDirectory: DirectoryPath) {
   if (entries.length > MAX_FILES) {
     throw new Error('Reached max. file count');
   }
-  // header.size is the uncompressed size declared in the zip headers, so it
-  // might not be trustworthy — kept as a cheap guard against zip bombs.
   let totalSize = 0;
   for (const entry of entries) {
-    totalSize += entry.header.size;
+    // adm-zip writes a deflated entry up to its declared size and a stored one at its compressed size.
+    totalSize += Math.max(entry.header.size, entry.header.compressedSize);
     if (totalSize > MAX_SIZE) {
       throw new Error('Reached max. size');
     }
