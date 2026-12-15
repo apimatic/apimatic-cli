@@ -1,6 +1,16 @@
 import { err, ok, Result } from 'neverthrow';
 import { Color } from './color.js';
-import { allOf, LightDark, lightDark, namespace, oneOf, optional, Parsed, unknownKeys } from './fields.js';
+import {
+  allOf,
+  LightDark,
+  lightDark,
+  namespace,
+  oneOf,
+  optional,
+  optionalBoolean,
+  Parsed,
+  unknownKeys
+} from './fields.js';
 import { HtmlFile } from './html-file.js';
 import { ImageSource } from './image-source.js';
 import { StaticAsset } from './static-asset.js';
@@ -9,7 +19,7 @@ export const COLOR_MODES = ['light', 'dark', 'both'] as const;
 
 export type ColorMode = (typeof COLOR_MODES)[number];
 
-const KNOWN = ['logo', 'favicon', 'colors', 'colorMode', 'header', 'footer'];
+const KNOWN = ['logo', 'favicon', 'colors', 'colorMode', 'header', 'footer', 'whiteLabel'];
 
 const KNOWN_COLORS = ['primary'];
 
@@ -84,10 +94,11 @@ export class BrandConfig {
     private readonly colors: BrandColors,
     private readonly colorMode: ColorMode,
     private readonly header: HtmlFile | null,
-    private readonly footer: HtmlFile | null
+    private readonly footer: HtmlFile | null,
+    private readonly whiteLabel: boolean
   ) {}
 
-  public static readonly defaults = new BrandConfig(null, null, BrandColors.defaults, 'both', null, null);
+  public static readonly defaults = new BrandConfig(null, null, BrandColors.defaults, 'both', null, null, false);
 
   public static parse(value: unknown, path: string): Parsed<BrandConfig> {
     return namespace(value, path).andThen((data) =>
@@ -99,11 +110,20 @@ export class BrandConfig {
           BrandColors.parse(data.colors, `${path}.colors`),
           optional(data.colorMode, (colorMode) => oneOf(colorMode, `${path}.colorMode`, COLOR_MODES)),
           optional(data.header, (header) => HtmlFile.parse(header, `${path}.header`)),
-          optional(data.footer, (footer) => HtmlFile.parse(footer, `${path}.footer`))
+          optional(data.footer, (footer) => HtmlFile.parse(footer, `${path}.footer`)),
+          optionalBoolean(data.whiteLabel, `${path}.whiteLabel`, BrandConfig.defaults.whiteLabel)
         ])
       ).map(
-        ([logo, favicon, colors, colorMode, header, footer]) =>
-          new BrandConfig(logo, favicon, colors, colorMode ?? BrandConfig.defaults.colorMode, header, footer)
+        ([logo, favicon, colors, colorMode, header, footer, whiteLabel]) =>
+          new BrandConfig(
+            logo,
+            favicon,
+            colors,
+            colorMode ?? BrandConfig.defaults.colorMode,
+            header,
+            footer,
+            whiteLabel
+          )
       )
     );
   }
@@ -132,6 +152,11 @@ export class BrandConfig {
     return this.footer;
   }
 
+  /** Whether the portal leaves out everything that names APIMatic, such as "Built with APIMatic". */
+  public isWhiteLabelled(): boolean {
+    return this.whiteLabel;
+  }
+
   /** The header and footer files, each with the settings that name it; a file both name is listed once. */
   public htmlFiles(): { file: HtmlFile; settings: string[] }[] {
     const { header, footer } = this;
@@ -152,12 +177,14 @@ export class BrandConfig {
     favicon?: string;
     colors: ReturnType<BrandColors['toJSON']>;
     colorMode: ColorMode;
+    whiteLabel: boolean;
   } {
     return {
       ...(this.logo === null ? {} : { logo: this.logo.toJSON() }),
       ...(this.favicon === null ? {} : { favicon: this.favicon.toJSON() }),
       colors: this.colors.toJSON(),
-      colorMode: this.colorMode
+      colorMode: this.colorMode,
+      whiteLabel: this.whiteLabel
     };
   }
 }

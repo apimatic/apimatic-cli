@@ -580,6 +580,28 @@ describe('PortalConfig', () => {
         "'portal.brand.colorMode' must be one of 'light', 'dark' or 'both'."
       ]);
     });
+
+    describe('whiteLabel', () => {
+      it('leaves the portal branded unless the block white-labels it, and tells the browser', () => {
+        expect(config({}).identity().whiteLabel).to.be.false;
+        expect(config({ brand: { whiteLabel: false } }).identity().whiteLabel).to.be.false;
+        expect(config({ brand: { whiteLabel: true } }).identity().whiteLabel).to.be.true;
+      });
+
+      it('refuses anything but true or false', () => {
+        for (const whiteLabel of ['true', 1, null, {}]) {
+          expect(errorsOf({ brand: { whiteLabel } }), JSON.stringify(whiteLabel)).to.deep.equal([
+            "'portal.brand.whiteLabel' must be true or false."
+          ]);
+        }
+      });
+
+      // Quickstart writes `toJSON()`, which spells out every default, this one as well.
+      it('is written in the block, as set or as its default', () => {
+        expect(config({ brand: { whiteLabel: true } }).toJSON().brand.whiteLabel).to.be.true;
+        expect(config({}).toJSON().brand.whiteLabel).to.be.false;
+      });
+    });
   });
 
   describe('navigation', () => {
@@ -1201,6 +1223,7 @@ describe('PortalConfig', () => {
           { label: 'Changelog', url: '/changelog', external: false }
         ],
         showLogoAndName: true,
+        whiteLabel: false,
         pageActions: false,
         analytics: {
           googleTagManager: null,
@@ -1224,6 +1247,7 @@ describe('PortalConfig', () => {
         colorMode: 'both',
         links: [],
         showLogoAndName: true,
+        whiteLabel: false,
         pageActions: true,
         analytics: {
           googleTagManager: null,
@@ -1300,7 +1324,7 @@ describe('PortalConfig', () => {
     it('spells out every default, so the block shows what can be set', () => {
       expect(JSON.parse(JSON.stringify(PortalConfig.scaffolded(suggested)))).to.deep.equal({
         site: { name: 'Spec Title', description: 'What the spec says.' },
-        brand: { colors: {}, colorMode: 'both' },
+        brand: { colors: {}, colorMode: 'both', whiteLabel: false },
         navigation: { links: [], showLogoAndName: true },
         ai: { pageActions: true }
       });
@@ -1320,7 +1344,8 @@ describe('PortalConfig', () => {
           logo: { light: './static/light.svg', dark: 'static/dark.svg' },
           favicon: 'static/favicon.ico',
           colors: { primary: '#1d4ed8' },
-          colorMode: 'light'
+          colorMode: 'light',
+          whiteLabel: true
         },
         navigation: { links: [{ label: 'Status', url: 'https://status.test' }], showLogoAndName: false },
         ai: { pageActions: false }
@@ -1334,7 +1359,8 @@ describe('PortalConfig', () => {
         logo: { light: 'static/light.svg', dark: 'HTTPS://CDN.Example.com/dark.svg' },
         favicon: 'https://cdn.example.com/favicon.ico?v=3',
         colors: {},
-        colorMode: 'both'
+        colorMode: 'both',
+        whiteLabel: false
       };
 
       expect(JSON.parse(JSON.stringify(config({ brand }))).brand).to.deep.equal(brand);

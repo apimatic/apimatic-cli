@@ -35,6 +35,8 @@ export interface PortalIdentity {
   /** Portal-relative or an https address, with the image type its extension names, when it names one. */
   favicon: { url: string; type: string | null } | null;
   colorMode: ColorMode;
+  /** Whether the portal leaves out everything that names APIMatic, such as "Built with APIMatic". */
+  whiteLabel: boolean;
   links: PortalLink[];
   showLogoAndName: boolean;
   /** Whether each page offers to open itself in an external AI assistant. */
@@ -151,6 +153,7 @@ export class PortalConfig {
       logo: logo === null ? null : { light: logo.light().address(), dark: logo.dark().address() },
       favicon: favicon === null ? null : { url: favicon.address(), type: favicon.imageType() },
       colorMode: this.brand.mode(),
+      whiteLabel: this.brand.isWhiteLabelled(),
       links: this.navigation.headerLinks().map(portalLink),
       showLogoAndName: this.navigation.showsLogoAndName(),
       pageActions: this.ai.offersPageActions(),

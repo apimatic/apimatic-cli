@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { renderedUnder } from '../helpers/template-render';
+import { renderedUnder, type StandIn } from '../helpers/template-render';
 
 const fixture = `
 import { createElement } from 'react';
@@ -37,19 +37,35 @@ function shown(markup: string): Shown {
   };
 }
 
+/** The generated file `portal.ts` imports, with the one field the badge reads. */
+const identity = (whiteLabel: boolean): StandIn => ({
+  replaces: (id) => id.endsWith('/portal.identity.json'),
+  source: `export default ${JSON.stringify({ whiteLabel })};`
+});
+
 describe('the "Built with APIMatic" badge', function () {
   this.timeout(60 * 1000);
 
-  const render = renderedUnder<[]>('/', fixture);
+  describe('in a portal that shows it', () => {
+    const render = renderedUnder<[]>('/', fixture, { standIns: [identity(false)] });
 
-  // Without noreferrer, so apimatic.io can tell which portal sent the visitor.
-  it("links the APIMatic logo after the words, to APIMatic's home page in a new tab, and says so to a screen reader", () => {
-    expect(shown(render())).to.deep.equal({
-      before: 'Built with',
-      href: 'https://www.apimatic.io/',
-      target: '_blank',
-      rel: 'noopener',
-      name: 'APIMatic (opens in a new tab)'
+    // Without noreferrer, so apimatic.io can tell which portal sent the visitor.
+    it("links the APIMatic logo after the words, to APIMatic's home page in a new tab, and says so to a screen reader", () => {
+      expect(shown(render())).to.deep.equal({
+        before: 'Built with',
+        href: 'https://www.apimatic.io/',
+        target: '_blank',
+        rel: 'noopener',
+        name: 'APIMatic (opens in a new tab)'
+      });
+    });
+  });
+
+  describe('in a white-labelled portal', () => {
+    const render = renderedUnder<[]>('/', fixture, { standIns: [identity(true)] });
+
+    it('renders nothing', () => {
+      expect(render()).to.equal('');
     });
   });
 });

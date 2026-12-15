@@ -1,4 +1,7 @@
+import { portal } from '@/lib/portal';
+
 export function BuiltWithApimatic() {
+  if (portal.whiteLabel) return null;
   return (
     <div className="flex items-center justify-center gap-1.5 pt-2 pb-3 text-xs font-medium text-fd-muted-foreground">
       Built with{' '}

@@ -709,10 +709,29 @@ const stylesheetOf = (output: DirectoryPath) => {
   const portal = portalBuilt(
     'without-sdks',
     {},
-    { brand: { logo: 'https://cdn.e2e.test/logo.svg', favicon: 'https://cdn.e2e.test/favicon.ico?v=3' } }
+    {
+      brand: {
+        logo: 'https://cdn.e2e.test/logo.svg',
+        favicon: 'https://cdn.e2e.test/favicon.ico?v=3',
+        whiteLabel: true
+      }
+    }
   );
   const { read, exists } = portal;
   const OPERATION = 'api/apimatic-calculator/simple-calculator/Calculate/index.html';
+
+  it('white-labels every page: none shows the APIMatic logo', () => {
+    const pages = fs
+      .readdirSync(portal.output().toString(), { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile() && entry.name.endsWith('.html'));
+
+    expect(pages.map((entry) => entry.name)).to.include('index.html');
+    for (const entry of pages) {
+      expect(fs.readFileSync(path.join(entry.parentPath, entry.name), 'utf8'), entry.name).to.not.contain(
+        'apimatic-wordmark'
+      );
+    }
+  });
 
   // One address for both modes; the favicon is typed by its address's path, past the query.
   it('names the logo and the favicon by their addresses, as written', () => {
