@@ -12,6 +12,7 @@ import { DirectoryPath } from './file/directoryPath.js';
 import { FilePath } from './file/filePath.js';
 import {
   DEFAULT_PLUGIN_LICENSE,
+  McpSwitch,
   PluginAuthor,
   PluginConfigData,
   PluginIdentityData,
@@ -77,6 +78,23 @@ export class PluginConfig {
   public hasMetadata(): boolean {
     const isNonBlankString = (value: unknown) => typeof value === 'string' && value.trim() !== '';
     return isNonBlankString(this.config.pluginId) && isNonBlankString(this.config.pluginName);
+  }
+
+  /** The identity as the note that confirms it shows it, once all of it is recorded. */
+  public metadata(): PluginMetadata | undefined {
+    const { pluginId, pluginName, pluginVersion } = this.config;
+    return this.hasMetadata() && pluginId && pluginName && typeof pluginVersion === 'string' && pluginVersion.trim()
+      ? { pluginId, pluginName, pluginVersion }
+      : undefined;
+  }
+
+  /** Not part of being set up: a project that was never asked generates as it always did. */
+  public mcp(): McpSwitch {
+    const enabled = this.config.resources?.mcp?.enabled;
+    if (enabled === undefined) {
+      return 'unasked';
+    }
+    return enabled ? 'on' : 'off';
   }
 
   /** Nothing is left for `plugin generate` to ask: the identity and the languages are both recorded. */
@@ -172,6 +190,14 @@ export class PluginConfigContext {
     author?: PluginAuthor
   ): Promise<Result<PluginConfig, PluginConfigWriteFailure>> {
     return await this.merge((document) => withMetadata(document, metadata, author));
+  }
+
+  public async recordMcp(enabled: boolean): Promise<Result<PluginConfig, PluginConfigWriteFailure>> {
+    return await this.merge((document) => {
+      const plugin = (document.plugin() ?? {}) as PluginIdentityData;
+      const resources = { ...plugin.resources, mcp: { ...plugin.resources?.mcp, enabled } };
+      return document.with('plugin', { ...plugin, resources });
+    });
   }
 
   // Merged against `plugin` alone: a file's `languages` is not what this write could spread or break.

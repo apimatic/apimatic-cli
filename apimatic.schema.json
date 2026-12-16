@@ -400,6 +400,24 @@
         },
         "repository": {
           "type": "string"
+        },
+        "resources": {
+          "type": "object",
+          "description": "What you bring into the plugin from 'src/plugin-resources/'. 'apimatic plugin generate' records your answer for each kind.",
+          "additionalProperties": true,
+          "properties": {
+            "mcp": {
+              "type": "object",
+              "description": "Your own MCP servers, read from 'src/plugin-resources/mcp/mcp.json'.",
+              "additionalProperties": true,
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "description": "Whether the plugin ships the servers in 'mcp.json'. When true, the file must be present and valid."
+                }
+              }
+            }
+          }
         }
       }
     },
