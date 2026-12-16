@@ -35,7 +35,7 @@ export interface PortalIdentity {
   /** Portal-relative or an https address, with the image type its extension names, when it names one. */
   favicon: { url: string; type: string | null } | null;
   colorMode: ColorMode;
-  /** Whether the portal leaves out everything that names APIMatic, such as "Built with APIMatic". */
+  /** Whether APIMatic's branding is left off the portal, such as the "Built with APIMatic" badge. */
   whiteLabel: boolean;
   links: PortalLink[];
   showLogoAndName: boolean;

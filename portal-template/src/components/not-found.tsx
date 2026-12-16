@@ -23,10 +23,8 @@ export function NotFound() {
       <div id="nd-page" className="flex flex-1 flex-col">
         <DefaultNotFound />
       </div>
-      {/* The padding a docs page's article gives the badge below it. */}
-      <div className="pb-6">
-        <BuiltWithApimatic />
-      </div>
+      {/* The space a docs page's article leaves below the badge. */}
+      <BuiltWithApimatic className="mb-6" />
       <ListedScripts />
     </HomeLayout>
   );

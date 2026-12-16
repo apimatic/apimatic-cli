@@ -152,7 +152,6 @@ export class BrandConfig {
     return this.footer;
   }
 
-  /** Whether the portal leaves out everything that names APIMatic, such as "Built with APIMatic". */
   public isWhiteLabelled(): boolean {
     return this.whiteLabel;
   }
@@ -177,14 +176,15 @@ export class BrandConfig {
     favicon?: string;
     colors: ReturnType<BrandColors['toJSON']>;
     colorMode: ColorMode;
-    whiteLabel: boolean;
+    whiteLabel?: true;
   } {
     return {
       ...(this.logo === null ? {} : { logo: this.logo.toJSON() }),
       ...(this.favicon === null ? {} : { favicon: this.favicon.toJSON() }),
       colors: this.colors.toJSON(),
       colorMode: this.colorMode,
-      whiteLabel: this.whiteLabel
+      // Left out unless set: quickstart writes this block, and white labelling is not advertised.
+      ...(this.whiteLabel ? { whiteLabel: true } : {})
     };
   }
 }

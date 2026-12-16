@@ -1,9 +1,12 @@
 import { portal } from '@/lib/portal';
 
-export function BuiltWithApimatic() {
+/** A page gives the space it leaves around the badge as `className`, so a white-labelled portal leaves none. */
+export function BuiltWithApimatic({ className = '' }: { className?: string }) {
   if (portal.whiteLabel) return null;
   return (
-    <div className="flex items-center justify-center gap-1.5 pt-2 pb-3 text-xs font-medium text-fd-muted-foreground">
+    <div
+      className={`flex items-center justify-center gap-1.5 pt-2 pb-3 text-xs font-medium text-fd-muted-foreground ${className}`}
+    >
       Built with{' '}
       <a
         href="https://www.apimatic.io/"

@@ -202,6 +202,13 @@ const stylesheetOf = (output: DirectoryPath) => {
     .join('\n');
 };
 
+/** Every prerendered page, relative to the output. */
+const pagesOf = (output: DirectoryPath) =>
+  fs
+    .readdirSync(output.toString(), { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.html'))
+    .map((entry) => path.relative(output.toString(), path.join(entry.parentPath, entry.name)));
+
 (enabled ? describe : describe.skip)('portal build (end to end)', function () {
   this.timeout(10 * 60 * 1000);
 
@@ -288,12 +295,7 @@ const stylesheetOf = (output: DirectoryPath) => {
     expect(read('index.html')).to.contain('<link rel="canonical" href="https://docs.test/"');
   });
 
-  /** Every prerendered page, relative to the output. */
-  const pages = () =>
-    fs
-      .readdirSync(portal.output().toString(), { recursive: true, withFileTypes: true })
-      .filter((entry) => entry.isFile() && entry.name.endsWith('.html'))
-      .map((entry) => path.relative(portal.output().toString(), path.join(entry.parentPath, entry.name)));
+  const pages = () => pagesOf(portal.output());
 
   it('tells the browser both vendor IDs in a script, and names the tag host in no prerendered page', () => {
     const scripts = scriptsOf(portal.output());
@@ -721,16 +723,10 @@ const stylesheetOf = (output: DirectoryPath) => {
   const OPERATION = 'api/apimatic-calculator/simple-calculator/Calculate/index.html';
 
   it('white-labels every page: none shows the APIMatic logo', () => {
-    const pages = fs
-      .readdirSync(portal.output().toString(), { recursive: true, withFileTypes: true })
-      .filter((entry) => entry.isFile() && entry.name.endsWith('.html'));
+    const pages = pagesOf(portal.output());
 
-    expect(pages.map((entry) => entry.name)).to.include('index.html');
-    for (const entry of pages) {
-      expect(fs.readFileSync(path.join(entry.parentPath, entry.name), 'utf8'), entry.name).to.not.contain(
-        'apimatic-wordmark'
-      );
-    }
+    expect(pages).to.include(path.normalize(OPERATION));
+    expect(pages.filter((page) => read(page).includes('apimatic-wordmark'))).to.deep.equal([]);
   });
 
   // One address for both modes; the favicon is typed by its address's path, past the query.

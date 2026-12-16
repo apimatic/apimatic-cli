@@ -596,10 +596,11 @@ describe('PortalConfig', () => {
         }
       });
 
-      // Quickstart writes `toJSON()`, which spells out every default, this one as well.
-      it('is written in the block, as set or as its default', () => {
+      // Quickstart writes `toJSON()`, and white labelling is not advertised.
+      it('is written in the block only when set', () => {
         expect(config({ brand: { whiteLabel: true } }).toJSON().brand.whiteLabel).to.be.true;
-        expect(config({}).toJSON().brand.whiteLabel).to.be.false;
+        expect(config({ brand: { whiteLabel: false } }).toJSON().brand).to.not.have.property('whiteLabel');
+        expect(config({}).toJSON().brand).to.not.have.property('whiteLabel');
       });
     });
   });
@@ -1321,10 +1322,10 @@ describe('PortalConfig', () => {
   });
 
   describe('scaffolded', () => {
-    it('spells out every default, so the block shows what can be set', () => {
+    it('spells out every default but white labelling, so the block shows what can be set', () => {
       expect(JSON.parse(JSON.stringify(PortalConfig.scaffolded(suggested)))).to.deep.equal({
         site: { name: 'Spec Title', description: 'What the spec says.' },
-        brand: { colors: {}, colorMode: 'both', whiteLabel: false },
+        brand: { colors: {}, colorMode: 'both' },
         navigation: { links: [], showLogoAndName: true },
         ai: { pageActions: true }
       });
@@ -1359,8 +1360,7 @@ describe('PortalConfig', () => {
         logo: { light: 'static/light.svg', dark: 'HTTPS://CDN.Example.com/dark.svg' },
         favicon: 'https://cdn.example.com/favicon.ico?v=3',
         colors: {},
-        colorMode: 'both',
-        whiteLabel: false
+        colorMode: 'both'
       };
 
       expect(JSON.parse(JSON.stringify(config({ brand }))).brand).to.deep.equal(brand);
