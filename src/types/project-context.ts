@@ -9,10 +9,12 @@ import { FilePath } from './file/filePath.js';
 import { FileProblem } from './file/file-problem.js';
 import { PluginConfigContext } from './plugin-config-context.js';
 import { PluginBuildProblem } from './plugin/generation-problem.js';
+import { PluginResourcesContext } from './plugin-resources-context.js';
 import { PortalSourceContext } from './portal-source-context.js';
 import {
   LOCAL_ONLY_DIRECTORY_NAMES,
   OUTPUT_DIRECTORY_NAMES,
+  PLUGIN_ONLY_DIRECTORY_NAMES,
   SOURCE_DIRECTORY_NAME,
   SPEC_DIRECTORY_NAME,
   STUBS_DIRECTORY_NAME
@@ -120,18 +122,24 @@ export class ProjectContext {
     tempDirectory: DirectoryPath,
     packageSettingsDirectory?: DirectoryPath
   ): Promise<Result<FilePath, FileProblem>> {
-    const staged = await this.stagedBuild(tempDirectory, packageSettingsDirectory);
+    const leftOut = [...LOCAL_ONLY_DIRECTORY_NAMES, ...PLUGIN_ONLY_DIRECTORY_NAMES];
+    const staged = await this.stagedBuild(tempDirectory, leftOut, packageSettingsDirectory);
     if (staged.isErr()) {
       return err(staged.error);
     }
     return await new TempContext(tempDirectory).zip(staged.value);
   }
 
+  /** The user's resources are uploaded only when the plugin ships them, so a file it ignores stays here. */
   public async pluginBuildZip(
     tempDirectory: DirectoryPath,
-    languages: readonly Language[]
+    languages: readonly Language[],
+    withResources: boolean
   ): Promise<Result<FilePath, PluginBuildProblem>> {
-    const staged = await this.stagedBuild(tempDirectory);
+    const leftOut = withResources
+      ? LOCAL_ONLY_DIRECTORY_NAMES
+      : [...LOCAL_ONLY_DIRECTORY_NAMES, ...PLUGIN_ONLY_DIRECTORY_NAMES];
+    const staged = await this.stagedBuild(tempDirectory, leftOut);
     if (staged.isErr()) {
       return err(staged.error);
     }
@@ -144,6 +152,10 @@ export class ProjectContext {
 
   public portalSource(): PortalSourceContext {
     return new PortalSourceContext(this.source);
+  }
+
+  public pluginResources(): PluginResourcesContext {
+    return new PluginResourcesContext(this.source);
   }
 
   public pluginConfig(): PluginConfigContext {
@@ -186,12 +198,13 @@ export class ProjectContext {
   // A copy that fails is reported as a zip that fails: either way, the build could not be packed.
   private async stagedBuild(
     tempDirectory: DirectoryPath,
+    leftOut: readonly string[],
     packageSettingsDirectory?: DirectoryPath
   ): Promise<Result<DirectoryPath, FileProblem>> {
     const staged = tempDirectory.join(SOURCE_DIRECTORY_NAME);
-    const localOnly = LOCAL_ONLY_DIRECTORY_NAMES.map((name) => new FileName(name));
+    const excluded = leftOut.map((name) => new FileName(name));
     try {
-      await this.fileService.copyDirectoryContentsFollowingLinks(this.source, staged, localOnly);
+      await this.fileService.copyDirectoryContentsFollowingLinks(this.source, staged, excluded);
       if (packageSettingsDirectory) {
         const packageSettings = staged.join('package-settings');
         await this.fileService.copyDirectoryContentsFollowingLinks(packageSettingsDirectory, packageSettings);

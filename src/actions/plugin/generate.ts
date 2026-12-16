@@ -10,10 +10,12 @@ import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { PluginConfig } from '../../types/plugin-config-context.js';
 import { PluginContext } from '../../types/plugin-context.js';
 import { PluginGenerationProblem } from '../../types/plugin/generation-problem.js';
+import { McpServersFile } from '../../types/plugin/mcp-servers-file.js';
 import { ProjectContext } from '../../types/project-context.js';
 import { PublishingProfiles } from '../../types/publish/publishing-profiles.js';
 import { TempContext } from '../../types/temp-context.js';
 import { ActionResult } from '../action-result.js';
+import { PluginRecordMcpAction } from './record-mcp.js';
 import { PluginRecordMetadataAction } from './record-metadata.js';
 
 export class PluginGenerateAction {
@@ -60,6 +62,26 @@ export class PluginGenerateAction {
     }
 
     const recorded = configState.state === 'missing' ? PluginConfig.empty : configState;
+    const found = await project.pluginResources().readMcp();
+    const usable = found.match<McpServersFile | undefined>({
+      missing: (path) => {
+        if (recorded.mcp() === 'on') {
+          this.prompts.mcpFileMissing(path);
+        }
+        return undefined;
+      },
+      invalid: (path, findings) => {
+        if (recorded.mcp() === 'on') {
+          this.prompts.mcpFileInvalid(path, findings);
+        }
+        return undefined;
+      },
+      valid: (_path, file) => file
+    });
+    if (recorded.mcp() === 'on' && usable === undefined) {
+      return ActionResult.failed();
+    }
+
     if (!recorded.isSetUp() && !terminal.isInteractive()) {
       this.prompts.setupNeedsTerminal(sourceDirectory, recorded);
       return ActionResult.failed();
@@ -73,6 +95,32 @@ export class PluginGenerateAction {
     }
 
     const config = identified.getValue();
+    const asksMcp = config.mcp() === 'unasked' && terminal.isInteractive();
+    const answered = asksMcp
+      ? await new PluginRecordMcpAction().execute(project, found)
+      : ActionResult.success(config.mcp() === 'on' ? usable : undefined);
+    if (!answered.isSuccess()) {
+      return answered.discardValue();
+    }
+
+    const mcp = answered.getValue();
+    if (mcp === undefined && !asksMcp) {
+      found.match({
+        missing: () => undefined,
+        invalid: (path) => this.prompts.mcpIgnored(path),
+        valid: (path) => this.prompts.mcpIgnored(path)
+      });
+    }
+    if (mcp !== undefined && !asksMcp) {
+      this.prompts.mcpServersIncluded(mcp.count());
+    }
+    this.prompts.literalSecrets(mcp?.literalSecrets() ?? []);
+
+    const metadata = config.metadata();
+    if (metadata !== undefined && (asksMcp || !recorded.hasMetadata())) {
+      this.prompts.configurationRecorded(metadata, mcp?.count());
+    }
+
     const selection = config.hasRecordedLanguages() ? config.recordedLanguages() : await this.prompts.selectLanguages();
     if (!selection?.length) {
       this.prompts.noLanguagesSelected();
@@ -104,7 +152,7 @@ export class PluginGenerateAction {
       const written = await configContext.recordLanguages(selection);
       return await written
         .mapErr((failure): PluginGenerationProblem => ({ kind: 'configNotPrepared', failure }))
-        .asyncAndThen(() => new ResultAsync(project.pluginBuildZip(tempDirectory, selection)))
+        .asyncAndThen(() => new ResultAsync(project.pluginBuildZip(tempDirectory, selection, mcp !== undefined)))
         .andThen((upload) =>
           new ResultAsync(
             this.prompts.generatePlugin(
@@ -119,6 +167,9 @@ export class PluginGenerateAction {
       return ActionResult.failed();
     }
 
+    if (mcp !== undefined && !(await pluginContext.hasMcpConfig())) {
+      this.prompts.mcpNotInPlugin();
+    }
     this.prompts.installPluginLocally(pluginDirectory);
     if (couldPublishInstead) {
       this.prompts.previewOnly();

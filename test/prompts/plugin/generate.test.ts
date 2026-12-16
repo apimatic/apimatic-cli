@@ -5,6 +5,8 @@ import { log } from '@clack/prompts';
 import { ServiceError } from '../../../src/infrastructure/service-error.js';
 import { PluginGeneratePrompts } from '../../../src/prompts/plugin/generate.js';
 import { DirectoryPath } from '../../../src/types/file/directoryPath.js';
+import { FileName } from '../../../src/types/file/fileName.js';
+import { FilePath } from '../../../src/types/file/filePath.js';
 import { PluginConfig } from '../../../src/types/plugin-config-context.js';
 import { PluginGenerationProblem } from '../../../src/types/plugin/generation-problem.js';
 
@@ -42,6 +44,63 @@ describe('PluginGeneratePrompts', () => {
 
       expect(message).to.contain('names no language the plugin can carry, and there is no terminal to ask which.');
       expect(message).to.contain('"languages": { "typescript": {} }');
+    });
+  });
+
+  describe('MCP servers', () => {
+    const mcpFile = new FilePath(new DirectoryPath('src', 'plugin-resources', 'mcp'), new FileName('mcp.json'));
+    const said = (level: 'error' | 'warn' | 'info', say: (prompts: PluginGeneratePrompts) => void) => {
+      const printed = sinon.stub(log, level);
+      say(new PluginGeneratePrompts());
+      return printed.called ? stripVTControlCharacters(String(printed.firstCall.args[0])) : undefined;
+    };
+
+    it('says which switch a missing file is wanted by, and both ways out', () => {
+      expect(said('error', (prompts) => prompts.mcpFileMissing(mcpFile))).to.equal(
+        `'apimatic.json' turns MCP servers on, but 'mcp.json' was not found at '${mcpFile}'. ` +
+          `Add the file, or set 'plugin.resources.mcp.enabled' to false.`
+      );
+    });
+
+    it('lists what is wrong with the file as the service would, one line each', () => {
+      const findings = [
+        { field: 'mcpServers.acme-docs.url', problem: 'must start with https://' },
+        { field: 'mcpServers.acme-docs.kind', problem: 'repeats "api"' }
+      ];
+
+      expect(said('error', (prompts) => prompts.mcpFileInvalid(mcpFile, findings))).to.equal(
+        `'mcp.json' at '${mcpFile}' cannot be used:\n` +
+          `'mcpServers.acme-docs.url' must start with https://.\n` +
+          `'mcpServers.acme-docs.kind' repeats "api".`
+      );
+    });
+
+    it('says how to include a file the plugin leaves out', () => {
+      expect(said('info', (prompts) => prompts.mcpIgnored(mcpFile))).to.equal(
+        `'mcp.json' at '${mcpFile}' is not included in the plugin. ` +
+          `Set 'plugin.resources.mcp.enabled' to true in 'apimatic.json' to include it.`
+      );
+    });
+
+    it('counts the servers the plugin includes', () => {
+      expect(said('info', (prompts) => prompts.mcpServersIncluded(1))).to.equal(
+        "The plugin includes 1 MCP server from 'mcp.json'."
+      );
+      sinon.restore();
+      expect(said('info', (prompts) => prompts.mcpServersIncluded(3))).to.equal(
+        "The plugin includes 3 MCP servers from 'mcp.json'."
+      );
+    });
+
+    it('names each header that holds a literal value, and says nothing when none does', () => {
+      expect(
+        said('warn', (prompts) => prompts.literalSecrets(['mcpServers.acme-docs.headers.Authorization']))
+      ).to.equal(
+        `These headers hold a literal value, which is published with the plugin. ` +
+          `Use '\${VAR}' to keep a secret out of it:\n'mcpServers.acme-docs.headers.Authorization'`
+      );
+      sinon.restore();
+      expect(said('warn', (prompts) => prompts.literalSecrets([]))).to.be.undefined;
     });
   });
 
