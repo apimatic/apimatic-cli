@@ -31,7 +31,7 @@ function shown(markup: string): Shown {
     target: attribute('target'),
     rel: attribute('rel'),
     name: content
-      .replace(/<span role="img" aria-label="([^"]*)"[^>]*><\/span>/g, '$1')
+      .replace(/<span aria-hidden="true"[^>]*><\/span>/g, '')
       .replace(/<[^>]+>/g, '')
       .trim()
   };

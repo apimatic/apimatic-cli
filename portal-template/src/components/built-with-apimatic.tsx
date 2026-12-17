@@ -1,7 +1,7 @@
 import { portal } from '@/lib/portal';
 
 /** A page gives the space it leaves around the badge as `className`, so a white-labelled portal leaves none. */
-export function BuiltWithApimatic({ className = '' }: { className?: string }) {
+export function BuiltWithApimatic({ className = '' }: Readonly<{ className?: string }>) {
   if (portal.whiteLabel) return null;
   return (
     <div
@@ -15,8 +15,12 @@ export function BuiltWithApimatic({ className = '' }: { className?: string }) {
         rel="noopener"
         className="flex transition-colors hover:text-fd-accent-foreground"
       >
-        <span role="img" aria-label="APIMatic" className="apimatic-wordmark" />
-        <span className="sr-only"> (opens in a new tab)</span>
+        <span
+          // A mask, not an <img>, so the logo takes the link's colour; the text after it names the link.
+          aria-hidden="true"
+          className="apimatic-wordmark"
+        />
+        <span className="sr-only">APIMatic (opens in a new tab)</span>
       </a>
     </div>
   );
