@@ -906,6 +906,7 @@ describe('PluginGenerateAction', () => {
         expect(result.isCancelled()).to.be.true;
         expect(generatePlugin.called).to.be.false;
         expect(writtenConfig()).to.deep.equal({ plugin: METADATA, languages: LANGUAGES });
+        expect(configurationRecorded.called).to.be.false;
       });
 
       // The schema requires the identity in a plugin block, so the answer is never written ahead of it.
@@ -924,6 +925,22 @@ describe('PluginGenerateAction', () => {
         expect(inputPluginMetadata.calledBefore(confirmMcp)).to.be.true;
         expect(writtenConfig().plugin).to.include(METADATA);
         expect(writtenConfig().plugin.resources).to.deep.equal({ mcp: { enabled: false } });
+        expect(configurationRecorded.calledOnceWithExactly(METADATA, undefined)).to.be.true;
+      });
+
+      it('says the identity was saved when a new project escapes the question that follows it', async () => {
+        await fsExtra.remove(configPath());
+        generated();
+        confirmMcp.resolves(undefined);
+        sinon.stub(PluginRecordMcpPrompts.prototype, 'mcpCancelled');
+        sinon.stub(PluginRecordMetadataPrompts.prototype, 'inputPluginMetadata').resolves({ metadata: METADATA });
+        sinon.stub(PluginRecordMetadataPrompts.prototype, 'spinnerAccountInfo').callsFake((fn) => fn);
+        sinon.stub(ApiService.prototype, 'getAccountInfo').resolves(err(ServiceError.ServerError));
+        sinon.stub(PluginRecordMetadataPrompts.prototype, 'accountInfoUnavailable');
+
+        expect((await execute()).isCancelled()).to.be.true;
+
+        expect(writtenConfig().plugin).to.include(METADATA);
         expect(configurationRecorded.calledOnceWithExactly(METADATA, undefined)).to.be.true;
       });
     });

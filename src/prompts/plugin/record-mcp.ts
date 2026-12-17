@@ -6,7 +6,6 @@ import {
   MCP_KINDS,
   MCP_TRANSPORTS,
   McpFinding,
-  mcpFindingSentences,
   McpKind,
   McpServer,
   McpServersFile,
@@ -25,6 +24,11 @@ const WITHOUT_MCP = 'Continue without MCP';
 
 const servers = (count: number): string => (count === 1 ? '1 server' : `${count} servers`);
 
+const findingSentences = (findings: readonly McpFinding[]): string[] =>
+  findings.map(({ field, problem }) =>
+    field === null ? `${MCP_FILE_NAME} ${problem}.` : `${f.var(field)} ${problem}.`
+  );
+
 export class PluginRecordMcpPrompts {
   public async confirmMcp(): Promise<boolean | undefined> {
     const add = await confirm({
@@ -41,7 +45,7 @@ export class PluginRecordMcpPrompts {
 
   public fileInvalid(path: FilePath, findings: readonly McpFinding[]) {
     const message = `${f.var(MCP_FILE_NAME)} at ${f.path(path)} cannot be used:`;
-    log.warn([message, ...mcpFindingSentences(findings)].join('\n'));
+    log.warn([message, ...findingSentences(findings)].join('\n'));
   }
 
   public fileNotFound(path: FilePath) {
@@ -100,7 +104,7 @@ export class PluginRecordMcpPrompts {
         if (!value) return 'Server name is required.';
         const problem = McpServersFile.nameProblem(value);
         if (problem) return `Server name ${problem}.`;
-        if (takenNames.includes(value)) return `A server named '${value}' is already added.`;
+        if (takenNames.includes(value)) return `A server named ${f.var(value)} is already added.`;
       }
     });
     if (isCancel(name)) return undefined;
@@ -139,7 +143,7 @@ export class PluginRecordMcpPrompts {
     });
     if (isCancel(description)) return undefined;
 
-    return { name, type, url, kind, description: description.trim() };
+    return { name, type, url: url.trim(), kind, description: description.trim() };
   }
 
   public moreSettingsNote() {

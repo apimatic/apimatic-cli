@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { McpFinding, mcpFindingSentences, McpServer, McpServersFile } from '../../../src/types/plugin/mcp-servers-file';
+import { McpFinding, McpServer, McpServersFile } from '../../../src/types/plugin/mcp-servers-file';
 
 describe('McpServersFile', () => {
   const DOCS = {
@@ -112,6 +112,27 @@ describe('McpServersFile', () => {
 
     it('does not read a variable further in as the start', () => {
       expect(McpServersFile.urlProblem('http://${ACME_HOST}/mcp', 'http')).to.equal('must start with https://');
+    });
+
+    it('reads the scheme in any case, and past the spaces around the URL', () => {
+      expect(McpServersFile.urlProblem('HTTPS://docs.acme.com/mcp', 'http')).to.be.undefined;
+      expect(McpServersFile.urlProblem('  WSS://live.acme.com/mcp ', 'ws')).to.be.undefined;
+      expect(McpServersFile.urlProblem('  ${ACME_MCP_URL}', 'http')).to.be.undefined;
+    });
+
+    it('is not held to a scheme while the type is one it does not know', () => {
+      expect(problemOf({ ...DOCS, type: 'websocket', url: 'wss://live.acme.com/mcp' }).field).to.equal(
+        'mcpServers.acme-docs.type'
+      );
+    });
+
+    it('is still missing under a type it does not know', () => {
+      const findings = findingsFor({ 'acme-docs': { ...DOCS, type: 'websocket', url: '' } });
+
+      expect(findings.map((finding) => finding.field)).to.deep.equal([
+        'mcpServers.acme-docs.type',
+        'mcpServers.acme-docs.url'
+      ]);
     });
 
     [undefined, '', '   ', 7].forEach((url) => {
@@ -255,17 +276,6 @@ describe('McpServersFile', () => {
 
     it('finds nothing in a server without headers', () => {
       expect(parsed({ mcpServers: { 'acme-docs': DOCS } }).literalSecrets()).to.deep.equal([]);
-    });
-  });
-
-  describe('wording', () => {
-    it('lists one sentence per finding, naming the file or the field', () => {
-      expect(
-        mcpFindingSentences([
-          { field: null, problem: 'is not valid JSON' },
-          { field: 'mcpServers.acme-docs.url', problem: 'must start with https://' }
-        ])
-      ).to.deep.equal(['mcp.json is not valid JSON.', "'mcpServers.acme-docs.url' must start with https://."]);
     });
   });
 });

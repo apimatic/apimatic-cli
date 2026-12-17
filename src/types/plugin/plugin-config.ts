@@ -6,7 +6,7 @@ export const DEFAULT_PLUGIN_LICENSE = 'MIT';
 /** Also the rule the metadata prompt validates against, so a plugin ID is legal as a repository name. */
 export const PLUGIN_ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
-// TODO(issue 76): the docs root stands in until the page on bringing MCP servers is published.
+/** The docs root, as the page on bringing MCP servers is not published yet. */
 export const PLUGIN_MCP_DOCS_URL = 'https://docs.apimatic.io/v4/';
 
 export interface PluginAuthor {

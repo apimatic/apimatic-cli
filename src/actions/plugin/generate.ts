@@ -1,4 +1,4 @@
-import { ResultAsync } from 'neverthrow';
+import { err, Result } from 'neverthrow';
 import { envInfo } from '../../infrastructure/env-info.js';
 import { terminal } from '../../infrastructure/terminal.js';
 import { withDirPath } from '../../infrastructure/tmp-extensions.js';
@@ -63,23 +63,22 @@ export class PluginGenerateAction {
 
     const recorded = configState.state === 'missing' ? PluginConfig.empty : configState;
     const found = await project.pluginResources().readMcp();
-    const usable = found.match<McpServersFile | undefined>({
-      missing: (path) => {
-        if (recorded.mcp() === 'on') {
+    let switchedOn: McpServersFile | undefined;
+    if (recorded.mcp() === 'on') {
+      switchedOn = found.match<McpServersFile | undefined>({
+        missing: (path) => {
           this.prompts.mcpFileMissing(path);
-        }
-        return undefined;
-      },
-      invalid: (path, findings) => {
-        if (recorded.mcp() === 'on') {
+          return undefined;
+        },
+        invalid: (path, findings) => {
           this.prompts.mcpFileInvalid(path, findings);
-        }
-        return undefined;
-      },
-      valid: (_path, file) => file
-    });
-    if (recorded.mcp() === 'on' && usable === undefined) {
-      return ActionResult.failed();
+          return undefined;
+        },
+        valid: (_path, file) => file
+      });
+      if (switchedOn === undefined) {
+        return ActionResult.failed();
+      }
     }
 
     if (!recorded.isSetUp() && !terminal.isInteractive()) {
@@ -96,11 +95,14 @@ export class PluginGenerateAction {
 
     const config = identified.getValue();
     const asksMcp = config.mcp() === 'unasked' && terminal.isInteractive();
-    const recordedMcp = config.mcp() === 'on' ? usable : undefined;
+    const metadata = config.metadata();
     const answered = asksMcp
       ? await new PluginRecordMcpAction().execute(project, found)
-      : ActionResult.success(recordedMcp);
+      : ActionResult.success(switchedOn);
     if (!answered.isSuccess()) {
+      if (metadata !== undefined && !recorded.hasMetadata()) {
+        this.prompts.configurationRecorded(metadata, undefined);
+      }
       return answered.discardValue();
     }
 
@@ -117,7 +119,6 @@ export class PluginGenerateAction {
     }
     this.prompts.literalSecrets(mcp?.literalSecrets() ?? []);
 
-    const metadata = config.metadata();
     if (metadata !== undefined && (asksMcp || !recorded.hasMetadata())) {
       this.prompts.configurationRecorded(metadata, mcp?.count());
     }
@@ -149,19 +150,26 @@ export class PluginGenerateAction {
     }
 
     const generated = await withDirPath(async (tempDirectory) => {
-      const tempContext = new TempContext(tempDirectory);
       const written = await configContext.recordLanguages(selection);
-      return await written
-        .mapErr((failure): PluginGenerationProblem => ({ kind: 'configNotPrepared', failure }))
-        .asyncAndThen(() => new ResultAsync(project.pluginBuildZip(tempDirectory, selection, mcp !== undefined)))
-        .andThen((upload) =>
-          new ResultAsync(
-            this.prompts.generatePlugin(
-              this.pluginService.generatePlugin(upload, this.configDir, this.commandMetadata, this.authKey)
-            )
-          ).mapErr((error): PluginGenerationProblem => ({ kind: 'generationFailed', error }))
-        )
-        .andThen((stream) => new ResultAsync(tempContext.save(stream).then((archive) => pluginContext.save(archive))));
+      if (written.isErr()) {
+        return err<void, PluginGenerationProblem>({ kind: 'configNotPrepared', failure: written.error });
+      }
+
+      const upload = await project.pluginBuildZip(tempDirectory, selection, mcp !== undefined);
+      if (upload.isErr()) {
+        return err<void, PluginGenerationProblem>(upload.error);
+      }
+
+      const stream = await this.prompts.generatePlugin(
+        this.pluginService.generatePlugin(upload.value, this.configDir, this.commandMetadata, this.authKey)
+      );
+      if (stream.isErr()) {
+        return err<void, PluginGenerationProblem>({ kind: 'generationFailed', error: stream.error });
+      }
+
+      const archive = await new TempContext(tempDirectory).save(stream.value);
+      const saved: Result<void, PluginGenerationProblem> = await pluginContext.save(archive);
+      return saved;
     });
     if (generated.isErr()) {
       this.prompts.pluginNotGenerated(generated.error, sourceDirectory);

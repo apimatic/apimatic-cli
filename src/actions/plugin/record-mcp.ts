@@ -16,11 +16,7 @@ const turnFor = (choice: McpChoice | undefined): Turn => {
   return choice === 'again' ? 'again' : WITHOUT;
 };
 
-/**
- * Asked once per project, whenever `apimatic.json` does not say yet. Nothing is written until the
- * questions end in an answer, and the file goes before the switch: a file without a switch is
- * found by the next run, where a switch without a file would fail every run after it.
- */
+/** The file is written before the switch: a switch without a file would fail every run after it. */
 export class PluginRecordMcpAction {
   private readonly prompts: PluginRecordMcpPrompts = new PluginRecordMcpPrompts();
 

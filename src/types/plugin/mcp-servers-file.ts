@@ -20,21 +20,10 @@ export interface McpServer {
   description: string;
 }
 
-/**
- * Something wrong with the file, kept apart from its wording and shaped as the service reports
- * the same thing: `field` is a dotted path from the root, or null for the file as a whole, and
- * `problem` a predicate about it.
- */
+/** Shaped as the service reports the same thing: a dotted path, or null for the file as a whole, and a predicate. */
 export interface McpFinding {
   field: string | null;
   problem: string;
-}
-
-/** One sentence per finding, each naming the file or the field, as the service words its own. */
-export function mcpFindingSentences(findings: readonly McpFinding[]): string[] {
-  return findings.map(({ field, problem }) =>
-    field === null ? `${MCP_FILE_NAME} ${problem}.` : `'${field}' ${problem}.`
-  );
 }
 
 const NOT_A_JSON_OBJECT = 'is not a JSON object';
@@ -83,6 +72,10 @@ function kindProblem(kind: unknown): string | undefined {
   return repeated === undefined ? undefined : `repeats ${JSON.stringify(repeated)}`;
 }
 
+function urlMissing(url: unknown): string | undefined {
+  return typeof url !== 'string' || url.trim() === '' ? 'is missing' : undefined;
+}
+
 function serverFindings(name: string, server: unknown): McpFinding[] {
   const field = `mcpServers.${name}`;
   const named = McpServersFile.nameProblem(name);
@@ -93,7 +86,7 @@ function serverFindings(name: string, server: unknown): McpFinding[] {
 
   const problems: [string, string | undefined][] = [
     ['type', typeProblem(server.type)],
-    ['url', McpServersFile.urlProblem(server.url, server.type)],
+    ['url', isTransport(server.type) ? McpServersFile.urlProblem(server.url, server.type) : urlMissing(server.url)],
     ['kind', kindProblem(server.kind)],
     ['description', McpServersFile.descriptionProblem(server.description, WHY_ASKED)]
   ];
@@ -105,11 +98,7 @@ function serverFindings(name: string, server: unknown): McpFinding[] {
   return findings;
 }
 
-/**
- * The user's `mcp.json`: the servers a plugin ships. The service is the authority on the file;
- * this checks its shape and the fields the create route asks for, by the service's own rules and
- * none stricter, and passes everything else through as written.
- */
+/** The service is the authority on the file, so this checks by its rules, none stricter, and keeps the rest as written. */
 export class McpServersFile {
   private constructor(private readonly root: JsonObject, private readonly servers: JsonObject) {}
 
@@ -146,12 +135,15 @@ export class McpServersFile {
   }
 
   /** A URL that opens with a variable may hold its scheme there, so only literal text is held to one. */
-  public static urlProblem(url: unknown, type: unknown): string | undefined {
+  public static urlProblem(url: unknown, type: McpTransport): string | undefined {
     if (typeof url !== 'string' || url.trim() === '') {
       return 'is missing';
     }
     const scheme = type === 'ws' ? 'wss://' : 'https://';
-    return STARTS_WITH_VARIABLE.test(url) || url.startsWith(scheme) ? undefined : `must start with ${scheme}`;
+    const address = url.trim();
+    return STARTS_WITH_VARIABLE.test(address) || address.toLowerCase().startsWith(scheme)
+      ? undefined
+      : `must start with ${scheme}`;
   }
 
   public static descriptionProblem(description: unknown, whyAsked?: string): string | undefined {
@@ -165,10 +157,7 @@ export class McpServersFile {
     return Object.keys(this.servers).length;
   }
 
-  /**
-   * The headers that look like a credential written out in full. The file is published with the
-   * plugin, so these are worth a warning; they are no finding, as a header may be literal by design.
-   */
+  /** A warning and no finding: the file is published with the plugin, yet a header may be literal by design. */
   public literalSecrets(): string[] {
     return Object.entries(this.servers).flatMap(([name, server]) => {
       const headers = isJsonObject(server) && isJsonObject(server.headers) ? server.headers : {};

@@ -9,7 +9,7 @@ import { noteWrapped, notZippedForUpload, withSpinner } from '../prompt.js';
 import { APIMATIC_CONFIG_FILE_NAME } from '../../types/apimatic-config/document.js';
 import { PluginConfig } from '../../types/plugin-config-context.js';
 import { PluginGenerationProblem } from '../../types/plugin/generation-problem.js';
-import { MCP_FILE_NAME, McpFinding, mcpFindingSentences } from '../../types/plugin/mcp-servers-file.js';
+import { MCP_FILE_NAME, McpFinding } from '../../types/plugin/mcp-servers-file.js';
 import { PluginMetadata } from '../../types/plugin/plugin-config.js';
 import { LANGUAGES_EXAMPLE } from '../../types/apimatic-config/languages-block.js';
 import {
@@ -38,6 +38,13 @@ function describeGenerationProblem(problem: PluginGenerationProblem, sourceDirec
 }
 
 const MCP_SWITCH = 'plugin.resources.mcp.enabled';
+
+const servers = (count: number): string => (count === 1 ? '1 server' : `${count} servers`);
+
+const findingSentences = (findings: readonly McpFinding[]): string[] =>
+  findings.map(({ field, problem }) =>
+    field === null ? `${MCP_FILE_NAME} ${problem}.` : `${f.var(field)} ${problem}.`
+  );
 
 export class PluginGeneratePrompts {
   // The spinner covers the service call only; until the save has run there is no path to name.
@@ -120,7 +127,7 @@ export class PluginGeneratePrompts {
 
   public mcpFileInvalid(path: FilePath, findings: readonly McpFinding[]) {
     const message = `${f.var(MCP_FILE_NAME)} at ${f.path(path)} cannot be used:`;
-    log.error([message, ...mcpFindingSentences(findings)].join('\n'));
+    log.error([message, ...findingSentences(findings)].join('\n'));
   }
 
   // Saying so is the only way the omission is visible, so it is said on every run.
@@ -132,8 +139,8 @@ export class PluginGeneratePrompts {
   }
 
   public mcpServersIncluded(count: number) {
-    const servers = count === 1 ? '1 MCP server' : `${count} MCP servers`;
-    log.info(`The plugin includes ${servers} from ${f.var(MCP_FILE_NAME)}.`);
+    const included = count === 1 ? '1 MCP server' : `${count} MCP servers`;
+    log.info(`The plugin includes ${included} from ${f.var(MCP_FILE_NAME)}.`);
   }
 
   public literalSecrets(fields: readonly string[]) {
@@ -143,16 +150,16 @@ export class PluginGeneratePrompts {
     const message =
       `These headers hold a literal value, which is published with the plugin. ` +
       `Use ${f.var('${VAR}')} to keep a secret out of it:`;
-    log.warn([message, ...fields.map((field) => `'${field}'`)].join('\n'));
+    log.warn([message, ...fields.map((field) => f.var(field))].join('\n'));
   }
 
   public configurationRecorded(metadata: PluginMetadata, mcpServers: number | undefined) {
-    const servers = mcpServers === 1 ? '1 server' : `${mcpServers} servers`;
+    const mcpLine = mcpServers === undefined ? '' : `MCP: ${f.var(servers(mcpServers))}\n`;
     const message =
       `Plugin ID: ${f.var(metadata.pluginId)}\n` +
       `Plugin Name: ${f.var(metadata.pluginName)}\n` +
       `Version: ${f.var(metadata.pluginVersion)}\n` +
-      (mcpServers === undefined ? '' : `MCP: ${f.var(servers)}\n`) +
+      mcpLine +
       `\nConfiguration saved to: ${f.var(APIMATIC_CONFIG_FILE_NAME)}`;
     noteWrapped(message, 'Plugin Configuration');
   }
