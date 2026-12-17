@@ -72,19 +72,3 @@ html > body[data-scroll-locked] {
 #nd-page {
   scroll-margin-top: var(--fd-docs-row-3, 3.5rem);
 }
-
-/* A mask, so the logo takes its link's colour in either mode and on hover; high contrast would paint it out. */
-.apimatic-wordmark {
-  height: 0.875rem;
-  aspect-ratio: 350 / 55;
-  background-color: currentColor;
-  mask: url('../assets/apimatic-wordmark.svg') center / contain no-repeat;
-  forced-color-adjust: none;
-}
-
-/* High contrast forces the link's colour where it paints, not in what the logo inherits, so the logo names it. */
-@media (forced-colors: active) {
-  .apimatic-wordmark {
-    background-color: LinkText;
-  }
-}

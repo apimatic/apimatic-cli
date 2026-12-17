@@ -11,12 +11,13 @@ export function render() {
 }
 `;
 
-/** The words before the link, where the link goes, and what a screen reader calls it. */
+/** The words before the link, where the link goes, whether it draws the logo, and what a screen reader calls it. */
 interface Shown {
   before: string;
   href: string | null;
   target: string | null;
   rel: string | null;
+  hiddenLogo: boolean;
   name: string;
 }
 
@@ -30,8 +31,9 @@ function shown(markup: string): Shown {
     href: attribute('href'),
     target: attribute('target'),
     rel: attribute('rel'),
+    hiddenLogo: /<svg viewBox="0 0 350 55"[^>]* aria-hidden="true"><path d="[^"]+"><\/path><\/svg>/.test(content),
     name: content
-      .replace(/<span aria-hidden="true"[^>]*><\/span>/g, '')
+      .replace(/<svg[^>]* aria-hidden="true">.*?<\/svg>/gs, '')
       .replace(/<[^>]+>/g, '')
       .trim()
   };
@@ -56,6 +58,7 @@ describe('the "Built with APIMatic" badge', function () {
         href: 'https://www.apimatic.io/',
         target: '_blank',
         rel: 'noopener',
+        hiddenLogo: true,
         name: 'APIMatic (opens in a new tab)'
       });
     });

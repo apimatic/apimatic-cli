@@ -4,6 +4,7 @@ import path from 'path';
 import { createRequire } from 'node:module';
 import { execa } from 'execa';
 import { expect } from 'chai';
+import { parse } from 'parse5';
 import { PortalBuildService } from '../../src/infrastructure/portal-build-service';
 import { PortalProjectService } from '../../src/infrastructure/portal-project-service';
 import { PortalSourceContext } from '../../src/types/portal-source-context';
@@ -14,6 +15,7 @@ import { CodeSampleCatalog, CodeSampleCatalogs } from '../../src/types/portal/co
 import { PortalArtifacts } from '../../src/types/portal/portal-artifacts';
 import { Language } from '../../src/types/sdk/generate';
 import { canonical } from '../../src/infrastructure/tmp-extensions';
+import { apimaticLinks, attribute, childElements, elementsIn } from '../helpers/html-tree';
 
 // A real Vite build takes tens of seconds and needs every runtime dependency installed,
 // so it stays out of the default run. CI switches it on for the platform matrix.
@@ -347,26 +349,24 @@ const pagesOf = (output: DirectoryPath) =>
     }
   });
 
-  // The shell, and the not-found page copied from it, prerender no page to end.
+  // The shell, and the not-found page copied from it, prerender no page to end; the 404 page has a test of its own.
   it('ends every prerendered page with the APIMatic logo, and leaves it off the sign-in callback', () => {
     const callback = path.join('oauth', 'callback', 'index.html');
-    const logosOn = (page: string) => read(page).split('class="apimatic-wordmark"').length - 1;
     const prerendered = pages().filter((page) => !['_shell.html', '404.html', callback].includes(page));
+    /** One badge, in the last element of the page's article, after its content and the previous and next cards. */
+    const endsWithBadge = (page: string) => {
+      const document = parse(read(page));
+      const links = apimaticLinks(document);
+      const article = elementsIn(document).find((element) => attribute(element, 'id') === 'nd-page');
+      const last = article === undefined ? undefined : childElements(article).at(-1);
+      return links.length === 1 && last !== undefined && elementsIn(last).includes(links[0]);
+    };
 
     expect(prerendered).to.include(
       path.join('api', 'apimatic-calculator', 'simple-calculator', 'Calculate', 'index.html')
     );
-    expect(prerendered.filter((page) => logosOn(page) !== 1)).to.deep.equal([]);
-    expect(logosOn(callback)).to.equal(0);
-  });
-
-  // Inlined, so the logo costs no request and needs no base path.
-  it('carries the APIMatic logo in the stylesheet', () => {
-    const css = stylesheetOf(portal.output());
-    const rule = css.slice(css.indexOf('.apimatic-wordmark{'));
-
-    expect(css).to.contain('.apimatic-wordmark{');
-    expect(rule.slice(0, rule.indexOf('}'))).to.contain('url("data:image/svg+xml');
+    expect(prerendered.filter((page) => !endsWithBadge(page))).to.deep.equal([]);
+    expect(apimaticLinks(parse(read(callback)))).to.deep.equal([]);
   });
 
   it('prerenders the operation page’s playground header inside the element session replays skip', () => {
@@ -726,7 +726,7 @@ const pagesOf = (output: DirectoryPath) =>
     const pages = pagesOf(portal.output());
 
     expect(pages).to.include(path.normalize(OPERATION));
-    expect(pages.filter((page) => read(page).includes('apimatic-wordmark'))).to.deep.equal([]);
+    expect(pages.filter((page) => apimaticLinks(parse(read(page))).length > 0)).to.deep.equal([]);
   });
 
   // One address for both modes; the favicon is typed by its address's path, past the query.
