@@ -112,7 +112,7 @@ describe('PortalProjectService', () => {
     expect(service.runtimeProblem()).to.be.null;
   });
 
-  // The init hook is the only Node version gate, so a template dependency that raises its own
+  // The launcher's check is the only Node version gate, so a template dependency that raises its own
   // floor above the CLI's must raise `engines.node` with it rather than crash inside Vite.
   it('supports only Node versions every template dependency supports', () => {
     const readManifest = (directory: string) =>
