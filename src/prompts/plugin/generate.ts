@@ -164,6 +164,10 @@ export class PluginGeneratePrompts {
     noteWrapped(message, 'Plugin Configuration');
   }
 
+  public mcpNotInSelfHostedPlugin() {
+    log.warn('The generated plugin does not include your MCP servers. A self-hosted engine does not add them.');
+  }
+
   public mcpNotInPlugin() {
     log.warn('The generated plugin does not include your MCP servers. The service does not support them yet.');
   }

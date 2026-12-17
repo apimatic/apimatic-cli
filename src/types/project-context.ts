@@ -130,6 +130,20 @@ export class ProjectContext {
     return await new TempContext(tempDirectory).zip(staged.value);
   }
 
+  /** The service builds a portal's plugin from this upload, so it carries the resources that plugin ships. */
+  public async portalBuildZip(tempDirectory: DirectoryPath): Promise<Result<FilePath, FileProblem>> {
+    const config = await this.pluginConfig().getPluginConfigState();
+    const shipsResources = config.state === 'present' && config.mcp() === 'on';
+    const leftOut = shipsResources
+      ? LOCAL_ONLY_DIRECTORY_NAMES
+      : [...LOCAL_ONLY_DIRECTORY_NAMES, ...PLUGIN_ONLY_DIRECTORY_NAMES];
+    const staged = await this.stagedBuild(tempDirectory, leftOut);
+    if (staged.isErr()) {
+      return err(staged.error);
+    }
+    return await new TempContext(tempDirectory).zip(staged.value);
+  }
+
   /** The user's resources are uploaded only when the plugin ships them, so a file it ignores stays here. */
   public async pluginBuildZip(
     tempDirectory: DirectoryPath,

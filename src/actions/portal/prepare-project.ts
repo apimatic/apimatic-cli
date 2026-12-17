@@ -91,7 +91,7 @@ export class PreparePortalProjectAction {
     return await withDirPath(async (artifactsDirectory) => {
       let artifacts = PortalArtifacts.none();
       if (needsArtifacts) {
-        const build = await project.buildZip(artifactsDirectory);
+        const build = await project.portalBuildZip(artifactsDirectory);
         if (build.isErr()) {
           this.prompts.sourceNotZipped(build.error, sourceDirectory);
           return ActionResult.failed();

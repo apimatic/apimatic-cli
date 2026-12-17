@@ -114,10 +114,15 @@ describe('McpServersFile', () => {
       expect(McpServersFile.urlProblem('http://${ACME_HOST}/mcp', 'http')).to.equal('must start with https://');
     });
 
-    it('reads the scheme in any case, and past the spaces around the URL', () => {
-      expect(McpServersFile.urlProblem('HTTPS://docs.acme.com/mcp', 'http')).to.be.undefined;
-      expect(McpServersFile.urlProblem('  WSS://live.acme.com/mcp ', 'ws')).to.be.undefined;
-      expect(McpServersFile.urlProblem('  ${ACME_MCP_URL}', 'http')).to.be.undefined;
+    // The service reads the start of the URL exactly, so a looser check here would only fail later.
+    it('reads the scheme exactly as the service does: lower-case, at the very start', () => {
+      expect(McpServersFile.urlProblem('HTTPS://docs.acme.com/mcp', 'http')).to.equal('must start with https://');
+      expect(McpServersFile.urlProblem(' https://docs.acme.com/mcp', 'http')).to.equal('must start with https://');
+      expect(McpServersFile.urlProblem(' ${ACME_MCP_URL}', 'http')).to.equal('must start with https://');
+    });
+
+    it('takes the opening of a variable as the service does, closed or not', () => {
+      expect(McpServersFile.urlProblem('${ACME_MCP_URL', 'http')).to.be.undefined;
     });
 
     it('is not held to a scheme while the type is one it does not know', () => {
@@ -184,6 +189,10 @@ describe('McpServersFile', () => {
           problem: 'is missing; APIMatic uses it to tell agents when to use the server'
         });
       });
+    });
+
+    it('is not one line when a line break ends it, as the service reads it', () => {
+      expect(McpServersFile.descriptionProblem('Search the guides.\n')).to.equal('must be one line');
     });
 
     it('must be one line', () => {

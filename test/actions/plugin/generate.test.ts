@@ -775,6 +775,17 @@ describe('PluginGenerateAction', () => {
         expect(mcpNotInPlugin.calledOnce).to.be.true;
       });
 
+      it('says a self-hosted engine does not add the servers, rather than that it will', async () => {
+        engineUrl.set('http://engine.internal:8080');
+        const mcpNotInSelfHostedPlugin = sinon.stub(PluginGeneratePrompts.prototype, 'mcpNotInSelfHostedPlugin');
+        generated();
+        await placeMcp();
+
+        expect((await execute()).isSuccess()).to.be.true;
+        expect(mcpNotInSelfHostedPlugin.calledOnce).to.be.true;
+        expect(mcpNotInPlugin.called).to.be.false;
+      });
+
       it('points out a credential written out in a header, and generates all the same', async () => {
         generated();
         serviceWritesMcp();

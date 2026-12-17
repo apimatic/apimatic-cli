@@ -37,7 +37,7 @@ const WHY_ASKED = 'APIMatic uses it to tell agents when to use the server';
 
 const VARIABLE = /\$\{[^}]+\}/;
 
-const STARTS_WITH_VARIABLE = /^\$\{[^}]+\}/;
+const VARIABLE_OPENING = '${';
 
 const NAMES_A_CREDENTIAL = /^(proxy-)?authorization$|key|token|secret/i;
 
@@ -140,17 +140,14 @@ export class McpServersFile {
       return 'is missing';
     }
     const scheme = type === 'ws' ? 'wss://' : 'https://';
-    const address = url.trim();
-    return STARTS_WITH_VARIABLE.test(address) || address.toLowerCase().startsWith(scheme)
-      ? undefined
-      : `must start with ${scheme}`;
+    return url.startsWith(VARIABLE_OPENING) || url.startsWith(scheme) ? undefined : `must start with ${scheme}`;
   }
 
   public static descriptionProblem(description: unknown, whyAsked?: string): string | undefined {
     if (typeof description !== 'string' || description.trim() === '') {
       return whyAsked === undefined ? 'is missing' : `is missing; ${whyAsked}`;
     }
-    return /[\r\n]/.test(description.trim()) ? 'must be one line' : undefined;
+    return /[\r\n]/.test(description) ? 'must be one line' : undefined;
   }
 
   public count(): number {

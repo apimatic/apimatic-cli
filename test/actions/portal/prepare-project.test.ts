@@ -168,7 +168,7 @@ describe('PreparePortalProjectAction', () => {
       });
 
       it('uploads nothing, since the server builds nothing for it, and prepares the project with no artifacts', async () => {
-        const buildZip = sinon.spy(ProjectContext.prototype, 'buildZip');
+        const buildZip = sinon.spy(ProjectContext.prototype, 'portalBuildZip');
 
         const result = await execute(true, project());
 

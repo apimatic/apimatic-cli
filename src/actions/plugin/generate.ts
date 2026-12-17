@@ -177,7 +177,11 @@ export class PluginGenerateAction {
     }
 
     if (mcp !== undefined && !(await pluginContext.hasMcpConfig())) {
-      this.prompts.mcpNotInPlugin();
+      if (envInfo.engineUrl().isSelfHosted()) {
+        this.prompts.mcpNotInSelfHostedPlugin();
+      } else {
+        this.prompts.mcpNotInPlugin();
+      }
     }
     this.prompts.installPluginLocally(pluginDirectory);
     if (couldPublishInstead) {
