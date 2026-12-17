@@ -88,7 +88,8 @@ export const CODEGEN_OPTIONS: Readonly<Partial<Record<Language, Readonly<NonEmpt
     CodegenOption.create(CodeGenerationVersion.V4, Stability.STABLE),
     CodegenOption.create(CodeGenerationVersion.V4, Stability.BETA)
   ],
-  [Language.JAVA]: [CodegenOption.create(CodeGenerationVersion.V4, Stability.BETA)]
+  [Language.JAVA]: [CodegenOption.create(CodeGenerationVersion.V4, Stability.BETA)],
+  [Language.PHP]: [CodegenOption.create(CodeGenerationVersion.V4, Stability.BETA)]
 };
 
 /** The keys of the table above: a language is available exactly when something can generate it. */
@@ -109,7 +110,8 @@ export const PORTAL_LANGUAGES: readonly Language[] = [
   Language.CSHARP,
   Language.TYPESCRIPT,
   Language.PYTHON,
-  Language.JAVA
+  Language.JAVA,
+  Language.PHP
 ];
 
 export const LANGUAGES_WITH_TESTS: readonly Language[] = [Language.CSHARP];
