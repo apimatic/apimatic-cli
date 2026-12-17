@@ -896,6 +896,19 @@ describe('PluginGenerateAction', () => {
         expect(configurationRecorded.calledOnceWithExactly(METADATA, 1)).to.be.true;
       });
 
+      it('asks nothing on a self-hosted engine, which adds no servers, and records no answer', async () => {
+        engineUrl.set('http://engine.internal:8080');
+        generated();
+        await placeMcp();
+
+        expect((await execute()).isSuccess()).to.be.true;
+
+        expect(confirmMcp.called).to.be.false;
+        expect(mcpIgnored.called).to.be.false;
+        expect(uploaded).to.not.have.property(UPLOADED_MCP);
+        expect(writtenConfig()).to.deep.equal({ plugin: METADATA, languages: LANGUAGES });
+      });
+
       it('confirms what was recorded, without them when the answer was no', async () => {
         generated();
         await placeMcp();

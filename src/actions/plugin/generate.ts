@@ -94,7 +94,8 @@ export class PluginGenerateAction {
     }
 
     const config = identified.getValue();
-    const asksMcp = config.mcp() === 'unasked' && terminal.isInteractive();
+    const selfHosted = envInfo.engineUrl().isSelfHosted();
+    const asksMcp = config.mcp() === 'unasked' && terminal.isInteractive() && !selfHosted;
     const metadata = config.metadata();
     const answered = asksMcp
       ? await new PluginRecordMcpAction().execute(project, found)
@@ -107,7 +108,7 @@ export class PluginGenerateAction {
     }
 
     const mcp = answered.getValue();
-    if (mcp === undefined && !asksMcp) {
+    if (mcp === undefined && !asksMcp && !selfHosted) {
       found.match({
         missing: () => undefined,
         invalid: (path) => this.prompts.mcpIgnored(path),
@@ -177,7 +178,7 @@ export class PluginGenerateAction {
     }
 
     if (mcp !== undefined && !(await pluginContext.hasMcpConfig())) {
-      if (envInfo.engineUrl().isSelfHosted()) {
+      if (selfHosted) {
         this.prompts.mcpNotInSelfHostedPlugin();
       } else {
         this.prompts.mcpNotInPlugin();

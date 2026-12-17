@@ -82,6 +82,30 @@ export class PreparePortalProjectAction {
       this.prompts.buildingWithoutSdks();
     }
 
+    // The service refuses a bundled plugin's MCP switch without a file it can use, after the upload.
+    const pluginConfig = await project.pluginConfig().getPluginConfigState();
+    const shipsMcp =
+      needsArtifacts &&
+      source.value.generatedPages.bundlesPlugin() &&
+      pluginConfig.state === 'present' &&
+      pluginConfig.mcp() === 'on';
+    if (shipsMcp) {
+      const usable = (await project.pluginResources().readMcp()).match({
+        missing: (path) => {
+          this.prompts.mcpFileMissing(path);
+          return false;
+        },
+        invalid: (path, findings) => {
+          this.prompts.mcpFileInvalid(path, findings);
+          return false;
+        },
+        valid: () => true
+      });
+      if (!usable) {
+        return ActionResult.failed();
+      }
+    }
+
     if (!(await confirm())) {
       return ActionResult.cancelled();
     }
@@ -91,7 +115,7 @@ export class PreparePortalProjectAction {
     return await withDirPath(async (artifactsDirectory) => {
       let artifacts = PortalArtifacts.none();
       if (needsArtifacts) {
-        const build = await project.portalBuildZip(artifactsDirectory);
+        const build = await project.portalBuildZip(artifactsDirectory, shipsMcp);
         if (build.isErr()) {
           this.prompts.sourceNotZipped(build.error, sourceDirectory);
           return ActionResult.failed();

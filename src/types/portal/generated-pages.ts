@@ -116,6 +116,10 @@ export class GeneratedPages {
     return [...index, ...languagePages, ...plugin];
   }
 
+  public bundlesPlugin(): boolean {
+    return this.plugin?.kind === 'bundled';
+  }
+
   /** The server builds everything from the languages; a plugin without any is refused before this is asked. */
   public needsArtifacts(): boolean {
     return this.sdks.length > 0;

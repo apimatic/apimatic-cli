@@ -4,6 +4,7 @@ import { ServiceError } from '../../infrastructure/service-error.js';
 import { PortalAuthorizationFailure } from '../../infrastructure/services/portal-authorization-service.js';
 import { APIMATIC_CONFIG_FILE_NAME } from '../../types/apimatic-config/document.js';
 import { DirectoryPath } from '../../types/file/directoryPath.js';
+import { MCP_FILE_NAME, McpFinding } from '../../types/plugin/mcp-servers-file.js';
 import { FileName } from '../../types/file/fileName.js';
 import { FileProblem } from '../../types/file/file-problem.js';
 import { FilePath } from '../../types/file/filePath.js';
@@ -27,6 +28,8 @@ import {
 } from './source.js';
 
 /** What both `portal generate` and `portal serve` say while the project they share is prepared. */
+const MCP_SWITCH = 'plugin.resources.mcp.enabled';
+
 export class PreparePortalProjectPrompts {
   public runtimeUnsupported(reason: string) {
     log.error(reason);
@@ -59,6 +62,20 @@ export class PreparePortalProjectPrompts {
 
   public sourceNotZipped(problem: FileProblem, sourceDirectory: DirectoryPath) {
     log.error(notZippedForUpload(sourceDirectory, problem.reason));
+  }
+
+  public mcpFileMissing(path: FilePath) {
+    const message =
+      `${f.var(APIMATIC_CONFIG_FILE_NAME)} turns MCP servers on for the portal's context plugin, but ` +
+      `${f.var(MCP_FILE_NAME)} was not found at ${f.path(path)}. Add the file, or set ${f.var(MCP_SWITCH)} to false.`;
+    log.error(message);
+  }
+
+  public mcpFileInvalid(path: FilePath, findings: readonly McpFinding[]) {
+    const sentences = findings.map(({ field, problem }) =>
+      field === null ? `${f.var(MCP_FILE_NAME)} ${problem}.` : `${f.var(field)} ${problem}.`
+    );
+    log.error([`${f.var(MCP_FILE_NAME)} at ${f.path(path)} cannot be used:`, ...sentences].join('\n'));
   }
 
   public generateArtifacts(fn: Promise<Result<PortalArtifacts, ServiceError>>) {

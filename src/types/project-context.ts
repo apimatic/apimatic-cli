@@ -131,10 +131,11 @@ export class ProjectContext {
   }
 
   /** The service builds a portal's plugin from this upload, so it carries the resources that plugin ships. */
-  public async portalBuildZip(tempDirectory: DirectoryPath): Promise<Result<FilePath, FileProblem>> {
-    const config = await this.pluginConfig().getPluginConfigState();
-    const shipsResources = config.state === 'present' && config.mcp() === 'on';
-    const leftOut = shipsResources
+  public async portalBuildZip(
+    tempDirectory: DirectoryPath,
+    withResources: boolean
+  ): Promise<Result<FilePath, FileProblem>> {
+    const leftOut = withResources
       ? LOCAL_ONLY_DIRECTORY_NAMES
       : [...LOCAL_ONLY_DIRECTORY_NAMES, ...PLUGIN_ONLY_DIRECTORY_NAMES];
     const staged = await this.stagedBuild(tempDirectory, leftOut);

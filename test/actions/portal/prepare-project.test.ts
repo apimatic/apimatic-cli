@@ -81,6 +81,93 @@ describe('PreparePortalProjectAction', () => {
       expect(uploaded.filter((entry) => entry.startsWith('static/'))).to.be.empty;
     });
 
+    describe('with a plugin that ships MCP servers', () => {
+      const SERVERS = {
+        mcpServers: {
+          'acme-docs': { type: 'http', url: 'https://docs.acme.com/mcp', kind: ['docs'], description: 'Guides.' }
+        }
+      };
+      let root: string;
+
+      const project = (plugin: object, portal: object = {}) =>
+        fixtureWithConfig(FIXTURE, new DirectoryPath(root), (config) => {
+          config.plugin = { pluginId: 'acme', pluginName: 'Acme', pluginVersion: '0.1.0', ...plugin };
+          Object.assign(config.portal, portal);
+        });
+      const placeMcp = (contents: string) => {
+        const file = path.join(root, 'src', 'plugin-resources', 'mcp', 'mcp.json');
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, contents);
+      };
+      const uploadedBy = async (directory: DirectoryPath) => {
+        let uploaded: string[] = [];
+        shared.artifacts.callsFake(async (build: FilePath) => {
+          uploaded = new AdmZip(build.toString()).getEntries().map((entry) => entry.entryName);
+          return ok(completeArtifacts());
+        });
+        await execute(true, directory);
+        return uploaded;
+      };
+
+      beforeEach(() => {
+        root = fs.mkdtempSync(path.join(os.tmpdir(), 'portal-prepare-'));
+      });
+
+      afterEach(() => {
+        fs.rmSync(root, { recursive: true, force: true });
+      });
+
+      it('uploads the servers with the build when the switch is on', async () => {
+        const directory = project({ resources: { mcp: { enabled: true } } });
+        placeMcp(JSON.stringify(SERVERS));
+
+        expect(await uploadedBy(directory)).to.include('plugin-resources/mcp/mcp.json');
+      });
+
+      it('leaves them out when the switch is off', async () => {
+        const directory = project({ resources: { mcp: { enabled: false } } });
+        placeMcp(JSON.stringify(SERVERS));
+
+        const uploaded = await uploadedBy(directory);
+
+        expect(uploaded.filter((entry) => entry.startsWith('plugin-resources/'))).to.be.empty;
+      });
+
+      it('stops before the upload when the switch is on and the file is not there', async () => {
+        const result = await execute(true, project({ resources: { mcp: { enabled: true } } }));
+
+        expect(result.isFailed()).to.be.true;
+        expect(shared.prompts.mcpFileMissing.calledOnce).to.be.true;
+        expect(shared.artifacts.called).to.be.false;
+      });
+
+      it('stops before the upload on a file it cannot use, saying what is wrong with it', async () => {
+        const directory = project({ resources: { mcp: { enabled: true } } });
+        placeMcp('{ not json');
+
+        const result = await execute(true, directory);
+
+        expect(result.isFailed()).to.be.true;
+        expect(shared.prompts.mcpFileInvalid.firstCall.args[1]).to.deep.equal([
+          { field: null, problem: 'is not valid JSON' }
+        ]);
+        expect(shared.artifacts.called).to.be.false;
+      });
+
+      // The service builds no plugin for a portal that links a hosted one, so it never reads the file.
+      it('asks nothing of the file when the plugin is hosted elsewhere', async () => {
+        const directory = project(
+          { resources: { mcp: { enabled: true } } },
+          { pluginUrl: 'https://plugins.acme.com/acme' }
+        );
+
+        const result = await execute(true, directory);
+
+        expect(result.isSuccess()).to.be.true;
+        expect(shared.prompts.mcpFileMissing.called).to.be.false;
+      });
+    });
+
     describe('with both vendors set', () => {
       let root: string;
       const project = () =>

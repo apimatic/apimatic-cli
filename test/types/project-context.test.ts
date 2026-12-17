@@ -134,33 +134,18 @@ describe('ProjectContext', () => {
         expect(entriesOf(zip)).to.have.members(['spec/openapi.json']);
       });
 
-      const configured = (resources?: object) =>
-        write(
-          'src/apimatic.json',
-          JSON.stringify({ plugin: { pluginId: 'acme', pluginName: 'Acme', pluginVersion: '0.1.0', resources } })
+      const portalEntries = async (withResources: boolean) =>
+        entriesOf(
+          (await project().portalBuildZip(new DirectoryPath(inProject('temp')), withResources))._unsafeUnwrap()
         );
-      const portalEntries = async () =>
-        entriesOf((await project().portalBuildZip(new DirectoryPath(inProject('temp'))))._unsafeUnwrap());
 
       // The service builds the portal's plugin from this upload, and refuses the switch without the file.
       it('goes into the zip for a portal whose plugin ships it', async () => {
-        configured({ mcp: { enabled: true } });
-
-        expect(await portalEntries()).to.include('plugin-resources/mcp/mcp.json');
+        expect(await portalEntries(true)).to.include('plugin-resources/mcp/mcp.json');
       });
 
       it('stays out of the zip for a portal whose plugin does not ship it', async () => {
-        configured({ mcp: { enabled: false } });
-
-        expect((await portalEntries()).filter((entry) => entry.startsWith('plugin-resources/'))).to.be.empty;
-      });
-
-      it('stays out of the zip for a portal of a project that was never asked, or has no config', async () => {
-        expect((await portalEntries()).filter((entry) => entry.startsWith('plugin-resources/'))).to.be.empty;
-        fs.rmSync(inProject('temp'), { recursive: true, force: true });
-        configured();
-
-        expect((await portalEntries()).filter((entry) => entry.startsWith('plugin-resources/'))).to.be.empty;
+        expect((await portalEntries(false)).filter((entry) => entry.startsWith('plugin-resources/'))).to.be.empty;
       });
 
       it('goes into the zip for a plugin that ships it', async () => {
