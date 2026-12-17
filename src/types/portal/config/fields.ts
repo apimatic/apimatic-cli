@@ -74,12 +74,11 @@ export function required<T>(
   return value === undefined ? err([`'${path}' is required.`]) : parse(value, path);
 }
 
-export function trueOrFalse(value: unknown, path: string): Parsed<boolean> {
-  return typeof value === 'boolean' ? ok(value) : err([`'${path}' must be true or false.`]);
-}
-
 export function optionalBoolean(value: unknown, path: string, fallback: boolean): Parsed<boolean> {
-  return value === undefined ? ok(fallback) : trueOrFalse(value, path);
+  if (value === undefined) {
+    return ok(fallback);
+  }
+  return typeof value === 'boolean' ? ok(value) : err([`'${path}' must be true or false.`]);
 }
 
 export function oneOf<T extends string>(value: unknown, path: string, allowed: readonly T[]): Parsed<T> {

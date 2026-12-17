@@ -597,10 +597,10 @@ describe('PortalConfig', () => {
       });
 
       // Quickstart writes `toJSON()`, and white labelling is not advertised.
-      it('is written in the block only when the block names it', () => {
-        expect(config({ brand: { whiteLabel: true } }).toJSON().brand.whiteLabel).to.be.true;
-        expect(config({ brand: { whiteLabel: false } }).toJSON().brand.whiteLabel).to.be.false;
-        expect(config({}).toJSON().brand).to.not.have.property('whiteLabel');
+      it('is left out of the block, set or not', () => {
+        for (const brand of [{}, { whiteLabel: false }, { whiteLabel: true }]) {
+          expect(config({ brand }).toJSON().brand, JSON.stringify(brand)).to.not.have.property('whiteLabel');
+        }
       });
     });
   });
@@ -1345,8 +1345,7 @@ describe('PortalConfig', () => {
           logo: { light: './static/light.svg', dark: 'static/dark.svg' },
           favicon: 'static/favicon.ico',
           colors: { primary: '#1d4ed8' },
-          colorMode: 'light',
-          whiteLabel: true
+          colorMode: 'light'
         },
         navigation: { links: [{ label: 'Status', url: 'https://status.test' }], showLogoAndName: false },
         ai: { pageActions: false }
@@ -1360,8 +1359,7 @@ describe('PortalConfig', () => {
         logo: { light: 'static/light.svg', dark: 'HTTPS://CDN.Example.com/dark.svg' },
         favicon: 'https://cdn.example.com/favicon.ico?v=3',
         colors: {},
-        colorMode: 'both',
-        whiteLabel: false
+        colorMode: 'both'
       };
 
       expect(JSON.parse(JSON.stringify(config({ brand }))).brand).to.deep.equal(brand);
