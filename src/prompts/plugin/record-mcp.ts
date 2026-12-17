@@ -14,10 +14,8 @@ import {
 import { PLUGIN_MCP_DOCS_URL } from '../../types/plugin/plugin-config.js';
 import { format as f } from '../format.js';
 
-/** How the user brings their servers in: a file they wrote, or one written from their answers. */
 export type McpRoute = 'own' | 'create';
 
-/** What to do about a file that is not there yet, or cannot be used: look again, or go on without it. */
 export type McpChoice = 'again' | 'without';
 
 const WITHOUT_MCP = 'Continue without MCP';
@@ -26,7 +24,7 @@ const servers = (count: number): string => (count === 1 ? '1 server' : `${count}
 
 const findingSentences = (findings: readonly McpFinding[]): string[] =>
   findings.map(({ field, problem }) =>
-    field === null ? `${MCP_FILE_NAME} ${problem}.` : `${f.var(field)} ${problem}.`
+    field === null ? `${f.var(MCP_FILE_NAME)} ${problem}.` : `${f.var(field)} ${problem}.`
   );
 
 export class PluginRecordMcpPrompts {

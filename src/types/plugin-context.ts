@@ -32,7 +32,6 @@ export class PluginContext {
     return await this.fileService.directoryExists(this.pluginDirectory.join(GIT_DIRECTORY_NAME));
   }
 
-  /** Whether the service wrote the user's MCP servers into the plugin, which one older than them does not. */
   public async hasMcpConfig(): Promise<boolean> {
     return await this.fileService.fileExists(new FilePath(this.pluginDirectory, new FileName(MCP_CONFIG_FILE_NAME)));
   }

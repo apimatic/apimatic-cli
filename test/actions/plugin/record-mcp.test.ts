@@ -1,8 +1,9 @@
+import fs from 'node:fs';
+import os from 'node:os';
 import * as path from 'path';
 import fsExtra from 'fs-extra';
 import sinon from 'sinon';
 import { expect } from 'chai';
-import { dir as tmpDir, DirectoryResult } from 'tmp-promise';
 import { PluginRecordMcpAction } from '../../../src/actions/plugin/record-mcp.js';
 import { FileService } from '../../../src/infrastructure/file-service.js';
 import { PluginRecordMcpPrompts } from '../../../src/prompts/plugin/record-mcp.js';
@@ -11,7 +12,7 @@ import { McpServer } from '../../../src/types/plugin/mcp-servers-file.js';
 import { ProjectContext } from '../../../src/types/project-context.js';
 
 describe('PluginRecordMcpAction', () => {
-  let tmpDirResult: DirectoryResult;
+  let root: string;
   let sourceDirectory: string;
   let prompts: sinon.SinonStubbedInstance<PluginRecordMcpPrompts>;
 
@@ -45,8 +46,8 @@ describe('PluginRecordMcpAction', () => {
     new PluginRecordMcpAction().execute(project(), await project().pluginResources().readMcp());
 
   beforeEach(async () => {
-    tmpDirResult = await tmpDir({ unsafeCleanup: true });
-    sourceDirectory = path.join(tmpDirResult.path, 'acme-payments', 'src');
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'record-mcp-'));
+    sourceDirectory = path.join(root, 'acme-payments', 'src');
     await fsExtra.outputJson(configPath(), { plugin: PLUGIN, languages: { csharp: {} } });
 
     prompts = sinon.stub(PluginRecordMcpPrompts.prototype);
@@ -55,7 +56,7 @@ describe('PluginRecordMcpAction', () => {
 
   afterEach(async () => {
     sinon.restore();
-    await tmpDirResult.cleanup();
+    fs.rmSync(root, { recursive: true, force: true });
   });
 
   describe('a no', () => {

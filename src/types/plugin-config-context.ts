@@ -80,7 +80,6 @@ export class PluginConfig {
     return isNonBlankString(this.config.pluginId) && isNonBlankString(this.config.pluginName);
   }
 
-  /** The identity as the note that confirms it shows it, once all of it is recorded. */
   public metadata(): PluginMetadata | undefined {
     const { pluginId, pluginName, pluginVersion } = this.config;
     return this.hasMetadata() && pluginId && pluginName && typeof pluginVersion === 'string' && pluginVersion.trim()

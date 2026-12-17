@@ -4,7 +4,6 @@ import { McpServer, McpServersFile } from '../../types/plugin/mcp-servers-file.j
 import { ProjectContext } from '../../types/project-context.js';
 import { ActionResult } from '../action-result.js';
 
-/** Where the questions have got to: an answer, with the servers the plugin ships if any, or no answer yet. */
 type Turn = { ships: McpServersFile | undefined } | 'again' | 'cancelled' | 'failed';
 
 const WITHOUT: Turn = { ships: undefined };
@@ -20,7 +19,6 @@ const turnFor = (choice: McpChoice | undefined): Turn => {
 export class PluginRecordMcpAction {
   private readonly prompts: PluginRecordMcpPrompts = new PluginRecordMcpPrompts();
 
-  /** Succeeds with the servers the plugin ships, or with none when the answer was no. */
   public readonly execute = async (
     project: ProjectContext,
     found: McpRead
@@ -81,12 +79,16 @@ export class PluginRecordMcpAction {
           const created = McpServersFile.from(servers);
           const written = await resources.writeMcpIfAbsent(created);
           if (written.isErr()) {
-            if (written.error === 'exists') {
-              this.prompts.fileAppeared(path);
-            } else {
-              this.prompts.fileNotWritten(path);
+            switch (written.error) {
+              case 'exists':
+                this.prompts.fileAppeared(path);
+                return 'failed';
+              case 'unwritable':
+                this.prompts.fileNotWritten(path);
+                return 'failed';
+              default:
+                throw written.error satisfies never;
             }
-            return 'failed';
           }
           this.prompts.serversWritten(written.value, created.count());
           return { ships: created };
@@ -107,12 +109,16 @@ export class PluginRecordMcpAction {
 
     const recorded = await project.pluginConfig().recordMcp(turn.ships !== undefined);
     if (recorded.isErr()) {
-      if (recorded.error === 'unreadable') {
-        this.prompts.pluginConfigUnreadable();
-      } else {
-        this.prompts.pluginConfigNotWritten();
+      switch (recorded.error) {
+        case 'unreadable':
+          this.prompts.pluginConfigUnreadable();
+          return ActionResult.failed();
+        case 'unwritable':
+          this.prompts.pluginConfigNotWritten();
+          return ActionResult.failed();
+        default:
+          throw recorded.error satisfies never;
       }
-      return ActionResult.failed();
     }
 
     return ActionResult.success(turn.ships);

@@ -11,7 +11,6 @@ import { PLUGIN_RESOURCES_DIRECTORY_NAME } from './project-layout.js';
 /** `exists` is a file that appeared since the project was read: it is the user's, and is never written over. */
 export type McpWriteFailure = 'exists' | 'unwritable';
 
-/** What the user brings into a plugin, under `plugin-resources/` in a project's `src/`. */
 export class PluginResourcesContext {
   private readonly fileService = new FileService();
 

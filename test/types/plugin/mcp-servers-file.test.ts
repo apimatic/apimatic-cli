@@ -125,6 +125,11 @@ describe('McpServersFile', () => {
       expect(McpServersFile.urlProblem('${ACME_MCP_URL', 'http')).to.be.undefined;
     });
 
+    it('is asked nothing more than to be there while the type is one it does not know', () => {
+      expect(McpServersFile.urlProblem('wss://live.acme.com/mcp', 'websocket')).to.be.undefined;
+      expect(McpServersFile.urlProblem('', 'websocket')).to.equal('is missing');
+    });
+
     it('is not held to a scheme while the type is one it does not know', () => {
       expect(problemOf({ ...DOCS, type: 'websocket', url: 'wss://live.acme.com/mcp' }).field).to.equal(
         'mcpServers.acme-docs.type'

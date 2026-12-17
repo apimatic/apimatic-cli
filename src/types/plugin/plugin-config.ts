@@ -6,7 +6,6 @@ export const DEFAULT_PLUGIN_LICENSE = 'MIT';
 /** Also the rule the metadata prompt validates against, so a plugin ID is legal as a repository name. */
 export const PLUGIN_ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
-/** The docs root, as the page on bringing MCP servers is not published yet. */
 export const PLUGIN_MCP_DOCS_URL = 'https://docs.apimatic.io/v4/';
 
 export interface PluginAuthor {
@@ -14,13 +13,11 @@ export interface PluginAuthor {
   email?: string;
 }
 
-/** What the user brings into the plugin from `src/plugin-resources/`, each kind behind its own switch. */
 export interface PluginResources {
   mcp?: { enabled?: boolean; [key: string]: unknown };
   [key: string]: unknown;
 }
 
-/** Whether the plugin ships the user's MCP servers, or `unasked` while `apimatic.json` does not say. */
 export type McpSwitch = 'unasked' | 'on' | 'off';
 
 /** The `plugin` block of `apimatic.json`: the identity `plugin generate` records. */

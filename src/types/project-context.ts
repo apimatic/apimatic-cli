@@ -122,8 +122,7 @@ export class ProjectContext {
     tempDirectory: DirectoryPath,
     packageSettingsDirectory?: DirectoryPath
   ): Promise<Result<FilePath, FileProblem>> {
-    const leftOut = [...LOCAL_ONLY_DIRECTORY_NAMES, ...PLUGIN_ONLY_DIRECTORY_NAMES];
-    const staged = await this.stagedBuild(tempDirectory, leftOut, packageSettingsDirectory);
+    const staged = await this.stagedBuild(tempDirectory, false, packageSettingsDirectory);
     if (staged.isErr()) {
       return err(staged.error);
     }
@@ -135,10 +134,7 @@ export class ProjectContext {
     tempDirectory: DirectoryPath,
     withResources: boolean
   ): Promise<Result<FilePath, FileProblem>> {
-    const leftOut = withResources
-      ? LOCAL_ONLY_DIRECTORY_NAMES
-      : [...LOCAL_ONLY_DIRECTORY_NAMES, ...PLUGIN_ONLY_DIRECTORY_NAMES];
-    const staged = await this.stagedBuild(tempDirectory, leftOut);
+    const staged = await this.stagedBuild(tempDirectory, withResources);
     if (staged.isErr()) {
       return err(staged.error);
     }
@@ -151,10 +147,7 @@ export class ProjectContext {
     languages: readonly Language[],
     withResources: boolean
   ): Promise<Result<FilePath, PluginBuildProblem>> {
-    const leftOut = withResources
-      ? LOCAL_ONLY_DIRECTORY_NAMES
-      : [...LOCAL_ONLY_DIRECTORY_NAMES, ...PLUGIN_ONLY_DIRECTORY_NAMES];
-    const staged = await this.stagedBuild(tempDirectory, leftOut);
+    const staged = await this.stagedBuild(tempDirectory, withResources);
     if (staged.isErr()) {
       return err(staged.error);
     }
@@ -213,10 +206,13 @@ export class ProjectContext {
   // A copy that fails is reported as a zip that fails: either way, the build could not be packed.
   private async stagedBuild(
     tempDirectory: DirectoryPath,
-    leftOut: readonly string[],
+    withResources: boolean,
     packageSettingsDirectory?: DirectoryPath
   ): Promise<Result<DirectoryPath, FileProblem>> {
     const staged = tempDirectory.join(SOURCE_DIRECTORY_NAME);
+    const leftOut = withResources
+      ? LOCAL_ONLY_DIRECTORY_NAMES
+      : [...LOCAL_ONLY_DIRECTORY_NAMES, ...PLUGIN_ONLY_DIRECTORY_NAMES];
     const excluded = leftOut.map((name) => new FileName(name));
     try {
       await this.fileService.copyDirectoryContentsFollowingLinks(this.source, staged, excluded);

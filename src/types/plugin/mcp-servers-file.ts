@@ -11,7 +11,6 @@ export type McpTransport = (typeof MCP_TRANSPORTS)[number];
 export const MCP_KINDS = ['docs', 'api', 'other'] as const;
 export type McpKind = (typeof MCP_KINDS)[number];
 
-/** What the create route asks about one server; anything further is written into the file by hand. */
 export interface McpServer {
   name: string;
   type: McpTransport;
@@ -72,10 +71,6 @@ function kindProblem(kind: unknown): string | undefined {
   return repeated === undefined ? undefined : `repeats ${JSON.stringify(repeated)}`;
 }
 
-function urlMissing(url: unknown): string | undefined {
-  return typeof url !== 'string' || url.trim() === '' ? 'is missing' : undefined;
-}
-
 function serverFindings(name: string, server: unknown): McpFinding[] {
   const field = `mcpServers.${name}`;
   const named = McpServersFile.nameProblem(name);
@@ -86,7 +81,7 @@ function serverFindings(name: string, server: unknown): McpFinding[] {
 
   const problems: [string, string | undefined][] = [
     ['type', typeProblem(server.type)],
-    ['url', isTransport(server.type) ? McpServersFile.urlProblem(server.url, server.type) : urlMissing(server.url)],
+    ['url', McpServersFile.urlProblem(server.url, server.type)],
     ['kind', kindProblem(server.kind)],
     ['description', McpServersFile.descriptionProblem(server.description, WHY_ASKED)]
   ];
@@ -100,7 +95,7 @@ function serverFindings(name: string, server: unknown): McpFinding[] {
 
 /** The service is the authority on the file, so this checks by its rules, none stricter, and keeps the rest as written. */
 export class McpServersFile {
-  private constructor(private readonly root: JsonObject, private readonly servers: JsonObject) {}
+  private constructor(private readonly root: JsonObject, private readonly servers: Record<string, JsonObject>) {}
 
   public static parse(text: string): Result<McpServersFile, McpFinding[]> {
     let data: unknown;
@@ -118,12 +113,12 @@ export class McpServersFile {
     }
 
     const findings = Object.entries(servers).flatMap(([name, server]) => serverFindings(name, server));
-    return findings.length > 0 ? err(findings) : ok(new McpServersFile(data, servers));
+    return findings.length > 0 ? err(findings) : ok(new McpServersFile(data, servers as Record<string, JsonObject>));
   }
 
   public static from(servers: readonly McpServer[]): McpServersFile {
     const entries = servers.map(({ name, ...server }) => [name, server]);
-    const mcpServers: JsonObject = Object.fromEntries(entries);
+    const mcpServers: Record<string, JsonObject> = Object.fromEntries(entries);
     return new McpServersFile({ mcpServers }, mcpServers);
   }
 
@@ -135,9 +130,12 @@ export class McpServersFile {
   }
 
   /** A URL that opens with a variable may hold its scheme there, so only literal text is held to one. */
-  public static urlProblem(url: unknown, type: McpTransport): string | undefined {
+  public static urlProblem(url: unknown, type: unknown): string | undefined {
     if (typeof url !== 'string' || url.trim() === '') {
       return 'is missing';
+    }
+    if (!isTransport(type)) {
+      return undefined;
     }
     const scheme = type === 'ws' ? 'wss://' : 'https://';
     return url.startsWith(VARIABLE_OPENING) || url.startsWith(scheme) ? undefined : `must start with ${scheme}`;
@@ -157,7 +155,7 @@ export class McpServersFile {
   /** A warning and no finding: the file is published with the plugin, yet a header may be literal by design. */
   public literalSecrets(): string[] {
     return Object.entries(this.servers).flatMap(([name, server]) => {
-      const headers = isJsonObject(server) && isJsonObject(server.headers) ? server.headers : {};
+      const headers = isJsonObject(server.headers) ? server.headers : {};
       return Object.entries(headers)
         .filter(
           ([header, value]) => NAMES_A_CREDENTIAL.test(header) && typeof value === 'string' && !VARIABLE.test(value)

@@ -1,14 +1,12 @@
 import { FilePath } from '../file/filePath.js';
 import { McpFinding, McpServersFile } from './mcp-servers-file.js';
 
-/** What each outcome of a read is rendered as, for `match`. Each is handed where the file is, or would be. */
 export type McpReadHandlers<T> = {
   missing(path: FilePath): T;
   invalid(path: FilePath, findings: readonly McpFinding[]): T;
   valid(path: FilePath, file: McpServersFile): T;
 };
 
-/** What a project's `mcp.json` came to when it was read. */
 export class McpRead {
   private constructor(
     private readonly path: FilePath,

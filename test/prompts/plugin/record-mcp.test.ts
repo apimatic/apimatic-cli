@@ -34,7 +34,7 @@ describe('PluginRecordMcpPrompts', () => {
 
     expect(said('warn', (prompts) => prompts.fileInvalid(mcpFile, findings))).to.equal(
       `'mcp.json' at '${mcpFile}' cannot be used:\n` +
-        `mcp.json is not valid JSON.\n` +
+        `'mcp.json' is not valid JSON.\n` +
         `'mcpServers.acme-docs.type' is missing (http, sse or ws).`
     );
   });
