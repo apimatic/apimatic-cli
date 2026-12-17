@@ -4,7 +4,7 @@ This file provides guidance when working with code in this repository.
 
 ## Project Overview
 
-APIMatic CLI (`@apimatic/cli`) — the official CLI for APIMatic, built on oclif v4 with TypeScript ESM. It provides commands for API spec validation/transformation, SDK generation, and documentation portal management.
+APIMatic CLI (`@apimatic/cli`) — the official CLI for APIMatic, built on oclif v5 with TypeScript ESM. It provides commands for API spec validation/transformation, SDK generation, and documentation portal management.
 
 ## Common Commands
 
@@ -39,6 +39,8 @@ pnpm apimatic <command> -i <abs-path-to-dir-containing-src>   # -i: for commands
 `pnpm-workspace.yaml` sets `minimumReleaseAge: 10080` (7 days) as a supply-chain defense. Brand-new package versions are blocked from install until they've been on the registry for at least a week. `@apimatic/*` is exempt via `minimumReleaseAgeExclude`.
 
 If you hit `ERR_PNPM_PACKAGE_RECENTLY_PUBLISHED` adding a fresh release, either wait it out or run a one-off install with `pnpm install --config.minimumReleaseAge=0` (pnpm 11 has no `--ignore-minimum-release-age` flag; CI uses `--frozen-lockfile`, which bypasses the check entirely, so this only blocks manual `pnpm add` / `pnpm update`).
+
+`@oclif/core` and its two plugins are pinned exactly, so that an `npm install -g` gets the oclif the tests ran: neither the lockfile nor a pnpm override reaches npm users, who under a `^` range get the newest oclif that matches. The `oclif` dev tool is pinned with them. Upgrade the four together, because each plugin and the tool name the `@oclif/core` range they need; a unit test fails while one of the four is a range or `@oclif/core` sits outside what another asks for. Set the version in `package.json` alone: the `@oclif/core` override in `pnpm-workspace.yaml` follows it, which keeps one copy installed.
 
 `@fumadocs/json-schema`, the playground's example sampler, is pinned exactly so that a released CLI can't pick up a newer one, and the portal build gives it `fumadocs-openapi`'s copy of `@scalar/json-magic` (`portal-template/shared-json-magic.ts`, apimatic-io#2332). When you upgrade `fumadocs-openapi`, move the pin into its new range; a unit test fails while the pin sits outside it. A sampler on json-magic 0.19 or later brings undici 8, which needs Node 22.19, above the CLI's 22.14 floor, so decide the floor before taking one. After upgrading Fumadocs or json-magic, run the portal tests workflow on the branch: it installs the packed CLI with npm, as customers do, and its Artifacts job fails unless a portal's page scripts hold exactly one copy of json-magic. The plugin can go once both `fumadocs-openapi` and the sampler depend on a json-magic that marks its proxies with `Symbol.for('isMagicProxy')`, because every copy then recognises every proxy, however many copies npm installs.
 

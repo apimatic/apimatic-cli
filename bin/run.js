@@ -1,5 +1,10 @@
 #!/usr/bin/env node
 
-import {execute} from '@oclif/core'
+import process from 'node:process';
 
-await execute({dir: import.meta.url})
+// Set before @oclif/core loads, or its warning about oclif's own Node minimum prints above the init hook's error.
+process.env.OCLIF_DISABLE_ENGINE_WARNING = 'true';
+
+const { execute } = await import('@oclif/core');
+
+await execute({ dir: import.meta.url });
