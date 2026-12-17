@@ -63,8 +63,15 @@ function typeProblem(type: unknown): string | undefined {
   return isTransport(type) ? undefined : `is ${JSON.stringify(type)}, which is not one of ${TRANSPORTS_IN_PROSE}`;
 }
 
+function kindsOf(kind: unknown): unknown[] {
+  if (typeof kind === 'string') {
+    return [kind];
+  }
+  return Array.isArray(kind) ? kind : [];
+}
+
 function kindProblem(kind: unknown): string | undefined {
-  const kinds: unknown[] = typeof kind === 'string' ? [kind] : Array.isArray(kind) ? kind : [];
+  const kinds = kindsOf(kind);
   if (kinds.length === 0) {
     return `is missing (${KINDS_IN_PROSE}); ${WHY_ASKED}`;
   }

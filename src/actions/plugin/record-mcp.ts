@@ -41,9 +41,9 @@ export class PluginRecordMcpAction {
     let turn: Turn = wanted ? 'again' : WITHOUT;
     while (turn === 'again') {
       turn = await read.match<Promise<Turn>>({
-        valid: async (_path, file) => {
+        valid: (_path, file) => {
           this.prompts.serversFound(file.count());
-          return { ships: file };
+          return Promise.resolve<Turn>({ ships: file });
         },
         invalid: async (path, findings) => {
           this.prompts.fileInvalid(path, findings);

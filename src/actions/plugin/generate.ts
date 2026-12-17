@@ -96,9 +96,10 @@ export class PluginGenerateAction {
 
     const config = identified.getValue();
     const asksMcp = config.mcp() === 'unasked' && terminal.isInteractive();
+    const recordedMcp = config.mcp() === 'on' ? usable : undefined;
     const answered = asksMcp
       ? await new PluginRecordMcpAction().execute(project, found)
-      : ActionResult.success(config.mcp() === 'on' ? usable : undefined);
+      : ActionResult.success(recordedMcp);
     if (!answered.isSuccess()) {
       return answered.discardValue();
     }
