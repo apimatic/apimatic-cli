@@ -1,16 +1,6 @@
 import { err, ok, Result } from 'neverthrow';
 import { Color } from './color.js';
-import {
-  allOf,
-  LightDark,
-  lightDark,
-  namespace,
-  oneOf,
-  optional,
-  optionalBoolean,
-  Parsed,
-  unknownKeys
-} from './fields.js';
+import { allOf, LightDark, lightDark, namespace, oneOf, optional, Parsed, trueOrFalse, unknownKeys } from './fields.js';
 import { HtmlFile } from './html-file.js';
 import { ImageSource } from './image-source.js';
 import { StaticAsset } from './static-asset.js';
@@ -95,10 +85,10 @@ export class BrandConfig {
     private readonly colorMode: ColorMode,
     private readonly header: HtmlFile | null,
     private readonly footer: HtmlFile | null,
-    private readonly whiteLabel: boolean
+    private readonly whiteLabel: boolean | null
   ) {}
 
-  public static readonly defaults = new BrandConfig(null, null, BrandColors.defaults, 'both', null, null, false);
+  public static readonly defaults = new BrandConfig(null, null, BrandColors.defaults, 'both', null, null, null);
 
   public static parse(value: unknown, path: string): Parsed<BrandConfig> {
     return namespace(value, path).andThen((data) =>
@@ -111,7 +101,8 @@ export class BrandConfig {
           optional(data.colorMode, (colorMode) => oneOf(colorMode, `${path}.colorMode`, COLOR_MODES)),
           optional(data.header, (header) => HtmlFile.parse(header, `${path}.header`)),
           optional(data.footer, (footer) => HtmlFile.parse(footer, `${path}.footer`)),
-          optionalBoolean(data.whiteLabel, `${path}.whiteLabel`, BrandConfig.defaults.whiteLabel)
+          // No default, so quickstart's block leaves it out: white labelling is not advertised.
+          optional(data.whiteLabel, (whiteLabel) => trueOrFalse(whiteLabel, `${path}.whiteLabel`))
         ])
       ).map(
         ([logo, favicon, colors, colorMode, header, footer, whiteLabel]) =>
@@ -153,7 +144,7 @@ export class BrandConfig {
   }
 
   public isWhiteLabelled(): boolean {
-    return this.whiteLabel;
+    return this.whiteLabel === true;
   }
 
   /** The header and footer files, each with the settings that name it; a file both name is listed once. */
@@ -176,15 +167,14 @@ export class BrandConfig {
     favicon?: string;
     colors: ReturnType<BrandColors['toJSON']>;
     colorMode: ColorMode;
-    whiteLabel?: true;
+    whiteLabel?: boolean;
   } {
     return {
       ...(this.logo === null ? {} : { logo: this.logo.toJSON() }),
       ...(this.favicon === null ? {} : { favicon: this.favicon.toJSON() }),
       colors: this.colors.toJSON(),
       colorMode: this.colorMode,
-      // Left out unless set: quickstart writes this block, and white labelling is not advertised.
-      ...(this.whiteLabel ? { whiteLabel: true } : {})
+      ...(this.whiteLabel === null ? {} : { whiteLabel: this.whiteLabel })
     };
   }
 }

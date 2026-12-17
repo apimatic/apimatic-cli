@@ -597,9 +597,9 @@ describe('PortalConfig', () => {
       });
 
       // Quickstart writes `toJSON()`, and white labelling is not advertised.
-      it('is written in the block only when set', () => {
+      it('is written in the block only when the block names it', () => {
         expect(config({ brand: { whiteLabel: true } }).toJSON().brand.whiteLabel).to.be.true;
-        expect(config({ brand: { whiteLabel: false } }).toJSON().brand).to.not.have.property('whiteLabel');
+        expect(config({ brand: { whiteLabel: false } }).toJSON().brand.whiteLabel).to.be.false;
         expect(config({}).toJSON().brand).to.not.have.property('whiteLabel');
       });
     });
@@ -1360,7 +1360,8 @@ describe('PortalConfig', () => {
         logo: { light: 'static/light.svg', dark: 'HTTPS://CDN.Example.com/dark.svg' },
         favicon: 'https://cdn.example.com/favicon.ico?v=3',
         colors: {},
-        colorMode: 'both'
+        colorMode: 'both',
+        whiteLabel: false
       };
 
       expect(JSON.parse(JSON.stringify(config({ brand }))).brand).to.deep.equal(brand);

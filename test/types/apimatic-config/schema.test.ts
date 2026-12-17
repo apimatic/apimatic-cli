@@ -27,8 +27,9 @@ const manifest = JSON.parse(fs.readFileSync(path.join(repositoryRoot, 'package.j
 
 describe('apimatic.schema.json', () => {
   // Strict mode refuses unknown keywords and loose types, so a typo in the schema fails here
-  // rather than silently validating nothing in an editor.
-  const ajv = new Ajv({ allErrors: true, strict: true });
+  // rather than silently validating nothing in an editor. `doNotSuggest` is VS Code's: it keeps
+  // a setting out of the editor's suggestions, and validation ignores it.
+  const ajv = new Ajv({ allErrors: true, strict: true, keywords: ['doNotSuggest'] });
   const validate = ajv.compile(schema);
 
   /** Whether the schema accepts a whole file, with its complaints when it does not. */
@@ -56,6 +57,11 @@ describe('apimatic.schema.json', () => {
 
   it('accepts the schema version the CLI reads, and no other', () => {
     expect(schema.properties.schemaVersion.const).to.equal(SCHEMA_VERSION);
+  });
+
+  // White labelling is not advertised: an editor accepts it without offering it.
+  it('keeps white labelling out of an editor’s suggestions', () => {
+    expect(schema.definitions.portal.properties.brand.properties.whiteLabel.doNotSuggest).to.be.true;
   });
 
   describe('offers exactly the values the parsers accept', () => {

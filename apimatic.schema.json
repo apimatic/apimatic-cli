@@ -198,7 +198,8 @@
             },
             "whiteLabel": {
               "type": "boolean",
-              "description": "Whether APIMatic's branding is left off the portal, such as the 'Built with APIMatic' badge at the foot of every page."
+              "description": "Whether APIMatic's branding is left off the portal, such as the 'Built with APIMatic' badge at the foot of every page.",
+              "doNotSuggest": true
             }
           }
         },
