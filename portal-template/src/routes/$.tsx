@@ -18,8 +18,12 @@ import { OpenAPIPage } from '@/components/api-page';
 import { MarkdownCopyButton } from '@/components/markdown-copy-button';
 import { slimOpenAPIPageProps } from '@/lib/openapi-slim';
 import { ListedScripts } from '@/components/listed-scripts';
+import { BuiltWithApimatic } from '@/components/built-with-apimatic';
 
 const rootRoute = getRouteApi('__root__');
+
+// Fumadocs places it after the previous and next page cards.
+const pageFooter = { children: <BuiltWithApimatic /> };
 
 /**
  * The collections a Markdown page is compiled into, by the loader source it came from. A
@@ -141,7 +145,7 @@ function Content({
   const pageUrl = fullAddress(pathname);
 
   return (
-    <DocsPage toc={toc} full={page.full}>
+    <DocsPage toc={toc} full={page.full} footer={pageFooter}>
       <DocsTitle>{page.title}</DocsTitle>
       <DocsDescription>{page.description}</DocsDescription>
       <div className="flex flex-row gap-2 items-center border-b -mt-4 pb-6">
@@ -160,7 +164,7 @@ function Content({
 
 function Home({ title, description }: Readonly<{ title: string; description: string | null }>) {
   return (
-    <DocsPage>
+    <DocsPage footer={pageFooter}>
       <DocsTitle>{title}</DocsTitle>
       {description ? <DocsDescription>{description}</DocsDescription> : null}
       <DocsBody>
@@ -179,7 +183,7 @@ function Page() {
     content = <Home title={page.title} description={page.description} />;
   } else if (page.type === 'openapi') {
     content = (
-      <DocsPage full>
+      <DocsPage full footer={pageFooter}>
         <DocsTitle>{page.title}</DocsTitle>
         <DocsBody>
           <OpenAPIPage {...page.props} />
