@@ -1,3 +1,4 @@
+import { envInfo } from '../../infrastructure/env-info.js';
 import { PortalProjectPaths, PortalProjectService } from '../../infrastructure/portal-project-service.js';
 import { PortalArtifactsService } from '../../infrastructure/services/portal-artifacts-service.js';
 import { PortalAuthorizationService } from '../../infrastructure/services/portal-authorization-service.js';
@@ -5,6 +6,7 @@ import { withDirPath } from '../../infrastructure/tmp-extensions.js';
 import { PreparePortalProjectPrompts } from '../../prompts/portal/prepare-project.js';
 import { CommandMetadata } from '../../types/common/command-metadata.js';
 import { DirectoryPath } from '../../types/file/directoryPath.js';
+import { McpServersFile } from '../../types/plugin/mcp-servers-file.js';
 import { PortalArtifacts } from '../../types/portal/portal-artifacts.js';
 import { PortalBuildOptions, PortalSource } from '../../types/portal/portal-source.js';
 import { ProjectContext } from '../../types/project-context.js';
@@ -82,6 +84,29 @@ export class PreparePortalProjectAction {
       this.prompts.buildingWithoutSdks();
     }
 
+    // The service refuses a bundled plugin's MCP switch without a file it can use, after the upload.
+    // A self-hosted engine reads no resources, so nothing is checked or uploaded for it.
+    const shipsMcp =
+      needsArtifacts && source.value.generatedPages.shipsMcp() && !envInfo.engineUrl().isSelfHosted();
+    if (shipsMcp) {
+      const servers = (await project.pluginResources().readMcp()).match<McpServersFile | undefined>({
+        missing: (path) => {
+          this.prompts.mcpFileMissing(path);
+          return undefined;
+        },
+        invalid: (path, findings) => {
+          this.prompts.mcpFileInvalid(path, findings);
+          return undefined;
+        },
+        valid: (_path, file) => file
+      });
+      if (servers === undefined) {
+        return ActionResult.failed();
+      }
+      this.prompts.mcpServersFound(servers.count());
+      this.prompts.literalSecrets(servers.literalSecrets());
+    }
+
     if (!(await confirm())) {
       return ActionResult.cancelled();
     }
@@ -91,7 +116,7 @@ export class PreparePortalProjectAction {
     return await withDirPath(async (artifactsDirectory) => {
       let artifacts = PortalArtifacts.none();
       if (needsArtifacts) {
-        const build = await project.buildZip(artifactsDirectory);
+        const build = await project.portalBuildZip(artifactsDirectory, shipsMcp);
         if (build.isErr()) {
           this.prompts.sourceNotZipped(build.error, sourceDirectory);
           return ActionResult.failed();

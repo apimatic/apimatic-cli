@@ -38,7 +38,7 @@ describe('PortalProjectService', () => {
   const configFor = (block: object) => PortalConfig.fromBlock(block, null)._unsafeUnwrap();
 
   const pagesFor = (languages: Record<string, object> = { typescript: {} }, plugin = false) =>
-    GeneratedPages.of(PortalLanguages.fromBlock(languages, [])._unsafeUnwrap(), plugin ? { kind: 'bundled' } : null);
+    GeneratedPages.of(PortalLanguages.fromBlock(languages, [])._unsafeUnwrap(), plugin ? { kind: 'bundled', shipsMcp: false } : null);
 
   /** What `portal serve` passes on an edit: the block, and the pages the default source generates. */
   const settingsFor = (config: PortalConfig, generatedPages = pagesFor(), frame: PortalFrame = NO_FRAME) => ({

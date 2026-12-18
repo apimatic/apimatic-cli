@@ -5,7 +5,7 @@ import { SubscriptionInfo } from '../../types/api/account.js';
 import { PLUGIN_ID_PATTERN, PluginMetadata } from '../../types/plugin/plugin-config.js';
 import { SemVersion } from '../../types/publish/version.js';
 import { format as f } from '../format.js';
-import { noteWrapped, withSpinner } from '../prompt.js';
+import { withSpinner } from '../prompt.js';
 import { APIMATIC_CONFIG_FILE_NAME } from '../../types/apimatic-config/document.js';
 
 /**
@@ -82,14 +82,5 @@ export class PluginRecordMetadataPrompts {
 
   public pluginConfigNotWritten() {
     log.error(`${f.var(APIMATIC_CONFIG_FILE_NAME)} could not be written, so its plugin details were not saved.`);
-  }
-
-  public metadataRecorded(metadata: PluginMetadata) {
-    const message =
-      `Plugin ID: ${f.var(metadata.pluginId)}\n` +
-      `Plugin Name: ${f.var(metadata.pluginName)}\n` +
-      `Version: ${f.var(metadata.pluginVersion)}\n\n` +
-      `Configuration saved to: ${f.var(APIMATIC_CONFIG_FILE_NAME)}`;
-    noteWrapped(message, 'Plugin Configuration');
   }
 }

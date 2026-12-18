@@ -10,6 +10,7 @@ import { err, ok } from 'neverthrow';
 import { dir as tmpDir, DirectoryResult } from 'tmp-promise';
 import { PluginGenerateAction } from '../../../src/actions/plugin/generate.js';
 import { PluginGeneratePrompts } from '../../../src/prompts/plugin/generate.js';
+import { PluginRecordMcpPrompts } from '../../../src/prompts/plugin/record-mcp.js';
 import { PluginRecordMetadataPrompts } from '../../../src/prompts/plugin/record-metadata.js';
 import { ApiService } from '../../../src/infrastructure/services/api-service.js';
 import { SubscriptionInfo } from '../../../src/types/api/account.js';
@@ -42,6 +43,8 @@ describe('PluginGenerateAction', () => {
   let selectLanguages: sinon.SinonStub;
   let isInteractive: sinon.SinonStub;
   let getPublishingProfiles: sinon.SinonStub;
+  let confirmMcp: sinon.SinonStub;
+  let configurationRecorded: sinon.SinonStub;
   /** Every file in the last zip handed to the service, by entry name. */
   let uploaded: Record<string, string>;
 
@@ -101,6 +104,8 @@ describe('PluginGenerateAction', () => {
     selectLanguages = sinon.stub(PluginGeneratePrompts.prototype, 'selectLanguages').resolves([...AVAILABLE_LANGUAGES]);
     isInteractive = sinon.stub(terminal, 'isInteractive').returns(true);
     getPublishingProfiles = sinon.stub(PublishingApiService.prototype, 'getPublishingProfiles').resolves(ok([]));
+    confirmMcp = sinon.stub(PluginRecordMcpPrompts.prototype, 'confirmMcp').resolves(false);
+    configurationRecorded = sinon.stub(PluginGeneratePrompts.prototype, 'configurationRecorded');
 
     action = new PluginGenerateAction(new DirectoryPath(tmpDirResult.path), COMMAND_METADATA, 'auth-key');
   });
@@ -171,6 +176,9 @@ describe('PluginGenerateAction', () => {
 
   // The server reads the plugin's identity and languages from the `apimatic.json` in the upload.
   describe('the upload', () => {
+    // Without a terminal a set-up project is asked nothing, so its file stays as these tests wrote it.
+    beforeEach(() => isInteractive.returns(false));
+
     it('is src as it stands, apimatic.json beside the spec', async () => {
       generated();
       await fsExtra.outputFile(path.join(sourceDirectory, 'spec', 'openapi.json'), '{"openapi": "3.0.0"}');
@@ -245,7 +253,6 @@ describe('PluginGenerateAction', () => {
 
     beforeEach(() => {
       sinon.stub(PluginRecordMetadataPrompts.prototype, 'spinnerAccountInfo').callsFake((fn) => fn);
-      sinon.stub(PluginRecordMetadataPrompts.prototype, 'metadataRecorded');
       sinon.stub(ApiService.prototype, 'getAccountInfo').resolves(ok(ACCOUNT));
     });
 
@@ -667,6 +674,351 @@ describe('PluginGenerateAction', () => {
 
       expect((await execute()).isSuccess()).to.be.true;
       expect(inputPluginMetadata.called).to.be.false;
+    });
+  });
+
+  describe('MCP servers', () => {
+    const METADATA = { pluginId: 'acme-payments', pluginName: 'Acme Payments', pluginVersion: '0.1.0' };
+    const SERVERS = {
+      mcpServers: {
+        'acme-docs': { type: 'http', url: 'https://docs.acme.com/mcp', kind: ['docs'], description: 'Guides.' }
+      }
+    };
+    const UPLOADED_MCP = 'plugin-resources/mcp/mcp.json';
+
+    let mcpIgnored: sinon.SinonStub;
+    let mcpServersIncluded: sinon.SinonStub;
+    let mcpNotInPlugin: sinon.SinonStub;
+    let literalSecrets: sinon.SinonStub;
+
+    const mcpPath = () => path.join(sourceDirectory, 'plugin-resources', 'mcp', 'mcp.json');
+    const placeMcp = (contents: object | string = SERVERS) =>
+      fsExtra.outputFile(mcpPath(), typeof contents === 'string' ? contents : JSON.stringify(contents));
+    const withSwitch = (enabled: boolean) =>
+      writeConfig({ plugin: { ...METADATA, resources: { mcp: { enabled } } }, languages: LANGUAGES });
+    const neverAsked = () => writeConfig({ plugin: METADATA, languages: LANGUAGES });
+
+    // A service that knows of MCP servers writes them into the plugin; the default archive is one that does not.
+    const serviceWritesMcp = () => {
+      const archive = new AdmZip();
+      archive.addFile('README.md', Buffer.from('# plugin'));
+      archive.addFile('.mcp.json', Buffer.from('{}'));
+      pluginArchive = archive.toBuffer();
+    };
+
+    beforeEach(() => {
+      mcpIgnored = sinon.stub(PluginGeneratePrompts.prototype, 'mcpIgnored');
+      mcpServersIncluded = sinon.stub(PluginGeneratePrompts.prototype, 'mcpServersIncluded');
+      mcpNotInPlugin = sinon.stub(PluginGeneratePrompts.prototype, 'mcpNotInPlugin');
+      literalSecrets = sinon.stub(PluginGeneratePrompts.prototype, 'literalSecrets');
+    });
+
+    describe('with the switch on', () => {
+      beforeEach(() => withSwitch(true));
+
+      it('uploads the file and says how many servers the plugin includes, asking nothing', async () => {
+        generated();
+        serviceWritesMcp();
+        await placeMcp();
+
+        expect((await execute()).isSuccess()).to.be.true;
+
+        expect(JSON.parse(uploaded[UPLOADED_MCP])).to.deep.equal(SERVERS);
+        expect(mcpServersIncluded.calledOnceWithExactly(1)).to.be.true;
+        expect(confirmMcp.called).to.be.false;
+        expect(mcpNotInPlugin.called).to.be.false;
+        expect(configurationRecorded.called).to.be.false;
+      });
+
+      it('stops on a file it cannot use, before anything is asked, written or uploaded', async () => {
+        const generatePlugin = generated();
+        const mcpFileInvalid = sinon.stub(PluginGeneratePrompts.prototype, 'mcpFileInvalid');
+        await placeMcp({ mcpServers: { 'acme-docs': { ...SERVERS.mcpServers['acme-docs'], type: 'stdio' } } });
+        await writeConfig({ plugin: { ...METADATA, resources: { mcp: { enabled: true } } } });
+
+        expect((await execute()).isFailed()).to.be.true;
+
+        const [file, findings] = mcpFileInvalid.firstCall.args;
+        expect(file.toString()).to.equal(mcpPath());
+        expect(findings).to.deep.equal([
+          { field: 'mcpServers.acme-docs.type', problem: 'is "stdio", which is not one of http, sse or ws' }
+        ]);
+        expect(selectLanguages.called).to.be.false;
+        expect(generatePlugin.called).to.be.false;
+        expect(writtenConfig()).to.deep.equal({ plugin: { ...METADATA, resources: { mcp: { enabled: true } } } });
+      });
+
+      it('stops when the file is not there, saying where it should be', async () => {
+        const generatePlugin = generated();
+        const mcpFileMissing = sinon.stub(PluginGeneratePrompts.prototype, 'mcpFileMissing');
+
+        expect((await execute()).isFailed()).to.be.true;
+
+        expect(mcpFileMissing.firstCall.args[0].toString()).to.equal(mcpPath());
+        expect(generatePlugin.called).to.be.false;
+      });
+
+      it('stops the same way without a terminal', async () => {
+        isInteractive.returns(false);
+        const generatePlugin = generated();
+        sinon.stub(PluginGeneratePrompts.prototype, 'mcpFileMissing');
+
+        expect((await execute()).isFailed()).to.be.true;
+        expect(generatePlugin.called).to.be.false;
+      });
+
+      it('warns when the service is too old to write the servers into the plugin', async () => {
+        generated();
+        await placeMcp();
+
+        expect((await execute()).isSuccess()).to.be.true;
+        expect(mcpNotInPlugin.calledOnce).to.be.true;
+        expect(mcpServersIncluded.called).to.be.false;
+      });
+
+      it('says the servers are included only once the plugin is generated with them', async () => {
+        const generatePlugin = generated();
+        serviceWritesMcp();
+        await placeMcp();
+        mcpServersIncluded.callsFake(() => expect(generatePlugin.called).to.be.true);
+
+        expect((await execute()).isSuccess()).to.be.true;
+        expect(mcpServersIncluded.calledOnce).to.be.true;
+      });
+
+      describe('on a self-hosted engine, which reads no resources', () => {
+        let mcpNotInSelfHostedPlugin: sinon.SinonStub;
+
+        beforeEach(() => {
+          engineUrl.set('http://engine.internal:8080');
+          mcpNotInSelfHostedPlugin = sinon.stub(PluginGeneratePrompts.prototype, 'mcpNotInSelfHostedPlugin');
+        });
+
+        it('says the servers are left out, and never that they are included', async () => {
+          generated();
+          const server = { ...SERVERS.mcpServers['acme-docs'], headers: { Authorization: 'Bearer abc123' } };
+          await placeMcp({ mcpServers: { 'acme-docs': server } });
+
+          expect((await execute()).isSuccess()).to.be.true;
+
+          expect(mcpNotInSelfHostedPlugin.calledOnce).to.be.true;
+          expect(mcpServersIncluded.called).to.be.false;
+          expect(mcpNotInPlugin.called).to.be.false;
+          expect(literalSecrets.lastCall.args[0]).to.deep.equal([]);
+          expect(uploaded).to.not.have.property(UPLOADED_MCP);
+        });
+
+        it('generates without a file, or with one it could not use', async () => {
+          const mcpFileMissing = sinon.stub(PluginGeneratePrompts.prototype, 'mcpFileMissing');
+          const mcpFileInvalid = sinon.stub(PluginGeneratePrompts.prototype, 'mcpFileInvalid');
+          generated();
+
+          expect((await execute()).isSuccess()).to.be.true;
+          await placeMcp('{ not json');
+          expect((await execute(true)).isSuccess()).to.be.true;
+
+          expect(mcpFileMissing.called).to.be.false;
+          expect(mcpFileInvalid.called).to.be.false;
+          expect(mcpNotInSelfHostedPlugin.calledTwice).to.be.true;
+        });
+      });
+
+      it('points out a credential written out in a header, and generates all the same', async () => {
+        generated();
+        serviceWritesMcp();
+        const server = { ...SERVERS.mcpServers['acme-docs'], headers: { Authorization: 'Bearer abc123' } };
+        await placeMcp({ mcpServers: { 'acme-docs': server } });
+
+        expect((await execute()).isSuccess()).to.be.true;
+        expect(literalSecrets.lastCall.args[0]).to.deep.equal(['mcpServers.acme-docs.headers.Authorization']);
+      });
+    });
+
+    describe('with the switch off', () => {
+      beforeEach(() => withSwitch(false));
+
+      it('says a file that is there is not included, and does not upload it', async () => {
+        generated();
+        await placeMcp();
+
+        expect((await execute()).isSuccess()).to.be.true;
+
+        expect(mcpIgnored.firstCall.args[0].toString()).to.equal(mcpPath());
+        expect(uploaded).to.not.have.property(UPLOADED_MCP);
+        expect(confirmMcp.called).to.be.false;
+        expect(mcpNotInPlugin.called).to.be.false;
+      });
+
+      it('says so for a file it could not have used either', async () => {
+        generated();
+        await placeMcp('{ not json');
+
+        expect((await execute()).isSuccess()).to.be.true;
+        expect(mcpIgnored.calledOnce).to.be.true;
+      });
+
+      it('says nothing when there is no file', async () => {
+        generated();
+
+        expect((await execute()).isSuccess()).to.be.true;
+        expect(mcpIgnored.called).to.be.false;
+        expect(mcpServersIncluded.called).to.be.false;
+      });
+    });
+
+    describe('never asked, without a terminal', () => {
+      beforeEach(async () => {
+        await neverAsked();
+        isInteractive.returns(false);
+      });
+
+      it('generates as it always did: nothing asked, written or said', async () => {
+        generated();
+
+        expect((await execute()).isSuccess()).to.be.true;
+
+        expect(confirmMcp.called).to.be.false;
+        expect(mcpIgnored.called).to.be.false;
+        expect(writtenConfig()).to.deep.equal({ plugin: METADATA, languages: LANGUAGES });
+      });
+
+      it('says a file that is there is not included, and neither uploads it nor records an answer', async () => {
+        generated();
+        await placeMcp();
+
+        expect((await execute()).isSuccess()).to.be.true;
+
+        expect(mcpIgnored.calledOnce).to.be.true;
+        expect(uploaded).to.not.have.property(UPLOADED_MCP);
+        expect(writtenConfig()).to.deep.equal({ plugin: METADATA, languages: LANGUAGES });
+      });
+    });
+
+    describe('never asked, with a terminal', () => {
+      beforeEach(() => neverAsked());
+
+      it('asks a project that already has its identity, once', async () => {
+        generated();
+
+        expect((await execute()).isSuccess()).to.be.true;
+        expect((await execute(true)).isSuccess()).to.be.true;
+
+        expect(confirmMcp.calledOnce).to.be.true;
+        expect(writtenConfig().plugin.resources).to.deep.equal({ mcp: { enabled: false } });
+      });
+
+      it('uploads a file the user said yes to on the same run', async () => {
+        generated();
+        serviceWritesMcp();
+        confirmMcp.resolves(true);
+        sinon.stub(PluginRecordMcpPrompts.prototype, 'serversFound');
+        await placeMcp();
+
+        expect((await execute()).isSuccess()).to.be.true;
+
+        expect(uploaded).to.have.property(UPLOADED_MCP);
+        expect(writtenConfig().plugin.resources).to.deep.equal({ mcp: { enabled: true } });
+        expect(mcpServersIncluded.called).to.be.false;
+      });
+
+      it('confirms what was recorded, with the servers when the answer was yes', async () => {
+        generated();
+        serviceWritesMcp();
+        confirmMcp.resolves(true);
+        sinon.stub(PluginRecordMcpPrompts.prototype, 'serversFound');
+        await placeMcp();
+
+        await execute();
+
+        expect(configurationRecorded.calledOnceWithExactly(METADATA, 1)).to.be.true;
+      });
+
+      it('asks nothing on a self-hosted engine, which adds no servers, and records no answer', async () => {
+        engineUrl.set('http://engine.internal:8080');
+        generated();
+        await placeMcp();
+
+        expect((await execute()).isSuccess()).to.be.true;
+
+        expect(confirmMcp.called).to.be.false;
+        expect(mcpIgnored.called).to.be.false;
+        expect(uploaded).to.not.have.property(UPLOADED_MCP);
+        expect(writtenConfig()).to.deep.equal({ plugin: METADATA, languages: LANGUAGES });
+      });
+
+      it('confirms what was recorded, without them when the answer was no', async () => {
+        generated();
+        await placeMcp();
+
+        await execute();
+
+        expect(configurationRecorded.calledOnceWithExactly(METADATA, 'off')).to.be.true;
+        expect(mcpIgnored.called).to.be.false;
+        expect(uploaded).to.not.have.property(UPLOADED_MCP);
+      });
+
+      it('generates without the servers, recording no answer, when a yes is given up on', async () => {
+        generated();
+        confirmMcp.resolves(true);
+        sinon.stub(PluginRecordMcpPrompts.prototype, 'selectRoute').resolves('own');
+        sinon.stub(PluginRecordMcpPrompts.prototype, 'placeYourFile');
+        sinon.stub(PluginRecordMcpPrompts.prototype, 'selectWhenPlaced').resolves('without');
+        sinon.stub(PluginRecordMcpPrompts.prototype, 'mcpDeferred');
+
+        expect((await execute()).isSuccess()).to.be.true;
+
+        expect(writtenConfig()).to.deep.equal({ plugin: METADATA, languages: LANGUAGES });
+        expect(configurationRecorded.called).to.be.false;
+        expect(uploaded).to.not.have.property(UPLOADED_MCP);
+      });
+
+      it('cancels without generating when the question is escaped', async () => {
+        const generatePlugin = generated();
+        confirmMcp.resolves(undefined);
+        sinon.stub(PluginRecordMcpPrompts.prototype, 'mcpCancelled');
+
+        const result = await execute();
+
+        expect(result.isCancelled()).to.be.true;
+        expect(generatePlugin.called).to.be.false;
+        expect(writtenConfig()).to.deep.equal({ plugin: METADATA, languages: LANGUAGES });
+        expect(configurationRecorded.called).to.be.false;
+      });
+
+      // The schema requires the identity in a plugin block, so the answer is never written ahead of it.
+      it('asks a new project for its identity first, and records both', async () => {
+        await fsExtra.remove(configPath());
+        generated();
+        const inputPluginMetadata = sinon
+          .stub(PluginRecordMetadataPrompts.prototype, 'inputPluginMetadata')
+          .resolves({ metadata: METADATA });
+        sinon.stub(PluginRecordMetadataPrompts.prototype, 'spinnerAccountInfo').callsFake((fn) => fn);
+        sinon.stub(ApiService.prototype, 'getAccountInfo').resolves(err(ServiceError.ServerError));
+        sinon.stub(PluginRecordMetadataPrompts.prototype, 'accountInfoUnavailable');
+
+        expect((await execute()).isSuccess()).to.be.true;
+
+        expect(inputPluginMetadata.calledBefore(confirmMcp)).to.be.true;
+        expect(writtenConfig().plugin).to.include(METADATA);
+        expect(writtenConfig().plugin.resources).to.deep.equal({ mcp: { enabled: false } });
+        expect(configurationRecorded.calledOnceWithExactly(METADATA, 'off')).to.be.true;
+      });
+
+      it('says the identity was saved when a new project escapes the question that follows it', async () => {
+        await fsExtra.remove(configPath());
+        generated();
+        confirmMcp.resolves(undefined);
+        sinon.stub(PluginRecordMcpPrompts.prototype, 'mcpCancelled');
+        sinon.stub(PluginRecordMetadataPrompts.prototype, 'inputPluginMetadata').resolves({ metadata: METADATA });
+        sinon.stub(PluginRecordMetadataPrompts.prototype, 'spinnerAccountInfo').callsFake((fn) => fn);
+        sinon.stub(ApiService.prototype, 'getAccountInfo').resolves(err(ServiceError.ServerError));
+        sinon.stub(PluginRecordMetadataPrompts.prototype, 'accountInfoUnavailable');
+
+        expect((await execute()).isCancelled()).to.be.true;
+
+        expect(writtenConfig().plugin).to.include(METADATA);
+        expect(configurationRecorded.calledOnceWithExactly(METADATA, undefined)).to.be.true;
+      });
     });
   });
 
