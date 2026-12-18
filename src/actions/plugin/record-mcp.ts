@@ -1,20 +1,25 @@
 import { McpChoice, PluginRecordMcpPrompts } from '../../prompts/plugin/record-mcp.js';
-import { PluginConfigWriteFailure } from '../../types/plugin-config-context.js';
-import { McpWriteFailure } from '../../types/plugin-resources-context.js';
 import { McpRead } from '../../types/plugin/mcp-read.js';
 import { McpServer, McpServersFile } from '../../types/plugin/mcp-servers-file.js';
 import { ProjectContext } from '../../types/project-context.js';
 import { ActionResult } from '../action-result.js';
 
-type Turn = { ships: McpServersFile | undefined } | 'again' | 'cancelled' | 'failed';
+type Turn =
+  | { kind: 'again' }
+  | { kind: 'answered'; ships: McpServersFile | undefined }
+  | { kind: 'cancelled' }
+  | { kind: 'failed' };
 
-const WITHOUT: Turn = { ships: undefined };
+const AGAIN: Turn = { kind: 'again' };
+const CANCELLED: Turn = { kind: 'cancelled' };
+const FAILED: Turn = { kind: 'failed' };
+const WITHOUT: Turn = { kind: 'answered', ships: undefined };
 
 const turnFor = (choice: McpChoice | undefined): Turn => {
   if (choice === undefined) {
-    return 'cancelled';
+    return CANCELLED;
   }
-  return choice === 'again' ? 'again' : WITHOUT;
+  return choice === 'again' ? AGAIN : WITHOUT;
 };
 
 /** The file is written before the switch: a switch without a file would fail every run after it. */
@@ -34,12 +39,12 @@ export class PluginRecordMcpAction {
     const resources = project.pluginResources();
     let read = found;
     let placing = false;
-    let turn: Turn = wanted ? 'again' : WITHOUT;
-    while (turn === 'again') {
+    let turn: Turn = wanted ? AGAIN : WITHOUT;
+    while (turn.kind === 'again') {
       turn = await read.match<Promise<Turn>>({
         valid: (_path, file) => {
           this.prompts.serversFound(file.count());
-          return Promise.resolve<Turn>({ ships: file });
+          return Promise.resolve<Turn>({ kind: 'answered', ships: file });
         },
         invalid: async (path, findings) => {
           this.prompts.fileInvalid(path, findings);
@@ -53,7 +58,7 @@ export class PluginRecordMcpAction {
 
           const route = await this.prompts.selectRoute();
           if (route === undefined) {
-            return 'cancelled';
+            return CANCELLED;
           }
           if (route === 'own') {
             placing = true;
@@ -66,7 +71,7 @@ export class PluginRecordMcpAction {
           while (another) {
             const server = await this.prompts.inputServer(servers.map(({ name }) => name));
             if (server === undefined) {
-              return 'cancelled';
+              return CANCELLED;
             }
             servers.push(server);
             if (servers.length === 1) {
@@ -75,44 +80,52 @@ export class PluginRecordMcpAction {
             another = await this.prompts.addAnother();
           }
           if (another === undefined) {
-            return 'cancelled';
+            return CANCELLED;
           }
 
           const created = McpServersFile.from(servers);
           const written = await resources.writeMcpIfAbsent(created);
           if (written.isErr()) {
-            const report: Record<McpWriteFailure, () => void> = {
-              exists: () => this.prompts.fileAppeared(path),
-              unwritable: () => this.prompts.fileNotWritten(path)
-            };
-            report[written.error]();
-            return 'failed';
+            switch (written.error) {
+              case 'exists':
+                this.prompts.fileAppeared(path);
+                return FAILED;
+              case 'unwritable':
+                this.prompts.fileNotWritten(path);
+                return FAILED;
+              default:
+                throw written.error satisfies never;
+            }
           }
           this.prompts.serversWritten(written.value, created.count());
-          return { ships: created };
+          return { kind: 'answered', ships: created };
         }
       });
-      if (turn === 'again') {
+      if (turn.kind === 'again') {
         read = await resources.readMcp();
       }
     }
 
-    if (turn === 'cancelled') {
+    if (turn.kind === 'cancelled') {
       this.prompts.mcpCancelled();
       return ActionResult.cancelled();
     }
-    if (turn === 'failed') {
+    if (turn.kind !== 'answered') {
       return ActionResult.failed();
     }
 
     const recorded = await project.pluginConfig().recordMcp(turn.ships !== undefined);
     if (recorded.isErr()) {
-      const report: Record<PluginConfigWriteFailure, () => void> = {
-        unreadable: () => this.prompts.pluginConfigUnreadable(),
-        unwritable: () => this.prompts.pluginConfigNotWritten()
-      };
-      report[recorded.error]();
-      return ActionResult.failed();
+      switch (recorded.error) {
+        case 'unreadable':
+          this.prompts.pluginConfigUnreadable();
+          return ActionResult.failed();
+        case 'unwritable':
+          this.prompts.pluginConfigNotWritten();
+          return ActionResult.failed();
+        default:
+          throw recorded.error satisfies never;
+      }
     }
 
     return ActionResult.success(turn.ships);

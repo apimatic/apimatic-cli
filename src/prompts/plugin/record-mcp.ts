@@ -12,20 +12,15 @@ import {
   McpTransport
 } from '../../types/plugin/mcp-servers-file.js';
 import { PLUGIN_MCP_DOCS_URL } from '../../types/plugin/plugin-config.js';
+import { plural } from '../../utils/string-utils.js';
 import { format as f } from '../format.js';
+import { mcpFindingSentences } from './mcp.js';
 
 export type McpRoute = 'own' | 'create';
 
 export type McpChoice = 'again' | 'without';
 
 const WITHOUT_MCP = 'Continue without MCP';
-
-const servers = (count: number): string => (count === 1 ? '1 server' : `${count} servers`);
-
-const findingSentences = (findings: readonly McpFinding[]): string[] =>
-  findings.map(({ field, problem }) =>
-    field === null ? `${f.var(MCP_FILE_NAME)} ${problem}.` : `${f.var(field)} ${problem}.`
-  );
 
 export class PluginRecordMcpPrompts {
   public async confirmMcp(): Promise<boolean | undefined> {
@@ -38,12 +33,12 @@ export class PluginRecordMcpPrompts {
   }
 
   public serversFound(count: number) {
-    log.info(`Found ${servers(count)} in ${f.var(MCP_FILE_NAME)}.`);
+    log.info(`Found ${plural(count, 'server')} in ${f.var(MCP_FILE_NAME)}.`);
   }
 
   public fileInvalid(path: FilePath, findings: readonly McpFinding[]) {
     const message = `${f.var(MCP_FILE_NAME)} at ${f.path(path)} cannot be used:`;
-    log.warn([message, ...findingSentences(findings)].join('\n'));
+    log.warn([message, ...mcpFindingSentences(findings)].join('\n'));
   }
 
   public fileNotFound(path: FilePath) {
@@ -155,7 +150,7 @@ export class PluginRecordMcpPrompts {
   }
 
   public serversWritten(path: FilePath, count: number) {
-    log.info(`Wrote ${servers(count)} to ${f.path(path)}`);
+    log.info(`Wrote ${plural(count, 'server')} to ${f.path(path)}`);
   }
 
   public fileNotWritten(path: FilePath) {

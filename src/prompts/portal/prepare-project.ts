@@ -4,16 +4,17 @@ import { ServiceError } from '../../infrastructure/service-error.js';
 import { PortalAuthorizationFailure } from '../../infrastructure/services/portal-authorization-service.js';
 import { APIMATIC_CONFIG_FILE_NAME } from '../../types/apimatic-config/document.js';
 import { DirectoryPath } from '../../types/file/directoryPath.js';
-import { MCP_FILE_NAME, McpFinding } from '../../types/plugin/mcp-servers-file.js';
 import { FileName } from '../../types/file/fileName.js';
 import { FileProblem } from '../../types/file/file-problem.js';
 import { FilePath } from '../../types/file/filePath.js';
+import { MCP_FILE_NAME, McpFinding } from '../../types/plugin/mcp-servers-file.js';
 import { SharedEndpoint, UnplacedSamples } from '../../types/portal/code-samples.js';
 import { ContentNotices } from '../../types/portal/content-notices.js';
 import { MissingArtifacts } from '../../types/portal/generated-pages.js';
 import { PortalArtifacts } from '../../types/portal/portal-artifacts.js';
 import { HtmlFileNotice, PortalSourceProblem } from '../../types/portal/portal-source.js';
 import { format as f } from '../format.js';
+import { MCP_SWITCH, mcpFindingSentences } from '../plugin/mcp.js';
 import { notZippedForUpload } from '../prompt.js';
 import { describeMissingArtifacts, generateArtifacts } from './artifacts.js';
 import { reportAuthorizationFailure } from './authorization.js';
@@ -28,8 +29,6 @@ import {
 } from './source.js';
 
 /** What both `portal generate` and `portal serve` say while the project they share is prepared. */
-const MCP_SWITCH = 'plugin.resources.mcp.enabled';
-
 export class PreparePortalProjectPrompts {
   public runtimeUnsupported(reason: string) {
     log.error(reason);
@@ -72,10 +71,8 @@ export class PreparePortalProjectPrompts {
   }
 
   public mcpFileInvalid(path: FilePath, findings: readonly McpFinding[]) {
-    const sentences = findings.map(({ field, problem }) =>
-      field === null ? `${f.var(MCP_FILE_NAME)} ${problem}.` : `${f.var(field)} ${problem}.`
-    );
-    log.error([`${f.var(MCP_FILE_NAME)} at ${f.path(path)} cannot be used:`, ...sentences].join('\n'));
+    const message = `${f.var(MCP_FILE_NAME)} at ${f.path(path)} cannot be used:`;
+    log.error([message, ...mcpFindingSentences(findings)].join('\n'));
   }
 
   public generateArtifacts(fn: Promise<Result<PortalArtifacts, ServiceError>>) {

@@ -1,6 +1,6 @@
 import { err, ok, Result } from 'neverthrow';
 import { isJsonObject, JsonObject } from '../../utils/json-utils.js';
-import { stripByteOrderMark } from '../../utils/string-utils.js';
+import { listedInProse, stripByteOrderMark } from '../../utils/string-utils.js';
 import { PLUGIN_ID_PATTERN } from './plugin-config.js';
 
 export const MCP_FILE_NAME = 'mcp.json';
@@ -27,18 +27,35 @@ export interface McpFinding {
 
 const NOT_A_JSON_OBJECT = 'is not a JSON object';
 
-const TRANSPORTS_IN_PROSE = 'http, sse or ws';
+const TRANSPORTS_IN_PROSE = listedInProse(MCP_TRANSPORTS, 'or');
 
-const KINDS_IN_PROSE = 'docs, api or other';
+const KINDS_IN_PROSE = listedInProse(MCP_KINDS, 'or');
 
 /** Said where a field other tools do not have is missing, so a file that works elsewhere does not read as misjudged. */
 const WHY_ASKED = 'APIMatic uses it to tell agents when to use the server';
 
-const VARIABLE = /\$\{[^}]+\}/;
-
 const VARIABLE_OPENING = '${';
 
-const NAMES_A_CREDENTIAL = /^(proxy-)?authorization$|key|token|secret/i;
+const CREDENTIAL_HEADERS = ['authorization', 'proxy-authorization'];
+
+const CREDENTIAL_WORDS = ['key', 'token', 'secret'];
+
+function holdsVariable(value: string): boolean {
+  let opening = value.indexOf(VARIABLE_OPENING);
+  while (opening !== -1) {
+    const named = opening + VARIABLE_OPENING.length;
+    if (value.indexOf('}', named) > named) {
+      return true;
+    }
+    opening = value.indexOf(VARIABLE_OPENING, named);
+  }
+  return false;
+}
+
+function namesCredential(header: string): boolean {
+  const name = header.toLowerCase();
+  return CREDENTIAL_HEADERS.includes(name) || CREDENTIAL_WORDS.some((word) => name.includes(word));
+}
 
 const isTransport = (value: unknown): value is McpTransport => MCP_TRANSPORTS.includes(value as McpTransport);
 
@@ -145,7 +162,7 @@ export class McpServersFile {
     if (typeof description !== 'string' || description.trim() === '') {
       return whyAsked === undefined ? 'is missing' : `is missing; ${whyAsked}`;
     }
-    return /[\r\n]/.test(description) ? 'must be one line' : undefined;
+    return description.includes('\n') || description.includes('\r') ? 'must be one line' : undefined;
   }
 
   public count(): number {
@@ -157,9 +174,7 @@ export class McpServersFile {
     return Object.entries(this.servers).flatMap(([name, server]) => {
       const headers = isJsonObject(server.headers) ? server.headers : {};
       return Object.entries(headers)
-        .filter(
-          ([header, value]) => NAMES_A_CREDENTIAL.test(header) && typeof value === 'string' && !VARIABLE.test(value)
-        )
+        .filter(([header, value]) => namesCredential(header) && typeof value === 'string' && !holdsVariable(value))
         .map(([header]) => `mcpServers.${name}.headers.${header}`);
     });
   }

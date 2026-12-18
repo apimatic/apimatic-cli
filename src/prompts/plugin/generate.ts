@@ -6,6 +6,8 @@ import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { FilePath } from '../../types/file/filePath.js';
 import { format as f } from '../format.js';
 import { noteWrapped, notZippedForUpload, withSpinner } from '../prompt.js';
+import { plural } from '../../utils/string-utils.js';
+import { MCP_SWITCH, mcpFindingSentences } from './mcp.js';
 import { APIMATIC_CONFIG_FILE_NAME } from '../../types/apimatic-config/document.js';
 import { PluginConfig } from '../../types/plugin-config-context.js';
 import { PluginGenerationProblem } from '../../types/plugin/generation-problem.js';
@@ -36,15 +38,6 @@ function describeGenerationProblem(problem: PluginGenerationProblem, sourceDirec
       return `${ServiceError.InvalidResponse.errorMessage}\n${problem.reason}`;
   }
 }
-
-const MCP_SWITCH = 'plugin.resources.mcp.enabled';
-
-const servers = (count: number): string => (count === 1 ? '1 server' : `${count} servers`);
-
-const findingSentences = (findings: readonly McpFinding[]): string[] =>
-  findings.map(({ field, problem }) =>
-    field === null ? `${f.var(MCP_FILE_NAME)} ${problem}.` : `${f.var(field)} ${problem}.`
-  );
 
 export class PluginGeneratePrompts {
   // The spinner covers the service call only; until the save has run there is no path to name.
@@ -127,7 +120,7 @@ export class PluginGeneratePrompts {
 
   public mcpFileInvalid(path: FilePath, findings: readonly McpFinding[]) {
     const message = `${f.var(MCP_FILE_NAME)} at ${f.path(path)} cannot be used:`;
-    log.error([message, ...findingSentences(findings)].join('\n'));
+    log.error([message, ...mcpFindingSentences(findings)].join('\n'));
   }
 
   // Saying so is the only way the omission is visible, so it is said on every run.
@@ -139,8 +132,7 @@ export class PluginGeneratePrompts {
   }
 
   public mcpServersIncluded(count: number) {
-    const included = count === 1 ? '1 MCP server' : `${count} MCP servers`;
-    log.info(`The plugin includes ${included} from ${f.var(MCP_FILE_NAME)}.`);
+    log.info(`The plugin includes ${plural(count, 'MCP server')} from ${f.var(MCP_FILE_NAME)}.`);
   }
 
   public literalSecrets(fields: readonly string[]) {
@@ -154,7 +146,7 @@ export class PluginGeneratePrompts {
   }
 
   public configurationRecorded(metadata: PluginMetadata, mcpServers: number | undefined) {
-    const mcpLine = mcpServers === undefined ? '' : `MCP: ${f.var(servers(mcpServers))}\n`;
+    const mcpLine = mcpServers === undefined ? '' : `MCP: ${f.var(plural(mcpServers, 'server'))}\n`;
     const message =
       `Plugin ID: ${f.var(metadata.pluginId)}\n` +
       `Plugin Name: ${f.var(metadata.pluginName)}\n` +

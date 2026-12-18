@@ -10,7 +10,7 @@ import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { PluginConfig } from '../../types/plugin-config-context.js';
 import { PluginContext } from '../../types/plugin-context.js';
 import { PluginGenerationProblem } from '../../types/plugin/generation-problem.js';
-import { McpServersFile } from '../../types/plugin/mcp-servers-file.js';
+import { decideMcp, McpDecision, shippedBy } from '../../types/plugin/mcp-decision.js';
 import { ProjectContext } from '../../types/project-context.js';
 import { PublishingProfiles } from '../../types/publish/publishing-profiles.js';
 import { TempContext } from '../../types/temp-context.js';
@@ -63,22 +63,15 @@ export class PluginGenerateAction {
 
     const recorded = configState.state === 'missing' ? PluginConfig.empty : configState;
     const found = await project.pluginResources().readMcp();
-    let switchedOn: McpServersFile | undefined;
-    if (recorded.mcp() === 'on') {
-      switchedOn = found.match<McpServersFile | undefined>({
-        missing: (path) => {
-          this.prompts.mcpFileMissing(path);
-          return undefined;
-        },
-        invalid: (path, findings) => {
-          this.prompts.mcpFileInvalid(path, findings);
-          return undefined;
-        },
-        valid: (_path, file) => file
-      });
-      if (switchedOn === undefined) {
-        return ActionResult.failed();
-      }
+    const selfHosted = envInfo.engineUrl().isSelfHosted();
+    const standing = decideMcp(recorded.mcp(), found, { interactive: terminal.isInteractive(), selfHosted });
+    if (standing.kind === 'missing') {
+      this.prompts.mcpFileMissing(standing.path);
+      return ActionResult.failed();
+    }
+    if (standing.kind === 'invalid') {
+      this.prompts.mcpFileInvalid(standing.path, standing.findings);
+      return ActionResult.failed();
     }
 
     if (!recorded.isSetUp() && !terminal.isInteractive()) {
@@ -94,33 +87,30 @@ export class PluginGenerateAction {
     }
 
     const config = identified.getValue();
-    const selfHosted = envInfo.engineUrl().isSelfHosted();
-    const asksMcp = config.mcp() === 'unasked' && terminal.isInteractive() && !selfHosted;
     const metadata = config.metadata();
-    const answered = asksMcp
-      ? await new PluginRecordMcpAction().execute(project, found)
-      : ActionResult.success(switchedOn);
+    const answered =
+      standing.kind === 'asks'
+        ? await new PluginRecordMcpAction().execute(project, found)
+        : ActionResult.success(undefined);
     if (!answered.isSuccess()) {
       if (metadata !== undefined && !recorded.hasMetadata()) {
         this.prompts.configurationRecorded(metadata, undefined);
       }
       return answered.discardValue();
     }
+    const decision: McpDecision =
+      standing.kind === 'asks' ? { kind: 'answered', file: answered.getValue() } : standing;
 
-    const mcp = answered.getValue();
-    if (mcp === undefined && !asksMcp && !selfHosted) {
-      found.match({
-        missing: () => undefined,
-        invalid: (path) => this.prompts.mcpIgnored(path),
-        valid: (path) => this.prompts.mcpIgnored(path)
-      });
+    const mcp = shippedBy(decision);
+    if (decision.kind === 'ignored') {
+      this.prompts.mcpIgnored(decision.path);
     }
-    if (mcp !== undefined && !asksMcp) {
-      this.prompts.mcpServersIncluded(mcp.count());
+    if (decision.kind === 'ships') {
+      this.prompts.mcpServersIncluded(decision.file.count());
     }
     this.prompts.literalSecrets(mcp?.literalSecrets() ?? []);
 
-    if (metadata !== undefined && (asksMcp || !recorded.hasMetadata())) {
+    if (metadata !== undefined && (decision.kind === 'answered' || !recorded.hasMetadata())) {
       this.prompts.configurationRecorded(metadata, mcp?.count());
     }
 
@@ -135,7 +125,7 @@ export class PluginGenerateAction {
 
     // Asked before the config is written, so a declined run leaves no language claimed in it.
     const couldPublishInstead =
-      !envInfo.engineUrl().isSelfHosted() &&
+      !selfHosted &&
       selection.some((language) => !config.publishedLanguages().includes(language)) &&
       (
         await this.prompts.checkPublishingProfiles(
