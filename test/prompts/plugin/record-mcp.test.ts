@@ -56,6 +56,12 @@ describe('PluginRecordMcpPrompts', () => {
     expect(said('info', (prompts) => prompts.serversWritten(mcpFile, 2))).to.equal(`Wrote 2 servers to '${mcpFile}'`);
   });
 
+  it('says a yes given up on is asked again, as nothing was recorded', () => {
+    expect(said('info', (prompts) => prompts.mcpDeferred())).to.equal(
+      'Continuing without MCP servers. The next run asks again.'
+    );
+  });
+
   it('says the servers entered were not written over a file that appeared, and what to do', () => {
     expect(said('error', (prompts) => prompts.fileAppeared(mcpFile))).to.equal(
       `'mcp.json' now exists at '${mcpFile}', so the servers you entered were not written. ` +

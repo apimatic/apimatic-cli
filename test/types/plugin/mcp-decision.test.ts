@@ -2,7 +2,7 @@ import { expect } from 'chai';
 import { DirectoryPath } from '../../../src/types/file/directoryPath.js';
 import { FileName } from '../../../src/types/file/fileName.js';
 import { FilePath } from '../../../src/types/file/filePath.js';
-import { decideMcp, shippedBy } from '../../../src/types/plugin/mcp-decision.js';
+import { decideMcp, recordedBy, shippedBy } from '../../../src/types/plugin/mcp-decision.js';
 import { McpRead } from '../../../src/types/plugin/mcp-read.js';
 import { McpServersFile } from '../../../src/types/plugin/mcp-servers-file.js';
 
@@ -75,14 +75,28 @@ describe('decideMcp', () => {
   describe('shippedBy', () => {
     it('is the file of a switch that is on, or of a yes', () => {
       expect(shippedBy({ kind: 'ships', file })).to.equal(file);
-      expect(shippedBy({ kind: 'answered', file })).to.equal(file);
+      expect(shippedBy({ kind: 'added', file })).to.equal(file);
     });
 
-    it('is nothing for a no, or for a file left out', () => {
-      expect(shippedBy({ kind: 'answered', file: undefined })).to.be.undefined;
+    it('is nothing for a no, a yes given up on, or a file left out', () => {
+      expect(shippedBy({ kind: 'declined' })).to.be.undefined;
+      expect(shippedBy({ kind: 'deferred' })).to.be.undefined;
       expect(shippedBy({ kind: 'ignored', path })).to.be.undefined;
       expect(shippedBy({ kind: 'leftOut' })).to.be.undefined;
       expect(shippedBy({ kind: 'none' })).to.be.undefined;
+    });
+  });
+
+  describe('recordedBy', () => {
+    it('is the servers of a yes, and off for a no', () => {
+      expect(recordedBy({ kind: 'added', file })).to.equal(1);
+      expect(recordedBy({ kind: 'declined' })).to.equal('off');
+    });
+
+    it('is nothing where the run wrote no answer', () => {
+      expect(recordedBy({ kind: 'deferred' })).to.be.undefined;
+      expect(recordedBy({ kind: 'ships', file })).to.be.undefined;
+      expect(recordedBy({ kind: 'none' })).to.be.undefined;
     });
   });
 });

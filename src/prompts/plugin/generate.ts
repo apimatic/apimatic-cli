@@ -39,6 +39,15 @@ function describeGenerationProblem(problem: PluginGenerationProblem, sourceDirec
   }
 }
 
+function mcpLine(mcp: number | 'off' | undefined): string {
+  if (mcp === undefined) {
+    return '';
+  }
+  return mcp === 'off'
+    ? `MCP: ${f.var('off')} (set ${f.var(MCP_SWITCH)} to true to add servers)\n`
+    : `MCP: ${f.var(plural(mcp, 'server'))}\n`;
+}
+
 export class PluginGeneratePrompts {
   // The spinner covers the service call only; until the save has run there is no path to name.
   public generatePlugin(fn: Promise<Result<NodeJS.ReadableStream, ServiceError>>) {
@@ -140,18 +149,17 @@ export class PluginGeneratePrompts {
       return;
     }
     const message =
-      `These headers hold a literal value, which is published with the plugin. ` +
+      `These settings hold a literal value, which is published with the plugin. ` +
       `Use ${f.var('${VAR}')} to keep a secret out of it:`;
     log.warn([message, ...fields.map((field) => f.var(field))].join('\n'));
   }
 
-  public configurationRecorded(metadata: PluginMetadata, mcpServers: number | undefined) {
-    const mcpLine = mcpServers === undefined ? '' : `MCP: ${f.var(plural(mcpServers, 'server'))}\n`;
+  public configurationRecorded(metadata: PluginMetadata, mcp: number | 'off' | undefined) {
     const message =
       `Plugin ID: ${f.var(metadata.pluginId)}\n` +
       `Plugin Name: ${f.var(metadata.pluginName)}\n` +
       `Version: ${f.var(metadata.pluginVersion)}\n` +
-      mcpLine +
+      mcpLine(mcp) +
       `\nConfiguration saved to: ${f.var(APIMATIC_CONFIG_FILE_NAME)}`;
     noteWrapped(message, 'Plugin Configuration');
   }

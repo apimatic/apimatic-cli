@@ -96,7 +96,7 @@ describe('PluginGeneratePrompts', () => {
       expect(
         said('warn', (prompts) => prompts.literalSecrets(['mcpServers.acme-docs.headers.Authorization']))
       ).to.equal(
-        `These headers hold a literal value, which is published with the plugin. ` +
+        `These settings hold a literal value, which is published with the plugin. ` +
           `Use '\${VAR}' to keep a secret out of it:\n'mcpServers.acme-docs.headers.Authorization'`
       );
       sinon.restore();

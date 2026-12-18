@@ -1,35 +1,28 @@
 import { McpChoice, PluginRecordMcpPrompts } from '../../prompts/plugin/record-mcp.js';
-import { McpRead } from '../../types/plugin/mcp-read.js';
+import { McpAnswer } from '../../types/plugin/mcp-decision.js';
 import { McpServer, McpServersFile } from '../../types/plugin/mcp-servers-file.js';
 import { ProjectContext } from '../../types/project-context.js';
 import { ActionResult } from '../action-result.js';
 
-type Turn =
-  | { kind: 'again' }
-  | { kind: 'answered'; ships: McpServersFile | undefined }
-  | { kind: 'cancelled' }
-  | { kind: 'failed' };
+type Turn = McpAnswer | { kind: 'again' } | { kind: 'cancelled' } | { kind: 'failed' };
 
 const AGAIN: Turn = { kind: 'again' };
 const CANCELLED: Turn = { kind: 'cancelled' };
 const FAILED: Turn = { kind: 'failed' };
-const WITHOUT: Turn = { kind: 'answered', ships: undefined };
 
+// Going on without a file after a yes is not a no: nothing is recorded, so the next run asks again.
 const turnFor = (choice: McpChoice | undefined): Turn => {
   if (choice === undefined) {
     return CANCELLED;
   }
-  return choice === 'again' ? AGAIN : WITHOUT;
+  return choice === 'again' ? AGAIN : { kind: 'deferred' };
 };
 
 /** The file is written before the switch: a switch without a file would fail every run after it. */
 export class PluginRecordMcpAction {
   private readonly prompts: PluginRecordMcpPrompts = new PluginRecordMcpPrompts();
 
-  public readonly execute = async (
-    project: ProjectContext,
-    found: McpRead
-  ): Promise<ActionResult<McpServersFile | undefined>> => {
+  public readonly execute = async (project: ProjectContext): Promise<ActionResult<McpAnswer>> => {
     const wanted = await this.prompts.confirmMcp();
     if (wanted === undefined) {
       this.prompts.mcpCancelled();
@@ -37,14 +30,15 @@ export class PluginRecordMcpAction {
     }
 
     const resources = project.pluginResources();
-    let read = found;
     let placing = false;
-    let turn: Turn = wanted ? AGAIN : WITHOUT;
+    let turn: Turn = wanted ? AGAIN : { kind: 'declined' };
     while (turn.kind === 'again') {
+      // Read after the yes, and after each wait: the file may have been added or mended since the run began.
+      const read = await resources.readMcp();
       turn = await read.match<Promise<Turn>>({
         valid: (_path, file) => {
           this.prompts.serversFound(file.count());
-          return Promise.resolve<Turn>({ kind: 'answered', ships: file });
+          return Promise.resolve<Turn>({ kind: 'added', file });
         },
         invalid: async (path, findings) => {
           this.prompts.fileInvalid(path, findings);
@@ -98,23 +92,24 @@ export class PluginRecordMcpAction {
             }
           }
           this.prompts.serversWritten(written.value, created.count());
-          return { kind: 'answered', ships: created };
+          return { kind: 'added', file: created };
         }
       });
-      if (turn.kind === 'again') {
-        read = await resources.readMcp();
-      }
     }
 
     if (turn.kind === 'cancelled') {
       this.prompts.mcpCancelled();
       return ActionResult.cancelled();
     }
-    if (turn.kind !== 'answered') {
+    if (turn.kind === 'failed') {
       return ActionResult.failed();
     }
+    if (turn.kind === 'deferred') {
+      this.prompts.mcpDeferred();
+      return ActionResult.success(turn);
+    }
 
-    const recorded = await project.pluginConfig().recordMcp(turn.ships !== undefined);
+    const recorded = await project.pluginConfig().recordMcp(turn.kind === 'added');
     if (recorded.isErr()) {
       switch (recorded.error) {
         case 'unreadable':
@@ -128,6 +123,6 @@ export class PluginRecordMcpAction {
       }
     }
 
-    return ActionResult.success(turn.ships);
+    return ActionResult.success(turn);
   };
 }

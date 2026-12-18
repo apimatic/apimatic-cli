@@ -58,7 +58,7 @@ export interface GeneratedPage {
 }
 
 /** A hosted plugin is installed from `portal.pluginUrl`, and the portal artifacts carry none. */
-export type PluginSource = { kind: 'bundled' } | { kind: 'hosted'; url: UrlPath };
+export type PluginSource = { kind: 'bundled'; shipsMcp: boolean } | { kind: 'hosted'; url: UrlPath };
 
 /** What the pages link to or include that the portal artifacts did not deliver. */
 export interface MissingArtifacts {
@@ -116,8 +116,9 @@ export class GeneratedPages {
     return [...index, ...languagePages, ...plugin];
   }
 
-  public bundlesPlugin(): boolean {
-    return this.plugin?.kind === 'bundled';
+  /** Only a plugin the server builds for the portal takes the user's servers; a hosted one was built elsewhere. */
+  public shipsMcp(): boolean {
+    return this.plugin?.kind === 'bundled' && this.plugin.shipsMcp;
   }
 
   /** The server builds everything from the languages; a plugin without any is refused before this is asked. */

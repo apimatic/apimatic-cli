@@ -175,6 +175,10 @@ export class PluginRecordMcpPrompts {
     log.error(`${f.var(APIMATIC_CONFIG_FILE_NAME)} could not be written, so your answer was not saved.`);
   }
 
+  public mcpDeferred() {
+    log.info('Continuing without MCP servers. The next run asks again.');
+  }
+
   public mcpCancelled() {
     log.warn('Exiting without generating a plugin.');
   }

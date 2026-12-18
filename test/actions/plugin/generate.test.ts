@@ -952,8 +952,23 @@ describe('PluginGenerateAction', () => {
 
         await execute();
 
-        expect(configurationRecorded.calledOnceWithExactly(METADATA, undefined)).to.be.true;
+        expect(configurationRecorded.calledOnceWithExactly(METADATA, 'off')).to.be.true;
         expect(mcpIgnored.called).to.be.false;
+        expect(uploaded).to.not.have.property(UPLOADED_MCP);
+      });
+
+      it('generates without the servers, recording no answer, when a yes is given up on', async () => {
+        generated();
+        confirmMcp.resolves(true);
+        sinon.stub(PluginRecordMcpPrompts.prototype, 'selectRoute').resolves('own');
+        sinon.stub(PluginRecordMcpPrompts.prototype, 'placeYourFile');
+        sinon.stub(PluginRecordMcpPrompts.prototype, 'selectWhenPlaced').resolves('without');
+        sinon.stub(PluginRecordMcpPrompts.prototype, 'mcpDeferred');
+
+        expect((await execute()).isSuccess()).to.be.true;
+
+        expect(writtenConfig()).to.deep.equal({ plugin: METADATA, languages: LANGUAGES });
+        expect(configurationRecorded.called).to.be.false;
         expect(uploaded).to.not.have.property(UPLOADED_MCP);
       });
 
@@ -986,7 +1001,7 @@ describe('PluginGenerateAction', () => {
         expect(inputPluginMetadata.calledBefore(confirmMcp)).to.be.true;
         expect(writtenConfig().plugin).to.include(METADATA);
         expect(writtenConfig().plugin.resources).to.deep.equal({ mcp: { enabled: false } });
-        expect(configurationRecorded.calledOnceWithExactly(METADATA, undefined)).to.be.true;
+        expect(configurationRecorded.calledOnceWithExactly(METADATA, 'off')).to.be.true;
       });
 
       it('says the identity was saved when a new project escapes the question that follows it', async () => {

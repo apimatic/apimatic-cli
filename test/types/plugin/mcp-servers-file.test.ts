@@ -291,5 +291,43 @@ describe('McpServersFile', () => {
     it('finds nothing in a server without headers', () => {
       expect(parsed({ mcpServers: { 'acme-docs': DOCS } }).literalSecrets()).to.deep.equal([]);
     });
+
+    describe('in the URL', () => {
+      const withUrl = (url: string) => parsed({ mcpServers: { 'acme-docs': { ...DOCS, url } } }).literalSecrets();
+
+      [
+        'https://user:pass@mcp.acme.com/mcp',
+        'https://sk-123@mcp.acme.com/mcp',
+        'https://mcp.acme.com/sse?api_key=sk-123',
+        'https://mcp.acme.com/sse?team=docs&access_token=abc#top',
+        '${ACME_HOST}/mcp?client_secret=abc'
+      ].forEach((url) => {
+        it(`names the URL for ${url}`, () => {
+          expect(withUrl(url)).to.deep.equal(['mcpServers.acme-docs.url']);
+        });
+      });
+
+      [
+        'https://mcp.acme.com/mcp',
+        'https://user:${ACME_PASSWORD}@mcp.acme.com/mcp',
+        'https://${ACME_TOKEN}@mcp.acme.com/mcp',
+        'https://mcp.acme.com/sse?api_key=${ACME_KEY}',
+        'https://mcp.acme.com/sse?team=docs&page=2',
+        'https://mcp.acme.com/docs/@latest?api_key='
+      ].forEach((url) => {
+        it(`passes ${url}`, () => {
+          expect(withUrl(url)).to.deep.equal([]);
+        });
+      });
+
+      it('goes ahead of the headers of the same server', () => {
+        const server = { ...DOCS, url: 'https://mcp.acme.com/sse?token=abc', headers: { 'X-API-Key': 'abc' } };
+
+        expect(parsed({ mcpServers: { 'acme-docs': server } }).literalSecrets()).to.deep.equal([
+          'mcpServers.acme-docs.url',
+          'mcpServers.acme-docs.headers.X-API-Key'
+        ]);
+      });
+    });
   });
 });

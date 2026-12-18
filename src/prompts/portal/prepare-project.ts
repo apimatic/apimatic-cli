@@ -86,7 +86,7 @@ export class PreparePortalProjectPrompts {
       return;
     }
     const message =
-      `These headers hold a literal value, which is published with the portal's context plugin. ` +
+      `These settings hold a literal value, which is published with the portal's context plugin. ` +
       `Use ${f.var('${VAR}')} to keep a secret out of it:`;
     log.warn([message, ...fields.map((field) => f.var(field))].join('\n'));
   }

@@ -8,6 +8,7 @@ import { PluginRecordMcpAction } from '../../../src/actions/plugin/record-mcp.js
 import { FileService } from '../../../src/infrastructure/file-service.js';
 import { PluginRecordMcpPrompts } from '../../../src/prompts/plugin/record-mcp.js';
 import { DirectoryPath } from '../../../src/types/file/directoryPath.js';
+import { McpAnswer } from '../../../src/types/plugin/mcp-decision.js';
 import { McpServer } from '../../../src/types/plugin/mcp-servers-file.js';
 import { ProjectContext } from '../../../src/types/project-context.js';
 
@@ -41,9 +42,9 @@ describe('PluginRecordMcpAction', () => {
 
   const project = () => ProjectContext.in(new DirectoryPath(path.dirname(sourceDirectory)));
 
-  // The action is handed what the generate action read, so each run starts from the file as it stands.
-  const execute = async () =>
-    new PluginRecordMcpAction().execute(project(), await project().pluginResources().readMcp());
+  const execute = async () => new PluginRecordMcpAction().execute(project());
+  const untouchedConfig = () => expect(fsExtra.readJsonSync(configPath()).plugin).to.deep.equal(PLUGIN);
+  const serversAdded = (answer: McpAnswer) => (answer.kind === 'added' ? answer.file.count() : undefined);
 
   beforeEach(async () => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'record-mcp-'));
@@ -66,7 +67,7 @@ describe('PluginRecordMcpAction', () => {
       const result = await execute();
 
       expect(result.isSuccess()).to.be.true;
-      expect(result.getValue()).to.be.undefined;
+      expect(result.getValue()).to.deep.equal({ kind: 'declined' });
       expect(writtenResources()).to.deep.equal({ mcp: { enabled: false } });
       expect(prompts.selectRoute.called).to.be.false;
     });
@@ -89,10 +90,23 @@ describe('PluginRecordMcpAction', () => {
 
       const result = await execute();
 
-      expect(result.getValue()?.count()).to.equal(1);
+      expect(serversAdded(result.getValue())).to.equal(1);
       expect(prompts.serversFound.calledOnceWithExactly(1)).to.be.true;
       expect(prompts.selectRoute.called).to.be.false;
       expect(writtenResources()).to.deep.equal({ mcp: { enabled: true } });
+    });
+
+    // The file is looked for after the yes, so one added while an earlier question was open is found.
+    it('is found when it was added while the question was open', async () => {
+      prompts.confirmMcp.callsFake(async () => {
+        await placeFile(VALID);
+        return true;
+      });
+
+      const result = await execute();
+
+      expect(serversAdded(result.getValue())).to.equal(1);
+      expect(prompts.selectRoute.called).to.be.false;
     });
 
     it('is reported when it cannot be used, and read again once it is fixed', async () => {
@@ -107,7 +121,7 @@ describe('PluginRecordMcpAction', () => {
       expect(prompts.fileInvalid.calledOnce).to.be.true;
       expect(prompts.fileInvalid.firstCall.args[1]).to.deep.equal([{ field: null, problem: 'is not valid JSON' }]);
       expect(prompts.selectRoute.called).to.be.false;
-      expect(result.getValue()?.count()).to.equal(1);
+      expect(serversAdded(result.getValue())).to.equal(1);
       expect(writtenResources()).to.deep.equal({ mcp: { enabled: true } });
     });
 
@@ -124,19 +138,21 @@ describe('PluginRecordMcpAction', () => {
       await execute();
 
       expect(prompts.fileInvalid.callCount).to.equal(3);
-      expect(writtenResources()).to.deep.equal({ mcp: { enabled: false } });
+      untouchedConfig();
     });
 
-    it('is left alone and the answer recorded as a no when the user goes on without it', async () => {
+    // A yes given up on is not a no: recording one would stop the question from ever coming back.
+    it('is left alone, and no answer recorded, when the user goes on without it', async () => {
       await placeFile('{ not json');
       prompts.selectNext.resolves('without');
 
       const result = await execute();
 
       expect(result.isSuccess()).to.be.true;
-      expect(result.getValue()).to.be.undefined;
+      expect(result.getValue()).to.deep.equal({ kind: 'deferred' });
+      expect(prompts.mcpDeferred.calledOnce).to.be.true;
       expect(fsExtra.readFileSync(mcpPath(), 'utf-8')).to.equal('{ not json');
-      expect(writtenResources()).to.deep.equal({ mcp: { enabled: false } });
+      untouchedConfig();
     });
   });
 
@@ -153,7 +169,7 @@ describe('PluginRecordMcpAction', () => {
 
       expect(prompts.placeYourFile.firstCall.args[0].toString()).to.equal(mcpPath());
       expect(prompts.serversFound.calledOnceWithExactly(1)).to.be.true;
-      expect(result.getValue()?.count()).to.equal(1);
+      expect(serversAdded(result.getValue())).to.equal(1);
       expect(writtenResources()).to.deep.equal({ mcp: { enabled: true } });
     });
 
@@ -166,7 +182,7 @@ describe('PluginRecordMcpAction', () => {
       expect(prompts.fileNotFound.calledOnce).to.be.true;
       expect(prompts.selectRoute.calledOnce).to.be.true;
       expect(prompts.placeYourFile.calledOnce).to.be.true;
-      expect(writtenResources()).to.deep.equal({ mcp: { enabled: false } });
+      untouchedConfig();
     });
 
     it('can be given up on before the file is looked for', async () => {
@@ -176,7 +192,8 @@ describe('PluginRecordMcpAction', () => {
 
       expect(result.isSuccess()).to.be.true;
       expect(prompts.fileNotFound.called).to.be.false;
-      expect(writtenResources()).to.deep.equal({ mcp: { enabled: false } });
+      expect(prompts.mcpDeferred.calledOnce).to.be.true;
+      untouchedConfig();
     });
   });
 
@@ -189,7 +206,7 @@ describe('PluginRecordMcpAction', () => {
 
       const result = await execute();
 
-      expect(result.getValue()?.count()).to.equal(2);
+      expect(serversAdded(result.getValue())).to.equal(2);
       expect(fsExtra.readJsonSync(mcpPath())).to.deep.equal({
         mcpServers: {
           'acme-docs': {

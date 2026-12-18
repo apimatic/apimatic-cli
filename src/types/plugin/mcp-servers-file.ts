@@ -57,6 +57,27 @@ function namesCredential(header: string): boolean {
   return CREDENTIAL_HEADERS.includes(name) || CREDENTIAL_WORDS.some((word) => name.includes(word));
 }
 
+const isLiteral = (value: string): boolean => value !== '' && !holdsVariable(value);
+
+// Read as text, not parsed: a URL that holds a variable is not one a parser takes.
+function holdsLiteralCredential(url: unknown): boolean {
+  if (typeof url !== 'string') {
+    return false;
+  }
+  const [address] = url.split('#');
+  const [location, query = ''] = address.split('?');
+  const [authority] = (location.split('://')[1] ?? '').split('/');
+  const userInfo = authority.includes('@') ? authority.slice(0, authority.lastIndexOf('@')) : '';
+  const password = userInfo.includes(':') ? userInfo.slice(userInfo.indexOf(':') + 1) : userInfo;
+  return (
+    isLiteral(password) ||
+    query.split('&').some((pair) => {
+      const [name, ...value] = pair.split('=');
+      return namesCredential(name) && isLiteral(value.join('='));
+    })
+  );
+}
+
 const isTransport = (value: unknown): value is McpTransport => MCP_TRANSPORTS.includes(value as McpTransport);
 
 const isKind = (value: unknown): value is McpKind => MCP_KINDS.includes(value as McpKind);
@@ -169,13 +190,14 @@ export class McpServersFile {
     return Object.keys(this.servers).length;
   }
 
-  /** A warning and no finding: the file is published with the plugin, yet a header may be literal by design. */
+  /** A warning and no finding: the file is published with the plugin, yet a value may be literal by design. */
   public literalSecrets(): string[] {
     return Object.entries(this.servers).flatMap(([name, server]) => {
       const headers = isJsonObject(server.headers) ? server.headers : {};
-      return Object.entries(headers)
+      const inHeaders = Object.entries(headers)
         .filter(([header, value]) => namesCredential(header) && typeof value === 'string' && !holdsVariable(value))
         .map(([header]) => `mcpServers.${name}.headers.${header}`);
+      return holdsLiteralCredential(server.url) ? [`mcpServers.${name}.url`, ...inHeaders] : inHeaders;
     });
   }
 

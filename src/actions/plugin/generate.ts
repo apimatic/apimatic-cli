@@ -10,7 +10,7 @@ import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { PluginConfig } from '../../types/plugin-config-context.js';
 import { PluginContext } from '../../types/plugin-context.js';
 import { PluginGenerationProblem } from '../../types/plugin/generation-problem.js';
-import { decideMcp, McpDecision, shippedBy } from '../../types/plugin/mcp-decision.js';
+import { decideMcp, McpDecision, recordedBy, shippedBy } from '../../types/plugin/mcp-decision.js';
 import { ProjectContext } from '../../types/project-context.js';
 import { PublishingProfiles } from '../../types/publish/publishing-profiles.js';
 import { TempContext } from '../../types/temp-context.js';
@@ -90,16 +90,15 @@ export class PluginGenerateAction {
     const metadata = config.metadata();
     const answered =
       standing.kind === 'asks'
-        ? await new PluginRecordMcpAction().execute(project, found)
-        : ActionResult.success(undefined);
+        ? await new PluginRecordMcpAction().execute(project)
+        : ActionResult.success<McpDecision>(standing);
     if (!answered.isSuccess()) {
       if (metadata !== undefined && !recorded.hasMetadata()) {
         this.prompts.configurationRecorded(metadata, undefined);
       }
       return answered.discardValue();
     }
-    const decision: McpDecision =
-      standing.kind === 'asks' ? { kind: 'answered', file: answered.getValue() } : standing;
+    const decision: McpDecision = answered.getValue();
 
     const mcp = shippedBy(decision);
     if (decision.kind === 'ignored') {
@@ -107,8 +106,9 @@ export class PluginGenerateAction {
     }
     this.prompts.literalSecrets(mcp?.literalSecrets() ?? []);
 
-    if (metadata !== undefined && (decision.kind === 'answered' || !recorded.hasMetadata())) {
-      this.prompts.configurationRecorded(metadata, mcp?.count());
+    const mcpRecorded = recordedBy(decision);
+    if (metadata !== undefined && (mcpRecorded !== undefined || !recorded.hasMetadata())) {
+      this.prompts.configurationRecorded(metadata, mcpRecorded);
     }
 
     const selection = config.hasRecordedLanguages() ? config.recordedLanguages() : await this.prompts.selectLanguages();
