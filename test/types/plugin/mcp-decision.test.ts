@@ -32,6 +32,13 @@ describe('decideMcp', () => {
     it('carries what is wrong with a file it cannot use', () => {
       expect(decideMcp('on', invalid, inPipeline)).to.deep.equal({ kind: 'invalid', path, findings });
     });
+
+    // That engine reads no resources: a file it would never open is not a reason to stop the run.
+    it('leaves the servers out on a self-hosted engine, whatever the file', () => {
+      expect(decideMcp('on', valid, selfHosted)).to.deep.equal({ kind: 'leftOut' });
+      expect(decideMcp('on', missing, selfHosted)).to.deep.equal({ kind: 'leftOut' });
+      expect(decideMcp('on', invalid, selfHosted)).to.deep.equal({ kind: 'leftOut' });
+    });
   });
 
   describe('for a project that was never asked', () => {
@@ -74,6 +81,7 @@ describe('decideMcp', () => {
     it('is nothing for a no, or for a file left out', () => {
       expect(shippedBy({ kind: 'answered', file: undefined })).to.be.undefined;
       expect(shippedBy({ kind: 'ignored', path })).to.be.undefined;
+      expect(shippedBy({ kind: 'leftOut' })).to.be.undefined;
       expect(shippedBy({ kind: 'none' })).to.be.undefined;
     });
   });

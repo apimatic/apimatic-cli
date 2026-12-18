@@ -21,9 +21,17 @@ export class PluginResourcesContext {
     return new FilePath(directory, new FileName(MCP_FILE_NAME));
   }
 
+  // Windows and macOS open the file under any spelling, where the service finds it under this one alone.
   public async readMcp(): Promise<McpRead> {
-    if (!(await this.fileService.fileExists(this.mcpFile))) {
+    const onDisk = await this.fileService.spelledOnDisk(this.sourceDirectory, this.mcpFile);
+    if (onDisk === null) {
       return McpRead.missing(this.mcpFile);
+    }
+    if (!onDisk.isEqual(this.mcpFile)) {
+      const problem =
+        `is at '${onDisk.relativeTo(this.sourceDirectory)}'; rename it to ` +
+        `'${this.mcpFile.relativeTo(this.sourceDirectory)}', in lower case`;
+      return McpRead.invalid(onDisk, [{ field: null, problem }]);
     }
     let text: string;
     try {
@@ -36,7 +44,8 @@ export class PluginResourcesContext {
   }
 
   public async writeMcpIfAbsent(file: McpServersFile): Promise<Result<FilePath, McpWriteFailure>> {
-    if (await this.fileService.fileExists(this.mcpFile)) {
+    const onDisk = await this.fileService.spelledOnDisk(this.sourceDirectory, this.mcpFile);
+    if (onDisk !== null || (await this.fileService.fileExists(this.mcpFile))) {
       return err('exists');
     }
     try {

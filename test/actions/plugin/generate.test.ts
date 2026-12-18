@@ -773,17 +773,54 @@ describe('PluginGenerateAction', () => {
 
         expect((await execute()).isSuccess()).to.be.true;
         expect(mcpNotInPlugin.calledOnce).to.be.true;
+        expect(mcpServersIncluded.called).to.be.false;
       });
 
-      it('says a self-hosted engine does not add the servers, rather than that it will', async () => {
-        engineUrl.set('http://engine.internal:8080');
-        const mcpNotInSelfHostedPlugin = sinon.stub(PluginGeneratePrompts.prototype, 'mcpNotInSelfHostedPlugin');
-        generated();
+      it('says the servers are included only once the plugin is generated with them', async () => {
+        const generatePlugin = generated();
+        serviceWritesMcp();
         await placeMcp();
+        mcpServersIncluded.callsFake(() => expect(generatePlugin.called).to.be.true);
 
         expect((await execute()).isSuccess()).to.be.true;
-        expect(mcpNotInSelfHostedPlugin.calledOnce).to.be.true;
-        expect(mcpNotInPlugin.called).to.be.false;
+        expect(mcpServersIncluded.calledOnce).to.be.true;
+      });
+
+      describe('on a self-hosted engine, which reads no resources', () => {
+        let mcpNotInSelfHostedPlugin: sinon.SinonStub;
+
+        beforeEach(() => {
+          engineUrl.set('http://engine.internal:8080');
+          mcpNotInSelfHostedPlugin = sinon.stub(PluginGeneratePrompts.prototype, 'mcpNotInSelfHostedPlugin');
+        });
+
+        it('says the servers are left out, and never that they are included', async () => {
+          generated();
+          const server = { ...SERVERS.mcpServers['acme-docs'], headers: { Authorization: 'Bearer abc123' } };
+          await placeMcp({ mcpServers: { 'acme-docs': server } });
+
+          expect((await execute()).isSuccess()).to.be.true;
+
+          expect(mcpNotInSelfHostedPlugin.calledOnce).to.be.true;
+          expect(mcpServersIncluded.called).to.be.false;
+          expect(mcpNotInPlugin.called).to.be.false;
+          expect(literalSecrets.lastCall.args[0]).to.deep.equal([]);
+          expect(uploaded).to.not.have.property(UPLOADED_MCP);
+        });
+
+        it('generates without a file, or with one it could not use', async () => {
+          const mcpFileMissing = sinon.stub(PluginGeneratePrompts.prototype, 'mcpFileMissing');
+          const mcpFileInvalid = sinon.stub(PluginGeneratePrompts.prototype, 'mcpFileInvalid');
+          generated();
+
+          expect((await execute()).isSuccess()).to.be.true;
+          await placeMcp('{ not json');
+          expect((await execute(true)).isSuccess()).to.be.true;
+
+          expect(mcpFileMissing.called).to.be.false;
+          expect(mcpFileInvalid.called).to.be.false;
+          expect(mcpNotInSelfHostedPlugin.calledTwice).to.be.true;
+        });
       });
 
       it('points out a credential written out in a header, and generates all the same', async () => {

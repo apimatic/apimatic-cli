@@ -60,6 +60,25 @@ describe('PluginResourcesContext', () => {
       });
     });
 
+    // The service looks the file up under one spelling, so one Windows or macOS would open is still not found.
+    it('is invalid when a folder is spelt in another case, saying what to rename', async () => {
+      const spelt = path.join(root, 'src', 'Plugin-Resources', 'MCP', 'mcp.json');
+      fs.mkdirSync(path.dirname(spelt), { recursive: true });
+      fs.writeFileSync(spelt, JSON.stringify(SERVERS));
+
+      expect(described(await context.readMcp())).to.deep.equal({
+        outcome: 'invalid',
+        path: spelt,
+        findings: [
+          {
+            field: null,
+            problem:
+              "is at 'Plugin-Resources/MCP/mcp.json'; rename it to 'plugin-resources/mcp/mcp.json', in lower case"
+          }
+        ]
+      });
+    });
+
     it('is invalid, not a crash, when the path cannot be read as a file', async () => {
       fs.mkdirSync(mcpPath(), { recursive: true });
 

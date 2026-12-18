@@ -15,6 +15,7 @@ import { PortalArtifacts } from '../../../src/types/portal/portal-artifacts';
 import { CommandMetadata } from '../../../src/types/common/command-metadata';
 import { ProjectContext } from '../../../src/types/project-context';
 import { TempContext } from '../../../src/types/temp-context';
+import { withoutEnvironment } from '../../helpers/environment.js';
 import {
   completeArtifacts,
   fixtureWithConfig,
@@ -87,6 +88,7 @@ describe('PreparePortalProjectAction', () => {
           'acme-docs': { type: 'http', url: 'https://docs.acme.com/mcp', kind: ['docs'], description: 'Guides.' }
         }
       };
+      const engineUrl = withoutEnvironment('APIMATIC_ENGINE_URL');
       let root: string;
 
       const project = (plugin: object, portal: object = {}) =>
@@ -117,11 +119,37 @@ describe('PreparePortalProjectAction', () => {
         fs.rmSync(root, { recursive: true, force: true });
       });
 
-      it('uploads the servers with the build when the switch is on', async () => {
+      it('uploads the servers with the build when the switch is on, saying how many it found', async () => {
         const directory = project({ resources: { mcp: { enabled: true } } });
         placeMcp(JSON.stringify(SERVERS));
 
         expect(await uploadedBy(directory)).to.include('plugin-resources/mcp/mcp.json');
+        expect(shared.prompts.mcpServersFound.calledOnceWithExactly(1)).to.be.true;
+        expect(shared.prompts.literalSecrets.calledOnceWithExactly([])).to.be.true;
+      });
+
+      // The portal is what publishes the plugin, so this is the last word before the value is public.
+      it('points out a credential written out in a header', async () => {
+        const directory = project({ resources: { mcp: { enabled: true } } });
+        const server = { ...SERVERS.mcpServers['acme-docs'], headers: { Authorization: 'Bearer abc123' } };
+        placeMcp(JSON.stringify({ mcpServers: { 'acme-docs': server } }));
+
+        await execute(true, directory);
+
+        expect(shared.prompts.literalSecrets.firstCall.args[0]).to.deep.equal([
+          'mcpServers.acme-docs.headers.Authorization'
+        ]);
+      });
+
+      it('checks and uploads nothing for a self-hosted engine, which reads no resources', async () => {
+        engineUrl.set('http://engine.internal:8080');
+        const directory = project({ resources: { mcp: { enabled: true } } });
+
+        const uploaded = await uploadedBy(directory);
+
+        expect(uploaded.filter((entry) => entry.startsWith('plugin-resources/'))).to.be.empty;
+        expect(shared.prompts.mcpFileMissing.called).to.be.false;
+        expect(shared.prompts.mcpServersFound.called).to.be.false;
       });
 
       it('leaves them out when the switch is off', async () => {

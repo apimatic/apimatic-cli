@@ -11,6 +11,7 @@ export type McpDecision =
   | { kind: 'answered'; file: McpServersFile | undefined }
   | { kind: 'ships'; file: McpServersFile }
   | { kind: 'ignored'; path: FilePath }
+  | { kind: 'leftOut' }
   | { kind: 'none' };
 
 export interface McpRunFacts {
@@ -18,8 +19,11 @@ export interface McpRunFacts {
   selfHosted: boolean;
 }
 
-/** A self-hosted engine adds no servers to a plugin, so it is not asked and a file it leaves out goes unsaid. */
+/** A self-hosted engine reads no resources, so the file is not checked for it, and nothing is asked. */
 export function decideMcp(recorded: McpSwitch, found: McpRead, { interactive, selfHosted }: McpRunFacts): McpDecision {
+  if (selfHosted) {
+    return recorded === 'on' ? { kind: 'leftOut' } : { kind: 'none' };
+  }
   if (recorded === 'on') {
     return found.match<McpDecision>({
       missing: (path) => ({ kind: 'missing', path }),
@@ -27,11 +31,8 @@ export function decideMcp(recorded: McpSwitch, found: McpRead, { interactive, se
       valid: (_path, file) => ({ kind: 'ships', file })
     });
   }
-  if (recorded === 'unasked' && interactive && !selfHosted) {
+  if (recorded === 'unasked' && interactive) {
     return { kind: 'asks' };
-  }
-  if (selfHosted) {
-    return { kind: 'none' };
   }
   return found.match<McpDecision>({
     missing: () => ({ kind: 'none' }),

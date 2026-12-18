@@ -105,9 +105,6 @@ export class PluginGenerateAction {
     if (decision.kind === 'ignored') {
       this.prompts.mcpIgnored(decision.path);
     }
-    if (decision.kind === 'ships') {
-      this.prompts.mcpServersIncluded(decision.file.count());
-    }
     this.prompts.literalSecrets(mcp?.literalSecrets() ?? []);
 
     if (metadata !== undefined && (decision.kind === 'answered' || !recorded.hasMetadata())) {
@@ -167,11 +164,15 @@ export class PluginGenerateAction {
       return ActionResult.failed();
     }
 
-    if (mcp !== undefined && !(await pluginContext.hasMcpConfig())) {
-      if (selfHosted) {
-        this.prompts.mcpNotInSelfHostedPlugin();
-      } else {
+    if (decision.kind === 'leftOut') {
+      this.prompts.mcpNotInSelfHostedPlugin();
+    }
+    // Said once the plugin is here to look in: a service older than the servers leaves them out.
+    if (mcp !== undefined) {
+      if (!(await pluginContext.hasMcpConfig())) {
         this.prompts.mcpNotInPlugin();
+      } else if (decision.kind === 'ships') {
+        this.prompts.mcpServersIncluded(mcp.count());
       }
     }
     this.prompts.installPluginLocally(pluginDirectory);

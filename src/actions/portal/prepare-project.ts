@@ -1,3 +1,4 @@
+import { envInfo } from '../../infrastructure/env-info.js';
 import { PortalProjectPaths, PortalProjectService } from '../../infrastructure/portal-project-service.js';
 import { PortalArtifactsService } from '../../infrastructure/services/portal-artifacts-service.js';
 import { PortalAuthorizationService } from '../../infrastructure/services/portal-authorization-service.js';
@@ -5,6 +6,7 @@ import { withDirPath } from '../../infrastructure/tmp-extensions.js';
 import { PreparePortalProjectPrompts } from '../../prompts/portal/prepare-project.js';
 import { CommandMetadata } from '../../types/common/command-metadata.js';
 import { DirectoryPath } from '../../types/file/directoryPath.js';
+import { McpServersFile } from '../../types/plugin/mcp-servers-file.js';
 import { PortalArtifacts } from '../../types/portal/portal-artifacts.js';
 import { PortalBuildOptions, PortalSource } from '../../types/portal/portal-source.js';
 import { ProjectContext } from '../../types/project-context.js';
@@ -83,27 +85,31 @@ export class PreparePortalProjectAction {
     }
 
     // The service refuses a bundled plugin's MCP switch without a file it can use, after the upload.
+    // A self-hosted engine reads no resources, so nothing is checked or uploaded for it.
     const pluginConfig = await project.pluginConfig().getPluginConfigState();
     const shipsMcp =
       needsArtifacts &&
       source.value.generatedPages.bundlesPlugin() &&
+      !envInfo.engineUrl().isSelfHosted() &&
       pluginConfig.state === 'present' &&
       pluginConfig.mcp() === 'on';
     if (shipsMcp) {
-      const usable = (await project.pluginResources().readMcp()).match({
+      const servers = (await project.pluginResources().readMcp()).match<McpServersFile | undefined>({
         missing: (path) => {
           this.prompts.mcpFileMissing(path);
-          return false;
+          return undefined;
         },
         invalid: (path, findings) => {
           this.prompts.mcpFileInvalid(path, findings);
-          return false;
+          return undefined;
         },
-        valid: () => true
+        valid: (_path, file) => file
       });
-      if (!usable) {
+      if (servers === undefined) {
         return ActionResult.failed();
       }
+      this.prompts.mcpServersFound(servers.count());
+      this.prompts.literalSecrets(servers.literalSecrets());
     }
 
     if (!(await confirm())) {
