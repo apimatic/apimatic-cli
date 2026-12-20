@@ -13,7 +13,10 @@ import { PublishingProfile } from '../../types/publish/publishing-profile.js';
 import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { APIMATIC_CONFIG_FILE_NAME } from '../../types/apimatic-config/document.js';
 
-export type PublishingOutcome = 'succeeded' | 'failed' | 'cancelled';
+export type PublishingOutcome = {
+  status: 'succeeded' | 'failed' | 'cancelled';
+  approvalUrl: string | null;
+};
 
 export class SdkPublishPrompts {
   public publishSdk(fn: Promise<Result<PublishingInfo, ServiceError>>) {
@@ -67,6 +70,13 @@ ${f.link(publishingLogUrl)}`;
     noteWrapped(message, 'Publishing Logs');
   }
 
+  public approvalNeeded(approvalUrl: string) {
+    const message = `Your package was staged on npm and is not public yet.
+To publish it, approve it here:
+${f.link(approvalUrl)}`;
+    noteWrapped(message, 'Approve on npm');
+  }
+
   public async pollPublishingStatus(
     getSdkPublishingLogFn: () => Promise<Result<PublishLogItem, ServiceError>>
   ): Promise<PublishingOutcome> {
@@ -88,7 +98,7 @@ ${f.link(publishingLogUrl)}`;
 
       if (publishingLogResult.isErr()) {
         spin.stop('Failed to fetch publishing status.', 1);
-        return 'failed';
+        return { status: 'failed', approvalUrl: null };
       }
 
       const { events } = publishingLogResult.value;
@@ -100,7 +110,7 @@ ${f.link(publishingLogUrl)}`;
           const eventLabels: Record<string, string> = {
             Queued: 'Queued',
             InProgress: 'In Progress',
-            Succeeded: 'Published'
+            Succeeded: event.awaitingApproval ? 'Staged' : 'Published'
           };
           const label = eventLabels[event.eventType] ?? 'Failed';
           return `${target}: [${label}]`;
@@ -109,19 +119,23 @@ ${f.link(publishingLogUrl)}`;
 
       if (executionCompleted) {
         const isExecutionSuccessful = events.every((event) => event.eventType === 'Succeeded');
+        const stagedEvent = events.find((event) => event.eventType === 'Succeeded' && event.awaitingApproval);
         spin.stop(statusMessage, isExecutionSuccessful ? 0 : 1);
-        return isExecutionSuccessful ? 'succeeded' : 'failed';
+        return {
+          status: isExecutionSuccessful ? 'succeeded' : 'failed',
+          approvalUrl: stagedEvent?.approvalUrl ?? null
+        };
       }
 
       spin.message(statusMessage);
 
       const sleepResult = await sleep(POLL_INTERVAL_MS, waitAbort.signal);
       if (sleepResult !== 'ok') {
-        return sleepResult;
+        return { status: sleepResult, approvalUrl: null };
       }
     }
 
-    return 'cancelled';
+    return { status: 'cancelled', approvalUrl: null };
   }
 }
 
