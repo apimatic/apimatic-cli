@@ -3288,7 +3288,8 @@ describe('PortalSourceContext', () => {
     it('writes a file the schema it names accepts', async () => {
       await scaffold(writeSpec({ title: 'Petstore', version: '1', description: 'All the pets.' }));
       const schema = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'apimatic.schema.json'), 'utf8'));
-      const validate = new Ajv({ strict: true, allErrors: true }).compile(schema);
+      // `doNotSuggest` is VS Code's, which validation ignores; strict mode refuses keywords it doesn't know.
+      const validate = new Ajv({ strict: true, allErrors: true, keywords: ['doNotSuggest'] }).compile(schema);
 
       expect(validate(JSON.parse(read('apimatic.json'))), JSON.stringify(validate.errors)).to.be.true;
     });

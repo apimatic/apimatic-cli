@@ -74,6 +74,8 @@ export interface Portal {
   logo: PortalLogo | null;
   favicon: PortalFavicon | null;
   colorMode: PortalColorMode;
+  /** Whether APIMatic's branding is left off the portal, such as the "Built with APIMatic" badge. */
+  whiteLabel: boolean;
   links: PortalLink[];
   showLogoAndName: boolean;
   /** Whether each page offers to open itself in an external AI assistant. */

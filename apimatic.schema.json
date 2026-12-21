@@ -195,6 +195,11 @@
                 }
               ],
               "description": "A file of HTML shown below every page, across its full width: a path relative to 'src' ending in '.html', outside 'static', 'spec' and 'content', for example 'components/footer.html'."
+            },
+            "whiteLabel": {
+              "type": "boolean",
+              "description": "Whether APIMatic's branding is left off the portal, such as the 'Built with APIMatic' badge at the foot of every page.",
+              "doNotSuggest": true
             }
           }
         },
