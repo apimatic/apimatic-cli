@@ -357,6 +357,12 @@
                         }
                       ],
                       "description": "What each page asks, for example 'Was this page helpful?'."
+                    },
+                    "maxLength": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 750,
+                      "description": "The most characters a reader's comment may hold, from 1 to 750. Defaults to 750. GA4 is sent the first 100 characters of a comment, and window.dataLayer holds all of it."
                     }
                   }
                 }

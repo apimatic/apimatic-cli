@@ -32,18 +32,16 @@ const ANSWERS: readonly { rating: Rating; label: string; Icon: typeof ThumbsUp }
   { rating: 'no', label: 'No', Icon: ThumbsDown }
 ];
 
-const COMMENT_LIMIT = 750;
-
 /** The question a page ends with, on a portal that has somewhere to send the answer. */
 export function PageFeedback() {
   const pathname = usePathname();
   if (portal.feedback === null) return null;
   // Keyed, so a new page starts at the question, not at the last page's thanks.
   // Under the base path: one site may hold two portals, and a tab's storage is the site's.
-  return <Question key={pathname} page={withBasePath(pathname)} text={portal.feedback.question} />;
+  return <Question key={pathname} page={withBasePath(pathname)} {...portal.feedback} />;
 }
 
-function Question({ page, text }: Readonly<{ page: string; text: string }>) {
+function Question({ page, question, maxLength }: Readonly<{ page: string; question: string; maxLength: number }>) {
   const [answer, setAnswer] = useState<Answer | null>(null);
   // After Submit, and from the start on a page this tab has rated before.
   const [closed, setClosed] = useState(false);
@@ -83,7 +81,7 @@ function Question({ page, text }: Readonly<{ page: string; text: string }>) {
   return (
     <Collapsible open={answer !== null} className="border-y py-3">
       <div className="flex flex-row flex-wrap items-center gap-2">
-        <p className="text-sm font-medium pe-2">{text}</p>
+        <p className="text-sm font-medium pe-2">{question}</p>
         {ANSWERS.map(({ rating, label, Icon }) => (
           <button
             key={rating}
@@ -122,7 +120,7 @@ function Question({ page, text }: Readonly<{ page: string; text: string }>) {
               <textarea
                 ref={comment}
                 value={answer.comment}
-                maxLength={COMMENT_LIMIT}
+                maxLength={maxLength}
                 rows={3}
                 aria-label="Your comment"
                 placeholder="(Optional) Please tell us about your experience"
@@ -145,7 +143,7 @@ function Question({ page, text }: Readonly<{ page: string; text: string }>) {
               </button>
               {answer.comment !== null ? (
                 <span className="text-xs text-fd-muted-foreground tabular-nums">
-                  {answer.comment.length} / {COMMENT_LIMIT}
+                  {answer.comment.length} / {maxLength}
                 </span>
               ) : null}
             </div>

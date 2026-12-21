@@ -119,7 +119,7 @@ describe('apimatic.schema.json', () => {
               googleConsentMode: { default: 'denied' },
               keepQueryParams: ['campaign_id']
             },
-            feedback: { question: 'Did this page help?' }
+            feedback: { question: 'Did this page help?', maxLength: 255 }
           },
           seo: { googleSiteVerification: 'abc' },
           scripts: [
@@ -227,6 +227,15 @@ describe('apimatic.schema.json', () => {
           }
         }
       ],
+      ...[1, 255, 750].map((maxLength): [string, object] => [
+        `a feedback comment limit of ${maxLength}`,
+        {
+          insights: {
+            analytics: { googleTagManager: { containerId: 'GTM-ABC123' } },
+            feedback: { question: 'Did this page help?', maxLength }
+          }
+        }
+      ]),
       ['an empty analytics block', { insights: { analytics: {} } }],
       ['a verification value', { seo: { googleSiteVerification: 'abc_123-XYZ' } }],
       // The vendors' formats are theirs to check, so each ID and value is any non-blank string.
@@ -491,7 +500,14 @@ describe('apimatic.schema.json', () => {
           ['a feedback block without its question', {}],
           ['a blank feedback question', { question: ' ' }],
           ['a feedback question that is not a string', { question: 7 }],
-          ['a feedback block with a switch', { question: 'Did this page help?', enabled: true }]
+          ['a feedback block with a switch', { question: 'Did this page help?', enabled: true }],
+          ['a feedback comment limit of 0', { question: 'Did this page help?', maxLength: 0 }],
+          ['a feedback comment limit of 751', { question: 'Did this page help?', maxLength: 751 }],
+          ['a feedback comment limit that is not whole', { question: 'Did this page help?', maxLength: 1.5 }],
+          ['a feedback comment limit below zero', { question: 'Did this page help?', maxLength: -255 }],
+          ['a feedback comment limit in quotes', { question: 'Did this page help?', maxLength: '255' }],
+          ['a feedback comment limit that is null', { question: 'Did this page help?', maxLength: null }],
+          ['a feedback comment limit without a question', { maxLength: 255 }]
         ] as [string, unknown][]
       ).map(([label, feedback]): [string, object] => [
         label,

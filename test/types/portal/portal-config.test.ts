@@ -957,7 +957,8 @@ describe('PortalConfig', () => {
         { googleAnalytics: { measurementId: 'G-ABC123' } }
       ]) {
         expect(asked({ insights: { analytics: vendor } }), JSON.stringify(vendor)).to.deep.equal({
-          question: 'Was this page helpful?'
+          question: 'Was this page helpful?',
+          maxLength: 750
         });
       }
       expect(asked({})).to.be.null;
@@ -984,13 +985,39 @@ describe('PortalConfig', () => {
         expect(asked({ insights: { analytics: {}, feedback: false } })).to.be.null;
       });
 
-      it('asks the question the block words, trimmed, beside either vendor', () => {
+      it('asks the question the block words, trimmed, beside either vendor, and takes a comment of 750 characters', () => {
         for (const vendor of vendors) {
           expect(
             asked({ insights: { analytics: vendor, feedback: { question: '  Did this page help?  ' } } }),
             JSON.stringify(vendor)
-          ).to.deep.equal({ question: 'Did this page help?' });
+          ).to.deep.equal({ question: 'Did this page help?', maxLength: 750 });
         }
+      });
+
+      it('takes the comment limit the block sets, any whole number from 1 to 750', () => {
+        for (const maxLength of [1, 100, 255, 750]) {
+          expect(asked(beside({ question: 'Did this page help?', maxLength })), String(maxLength)).to.deep.equal({
+            question: 'Did this page help?',
+            maxLength
+          });
+        }
+      });
+
+      it('refuses a limit that is not a whole number from 1 to 750, a number in quotes included', () => {
+        for (const maxLength of [0, 751, 1.5, -255, 7500, '255', true, null, [255]]) {
+          expect(
+            errorsOf(beside({ question: 'Did this page help?', maxLength })),
+            JSON.stringify(maxLength)
+          ).to.deep.equal([`'${feedback}.maxLength' must be a whole number from 1 to 750.`]);
+        }
+      });
+
+      it('requires the question beside a limit too, and names both where both are at fault', () => {
+        expect(errorsOf(beside({ maxLength: 255 }))).to.deep.equal([`'${feedback}.question' is required.`]);
+        expect(errorsOf(beside({ question: ' ', maxLength: 0 }))).to.deep.equal([
+          `'${feedback}.question' must be a non-empty string.`,
+          `'${feedback}.maxLength' must be a whole number from 1 to 750.`
+        ]);
       });
 
       // Left out, the question is dropped quietly on such a portal. Worded, it was asked for.
@@ -1055,7 +1082,7 @@ describe('PortalConfig', () => {
       it('asks nothing in a build without analytics, whatever the block words', () => {
         const worded = config(beside({ question: 'Did this page help?' }));
 
-        expect(worded.identity().feedback).to.deep.equal({ question: 'Did this page help?' });
+        expect(worded.identity().feedback).to.deep.equal({ question: 'Did this page help?', maxLength: 750 });
         expect(worded.withoutAnalytics().identity().feedback).to.be.null;
         expect(config(beside(false)).withoutAnalytics().identity().feedback).to.be.null;
       });

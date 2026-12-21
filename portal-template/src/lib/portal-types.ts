@@ -54,6 +54,8 @@ export interface PortalAnalytics {
 export interface PortalFeedback {
   /** What each page asks at its end, above a Yes and a No. */
   question: string;
+  /** The most characters a reader's comment may hold. */
+  maxLength: number;
 }
 
 export interface PortalSeo {

@@ -31,7 +31,7 @@ export function render() {
 `;
 
 /** The generated file `portal.ts` imports, with what the question and the reporting behind it read. */
-const identity = (feedback: { question: string } | null): StandIn => ({
+const identity = (feedback: { question: string; maxLength: number } | null): StandIn => ({
   replaces: (id) => id.endsWith('/portal.identity.json'),
   source: `export default ${JSON.stringify({
     feedback,
@@ -247,7 +247,7 @@ describe('the question a page ends with', function () {
 
   describe('in a portal that asks for feedback', () => {
     const render = renderedUnder<[]>('/', fixture, {
-      standIns: [identity({ question: 'Did this page help?' })],
+      standIns: [identity({ question: 'Did this page help?', maxLength: 255 })],
       bundled: ['fumadocs-ui']
     });
 
