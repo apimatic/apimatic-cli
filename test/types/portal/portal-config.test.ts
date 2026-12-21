@@ -896,7 +896,7 @@ describe('PortalConfig', () => {
     });
 
     // A script such a build keeps may load a Google tag of its own, which has to start as denied there too.
-    it('tells a build without analytics to load no vendor and hand over no event, and keeps the consent default', () => {
+    it('tells a build without analytics to load no vendor, ask no question and hand over no event, and keeps the consent default', () => {
       const analytics = {
         googleTagManager: { containerId: 'GTM-ABC123' },
         googleAnalytics: { measurementId: 'G-ABC123' },
@@ -913,7 +913,8 @@ describe('PortalConfig', () => {
           googleConsentMode: { default: 'denied' },
           keepQueryParams: ['campaign_id'],
           events: 'off'
-        }
+        },
+        feedback: null
       });
     });
 
@@ -944,6 +945,24 @@ describe('PortalConfig', () => {
       expect(
         config({ insights: { analytics: { googleAnalytics: { measurementId: 'G-ABC123' } } } }).usesGoogleAnalytics()
       ).to.be.true;
+    });
+
+    // An answer is reported to Google Tag Manager and Google Analytics and to nothing else.
+    it('ends each page with the question on a portal that sets either vendor, and on no other', () => {
+      const asked = (block: unknown) => config(block).identity().feedback;
+      const script = { src: 'https://cdn.example.com/widget.js', category: 'analytics' };
+
+      for (const vendor of [
+        { googleTagManager: { containerId: 'GTM-ABC123' } },
+        { googleAnalytics: { measurementId: 'G-ABC123' } }
+      ]) {
+        expect(asked({ insights: { analytics: vendor } }), JSON.stringify(vendor)).to.deep.equal({
+          question: 'Was this page helpful?'
+        });
+      }
+      expect(asked({})).to.be.null;
+      expect(asked({ insights: { analytics: { googleConsentMode: { default: 'denied' } } } })).to.be.null;
+      expect(asked({ scripts: [script] })).to.be.null;
     });
   });
 
@@ -1260,6 +1279,7 @@ describe('PortalConfig', () => {
           keepQueryParams: [],
           events: 'on'
         },
+        feedback: null,
         seo: { googleSiteVerification: null },
         scripts: []
       });
@@ -1284,6 +1304,7 @@ describe('PortalConfig', () => {
           keepQueryParams: [],
           events: 'on'
         },
+        feedback: null,
         seo: { googleSiteVerification: null },
         scripts: []
       });

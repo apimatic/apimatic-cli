@@ -5,7 +5,7 @@ import { AiConfig } from './config/ai-config.js';
 import { PortalAnalytics } from './config/analytics-config.js';
 import { BrandConfig, ColorMode } from './config/brand-config.js';
 import { allOf, httpsAddress, optional, unknownKeys } from './config/fields.js';
-import { InsightsConfig } from './config/insights-config.js';
+import { InsightsConfig, PortalFeedback } from './config/insights-config.js';
 import { Link } from './config/link.js';
 import { NavigationConfig } from './config/navigation-config.js';
 import { PortalScript, Script } from './config/script.js';
@@ -43,6 +43,8 @@ export interface PortalIdentity {
   /** Whether each page offers to open itself in an external AI assistant. */
   pageActions: boolean;
   analytics: PortalAnalytics;
+  /** The question each page ends with, or null on a portal that asks for no feedback. */
+  feedback: PortalFeedback | null;
   seo: PortalSeo;
   /** In the order the block lists them, which is the order the browser runs them in. */
   scripts: PortalScript[];
@@ -159,12 +161,13 @@ export class PortalConfig {
       showLogoAndName: this.navigation.showsLogoAndName(),
       pageActions: this.ai.offersPageActions(),
       analytics: this.insights.analyticsIdentity(),
+      feedback: this.insights.feedbackIdentity(),
       seo: this.seo.identity(),
       scripts: this.scripts.map((script) => script.identity())
     };
   }
 
-  /** For a staging build under `--no-analytics`: no vendor tag, no `analytics` or `marketing` script, no event for the rest. */
+  /** For a staging build under `--no-analytics`: no vendor tag, no feedback question, no `analytics` or `marketing` script, no event for the rest. */
   public withoutAnalytics(): PortalConfig {
     return new PortalConfig(
       this.site,

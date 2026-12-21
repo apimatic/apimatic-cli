@@ -64,6 +64,11 @@ export class AnalyticsConfig {
     return this.googleAnalytics !== null;
   }
 
+  /** Whether an event the portal reports reaches Google Tag Manager or Google Analytics. */
+  public hasVendor(): boolean {
+    return this.googleTagManager !== null || this.googleAnalytics !== null;
+  }
+
   public identity(): PortalAnalytics {
     return {
       googleTagManager: this.googleTagManager,

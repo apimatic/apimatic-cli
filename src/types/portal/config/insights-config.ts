@@ -4,6 +4,13 @@ import { allOf, namespace, Parsed, unknownKeys } from './fields.js';
 
 const KNOWN = ['analytics'];
 
+export interface PortalFeedback {
+  /** What each page asks at its end, above a Yes and a No. */
+  question: string;
+}
+
+const QUESTION = 'Was this page helpful?';
+
 /** What the portal collects about how it is read. */
 export class InsightsConfig {
   private constructor(private readonly analytics: AnalyticsConfig) {}
@@ -26,6 +33,11 @@ export class InsightsConfig {
 
   public analyticsIdentity(): PortalAnalytics {
     return this.analytics.identity();
+  }
+
+  /** Null where an answer would go nowhere: it is reported to Google Tag Manager and Google Analytics, and to nothing else. */
+  public feedbackIdentity(): PortalFeedback | null {
+    return this.analytics.hasVendor() ? { question: QUESTION } : null;
   }
 
   /** For a staging build under `--no-analytics`. */

@@ -84,7 +84,8 @@ describe('PortalEvents', () => {
     docs_code_copy: { code_language: true },
     docs_search: { search_term: true, picked_result: true, result_count: true },
     docs_not_found: { page_referrer: true },
-    docs_api_request: { endpoint: true, status: true, duration_ms: true }
+    docs_api_request: { endpoint: true, status: true, duration_ms: true },
+    docs_page_feedback: { rating: true, submitted_at: true }
   };
 
   // Customers build GTM triggers and GA4 reports on these. They are plain text here, apart from the interface, so
@@ -98,7 +99,8 @@ describe('PortalEvents', () => {
       ['docs_code_copy', ['code_language']],
       ['docs_search', ['search_term', 'picked_result', 'result_count']],
       ['docs_not_found', ['page_referrer']],
-      ['docs_api_request', ['endpoint', 'status', 'duration_ms']]
+      ['docs_api_request', ['endpoint', 'status', 'duration_ms']],
+      ['docs_page_feedback', ['rating', 'submitted_at']]
     ]);
   });
 
@@ -909,6 +911,26 @@ describe('Analytics', () => {
         ],
         ['docs_code_copy', { code_language: 'python', page_location: `${quickstart}?utm_source=newsletter` }]
       ]);
+    });
+
+    // Feedback is the portal owner's, read in Google Tag Manager and Google Analytics.
+    it('hands a page vote to the data layer and to GA4, and to no subscriber, early or late', async () => {
+      const page = browser(quickstart);
+      const analytics = new Analytics(withGa4, []);
+      analytics.start();
+      const early = subscribe(page);
+      const vote = { rating: 'no', submitted_at: '2026-12-21T09:00:00.000Z' } as const;
+
+      analytics.report('docs_page_feedback', vote);
+      analytics.report('docs_code_copy', { code_language: 'python' });
+      const late = subscribe(page);
+      await settled();
+
+      const reported = { ...vote, page_location: quickstart };
+      expect(early.map(({ name }) => name)).to.deep.equal(['docs_code_copy']);
+      expect(late.map(({ name }) => name)).to.deep.equal(['docs_code_copy']);
+      expect(page.dataLayer().filter(isPlainObject)).to.deep.include({ event: 'docs_page_feedback', docs: reported });
+      expect(gtagCalls(page.dataLayer())).to.deep.include(['event', 'page_feedback', reported]);
     });
 
     // GTM writes to the entries it is handed, so a subscriber gets a frozen copy and the data layer keeps its own.

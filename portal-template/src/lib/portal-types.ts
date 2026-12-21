@@ -51,6 +51,11 @@ export interface PortalAnalytics {
   events: 'on' | 'off';
 }
 
+export interface PortalFeedback {
+  /** What each page asks at its end, above a Yes and a No. */
+  question: string;
+}
+
 export interface PortalSeo {
   /** The content value of Google's site verification meta tag, for Search Console. */
   googleSiteVerification: string | null;
@@ -81,6 +86,8 @@ export interface Portal {
   /** Whether each page offers to open itself in an external AI assistant. */
   pageActions: boolean;
   analytics: PortalAnalytics;
+  /** The question each page ends with, or null on a portal that asks for no feedback. */
+  feedback: PortalFeedback | null;
   seo: PortalSeo;
   /** In the order the block lists them, which is the order the browser runs them in. */
   scripts: PortalScript[];
