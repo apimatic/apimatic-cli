@@ -218,10 +218,12 @@ const pagesOf = (output: DirectoryPath) =>
     'default',
     { codeSampleCatalogs: CODE_SAMPLES },
     {
-      analytics: {
-        googleTagManager: { containerId: 'GTM-E2ETEST' },
-        googleAnalytics: { measurementId: 'G-E2ETEST' },
-        googleConsentMode: { default: 'denied' }
+      insights: {
+        analytics: {
+          googleTagManager: { containerId: 'GTM-E2ETEST' },
+          googleAnalytics: { measurementId: 'G-E2ETEST' },
+          googleConsentMode: { default: 'denied' }
+        }
       },
       seo: { googleSiteVerification: 'e2e-verification' },
       scripts: [

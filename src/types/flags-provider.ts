@@ -39,7 +39,7 @@ export class FlagsProvider {
     'no-analytics': Flags.boolean({
       default: false,
       description:
-        "leave out the tags set in 'portal.analytics' and each script in 'portal.scripts' whose category is 'analytics' or 'marketing', and send no events to the scripts that stay."
+        "leave out the tags set in 'portal.insights.analytics' and each script in 'portal.scripts' whose category is 'analytics' or 'marketing', and send no events to the scripts that stay."
     })
   };
 

@@ -85,9 +85,11 @@ describe('PreparePortalProjectAction', () => {
       let root: string;
       const project = () =>
         fixtureWithConfig(FIXTURE, new DirectoryPath(root), (config) => {
-          config.portal.analytics = {
-            googleTagManager: { containerId: 'GTM-ABC123' },
-            googleAnalytics: { measurementId: 'G-ABC123' }
+          config.portal.insights = {
+            analytics: {
+              googleTagManager: { containerId: 'GTM-ABC123' },
+              googleAnalytics: { measurementId: 'G-ABC123' }
+            }
           };
         });
 

@@ -806,10 +806,12 @@ describe('PortalSourceContext', () => {
     it('leaves out the vendor tags and the events under --no-analytics, and keeps the consent default and the query names', async () => {
       writeConfig({
         site: { name: 'Calc' },
-        analytics: {
-          googleTagManager: { containerId: 'GTM-ABC123' },
-          googleConsentMode: { default: 'denied' },
-          keepQueryParams: ['campaign_id']
+        insights: {
+          analytics: {
+            googleTagManager: { containerId: 'GTM-ABC123' },
+            googleConsentMode: { default: 'denied' },
+            keepQueryParams: ['campaign_id']
+          }
         }
       });
       const off = { analytics: false };

@@ -2,9 +2,10 @@ import { err, Result } from 'neverthrow';
 import { isJsonObject } from '../../utils/json-utils.js';
 import { UrlPath } from '../file/urlPath.js';
 import { AiConfig } from './config/ai-config.js';
-import { AnalyticsConfig, PortalAnalytics } from './config/analytics-config.js';
+import { PortalAnalytics } from './config/analytics-config.js';
 import { BrandConfig, ColorMode } from './config/brand-config.js';
 import { allOf, httpsAddress, optional, unknownKeys } from './config/fields.js';
+import { InsightsConfig } from './config/insights-config.js';
 import { Link } from './config/link.js';
 import { NavigationConfig } from './config/navigation-config.js';
 import { PortalScript, Script } from './config/script.js';
@@ -49,7 +50,7 @@ export interface PortalIdentity {
 
 const BLOCK = 'portal';
 
-const NAMESPACES = ['site', 'brand', 'navigation', 'ai', 'analytics', 'seo'];
+const NAMESPACES = ['site', 'brand', 'navigation', 'ai', 'insights', 'seo'];
 
 const SCRIPTS = 'scripts';
 
@@ -65,7 +66,7 @@ export class PortalConfig {
     private readonly brand: BrandConfig,
     private readonly navigation: NavigationConfig,
     private readonly ai: AiConfig,
-    private readonly analytics: AnalyticsConfig,
+    private readonly insights: InsightsConfig,
     private readonly seo: SeoConfig,
     private readonly scripts: Script[],
     private readonly pluginAddress: UrlPath | null
@@ -78,7 +79,7 @@ export class PortalConfig {
       BrandConfig.defaults,
       NavigationConfig.defaults,
       AiConfig.defaults,
-      AnalyticsConfig.defaults,
+      InsightsConfig.defaults,
       SeoConfig.defaults,
       [],
       null
@@ -107,7 +108,7 @@ export class PortalConfig {
         BrandConfig.parse(block.brand, `${BLOCK}.brand`),
         NavigationConfig.parse(block.navigation, `${BLOCK}.navigation`),
         AiConfig.parse(block.ai, `${BLOCK}.ai`),
-        AnalyticsConfig.parse(block.analytics, `${BLOCK}.analytics`),
+        InsightsConfig.parse(block.insights, `${BLOCK}.insights`),
         SeoConfig.parse(block.seo, `${BLOCK}.seo`),
         Script.parseList(block.scripts, SCRIPTS_SETTING),
         optional(block.pluginUrl, (value) => httpsAddress(value, `${BLOCK}.${PLUGIN_URL}`, PLUGIN_URL_EXAMPLE))
@@ -139,7 +140,7 @@ export class PortalConfig {
 
   /** `portal generate` and `portal serve` warn when this is true: the customer has a GA4 stream setting to turn off. */
   public usesGoogleAnalytics(): boolean {
-    return this.analytics.usesGoogleAnalytics();
+    return this.insights.usesGoogleAnalytics();
   }
 
   public identity(): PortalIdentity {
@@ -157,7 +158,7 @@ export class PortalConfig {
       links: this.navigation.headerLinks().map(portalLink),
       showLogoAndName: this.navigation.showsLogoAndName(),
       pageActions: this.ai.offersPageActions(),
-      analytics: this.analytics.identity(),
+      analytics: this.insights.analyticsIdentity(),
       seo: this.seo.identity(),
       scripts: this.scripts.map((script) => script.identity())
     };
@@ -170,14 +171,14 @@ export class PortalConfig {
       this.brand,
       this.navigation,
       this.ai,
-      this.analytics.withoutAnalytics(),
+      this.insights.withoutAnalytics(),
       this.seo,
       this.scripts.filter((script) => script.loadsWithoutAnalytics()),
       this.pluginAddress
     );
   }
 
-  /** Every namespace included, defaults and all, which is what quickstart writes; `analytics`, `seo` and `scripts` start unset. */
+  /** Every namespace included, defaults and all, which is what quickstart writes; `insights`, `seo` and `scripts` start unset. */
   public toJSON(): PortalBlock {
     return {
       site: this.site.toJSON(),
