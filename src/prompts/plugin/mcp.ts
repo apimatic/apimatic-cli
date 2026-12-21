@@ -8,3 +8,10 @@ export function mcpFindingSentences(findings: readonly McpFinding[]): string[] {
     field === null ? `${f.var(MCP_FILE_NAME)} ${problem}.` : `${f.var(field)} ${problem}.`
   );
 }
+
+export function literalSecretsWarning(fields: readonly string[], publishedWith: string): string {
+  const message =
+    `These settings hold a literal value, which is published with ${publishedWith}. ` +
+    `Use an environment variable such as ${f.var('${API_KEY}')} to keep a secret out of it:`;
+  return [message, ...fields.map((field) => f.var(field))].join('\n');
+}

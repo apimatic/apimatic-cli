@@ -7,7 +7,7 @@ import { FilePath } from '../../types/file/filePath.js';
 import { format as f } from '../format.js';
 import { noteWrapped, notZippedForUpload, withSpinner } from '../prompt.js';
 import { plural } from '../../utils/string-utils.js';
-import { MCP_SWITCH, mcpFindingSentences } from './mcp.js';
+import { literalSecretsWarning, MCP_SWITCH, mcpFindingSentences } from './mcp.js';
 import { APIMATIC_CONFIG_FILE_NAME } from '../../types/apimatic-config/document.js';
 import { PluginConfig } from '../../types/plugin-config-context.js';
 import { PluginGenerationProblem } from '../../types/plugin/generation-problem.js';
@@ -145,13 +145,9 @@ export class PluginGeneratePrompts {
   }
 
   public literalSecrets(fields: readonly string[]) {
-    if (fields.length === 0) {
-      return;
+    if (fields.length > 0) {
+      log.warn(literalSecretsWarning(fields, 'the plugin'));
     }
-    const message =
-      `These settings hold a literal value, which is published with the plugin. ` +
-      `Use ${f.var('${VAR}')} to keep a secret out of it:`;
-    log.warn([message, ...fields.map((field) => f.var(field))].join('\n'));
   }
 
   public configurationRecorded(metadata: PluginMetadata, mcp: number | 'off' | undefined) {

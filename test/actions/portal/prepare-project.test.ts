@@ -141,7 +141,7 @@ describe('PreparePortalProjectAction', () => {
         ]);
       });
 
-      it('checks and uploads nothing for a self-hosted engine, which reads no resources', async () => {
+      it('checks and uploads nothing for a self-hosted engine, which reads no resources, and says so', async () => {
         engineUrl.set('http://engine.internal:8080');
         const directory = project({ resources: { mcp: { enabled: true } } });
 
@@ -150,6 +150,7 @@ describe('PreparePortalProjectAction', () => {
         expect(uploaded.filter((entry) => entry.startsWith('plugin-resources/'))).to.be.empty;
         expect(shared.prompts.mcpFileMissing.called).to.be.false;
         expect(shared.prompts.mcpServersFound.called).to.be.false;
+        expect(shared.prompts.mcpNotInSelfHostedPlugin.calledOnce).to.be.true;
       });
 
       it('leaves them out when the switch is off', async () => {

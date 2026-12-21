@@ -64,13 +64,16 @@ describe('PluginGeneratePrompts', () => {
 
     it('lists what is wrong with the file as the service would, one line each', () => {
       const findings = [
-        { field: 'mcpServers.acme-docs.url', problem: 'must start with https://' },
+        {
+          field: 'mcpServers.acme-docs.url',
+          problem: 'must start with https://, or with an environment variable such as ${MCP_URL}'
+        },
         { field: 'mcpServers.acme-docs.kind', problem: 'repeats "api"' }
       ];
 
       expect(said('error', (prompts) => prompts.mcpFileInvalid(mcpFile, findings))).to.equal(
         `'mcp.json' at '${mcpFile}' cannot be used:\n` +
-          `'mcpServers.acme-docs.url' must start with https://.\n` +
+          `'mcpServers.acme-docs.url' must start with https://, or with an environment variable such as \${MCP_URL}.\n` +
           `'mcpServers.acme-docs.kind' repeats "api".`
       );
     });
@@ -97,7 +100,7 @@ describe('PluginGeneratePrompts', () => {
         said('warn', (prompts) => prompts.literalSecrets(['mcpServers.acme-docs.headers.Authorization']))
       ).to.equal(
         `These settings hold a literal value, which is published with the plugin. ` +
-          `Use '\${VAR}' to keep a secret out of it:\n'mcpServers.acme-docs.headers.Authorization'`
+          `Use an environment variable such as '\${API_KEY}' to keep a secret out of it:\n'mcpServers.acme-docs.headers.Authorization'`
       );
       sinon.restore();
       expect(said('warn', (prompts) => prompts.literalSecrets([]))).to.be.undefined;

@@ -36,7 +36,7 @@ const WHY_ASKED = 'APIMatic uses it to tell agents when to use the server';
 
 const VARIABLE_OPENING = '${';
 
-const CREDENTIAL_HEADERS = ['authorization', 'proxy-authorization'];
+const CREDENTIAL_HEADERS = new Set(['authorization', 'proxy-authorization']);
 
 const CREDENTIAL_WORDS = ['key', 'token', 'secret'];
 
@@ -54,7 +54,7 @@ function holdsVariable(value: string): boolean {
 
 function namesCredential(header: string): boolean {
   const name = header.toLowerCase();
-  return CREDENTIAL_HEADERS.includes(name) || CREDENTIAL_WORDS.some((word) => name.includes(word));
+  return CREDENTIAL_HEADERS.has(name) || CREDENTIAL_WORDS.some((word) => name.includes(word));
 }
 
 const isLiteral = (value: string): boolean => value !== '' && !holdsVariable(value);
@@ -176,7 +176,9 @@ export class McpServersFile {
       return undefined;
     }
     const scheme = type === 'ws' ? 'wss://' : 'https://';
-    return url.startsWith(VARIABLE_OPENING) || url.startsWith(scheme) ? undefined : `must start with ${scheme}`;
+    return url.startsWith(VARIABLE_OPENING) || url.startsWith(scheme)
+      ? undefined
+      : `must start with ${scheme}, or with an environment variable such as \${MCP_URL}`;
   }
 
   public static descriptionProblem(description: unknown, whyAsked?: string): string | undefined {

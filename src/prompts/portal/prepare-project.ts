@@ -15,7 +15,7 @@ import { PortalArtifacts } from '../../types/portal/portal-artifacts.js';
 import { HtmlFileNotice, PortalSourceProblem } from '../../types/portal/portal-source.js';
 import { plural } from '../../utils/string-utils.js';
 import { format as f } from '../format.js';
-import { MCP_SWITCH, mcpFindingSentences } from '../plugin/mcp.js';
+import { literalSecretsWarning, MCP_SWITCH, mcpFindingSentences } from '../plugin/mcp.js';
 import { notZippedForUpload } from '../prompt.js';
 import { describeMissingArtifacts, generateArtifacts } from './artifacts.js';
 import { reportAuthorizationFailure } from './authorization.js';
@@ -81,14 +81,14 @@ export class PreparePortalProjectPrompts {
     log.info(`Found ${found} in ${f.var(MCP_FILE_NAME)} for the portal's context plugin.`);
   }
 
+  public mcpNotInSelfHostedPlugin() {
+    log.warn("The portal's context plugin does not include your MCP servers. A self-hosted engine does not add them.");
+  }
+
   public literalSecrets(fields: readonly string[]) {
-    if (fields.length === 0) {
-      return;
+    if (fields.length > 0) {
+      log.warn(literalSecretsWarning(fields, "the portal's context plugin"));
     }
-    const message =
-      `These settings hold a literal value, which is published with the portal's context plugin. ` +
-      `Use ${f.var('${VAR}')} to keep a secret out of it:`;
-    log.warn([message, ...fields.map((field) => f.var(field))].join('\n'));
   }
 
   public generateArtifacts(fn: Promise<Result<PortalArtifacts, ServiceError>>) {

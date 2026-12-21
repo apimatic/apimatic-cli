@@ -86,8 +86,11 @@ export class PreparePortalProjectAction {
 
     // The service refuses a bundled plugin's MCP switch without a file it can use, after the upload.
     // A self-hosted engine reads no resources, so nothing is checked or uploaded for it.
-    const shipsMcp =
-      needsArtifacts && source.value.generatedPages.shipsMcp() && !envInfo.engineUrl().isSelfHosted();
+    const bundlesMcp = needsArtifacts && source.value.generatedPages.shipsMcp();
+    const shipsMcp = bundlesMcp && !envInfo.engineUrl().isSelfHosted();
+    if (bundlesMcp && !shipsMcp) {
+      this.prompts.mcpNotInSelfHostedPlugin();
+    }
     if (shipsMcp) {
       const servers = (await project.pluginResources().readMcp()).match<McpServersFile | undefined>({
         missing: (path) => {

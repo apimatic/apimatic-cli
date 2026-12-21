@@ -90,14 +90,18 @@ describe('McpServersFile', () => {
     it('must start with https:// when it starts with literal text', () => {
       expect(problemOf({ ...DOCS, url: 'http://docs.acme.com/mcp' })).to.deep.equal({
         field: 'mcpServers.acme-docs.url',
-        problem: 'must start with https://'
+        problem: 'must start with https://, or with an environment variable such as ${MCP_URL}'
       });
     });
 
     it('is held to wss:// for a ws server, and to nothing else', () => {
       expect(McpServersFile.urlProblem('wss://live.acme.com/mcp', 'ws')).to.be.undefined;
-      expect(McpServersFile.urlProblem('https://live.acme.com/mcp', 'ws')).to.equal('must start with wss://');
-      expect(McpServersFile.urlProblem('wss://live.acme.com/mcp', 'http')).to.equal('must start with https://');
+      expect(McpServersFile.urlProblem('https://live.acme.com/mcp', 'ws')).to.equal(
+        'must start with wss://, or with an environment variable such as ${MCP_URL}'
+      );
+      expect(McpServersFile.urlProblem('wss://live.acme.com/mcp', 'http')).to.equal(
+        'must start with https://, or with an environment variable such as ${MCP_URL}'
+      );
     });
 
     // The scheme may be inside the variable, so there is nothing to hold the text to.
@@ -111,14 +115,22 @@ describe('McpServersFile', () => {
     });
 
     it('does not read a variable further in as the start', () => {
-      expect(McpServersFile.urlProblem('http://${ACME_HOST}/mcp', 'http')).to.equal('must start with https://');
+      expect(McpServersFile.urlProblem('http://${ACME_HOST}/mcp', 'http')).to.equal(
+        'must start with https://, or with an environment variable such as ${MCP_URL}'
+      );
     });
 
     // The service reads the start of the URL exactly, so a looser check here would only fail later.
     it('reads the scheme exactly as the service does: lower-case, at the very start', () => {
-      expect(McpServersFile.urlProblem('HTTPS://docs.acme.com/mcp', 'http')).to.equal('must start with https://');
-      expect(McpServersFile.urlProblem(' https://docs.acme.com/mcp', 'http')).to.equal('must start with https://');
-      expect(McpServersFile.urlProblem(' ${ACME_MCP_URL}', 'http')).to.equal('must start with https://');
+      expect(McpServersFile.urlProblem('HTTPS://docs.acme.com/mcp', 'http')).to.equal(
+        'must start with https://, or with an environment variable such as ${MCP_URL}'
+      );
+      expect(McpServersFile.urlProblem(' https://docs.acme.com/mcp', 'http')).to.equal(
+        'must start with https://, or with an environment variable such as ${MCP_URL}'
+      );
+      expect(McpServersFile.urlProblem(' ${ACME_MCP_URL}', 'http')).to.equal(
+        'must start with https://, or with an environment variable such as ${MCP_URL}'
+      );
     });
 
     it('takes the opening of a variable as the service does, closed or not', () => {
