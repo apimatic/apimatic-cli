@@ -118,7 +118,8 @@ describe('apimatic.schema.json', () => {
               googleAnalytics: { measurementId: 'G-ABC123' },
               googleConsentMode: { default: 'denied' },
               keepQueryParams: ['campaign_id']
-            }
+            },
+            feedback: { question: 'Did this page help?' }
           },
           seo: { googleSiteVerification: 'abc' },
           scripts: [
@@ -203,6 +204,29 @@ describe('apimatic.schema.json', () => {
         { insights: { analytics: { googleConsentMode: { default: 'denied' } } } }
       ],
       ['an empty insights block', { insights: {} }],
+      ['feedback turned off', { insights: { feedback: false } }],
+      [
+        'feedback turned off beside a vendor',
+        { insights: { analytics: { googleTagManager: { containerId: 'GTM-ABC123' } }, feedback: false } }
+      ],
+      [
+        'a feedback question beside a GTM container',
+        {
+          insights: {
+            analytics: { googleTagManager: { containerId: 'GTM-ABC123' } },
+            feedback: { question: 'Did this page help?' }
+          }
+        }
+      ],
+      [
+        'a feedback question beside a GA4 stream',
+        {
+          insights: {
+            analytics: { googleAnalytics: { measurementId: 'G-ABC123' } },
+            feedback: { question: ' Did this page help? ' }
+          }
+        }
+      ],
       ['an empty analytics block', { insights: { analytics: {} } }],
       ['a verification value', { seo: { googleSiteVerification: 'abc_123-XYZ' } }],
       // The vendors' formats are theirs to check, so each ID and value is any non-blank string.
@@ -457,6 +481,44 @@ describe('apimatic.schema.json', () => {
         { insights: { analytics: { googleConsentMode: { default: 'denied', region: ['DE'] } } } }
       ],
       ['the events switched off in the file', { insights: { analytics: { events: 'off' } } }],
+      ...(
+        [
+          ['feedback switched on with true', true],
+          ['feedback that is a bare question', 'Was this page helpful?'],
+          ['feedback that is null', null],
+          ['feedback that is a number', 750],
+          ['feedback that is a list', [{ question: 'Did this page help?' }]],
+          ['a feedback block without its question', {}],
+          ['a blank feedback question', { question: ' ' }],
+          ['a feedback question that is not a string', { question: 7 }],
+          ['a feedback block with a switch', { question: 'Did this page help?', enabled: true }]
+        ] as [string, unknown][]
+      ).map(([label, feedback]): [string, object] => [
+        label,
+        { insights: { analytics: { googleTagManager: { containerId: 'GTM-ABC123' } }, feedback } }
+      ]),
+      // Its answers are reported to Google Tag Manager and Google Analytics, and to nothing else.
+      ['a feedback question with no analytics block', { insights: { feedback: { question: 'Did this page help?' } } }],
+      [
+        'a feedback question beside an empty analytics block',
+        { insights: { analytics: {}, feedback: { question: 'Did this page help?' } } }
+      ],
+      [
+        'a feedback question beside a consent mode and a kept name alone',
+        {
+          insights: {
+            analytics: { googleConsentMode: { default: 'denied' }, keepQueryParams: ['campaign_id'] },
+            feedback: { question: 'Did this page help?' }
+          }
+        }
+      ],
+      [
+        'a feedback question beside a listed script alone',
+        {
+          insights: { feedback: { question: 'Did this page help?' } },
+          scripts: [{ src: 'https://cdn.example.com/widget.js', category: 'analytics' }]
+        }
+      ],
       ['an unknown seo key', { seo: { foo: 1 } }],
       ['a blank verification value', { seo: { googleSiteVerification: ' ' } }],
       ['scripts that are not a list', { scripts: { src: 'https://cdn.example.com/widget.js' } }],

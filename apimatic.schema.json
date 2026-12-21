@@ -236,6 +236,37 @@
           "type": "object",
           "description": "What the portal collects about how it is read.",
           "additionalProperties": false,
+          "$comment": "A question worded in 'feedback' needs somewhere for its answers to go: 'analytics' with 'googleTagManager' or 'googleAnalytics'.",
+          "if": {
+            "required": ["feedback"],
+            "properties": {
+              "feedback": {
+                "type": "object"
+              }
+            }
+          },
+          "then": {
+            "required": ["analytics"],
+            "properties": {
+              "analytics": {
+                "type": "object",
+                "anyOf": [
+                  {
+                    "required": ["googleTagManager"],
+                    "properties": {
+                      "googleTagManager": {}
+                    }
+                  },
+                  {
+                    "required": ["googleAnalytics"],
+                    "properties": {
+                      "googleAnalytics": {}
+                    }
+                  }
+                ]
+              }
+            }
+          },
           "properties": {
             "analytics": {
               "type": "object",
@@ -307,6 +338,29 @@
                   }
                 }
               }
+            },
+            "feedback": {
+              "description": "The question each page ends with, above a Yes and a No. The answer, and the reason and comment a reader may add, go to window.dataLayer as docs_page_feedback and docs_page_feedback_details, and to GA4 when a measurement ID is set. Left out, the question is asked on a portal that sets 'googleTagManager' or 'googleAnalytics'. Set false to ask none, or an object to word the question yourself, which needs one of the two set.",
+              "anyOf": [
+                {
+                  "const": false
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["question"],
+                  "properties": {
+                    "question": {
+                      "allOf": [
+                        {
+                          "$ref": "#/definitions/nonBlank"
+                        }
+                      ],
+                      "description": "What each page asks, for example 'Was this page helpful?'."
+                    }
+                  }
+                }
+              ]
             }
           }
         },

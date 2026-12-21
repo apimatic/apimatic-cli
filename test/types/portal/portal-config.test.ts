@@ -720,7 +720,7 @@ describe('PortalConfig', () => {
     const ga = 'portal.insights.analytics.googleAnalytics';
     const keep = 'portal.insights.analytics.keepQueryParams';
 
-    it('refuses an insights block that is not an object, and a key beside analytics', () => {
+    it('refuses an insights block that is not an object, and a key beside analytics and feedback', () => {
       expect(errorsOf({ insights: 'GTM-ABC123' })).to.deep.equal(["'portal.insights' must be a JSON object."]);
       expect(errorsOf({ insights: { tracking: {} } })).to.deep.equal([
         "'portal.insights.tracking' is not a 'portal' setting."
@@ -963,6 +963,102 @@ describe('PortalConfig', () => {
       expect(asked({})).to.be.null;
       expect(asked({ insights: { analytics: { googleConsentMode: { default: 'denied' } } } })).to.be.null;
       expect(asked({ scripts: [script] })).to.be.null;
+    });
+
+    describe('feedback', () => {
+      const feedback = 'portal.insights.feedback';
+      const vendors = [
+        { googleTagManager: { containerId: 'GTM-ABC123' } },
+        { googleAnalytics: { measurementId: 'G-ABC123' } }
+      ];
+      const nowhere = `'${feedback}' is set, but 'portal.insights.analytics' sets neither 'googleTagManager' nor 'googleAnalytics'. Set one of them, or remove 'feedback'.`;
+      /** The block with `feedback` beside a vendor, so only the setting itself is at fault. */
+      const beside = (given: unknown) => ({ insights: { analytics: vendors[0], feedback: given } });
+      const asked = (block: unknown) => config(block).identity().feedback;
+
+      it('asks nothing when set to false, with a vendor or without one', () => {
+        for (const vendor of vendors) {
+          expect(asked({ insights: { analytics: vendor, feedback: false } }), JSON.stringify(vendor)).to.be.null;
+        }
+        expect(asked({ insights: { feedback: false } })).to.be.null;
+        expect(asked({ insights: { analytics: {}, feedback: false } })).to.be.null;
+      });
+
+      it('asks the question the block words, trimmed, beside either vendor', () => {
+        for (const vendor of vendors) {
+          expect(
+            asked({ insights: { analytics: vendor, feedback: { question: '  Did this page help?  ' } } }),
+            JSON.stringify(vendor)
+          ).to.deep.equal({ question: 'Did this page help?' });
+        }
+      });
+
+      // Left out, the question is dropped quietly on such a portal. Worded, it was asked for.
+      it('refuses a worded question where no vendor is set, which a script or a consent mode is not', () => {
+        const worded = { question: 'Did this page help?' };
+        const script = { src: 'https://cdn.example.com/widget.js', category: 'analytics' };
+
+        expect(errorsOf({ insights: { feedback: worded } })).to.deep.equal([nowhere]);
+        expect(errorsOf({ insights: { analytics: {}, feedback: worded } })).to.deep.equal([nowhere]);
+        expect(
+          errorsOf({
+            insights: {
+              analytics: { googleConsentMode: { default: 'denied' }, keepQueryParams: ['campaign_id'] },
+              feedback: worded
+            }
+          })
+        ).to.deep.equal([nowhere]);
+        expect(errorsOf({ insights: { feedback: worded }, scripts: [script] })).to.deep.equal([nowhere]);
+      });
+
+      it('refuses anything but false or an object, true included, with a vendor or without one', () => {
+        const expected = [`'${feedback}' must be false, or a JSON object with 'question'.`];
+
+        for (const given of [true, 'Was this page helpful?', null, 0, 750, [], ['Was this page helpful?']]) {
+          expect(errorsOf(beside(given)), JSON.stringify(given)).to.deep.equal(expected);
+          expect(errorsOf({ insights: { feedback: given } }), JSON.stringify(given)).to.deep.equal(expected);
+        }
+      });
+
+      it('requires the question in an object, as a non-empty string', () => {
+        expect(errorsOf(beside({}))).to.deep.equal([`'${feedback}.question' is required.`]);
+        for (const question of ['', '   ', 7, true, null, ['Did this page help?']]) {
+          expect(errorsOf(beside({ question })), JSON.stringify(question)).to.deep.equal([
+            `'${feedback}.question' must be a non-empty string.`
+          ]);
+        }
+      });
+
+      it('names an unknown key in the object like any other, a switch included', () => {
+        expect(errorsOf(beside({ question: 'Did this page help?', enabled: true }))).to.deep.equal([
+          `'${feedback}.enabled' is not a 'portal' setting.`
+        ]);
+        expect(errorsOf(beside({ enabled: false, reasons: [] }))).to.deep.equal([
+          `'${feedback}.enabled' is not a 'portal' setting.`,
+          `'${feedback}.reasons' is not a 'portal' setting.`,
+          `'${feedback}.question' is required.`
+        ]);
+      });
+
+      it('reports its faults beside the analytics ones, and asks for a vendor once the rest is right', () => {
+        expect(errorsOf({ insights: { analytics: { posthog: {} }, feedback: true } })).to.deep.equal([
+          "'portal.insights.analytics.posthog' is not a 'portal' setting.",
+          `'${feedback}' must be false, or a JSON object with 'question'.`
+        ]);
+        expect(errorsOf({ insights: { feedback: { question: '' } } })).to.deep.equal([
+          `'${feedback}.question' must be a non-empty string.`
+        ]);
+        expect(errorsOf({ insights: { feedback: { question: 'Did this page help?' } } })).to.deep.equal([nowhere]);
+      });
+
+      // The flag is given to a build, and a file at fault is at fault in every build.
+      it('asks nothing in a build without analytics, whatever the block words', () => {
+        const worded = config(beside({ question: 'Did this page help?' }));
+
+        expect(worded.identity().feedback).to.deep.equal({ question: 'Did this page help?' });
+        expect(worded.withoutAnalytics().identity().feedback).to.be.null;
+        expect(config(beside(false)).withoutAnalytics().identity().feedback).to.be.null;
+      });
     });
   });
 
