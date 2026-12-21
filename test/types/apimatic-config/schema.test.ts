@@ -27,8 +27,9 @@ const manifest = JSON.parse(fs.readFileSync(path.join(repositoryRoot, 'package.j
 
 describe('apimatic.schema.json', () => {
   // Strict mode refuses unknown keywords and loose types, so a typo in the schema fails here
-  // rather than silently validating nothing in an editor.
-  const ajv = new Ajv({ allErrors: true, strict: true });
+  // rather than silently validating nothing in an editor. `doNotSuggest` is VS Code's: it keeps
+  // a setting out of the editor's suggestions, and validation ignores it.
+  const ajv = new Ajv({ allErrors: true, strict: true, keywords: ['doNotSuggest'] });
   const validate = ajv.compile(schema);
 
   /** Whether the schema accepts a whole file, with its complaints when it does not. */
@@ -56,6 +57,11 @@ describe('apimatic.schema.json', () => {
 
   it('accepts the schema version the CLI reads, and no other', () => {
     expect(schema.properties.schemaVersion.const).to.equal(SCHEMA_VERSION);
+  });
+
+  // White labelling is not advertised: an editor accepts it without offering it.
+  it('keeps white labelling out of an editor’s suggestions', () => {
+    expect(schema.definitions.portal.properties.brand.properties.whiteLabel.doNotSuggest).to.be.true;
   });
 
   describe('offers exactly the values the parsers accept', () => {
@@ -95,7 +101,8 @@ describe('apimatic.schema.json', () => {
             colors: { primary: { light: '#1d4ed8', dark: '#93c5fd' } },
             colorMode: 'dark',
             header: 'components/header.html',
-            footer: 'components/footer.html'
+            footer: 'components/footer.html',
+            whiteLabel: true
           },
           navigation: {
             links: [
@@ -159,6 +166,8 @@ describe('apimatic.schema.json', () => {
       ['a link with a query and a fragment', { navigation: { links: [{ label: 'Tab', url: '/start?tab=1#top' }] } }],
       ['a link through a parent segment', { navigation: { links: [{ label: 'Start', url: '/guides/../start' }] } }],
       ['the bar without its logo and name', { navigation: { showLogoAndName: false } }],
+      ['a white-labelled portal', { brand: { whiteLabel: true } }],
+      ['a portal that keeps "Built with APIMatic", said outright', { brand: { whiteLabel: false } }],
       ['the bar with its logo and name, said outright', { navigation: { showLogoAndName: true } }],
       ['a link with two slashes in its query', { navigation: { links: [{ label: 'Next', url: '/start?next=//x' }] } }],
       ['a context plugin hosted elsewhere', { pluginUrl: 'https://plugins.acme.test/calc.zip?v=2' }],
@@ -367,6 +376,8 @@ describe('apimatic.schema.json', () => {
       ['page actions that are not a boolean', { ai: { pageActions: 'no' } }],
       ['a logo-and-name switch written as a string', { navigation: { showLogoAndName: 'false' } }],
       ['a logo-and-name switch written as a number', { navigation: { showLogoAndName: 0 } }],
+      ['a white-label switch written as a string', { brand: { whiteLabel: 'true' } }],
+      ['a white-label switch written as a number', { brand: { whiteLabel: 1 } }],
       ['a plugin address over http', { pluginUrl: 'http://plugins.acme.test/calc.zip' }],
       ['a plugin address on the portal itself', { pluginUrl: '/__downloads/plugin.zip' }],
       ['a plugin address without a host', { pluginUrl: 'https://' }],

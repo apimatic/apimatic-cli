@@ -580,6 +580,29 @@ describe('PortalConfig', () => {
         "'portal.brand.colorMode' must be one of 'light', 'dark' or 'both'."
       ]);
     });
+
+    describe('whiteLabel', () => {
+      it('leaves the portal branded unless the block white-labels it, and tells the browser', () => {
+        expect(config({}).identity().whiteLabel).to.be.false;
+        expect(config({ brand: { whiteLabel: false } }).identity().whiteLabel).to.be.false;
+        expect(config({ brand: { whiteLabel: true } }).identity().whiteLabel).to.be.true;
+      });
+
+      it('refuses anything but true or false', () => {
+        for (const whiteLabel of ['true', 1, null, {}]) {
+          expect(errorsOf({ brand: { whiteLabel } }), JSON.stringify(whiteLabel)).to.deep.equal([
+            "'portal.brand.whiteLabel' must be true or false."
+          ]);
+        }
+      });
+
+      // Quickstart writes `toJSON()`, and white labelling is not advertised.
+      it('is left out of the block, set or not', () => {
+        for (const brand of [{}, { whiteLabel: false }, { whiteLabel: true }]) {
+          expect(config({ brand }).toJSON().brand, JSON.stringify(brand)).to.not.have.property('whiteLabel');
+        }
+      });
+    });
   });
 
   describe('navigation', () => {
@@ -1201,6 +1224,7 @@ describe('PortalConfig', () => {
           { label: 'Changelog', url: '/changelog', external: false }
         ],
         showLogoAndName: true,
+        whiteLabel: false,
         pageActions: false,
         analytics: {
           googleTagManager: null,
@@ -1224,6 +1248,7 @@ describe('PortalConfig', () => {
         colorMode: 'both',
         links: [],
         showLogoAndName: true,
+        whiteLabel: false,
         pageActions: true,
         analytics: {
           googleTagManager: null,
@@ -1297,7 +1322,7 @@ describe('PortalConfig', () => {
   });
 
   describe('scaffolded', () => {
-    it('spells out every default, so the block shows what can be set', () => {
+    it('spells out every default but white labelling, so the block shows what can be set', () => {
       expect(JSON.parse(JSON.stringify(PortalConfig.scaffolded(suggested)))).to.deep.equal({
         site: { name: 'Spec Title', description: 'What the spec says.' },
         brand: { colors: {}, colorMode: 'both' },
