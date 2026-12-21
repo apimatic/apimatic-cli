@@ -2,6 +2,14 @@ import { expect } from 'chai';
 import { parseFragment } from 'parse5';
 import { renderedUnder, type StandIn } from '../helpers/template-render';
 import { attribute, elementsIn } from '../helpers/html-tree';
+import {
+  type Answer,
+  detailsOf,
+  hasDetails,
+  rated,
+  REASONS,
+  withReason
+} from '../../portal-template/src/lib/page-feedback';
 
 const fixture = `
 import { createElement } from 'react';
@@ -34,6 +42,111 @@ const identity = (feedback: { question: string } | null): StandIn => ({
     },
     scripts: []
   })};`
+});
+
+describe('the reasons a reader is offered', () => {
+  // A report counts answers by these IDs. They are plain text here, apart from the module, so a rename or a new
+  // reason is a change made in this list on purpose.
+  it('are exactly these, under these IDs and headings', () => {
+    const offered = Object.entries(REASONS).map(([rating, { heading, reasons }]) => [
+      rating,
+      heading,
+      reasons.map(({ id, text }) => [id, text])
+    ]);
+
+    expect(offered).to.deep.equal([
+      [
+        'yes',
+        'What did you like?',
+        [
+          ['worked', 'It worked as described'],
+          ['clear', 'Clear and easy to follow'],
+          ['code_samples', 'The code samples helped'],
+          ['found_quickly', 'Found what I needed quickly'],
+          ['other', 'Something else']
+        ]
+      ],
+      [
+        'no',
+        'What could be improved?',
+        [
+          ['incorrect', 'Something is wrong or out of date'],
+          ['missing', 'Information is missing'],
+          ['unclear', 'Hard to follow'],
+          ['code_failed', "A code sample didn't work"],
+          ['other', 'Something else']
+        ]
+      ]
+    ]);
+  });
+});
+
+describe("a reader's answer before Submit", () => {
+  const at = new Date('2026-12-21T09:00:00.000Z');
+  const typed = (answer: Answer, comment: string): Answer => ({ ...answer, comment });
+
+  it('starts at the first click with no reason and no comment box, and nothing for Submit to send', () => {
+    const answer = rated(null, 'yes');
+
+    expect(answer).to.deep.equal({ rating: 'yes', reason: null, comment: null });
+    expect(hasDetails(answer)).to.be.false;
+  });
+
+  it('opens the comment box with the first reason, and keeps what is typed when another is picked', () => {
+    const picked = withReason(rated(null, 'yes'), 'clear');
+
+    expect(picked).to.deep.equal({ rating: 'yes', reason: 'clear', comment: '' });
+    expect(withReason(typed(picked, 'Thanks'), 'worked')).to.deep.equal({
+      rating: 'yes',
+      reason: 'worked',
+      comment: 'Thanks'
+    });
+  });
+
+  // The other answer has other reasons, so the one picked no longer applies.
+  it('drops the reason and keeps the comment when the reader changes the answer', () => {
+    const before = typed(withReason(rated(null, 'yes'), 'clear'), 'Not what I expected');
+
+    expect(rated(before, 'no')).to.deep.equal({ rating: 'no', reason: null, comment: 'Not what I expected' });
+  });
+
+  it('stays as it is for a second click on the same answer', () => {
+    const before = typed(withReason(rated(null, 'no'), 'unclear'), 'Where is the token?');
+
+    expect(rated(before, 'no')).to.equal(before);
+  });
+
+  it('has something to send with a reason, or with a comment that is more than spaces', () => {
+    const bare = rated(withReason(rated(null, 'yes'), 'clear'), 'no');
+
+    expect(hasDetails(withReason(rated(null, 'yes'), 'clear'))).to.be.true;
+    expect(hasDetails(bare)).to.be.false;
+    expect(hasDetails(typed(bare, '   '))).to.be.false;
+    expect(hasDetails(typed(bare, ' Too long. '))).to.be.true;
+  });
+
+  it('is reported with the final rating, the reason by its ID and the comment trimmed', () => {
+    const answer = typed(withReason(rated(null, 'no'), 'code_failed'), '  The Python sample throws.  ');
+
+    expect(detailsOf(answer, at)).to.deep.equal({
+      rating: 'no',
+      reason: 'code_failed',
+      comment: 'The Python sample throws.',
+      submitted_at: '2026-12-21T09:00:00.000Z'
+    });
+  });
+
+  it('is reported with an empty reason after a change of answer, and an empty comment where none was typed', () => {
+    const changed = rated(typed(withReason(rated(null, 'yes'), 'clear'), 'Outdated'), 'no');
+
+    expect(detailsOf(changed, at)).to.deep.equal({
+      rating: 'no',
+      reason: '',
+      comment: 'Outdated',
+      submitted_at: '2026-12-21T09:00:00.000Z'
+    });
+    expect(detailsOf(withReason(rated(null, 'yes'), 'worked'), at).comment).to.equal('');
+  });
 });
 
 describe('the question a page ends with', function () {

@@ -85,7 +85,8 @@ describe('PortalEvents', () => {
     docs_search: { search_term: true, picked_result: true, result_count: true },
     docs_not_found: { page_referrer: true },
     docs_api_request: { endpoint: true, status: true, duration_ms: true },
-    docs_page_feedback: { rating: true, submitted_at: true }
+    docs_page_feedback: { rating: true, submitted_at: true },
+    docs_page_feedback_details: { rating: true, reason: true, comment: true, submitted_at: true }
   };
 
   // Customers build GTM triggers and GA4 reports on these. They are plain text here, apart from the interface, so
@@ -100,7 +101,8 @@ describe('PortalEvents', () => {
       ['docs_search', ['search_term', 'picked_result', 'result_count']],
       ['docs_not_found', ['page_referrer']],
       ['docs_api_request', ['endpoint', 'status', 'duration_ms']],
-      ['docs_page_feedback', ['rating', 'submitted_at']]
+      ['docs_page_feedback', ['rating', 'submitted_at']],
+      ['docs_page_feedback_details', ['rating', 'reason', 'comment', 'submitted_at']]
     ]);
   });
 
@@ -324,6 +326,37 @@ describe('Analytics', () => {
         ['set', { page_location: quickstart }],
         ['event', 'page_view', quickstartView.docs]
       ]);
+    });
+
+    // GA4 keeps 100 characters of a value; Google Tag Manager reads the whole comment from the data layer.
+    it('sends GA4 the first 100 characters of a comment, whole ones, and leaves the data layer all of it', () => {
+      const thumb = String.fromCodePoint(0x1f44d);
+      const sentFor = (comment: string) => {
+        const page = browser(quickstart);
+        const analytics = new Analytics(withGa4, []);
+        analytics.start();
+        const details = { rating: 'no', reason: 'unclear', comment, submitted_at: '2026-12-21T09:00:00.000Z' } as const;
+        analytics.report('docs_page_feedback_details', details);
+        const entries = page.dataLayer();
+        const [, name, sent] = gtagCalls(entries).find((call) => call[0] === 'event')!;
+        const pushed = entries.filter(isPlainObject).find((entry) => entry.event === 'docs_page_feedback_details')!;
+        expect(name).to.equal('page_feedback_details');
+        expect(pushed.docs, 'the data layer').to.deep.equal({ ...details, page_location: quickstart });
+        const { comment: kept, ...rest } = sent as { comment: string };
+        expect(rest, 'the rest of what GA4 is sent').to.deep.equal({
+          rating: 'no',
+          reason: 'unclear',
+          submitted_at: details.submitted_at,
+          page_location: quickstart
+        });
+        return kept;
+      };
+
+      expect(sentFor('Short and clear.')).to.equal('Short and clear.');
+      expect(sentFor(`${'a'.repeat(100)}b`)).to.equal('a'.repeat(100));
+      // The thumb is two UTF-16 units: it is kept where it fits, and left out whole where it does not.
+      expect(sentFor(`${'a'.repeat(98)}${thumb}tail`)).to.equal(`${'a'.repeat(98)}${thumb}`);
+      expect(sentFor(`${'a'.repeat(99)}${thumb}tail`)).to.equal('a'.repeat(99));
     });
 
     it("gives GA4's own events the reported address of each page, never the one in the address bar", () => {
@@ -914,7 +947,7 @@ describe('Analytics', () => {
     });
 
     // Feedback is the portal owner's, read in Google Tag Manager and Google Analytics.
-    it('hands a page vote to the data layer and to GA4, and to no subscriber, early or late', async () => {
+    it('hands a page vote and its details to the data layer and to GA4, and to no subscriber, early or late', async () => {
       const page = browser(quickstart);
       const analytics = new Analytics(withGa4, []);
       analytics.start();
@@ -922,6 +955,7 @@ describe('Analytics', () => {
       const vote = { rating: 'no', submitted_at: '2026-12-21T09:00:00.000Z' } as const;
 
       analytics.report('docs_page_feedback', vote);
+      analytics.report('docs_page_feedback_details', { ...vote, reason: 'unclear', comment: 'Where is the token?' });
       analytics.report('docs_code_copy', { code_language: 'python' });
       const late = subscribe(page);
       await settled();
@@ -931,6 +965,7 @@ describe('Analytics', () => {
       expect(late.map(({ name }) => name)).to.deep.equal(['docs_code_copy']);
       expect(page.dataLayer().filter(isPlainObject)).to.deep.include({ event: 'docs_page_feedback', docs: reported });
       expect(gtagCalls(page.dataLayer())).to.deep.include(['event', 'page_feedback', reported]);
+      expect(gtagCalls(page.dataLayer()).map((call) => call[1])).to.include('page_feedback_details');
     });
 
     // GTM writes to the entries it is handed, so a subscriber gets a frozen copy and the data layer keeps its own.

@@ -1,22 +1,35 @@
-import { useState } from 'react';
+import { type SyntheticEvent, useEffect, useId, useRef, useState } from 'react';
 import { usePathname } from 'fumadocs-core/framework';
+import { buttonVariants } from 'fumadocs-ui/components/ui/button';
 import { Collapsible, CollapsibleContent } from 'fumadocs-ui/components/ui/collapsible';
 import { ThumbsDown, ThumbsUp } from 'lucide-react';
+import {
+  type Answer,
+  detailsOf,
+  hasDetails,
+  OTHER,
+  rated,
+  type Rating,
+  REASONS,
+  withReason
+} from '@/lib/page-feedback';
 import { portal } from '@/lib/portal';
 import { analytics } from '@/lib/portal-analytics';
 
-// Adapted from Fumadocs' feedback component (see NOTICE): its layout and its rate buttons, as plain classes.
+// Adapted from Fumadocs' feedback component (see NOTICE): its layout, its rate buttons and its comment box, as plain classes.
 const RATE =
   'inline-flex items-center gap-2 px-3 py-2 rounded-full font-medium border text-sm [&_svg]:size-4 disabled:cursor-not-allowed';
 const CHOSEN = 'bg-fd-accent text-fd-accent-foreground [&_svg]:fill-current';
 const NOT_CHOSEN = 'text-fd-muted-foreground';
+const COMMENT =
+  'border rounded-lg bg-fd-secondary text-fd-secondary-foreground text-sm p-3 resize-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fd-ring placeholder:text-fd-muted-foreground';
 
-const ANSWERS = [
+const ANSWERS: readonly { rating: Rating; label: string; Icon: typeof ThumbsUp }[] = [
   { rating: 'yes', label: 'Yes', Icon: ThumbsUp },
   { rating: 'no', label: 'No', Icon: ThumbsDown }
-] as const;
+];
 
-type Rating = (typeof ANSWERS)[number]['rating'];
+const COMMENT_LIMIT = 750;
 
 /** The question a page ends with, on a portal that has somewhere to send the answer. */
 export function PageFeedback() {
@@ -27,36 +40,107 @@ export function PageFeedback() {
 }
 
 function Question({ text }: Readonly<{ text: string }>) {
-  const [rating, setRating] = useState<Rating | null>(null);
+  const [answer, setAnswer] = useState<Answer | null>(null);
+  const [submitted, setSubmitted] = useState(false);
+  const comment = useRef<HTMLTextAreaElement>(null);
+  const reasonGroup = useId();
+  const wantsOwnWords = answer?.reason === OTHER;
 
-  const vote = (given: Rating) => {
-    setRating(given);
-    analytics.report('docs_page_feedback', { rating: given, submitted_at: new Date().toISOString() });
+  // The cursor goes to where those words are typed.
+  useEffect(() => {
+    if (wantsOwnWords) comment.current?.focus();
+  }, [wantsOwnWords]);
+
+  const rate = (rating: Rating) => {
+    // Reported at the first click alone: a reader who changes the answer before Submit is still one reader.
+    if (answer === null) {
+      analytics.report('docs_page_feedback', { rating, submitted_at: new Date().toISOString() });
+    }
+    setAnswer(rated(answer, rating));
+  };
+
+  const submit = (event: SyntheticEvent) => {
+    event.preventDefault();
+    if (answer === null || !hasDetails(answer)) return;
+    analytics.report('docs_page_feedback_details', detailsOf(answer, new Date()));
+    setSubmitted(true);
   };
 
   return (
-    <Collapsible open={rating !== null} className="border-y py-3">
+    <Collapsible open={answer !== null} className="border-y py-3">
       <div className="flex flex-row flex-wrap items-center gap-2">
         <p className="text-sm font-medium pe-2">{text}</p>
-        {ANSWERS.map(({ rating: answer, label, Icon }) => (
+        {ANSWERS.map(({ rating, label, Icon }) => (
           <button
-            key={answer}
+            key={rating}
             type="button"
-            // One vote a page: a second click would be counted as a second reader.
-            disabled={rating !== null}
-            aria-pressed={rating === answer}
-            className={`${RATE} ${rating === answer ? CHOSEN : NOT_CHOSEN}`}
-            onClick={() => vote(answer)}
+            disabled={submitted}
+            aria-pressed={answer?.rating === rating}
+            className={`${RATE} ${answer?.rating === rating ? CHOSEN : NOT_CHOSEN}`}
+            onClick={() => rate(rating)}
           >
             <Icon />
             {label}
           </button>
         ))}
       </div>
-      <CollapsibleContent className="mt-3">
-        <p role="status" className="px-3 py-6 bg-fd-card text-fd-muted-foreground text-sm text-center rounded-xl">
-          Thank you for your feedback!
-        </p>
+      {/* The content clips what leaves it, so it is 4px wider than what it holds: a focus ring at its edge stays whole. */}
+      <CollapsibleContent className="-mx-1 -mb-1 mt-2 p-1">
+        {answer !== null && !submitted ? (
+          <form className="flex flex-col gap-3" onSubmit={submit}>
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-2 text-sm font-medium">{REASONS[answer.rating].heading}</legend>
+              {REASONS[answer.rating].reasons.map(({ id, text: reason }) => (
+                <label key={id} className="flex w-fit items-center gap-2 text-sm">
+                  <input
+                    type="radio"
+                    name={reasonGroup}
+                    value={id}
+                    checked={answer.reason === id}
+                    onChange={() => setAnswer(withReason(answer, id))}
+                    className="accent-fd-primary"
+                  />
+                  {reason}
+                </label>
+              ))}
+            </fieldset>
+            {answer.comment !== null ? (
+              <textarea
+                ref={comment}
+                value={answer.comment}
+                maxLength={COMMENT_LIMIT}
+                rows={3}
+                aria-label="Your comment"
+                placeholder="(Optional) Please tell us about your experience"
+                className={COMMENT}
+                onChange={(event) => setAnswer({ ...answer, comment: event.target.value })}
+                onKeyDown={(event) => {
+                  // keyCode 229: Safari fires `compositionend` before this keydown, when `isComposing` is already false.
+                  if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+                  if (event.key === 'Enter' && !event.shiftKey) submit(event);
+                }}
+              />
+            ) : null}
+            <div className="flex items-center justify-between gap-3">
+              <button
+                type="submit"
+                disabled={!hasDetails(answer)}
+                className={buttonVariants({ color: 'outline', className: 'w-fit px-3' })}
+              >
+                Submit
+              </button>
+              {answer.comment !== null ? (
+                <span className="text-xs text-fd-muted-foreground tabular-nums">
+                  {answer.comment.length} / {COMMENT_LIMIT}
+                </span>
+              ) : null}
+            </div>
+          </form>
+        ) : (
+          <p role="status" className="px-3 py-6 bg-fd-card text-fd-muted-foreground text-sm text-center rounded-xl">
+            Thank you for your feedback!
+          </p>
+        )}
       </CollapsibleContent>
     </Collapsible>
   );

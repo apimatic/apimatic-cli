@@ -36,11 +36,16 @@ export interface PortalEvents {
   docs_api_request: { endpoint: string; status: string; duration_ms: number };
   /** A reader's answer to the question a page ends with. `submitted_at` is the time of the click, as ISO 8601 in UTC. */
   docs_page_feedback: { rating: 'yes' | 'no'; submitted_at: string };
+  /** What the reader added on Submit. `reason` is the ID of the one picked, or empty; `comment` may be empty too. */
+  docs_page_feedback_details: { rating: 'yes' | 'no'; reason: string; comment: string; submitted_at: string };
 }
 export type PortalEventName = keyof PortalEvents;
 
 /** For the data layer and the vendors only: a listed script is handed no reader's feedback. */
-const KEPT_FROM_SCRIPTS: ReadonlySet<PortalEventName> = new Set<PortalEventName>(['docs_page_feedback']);
+const KEPT_FROM_SCRIPTS: ReadonlySet<PortalEventName> = new Set<PortalEventName>([
+  'docs_page_feedback',
+  'docs_page_feedback_details'
+]);
 
 type DataLayerEntry = { docs: null } | { event: PortalEventName; docs: Readonly<Record<string, string | number>> };
 
