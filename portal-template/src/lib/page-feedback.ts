@@ -68,3 +68,33 @@ export function detailsOf(answer: Answer, at: Date): PortalEvents['docs_page_fee
     submitted_at: at.toISOString()
   };
 }
+
+/** Where a browser tab keeps its rating of a page: one entry a page, named by this and the page's path. */
+const SAVED_UNDER = 'apimatic.portal.feedback:';
+
+function entryFor(page: string): string {
+  // A static host may add a slash to the address it serves a page at. It is the same page.
+  return SAVED_UNDER + (page.endsWith('/') ? page.slice(0, -1) : page);
+}
+
+/**
+ * The rating this tab gave `page` before, so a page opened again neither asks nor reports a second time.
+ * A tab that lets no script read its storage remembers none.
+ */
+export function savedRating(page: string): Rating | null {
+  try {
+    const saved = sessionStorage.getItem(entryFor(page));
+    return saved === 'yes' || saved === 'no' ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The rating alone: a reason and a comment are never kept in the browser. */
+export function saveRating(page: string, rating: Rating): void {
+  try {
+    sessionStorage.setItem(entryFor(page), rating);
+  } catch {
+    // The storage is blocked or full. The page asks again when it is opened again, and nothing else is lost.
+  }
+}

@@ -3,6 +3,7 @@ import { usePathname } from 'fumadocs-core/framework';
 import { buttonVariants } from 'fumadocs-ui/components/ui/button';
 import { Collapsible, CollapsibleContent } from 'fumadocs-ui/components/ui/collapsible';
 import { ThumbsDown, ThumbsUp } from 'lucide-react';
+import { withBasePath } from '@/lib/base-path';
 import {
   type Answer,
   detailsOf,
@@ -11,6 +12,8 @@ import {
   rated,
   type Rating,
   REASONS,
+  savedRating,
+  saveRating,
   withReason
 } from '@/lib/page-feedback';
 import { portal } from '@/lib/portal';
@@ -36,12 +39,14 @@ export function PageFeedback() {
   const pathname = usePathname();
   if (portal.feedback === null) return null;
   // Keyed, so a new page starts at the question, not at the last page's thanks.
-  return <Question key={pathname} text={portal.feedback.question} />;
+  // Under the base path: one site may hold two portals, and a tab's storage is the site's.
+  return <Question key={pathname} page={withBasePath(pathname)} text={portal.feedback.question} />;
 }
 
-function Question({ text }: Readonly<{ text: string }>) {
+function Question({ page, text }: Readonly<{ page: string; text: string }>) {
   const [answer, setAnswer] = useState<Answer | null>(null);
-  const [submitted, setSubmitted] = useState(false);
+  // After Submit, and from the start on a page this tab has rated before.
+  const [closed, setClosed] = useState(false);
   const comment = useRef<HTMLTextAreaElement>(null);
   const reasonGroup = useId();
   const wantsOwnWords = answer?.reason === OTHER;
@@ -51,11 +56,20 @@ function Question({ text }: Readonly<{ text: string }>) {
     if (wantsOwnWords) comment.current?.focus();
   }, [wantsOwnWords]);
 
+  // After the first render, which has to match the prerendered page: that one was built knowing no reader.
+  useEffect(() => {
+    const saved = savedRating(page);
+    if (saved === null) return;
+    setAnswer(rated(null, saved));
+    setClosed(true);
+  }, [page]);
+
   const rate = (rating: Rating) => {
     // Reported at the first click alone: a reader who changes the answer before Submit is still one reader.
     if (answer === null) {
       analytics.report('docs_page_feedback', { rating, submitted_at: new Date().toISOString() });
     }
+    saveRating(page, rating);
     setAnswer(rated(answer, rating));
   };
 
@@ -63,7 +77,7 @@ function Question({ text }: Readonly<{ text: string }>) {
     event.preventDefault();
     if (answer === null || !hasDetails(answer)) return;
     analytics.report('docs_page_feedback_details', detailsOf(answer, new Date()));
-    setSubmitted(true);
+    setClosed(true);
   };
 
   return (
@@ -74,7 +88,7 @@ function Question({ text }: Readonly<{ text: string }>) {
           <button
             key={rating}
             type="button"
-            disabled={submitted}
+            disabled={closed}
             aria-pressed={answer?.rating === rating}
             className={`${RATE} ${answer?.rating === rating ? CHOSEN : NOT_CHOSEN}`}
             onClick={() => rate(rating)}
@@ -86,7 +100,7 @@ function Question({ text }: Readonly<{ text: string }>) {
       </div>
       {/* The content clips what leaves it, so it is 4px wider than what it holds: a focus ring at its edge stays whole. */}
       <CollapsibleContent className="-mx-1 -mb-1 mt-2 p-1">
-        {answer !== null && !submitted ? (
+        {answer !== null && !closed ? (
           <form className="flex flex-col gap-3" onSubmit={submit}>
             <fieldset className="flex flex-col gap-2">
               <legend className="mb-2 text-sm font-medium">{REASONS[answer.rating].heading}</legend>

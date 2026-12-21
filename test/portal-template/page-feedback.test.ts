@@ -8,6 +8,8 @@ import {
   hasDetails,
   rated,
   REASONS,
+  savedRating,
+  saveRating,
   withReason
 } from '../../portal-template/src/lib/page-feedback';
 
@@ -146,6 +148,97 @@ describe("a reader's answer before Submit", () => {
       submitted_at: '2026-12-21T09:00:00.000Z'
     });
     expect(detailsOf(withReason(rated(null, 'yes'), 'worked'), at).comment).to.equal('');
+  });
+});
+
+describe("a page's rating in the browser tab", () => {
+  const SESSION = 'sessionStorage';
+  let before: PropertyDescriptor | undefined;
+  let kept: Map<string, string>;
+
+  /** What the tab answers a script that asks for its storage. */
+  const tabGives = (get: () => unknown) => Object.defineProperty(globalThis, SESSION, { get, configurable: true });
+
+  beforeEach(() => {
+    before = Object.getOwnPropertyDescriptor(globalThis, SESSION);
+    kept = new Map();
+    const storage = {
+      getItem: (name: string) => kept.get(name) ?? null,
+      setItem: (name: string, value: string) => void kept.set(name, value)
+    };
+    tabGives(() => storage);
+  });
+
+  afterEach(() => {
+    if (before === undefined) delete (globalThis as { sessionStorage?: unknown }).sessionStorage;
+    else Object.defineProperty(globalThis, SESSION, before);
+  });
+
+  it('is none on a page the tab has not rated', () => {
+    expect(savedRating('/guides/quickstart')).to.equal(null);
+  });
+
+  it('is read back on the page it was saved for, and on no other', () => {
+    saveRating('/guides/quickstart', 'yes');
+
+    expect(savedRating('/guides/quickstart')).to.equal('yes');
+    expect(savedRating('/guides/quickstart/advanced')).to.equal(null);
+    expect(savedRating('/guides')).to.equal(null);
+  });
+
+  it('is the last one saved, after a change of answer', () => {
+    saveRating('/guides/quickstart', 'yes');
+    saveRating('/guides/quickstart', 'no');
+
+    expect(savedRating('/guides/quickstart')).to.equal('no');
+  });
+
+  // A static host serves `/guides/quickstart/` where the portal's own links say `/guides/quickstart`.
+  it('is the same with a slash at the end of the address, the home page included', () => {
+    saveRating('/guides/quickstart', 'no');
+    saveRating('/', 'yes');
+
+    expect(savedRating('/guides/quickstart/')).to.equal('no');
+    expect(savedRating('/')).to.equal('yes');
+    expect(savedRating('/docs/')).to.equal(null);
+  });
+
+  it('is all the tab keeps: one entry a page, under a name of the portal, holding yes or no', () => {
+    saveRating('/guides/quickstart', 'yes');
+    saveRating('/api/pets/listPets/', 'no');
+
+    expect([...kept]).to.deep.equal([
+      ['apimatic.portal.feedback:/guides/quickstart', 'yes'],
+      ['apimatic.portal.feedback:/api/pets/listPets', 'no']
+    ]);
+  });
+
+  it('is none where the entry holds anything but yes or no', () => {
+    kept.set('apimatic.portal.feedback:/guides/quickstart', 'maybe');
+
+    expect(savedRating('/guides/quickstart')).to.equal(null);
+  });
+
+  // A browser set to block site data throws at the first touch of `sessionStorage`.
+  it('is none, and saving it throws nothing, in a tab that refuses its storage', () => {
+    tabGives(() => {
+      throw new Error('The operation is insecure.');
+    });
+
+    expect(() => saveRating('/guides/quickstart', 'yes')).to.not.throw();
+    expect(savedRating('/guides/quickstart')).to.equal(null);
+  });
+
+  it('is none, and saving it throws nothing, in a tab whose storage is full', () => {
+    tabGives(() => ({
+      getItem: () => null,
+      setItem: () => {
+        throw new Error('The quota has been exceeded.');
+      }
+    }));
+
+    expect(() => saveRating('/guides/quickstart', 'yes')).to.not.throw();
+    expect(savedRating('/guides/quickstart')).to.equal(null);
   });
 });
 
