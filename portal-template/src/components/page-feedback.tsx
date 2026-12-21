@@ -99,8 +99,16 @@ function Question({ page, question, maxLength }: Readonly<{ page: string; questi
       {/* The content clips what leaves it, so it is 4px wider than what it holds: a focus ring at its edge stays whole. */}
       <CollapsibleContent className="-mx-1 -mb-1 mt-2 p-1">
         {answer !== null && !closed ? (
-          <form className="flex flex-col gap-3" onSubmit={submit}>
-            <fieldset className="flex flex-col gap-2">
+          // Not a <form>: Google Analytics reports a reader's first touch of one as an event of its own, with the
+          // page's address as the browser has it, not as the portal reports it.
+          <div className="flex flex-col gap-3">
+            <fieldset
+              className="flex flex-col gap-2"
+              // What a form does by itself for Enter on a field of its own.
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') submit(event);
+              }}
+            >
               <legend className="mb-2 text-sm font-medium">{REASONS[answer.rating].heading}</legend>
               {REASONS[answer.rating].reasons.map(({ id, text: reason }) => (
                 <label key={id} className="flex w-fit items-center gap-2 text-sm">
@@ -135,9 +143,10 @@ function Question({ page, question, maxLength }: Readonly<{ page: string; questi
             ) : null}
             <div className="flex items-center justify-between gap-3">
               <button
-                type="submit"
+                type="button"
                 disabled={!hasDetails(answer)}
                 className={buttonVariants({ color: 'outline', className: 'w-fit px-3' })}
+                onClick={submit}
               >
                 Submit
               </button>
@@ -147,7 +156,7 @@ function Question({ page, question, maxLength }: Readonly<{ page: string; questi
                 </span>
               ) : null}
             </div>
-          </form>
+          </div>
         ) : (
           <p role="status" className="px-3 py-6 bg-fd-card text-fd-muted-foreground text-sm text-center rounded-xl">
             Thank you for your feedback!
