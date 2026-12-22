@@ -148,7 +148,7 @@ describe('SdkPublishAction', () => {
   });
 
   it('says where to approve a package npm staged, and records the SDK all the same', async () => {
-    const approvalUrl = 'https://www.npmjs.com/settings/acme/staged-packages';
+    const approvalUrl = 'https://www.npmjs.com/package/acme-sdk?activeTab=versions';
     quietGeneration();
     stubPublishing({ status: 'succeeded', approvalUrl });
     const approvalNeeded = sinon.stub(SdkPublishPrompts.prototype, 'approvalNeeded');
@@ -161,7 +161,7 @@ describe('SdkPublishAction', () => {
   });
 
   it('still says where to approve a staged package when the publishing failed, recording nothing', async () => {
-    const approvalUrl = 'https://www.npmjs.com/settings/acme/staged-packages';
+    const approvalUrl = 'https://www.npmjs.com/package/acme-sdk?activeTab=versions';
     quietGeneration();
     stubPublishing({ status: 'failed', approvalUrl });
     const approvalNeeded = sinon.stub(SdkPublishPrompts.prototype, 'approvalNeeded');

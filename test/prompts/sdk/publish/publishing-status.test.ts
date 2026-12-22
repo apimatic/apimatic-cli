@@ -20,7 +20,7 @@ const event = (fields: Partial<PublishLogEventItem>): PublishLogEventItem => ({
 });
 
 describe('SdkPublishPrompts.pollPublishingStatus', () => {
-  const approvalUrl = 'https://www.npmjs.com/settings/acme/staged-packages';
+  const approvalUrl = 'https://www.npmjs.com/package/acme-sdk?activeTab=versions';
   const staged = event({ awaitingApproval: true, approvalUrl });
 
   const poll = async (events: PublishLogEventItem[]) => {

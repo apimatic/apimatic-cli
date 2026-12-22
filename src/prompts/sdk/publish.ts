@@ -72,7 +72,7 @@ ${f.link(publishingLogUrl)}`;
 
   public approvalNeeded(approvalUrl: string) {
     const message = `Your package was staged on npm and is not public yet.
-To publish it, approve it here:
+To publish it, follow this link and approve the staged version:
 ${f.link(approvalUrl)}`;
     noteWrapped(message, 'Approve on npm');
   }
