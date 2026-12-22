@@ -19,6 +19,7 @@ import { MarkdownCopyButton } from '@/components/markdown-copy-button';
 import { slimOpenAPIPageProps } from '@/lib/openapi-slim';
 import { ListedScripts } from '@/components/listed-scripts';
 import { BuiltWithApimatic } from '@/components/built-with-apimatic';
+import { PageFeedback } from '@/components/page-feedback';
 
 const rootRoute = getRouteApi('__root__');
 
@@ -158,6 +159,7 @@ function Content({
       <DocsBody>
         <PageBody components={components} />
       </DocsBody>
+      <PageFeedback />
     </DocsPage>
   );
 }
@@ -170,6 +172,7 @@ function Home({ title, description }: Readonly<{ title: string; description: str
       <DocsBody>
         <p>Use the navigation to browse the API reference and guides.</p>
       </DocsBody>
+      <PageFeedback />
     </DocsPage>
   );
 }
@@ -188,6 +191,7 @@ function Page() {
         <DocsBody>
           <OpenAPIPage {...page.props} />
         </DocsBody>
+        <PageFeedback />
       </DocsPage>
     );
   } else {

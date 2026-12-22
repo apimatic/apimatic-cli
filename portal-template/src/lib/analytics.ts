@@ -22,6 +22,9 @@ const KEPT_NAMES = new Set([
   '_hsmi'
 ]);
 
+/** A reader's answer to the question a page ends with. */
+export type Rating = 'yes' | 'no';
+
 /** Customers' GTM triggers match these names, so renaming or removing one breaks them without an error. */
 export interface PortalEvents {
   docs_page_view: { page_title: string };
@@ -34,8 +37,15 @@ export interface PortalEvents {
   docs_not_found: { page_referrer: string };
   /** `status` is always text: the HTTP status in digits, or `client_error` for a request that never reached the API. */
   docs_api_request: { endpoint: string; status: string; duration_ms: number };
+  /** A reader's answer to the question a page ends with. `submitted_at` is the time of the click, as ISO 8601 in UTC. */
+  docs_page_feedback: { rating: Rating; submitted_at: string };
+  /** What the reader added on Submit. `reason` is the ID of the one picked, or empty; `comment` may be empty too. */
+  docs_page_feedback_details: { rating: Rating; reason: string; comment: string; submitted_at: string };
 }
 export type PortalEventName = keyof PortalEvents;
+
+/** For the data layer and the vendors only: a listed script is handed no reader's feedback. */
+const KEPT_FROM_SCRIPTS = new Set<PortalEventName>(['docs_page_feedback', 'docs_page_feedback_details']);
 
 type DataLayerEntry = { docs: null } | { event: PortalEventName; docs: Readonly<Record<string, string | number>> };
 
@@ -143,7 +153,7 @@ export class Analytics {
     dataLayer.push({ docs: null } satisfies DataLayerEntry);
     dataLayer.push({ event: name, docs } satisfies DataLayerEntry);
     for (const adapter of this.live) adapter.send?.(name, docs);
-    this.windowAnalytics?.feed.publish(name, docs);
+    if (!KEPT_FROM_SCRIPTS.has(name)) this.windowAnalytics?.feed.publish(name, docs);
   }
 
   public reportPageView(): void {
