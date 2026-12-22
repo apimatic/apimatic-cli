@@ -236,7 +236,7 @@
           "type": "object",
           "description": "What the portal collects about how it is read.",
           "additionalProperties": false,
-          "$comment": "A question worded in 'feedback' needs somewhere for its answers to go: 'analytics' with 'googleTagManager' or 'googleAnalytics'.",
+          "$comment": "A question worded in 'feedback' needs somewhere for its answers to go: 'analytics' with 'googleTagManager' or 'googleAnalytics'. Each branch below names its key under 'properties' as well as 'required': a strict validator refuses a required key that the same schema object does not declare.",
           "if": {
             "required": ["feedback"],
             "properties": {

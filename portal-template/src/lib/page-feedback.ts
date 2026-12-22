@@ -1,6 +1,4 @@
-import type { PortalEvents } from './analytics';
-
-export type Rating = 'yes' | 'no';
+import type { PortalEvents, Rating } from './analytics';
 
 interface Reason {
   /** What a report counts, so it never changes once shipped. */

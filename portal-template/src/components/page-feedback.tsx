@@ -3,6 +3,7 @@ import { usePathname } from 'fumadocs-core/framework';
 import { buttonVariants } from 'fumadocs-ui/components/ui/button';
 import { Collapsible, CollapsibleContent } from 'fumadocs-ui/components/ui/collapsible';
 import { ThumbsDown, ThumbsUp } from 'lucide-react';
+import type { Rating } from '@/lib/analytics';
 import { withBasePath } from '@/lib/base-path';
 import {
   type Answer,
@@ -10,7 +11,6 @@ import {
   hasDetails,
   OTHER,
   rated,
-  type Rating,
   REASONS,
   savedRating,
   saveRating,
@@ -38,7 +38,14 @@ export function PageFeedback() {
   if (portal.feedback === null) return null;
   // Keyed, so a new page starts at the question, not at the last page's thanks.
   // Under the base path: one site may hold two portals, and a tab's storage is the site's.
-  return <Question key={pathname} page={withBasePath(pathname)} {...portal.feedback} />;
+  return (
+    <Question
+      key={pathname}
+      page={withBasePath(pathname)}
+      question={portal.feedback.question}
+      maxLength={portal.feedback.maxLength}
+    />
+  );
 }
 
 function Question({ page, question, maxLength }: Readonly<{ page: string; question: string; maxLength: number }>) {
@@ -102,13 +109,7 @@ function Question({ page, question, maxLength }: Readonly<{ page: string; questi
           // Not a <form>: Google Analytics reports a reader's first touch of one as an event of its own, with the
           // page's address as the browser has it, not as the portal reports it.
           <div className="flex flex-col gap-3">
-            <fieldset
-              className="flex flex-col gap-2"
-              // What a form does by itself for Enter on a field of its own.
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') submit(event);
-              }}
-            >
+            <fieldset className="flex flex-col gap-2">
               <legend className="mb-2 text-sm font-medium">{REASONS[answer.rating].heading}</legend>
               {REASONS[answer.rating].reasons.map(({ id, text: reason }) => (
                 <label key={id} className="flex w-fit items-center gap-2 text-sm">
@@ -118,6 +119,10 @@ function Question({ page, question, maxLength }: Readonly<{ page: string; questi
                     value={id}
                     checked={answer.reason === id}
                     onChange={() => setAnswer(withReason(answer, id))}
+                    // What a form does by itself for Enter on a field of its own.
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') submit(event);
+                    }}
                     className="accent-fd-primary"
                   />
                   {reason}
@@ -158,9 +163,9 @@ function Question({ page, question, maxLength }: Readonly<{ page: string; questi
             </div>
           </div>
         ) : (
-          <p role="status" className="px-3 py-6 bg-fd-card text-fd-muted-foreground text-sm text-center rounded-xl">
+          <output className="block px-3 py-6 bg-fd-card text-fd-muted-foreground text-sm text-center rounded-xl">
             Thank you for your feedback!
-          </p>
+          </output>
         )}
       </CollapsibleContent>
     </Collapsible>

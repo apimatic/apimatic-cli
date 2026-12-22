@@ -22,6 +22,9 @@ const KEPT_NAMES = new Set([
   '_hsmi'
 ]);
 
+/** A reader's answer to the question a page ends with. */
+export type Rating = 'yes' | 'no';
+
 /** Customers' GTM triggers match these names, so renaming or removing one breaks them without an error. */
 export interface PortalEvents {
   docs_page_view: { page_title: string };
@@ -35,17 +38,14 @@ export interface PortalEvents {
   /** `status` is always text: the HTTP status in digits, or `client_error` for a request that never reached the API. */
   docs_api_request: { endpoint: string; status: string; duration_ms: number };
   /** A reader's answer to the question a page ends with. `submitted_at` is the time of the click, as ISO 8601 in UTC. */
-  docs_page_feedback: { rating: 'yes' | 'no'; submitted_at: string };
+  docs_page_feedback: { rating: Rating; submitted_at: string };
   /** What the reader added on Submit. `reason` is the ID of the one picked, or empty; `comment` may be empty too. */
-  docs_page_feedback_details: { rating: 'yes' | 'no'; reason: string; comment: string; submitted_at: string };
+  docs_page_feedback_details: { rating: Rating; reason: string; comment: string; submitted_at: string };
 }
 export type PortalEventName = keyof PortalEvents;
 
 /** For the data layer and the vendors only: a listed script is handed no reader's feedback. */
-const KEPT_FROM_SCRIPTS: ReadonlySet<PortalEventName> = new Set<PortalEventName>([
-  'docs_page_feedback',
-  'docs_page_feedback_details'
-]);
+const KEPT_FROM_SCRIPTS = new Set<PortalEventName>(['docs_page_feedback', 'docs_page_feedback_details']);
 
 type DataLayerEntry = { docs: null } | { event: PortalEventName; docs: Readonly<Record<string, string | number>> };
 

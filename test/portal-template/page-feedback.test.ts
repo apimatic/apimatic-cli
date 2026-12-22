@@ -175,15 +175,15 @@ describe("a page's rating in the browser tab", () => {
   });
 
   it('is none on a page the tab has not rated', () => {
-    expect(savedRating('/guides/quickstart')).to.equal(null);
+    expect(savedRating('/guides/quickstart')).to.be.null;
   });
 
   it('is read back on the page it was saved for, and on no other', () => {
     saveRating('/guides/quickstart', 'yes');
 
     expect(savedRating('/guides/quickstart')).to.equal('yes');
-    expect(savedRating('/guides/quickstart/advanced')).to.equal(null);
-    expect(savedRating('/guides')).to.equal(null);
+    expect(savedRating('/guides/quickstart/advanced')).to.be.null;
+    expect(savedRating('/guides')).to.be.null;
   });
 
   it('is the last one saved, after a change of answer', () => {
@@ -200,7 +200,7 @@ describe("a page's rating in the browser tab", () => {
 
     expect(savedRating('/guides/quickstart/')).to.equal('no');
     expect(savedRating('/')).to.equal('yes');
-    expect(savedRating('/docs/')).to.equal(null);
+    expect(savedRating('/docs/')).to.be.null;
   });
 
   it('is all the tab keeps: one entry a page, under a name of the portal, holding yes or no', () => {
@@ -216,7 +216,7 @@ describe("a page's rating in the browser tab", () => {
   it('is none where the entry holds anything but yes or no', () => {
     kept.set('apimatic.portal.feedback:/guides/quickstart', 'maybe');
 
-    expect(savedRating('/guides/quickstart')).to.equal(null);
+    expect(savedRating('/guides/quickstart')).to.be.null;
   });
 
   // A browser set to block site data throws at the first touch of `sessionStorage`.
@@ -226,19 +226,21 @@ describe("a page's rating in the browser tab", () => {
     });
 
     expect(() => saveRating('/guides/quickstart', 'yes')).to.not.throw();
-    expect(savedRating('/guides/quickstart')).to.equal(null);
+    expect(savedRating('/guides/quickstart')).to.be.null;
   });
 
-  it('is none, and saving it throws nothing, in a tab whose storage is full', () => {
+  it('is left unsaved, with no error, in a tab whose storage is full, and one kept before is still read', () => {
+    kept.set('apimatic.portal.feedback:/guides/quickstart', 'yes');
     tabGives(() => ({
-      getItem: () => null,
+      getItem: (name: string) => kept.get(name) ?? null,
       setItem: () => {
         throw new Error('The quota has been exceeded.');
       }
     }));
 
-    expect(() => saveRating('/guides/quickstart', 'yes')).to.not.throw();
-    expect(savedRating('/guides/quickstart')).to.equal(null);
+    expect(() => saveRating('/guides/components', 'no')).to.not.throw();
+    expect(savedRating('/guides/components')).to.be.null;
+    expect(savedRating('/guides/quickstart')).to.equal('yes');
   });
 });
 
