@@ -143,7 +143,7 @@ export class PortalConfig {
 
   /** `portal generate` and `portal serve` warn when this is true: the customer has a GA4 stream setting to turn off. */
   public usesGoogleAnalytics(): boolean {
-    return this.insights.usesGoogleAnalytics();
+    return this.insights.identity().analytics.googleAnalytics !== null;
   }
 
   public identity(): PortalIdentity {
@@ -161,8 +161,7 @@ export class PortalConfig {
       links: this.navigation.headerLinks().map(portalLink),
       showLogoAndName: this.navigation.showsLogoAndName(),
       pageActions: this.ai.offersPageActions(),
-      analytics: this.insights.analyticsIdentity(),
-      feedback: this.insights.feedbackIdentity(),
+      ...this.insights.identity(),
       seo: this.seo.identity(),
       scripts: this.scripts.map((script) => script.identity())
     };

@@ -17,19 +17,18 @@ const LONGEST_COMMENT = 750;
 /** Whether each page ends with a question for its reader, in which words, and how long a comment it takes. */
 export class FeedbackConfig {
   private constructor(
-    /** Null when the block turns the question off. */
-    private readonly asked: PortalFeedback | null,
-    private readonly written: boolean
+    /** 'default' where the block is left out, 'off' where it is `false`, and otherwise the question as the block words it. */
+    private readonly setting: 'default' | 'off' | PortalFeedback
   ) {}
 
-  public static readonly defaults = new FeedbackConfig({ question: QUESTION, maxLength: LONGEST_COMMENT }, false);
+  public static readonly defaults = new FeedbackConfig('default');
 
   public static parse(value: unknown, path: string): Parsed<FeedbackConfig> {
     if (value === undefined) {
       return ok(FeedbackConfig.defaults);
     }
     if (value === false) {
-      return ok(new FeedbackConfig(null, false));
+      return ok(new FeedbackConfig('off'));
     }
     // No `true` and no `enabled`: the question is on wherever its answers have somewhere to go.
     if (!isJsonObject(value)) {
@@ -41,16 +40,19 @@ export class FeedbackConfig {
         required(value.question, `${path}.question`, nonEmptyString),
         commentLength(value.maxLength, `${path}.maxLength`)
       ])
-    ).map(([question, maxLength]) => new FeedbackConfig({ question, maxLength }, true));
+    ).map(([question, maxLength]) => new FeedbackConfig({ question, maxLength }));
   }
 
   /** Whether the block words the question itself, which asks for it outright. */
   public isWritten(): boolean {
-    return this.written;
+    return this.setting !== 'default' && this.setting !== 'off';
   }
 
   public identity(): PortalFeedback | null {
-    return this.asked;
+    if (this.setting === 'off') {
+      return null;
+    }
+    return this.setting === 'default' ? { question: QUESTION, maxLength: LONGEST_COMMENT } : this.setting;
   }
 }
 

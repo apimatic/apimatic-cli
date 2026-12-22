@@ -59,11 +59,6 @@ export class AnalyticsConfig {
     );
   }
 
-  /** `portal generate` and `portal serve` warn when this is true: the customer has a GA4 stream setting to turn off. */
-  public usesGoogleAnalytics(): boolean {
-    return this.googleAnalytics !== null;
-  }
-
   /** Whether an event the portal reports reaches Google Tag Manager or Google Analytics. */
   public hasVendor(): boolean {
     return this.googleTagManager !== null || this.googleAnalytics !== null;

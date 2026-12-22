@@ -30,18 +30,15 @@ export class InsightsConfig {
     );
   }
 
-  /** `portal generate` and `portal serve` warn when this is true: the customer has a GA4 stream setting to turn off. */
-  public usesGoogleAnalytics(): boolean {
-    return this.analytics.usesGoogleAnalytics();
-  }
-
-  public analyticsIdentity(): PortalAnalytics {
-    return this.analytics.identity();
-  }
-
-  /** Null where an answer would go nowhere: it is reported to Google Tag Manager and Google Analytics, and to nothing else. */
-  public feedbackIdentity(): PortalFeedback | null {
-    return this.analytics.hasVendor() ? this.feedback.identity() : null;
+  /**
+   * `feedback` is null where an answer would go nowhere: it is reported to Google Tag Manager and Google Analytics,
+   * and to nothing else.
+   */
+  public identity(): { analytics: PortalAnalytics; feedback: PortalFeedback | null } {
+    return {
+      analytics: this.analytics.identity(),
+      feedback: this.analytics.hasVendor() ? this.feedback.identity() : null
+    };
   }
 
   /** For a staging build under `--no-analytics`. */

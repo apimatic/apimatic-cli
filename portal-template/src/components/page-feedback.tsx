@@ -26,6 +26,7 @@ const CHOSEN = 'bg-fd-accent text-fd-accent-foreground [&_svg]:fill-current';
 const NOT_CHOSEN = 'text-fd-muted-foreground';
 const COMMENT =
   'border rounded-lg bg-fd-secondary text-fd-secondary-foreground text-sm p-3 resize-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fd-ring placeholder:text-fd-muted-foreground';
+const THANKS = 'block px-3 py-6 bg-fd-card text-fd-muted-foreground text-sm text-center rounded-xl';
 
 const ANSWERS: readonly { rating: Rating; label: string; Icon: typeof ThumbsUp }[] = [
   { rating: 'yes', label: 'Yes', Icon: ThumbsUp },
@@ -53,12 +54,15 @@ function Question({ page, question, maxLength }: Readonly<{ page: string; questi
   // After Submit, and from the start on a page this tab has rated before.
   const [closed, setClosed] = useState(false);
   const comment = useRef<HTMLTextAreaElement>(null);
+  // True while a key that picks a reason is held down on one.
+  const picking = useRef(false);
   const reasonGroup = useId();
   const wantsOwnWords = answer?.reason === OTHER;
 
-  // The cursor goes to where those words are typed.
+  // The cursor follows a click or a tap to where those words are typed. A reader on the keyboard keeps their place
+  // among the reasons: the arrow keys pick each one they pass.
   useEffect(() => {
-    if (wantsOwnWords) comment.current?.focus();
+    if (wantsOwnWords && !picking.current) comment.current?.focus();
   }, [wantsOwnWords]);
 
   // After the first render, which has to match the prerendered page: that one was built knowing no reader.
@@ -119,9 +123,13 @@ function Question({ page, question, maxLength }: Readonly<{ page: string; questi
                     value={id}
                     checked={answer.reason === id}
                     onChange={() => setAnswer(withReason(answer, id))}
-                    // What a form does by itself for Enter on a field of its own.
                     onKeyDown={(event) => {
+                      picking.current = event.key === ' ' || event.key.startsWith('Arrow');
+                      // What a form does by itself for Enter on a field of its own.
                       if (event.key === 'Enter') submit(event);
+                    }}
+                    onKeyUp={() => {
+                      picking.current = false;
                     }}
                     className="accent-fd-primary"
                   />
@@ -135,6 +143,8 @@ function Question({ page, question, maxLength }: Readonly<{ page: string; questi
                 value={answer.comment}
                 maxLength={maxLength}
                 rows={3}
+                // Enter sends here, so a phone's keyboard says so on its key.
+                enterKeyHint="send"
                 aria-label="Your comment"
                 placeholder="(Optional) Please tell us about your experience"
                 className={COMMENT}
@@ -162,11 +172,9 @@ function Question({ page, question, maxLength }: Readonly<{ page: string; questi
               ) : null}
             </div>
           </div>
-        ) : (
-          <output className="block px-3 py-6 bg-fd-card text-fd-muted-foreground text-sm text-center rounded-xl">
-            Thank you for your feedback!
-          </output>
-        )}
+        ) : null}
+        {/* On the page before its words are: a screen reader can miss a status that arrives already written. */}
+        <output className={closed ? THANKS : undefined}>{closed ? 'Thank you for your feedback!' : ''}</output>
       </CollapsibleContent>
     </Collapsible>
   );
