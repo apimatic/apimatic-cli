@@ -197,6 +197,8 @@ const enabled = process.env.APIMATIC_E2E === '1';
     try {
       expect(await servesMarkdownOnceIt(server, reference, false), 'the reference while broken').to.be.false;
       expect(await servesMarkdown(server, '/authentication.md'), 'a Markdown page while broken').to.be.true;
+      // Vite's watcher drops a second change to a file within 50 ms of the first.
+      await sleep(200);
     } finally {
       fs.writeFileSync(spec, written);
     }
