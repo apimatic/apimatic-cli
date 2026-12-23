@@ -649,6 +649,14 @@ const pagesAsking = (output: DirectoryPath) =>
     expect(page).to.match(/<title>HTML in a page[^<]*<\/title>/);
   });
 
+  // React refuses a handler's text for a listener, and the page would not render at all.
+  it('leaves an inline handler out of a Markdown page, and keeps its element', () => {
+    const page = read('guides/html/index.html');
+
+    expect(page).to.contain('<button type="button" data-track="cta_clicked">Start</button>');
+    expect(page).to.not.contain('onclick');
+  });
+
   // The template registers them, so an author's page names them without importing them. Only what
   // the server renders is here: an inactive tab, a closed folder or accordion is drawn in the browser.
   it("renders Fumadocs' components on an author's page", () => {

@@ -18,3 +18,5 @@ npm install calc
 
 <title>A pasted title</title>
 <script>window.fromThePage = true;</script>
+
+<button type="button" onclick="start()" data-track="cta_clicked">Start</button>

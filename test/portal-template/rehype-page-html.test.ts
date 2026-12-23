@@ -75,6 +75,23 @@ describe("the HTML of an author's page", () => {
     expect(tags(page)).to.deep.equal(['div', 'meta', 'link']);
   });
 
+  // React refuses the text of a handler for a listener, and the page would not render.
+  it('leaves out an inline handler, and keeps an attribute that only starts like one', () => {
+    const page = shown(
+      html('<button onclick="go()" onMouseOver="glow()" only-icons="yes" data-track="cta_clicked">Go</button>')
+    );
+
+    expect(propertiesOf(page, 'button')).to.deep.equal({ 'only-icons': 'yes', dataTrack: 'cta_clicked' });
+  });
+
+  it('gives a field its value and its tick as defaults, so a reader can change them', () => {
+    const page = shown(html('<input type="text" value="preset"><input type="checkbox" checked>'));
+    const [text, tick] = all(page).filter(({ tagName }) => tagName === 'input');
+
+    expect(text.properties).to.deep.equal({ type: 'text', defaultValue: 'preset' });
+    expect(tick.properties).to.deep.equal({ type: 'checkbox', defaultChecked: true });
+  });
+
   it("leaves an .mdx page's own tags to its author", () => {
     const script: Node = { type: 'mdxJsxFlowElement', name: 'script', children: [] };
 
