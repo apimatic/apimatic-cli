@@ -74,8 +74,10 @@ describe('parsePage', () => {
     it('reports a missing title along with the other fields', async () => {
       const errors = (await title('---\nicon: 1\n---\n'))._unsafeUnwrapErr();
 
-      expect(errors).to.have.lengthOf(2);
-      expect(errors).to.include("content/page.md has no 'title' in its front matter.");
+      expect(errors).to.have.members([
+        "content/page.md has no 'title' in its front matter.",
+        "content/page.md: 'icon' must be text."
+      ]);
     });
 
     // The field fumadocs-openapi writes, which no page of the user's should carry.

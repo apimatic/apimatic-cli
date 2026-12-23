@@ -5,7 +5,7 @@ import { bundleSpec } from './openapi-bundle.server';
 import { placeCodeSamples, readCodeSamples } from './code-samples.server';
 import { isJsonObject, type JsonObject } from './json';
 import { operationLabels } from './openapi-labels';
-import { withoutInternalOperations } from './openapi-filter';
+import { withoutInternalOperations, withoutUndocumentedMethods } from './openapi-filter';
 import { apiBaseDir } from './shared';
 
 /**
@@ -16,7 +16,10 @@ import { apiBaseDir } from './shared';
  */
 export async function openApiSection(slug: string, file: string, codeSamplesFile: string | null) {
   const load = async () =>
-    placeCodeSamples(withoutInternalOperations(await bundleSpec(file)), await readCodeSamples(codeSamplesFile, slug));
+    placeCodeSamples(
+      withoutInternalOperations(withoutUndocumentedMethods(await bundleSpec(file))),
+      await readCodeSamples(codeSamplesFile, slug)
+    );
   const specName = path.basename(file);
   const baseDir = `${apiBaseDir}/${slug}`;
   const unsafe = new Set<string>();
@@ -105,7 +108,7 @@ type SectionFile = Awaited<ReturnType<ReturnType<typeof createOpenAPI>['staticSo
 /**
  * Fumadocs writes a page per tag an operation lists, in the tag's folder and named after the
  * operationId, so two pages land at one path, and one is left out without a word, when two
- * operations share an operationId (or have none, and paths that read alike), or when one
+ * operations share an operationId, case aside (or have none, and paths that read alike), or when one
  * operation lists two tags that differ only in case or spacing.
  */
 function refuseSharedPages(files: SectionFile[], specName: string): void {
@@ -114,12 +117,14 @@ function refuseSharedPages(files: SectionFile[], specName: string): void {
     if (file.type === 'meta') {
       continue;
     }
-    const earlier = pages.get(file.path);
+    // Windows and macOS keep names that differ only in case in one file.
+    const page = file.path.toLowerCase();
+    const earlier = pages.get(page);
     if (earlier) {
       const folder = path.basename(path.dirname(file.path));
       throw new Error(sharedPageMessage(folder, documented(earlier), documented(file.data), specName));
     }
-    pages.set(file.path, file.data);
+    pages.set(page, file.data);
   }
 }
 
@@ -182,7 +187,7 @@ function sharedPageMessage(
   return [
     `Two operations in '${specName}' would be documented on the same page:`,
     ...labels,
-    'Give each operation a unique operationId.'
+    'Give each operation an operationId that differs from the others in more than case or spacing.'
   ].join('\n');
 }
 

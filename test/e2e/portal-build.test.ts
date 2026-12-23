@@ -322,6 +322,16 @@ const pagesAsking = (output: DirectoryPath) =>
     expect(read('llms.txt')).to.contain('Welcome');
   });
 
+  it('searches the text inside a component, and none of its props', () => {
+    const index = read('api/search.json');
+
+    for (const text of ['Install it', 'Accordion body.', 'Second tab body.']) {
+      expect(index).to.contain(text);
+    }
+    expect(index, 'the SDK pages').to.not.match(/SdkActions|packageUrl|__downloads/i);
+    expect(index, "an author's page").to.not.match(/<(Accordion|Tab|Step)/);
+  });
+
   it('writes a sitemap and robots file naming the configured address', () => {
     expect(read('sitemap.xml')).to.contain('https://docs.test/api/apimatic-calculator/simple-calculator/Calculate');
     expect(read('robots.txt')).to.contain('Sitemap: https://docs.test/sitemap.xml');

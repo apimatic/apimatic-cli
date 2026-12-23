@@ -91,7 +91,9 @@ function describeIssue(issue: SchemaIssue, fields: Record<string, unknown>, labe
   if (field === 'title') {
     return titleError(fields.title, label);
   }
-  const expected = issue.code === 'invalid_type' ? EXPECTED[issue.expected] : undefined;
+  // The schema also takes an element for an icon, which front matter can't hold.
+  const type = field === 'icon' ? 'string' : issue.code === 'invalid_type' ? issue.expected : '';
+  const expected = EXPECTED[type];
   return expected === undefined
     ? `${label}: '${field}': ${issue.message}.`
     : `${label}: '${field}' must be ${expected}.`;

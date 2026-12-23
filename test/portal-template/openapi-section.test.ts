@@ -496,7 +496,7 @@ describe('openApiSection', () => {
         "Two operations in 'api.json' would be documented on the same page:",
         '  POST /pets',
         '  POST New Pet (webhook)',
-        'Give each operation a unique operationId.'
+        'Give each operation an operationId that differs from the others in more than case or spacing.'
       ].join('\n')
     );
   });
@@ -633,9 +633,45 @@ describe('openApiSection', () => {
         "Two operations in 'api.json' would be documented on the same page:",
         '  GET /a',
         '  GET /b',
-        'Give each operation a unique operationId.'
+        'Give each operation an operationId that differs from the others in more than case or spacing.'
       ].join('\n')
     );
+  });
+
+  // Windows and macOS would keep the two pages in one file.
+  it('refuses two operationIds that differ only in case, under tags that share a folder', async () => {
+    expect(
+      await failureFor({
+        '/a': { get: { operationId: 'List', tags: ['Pets'], responses: ok } },
+        '/b': { get: { operationId: 'list', tags: ['pets'], responses: ok } }
+      })
+    ).to.equal(
+      [
+        "Two operations in 'api.json' would be documented on the same page:",
+        '  GET /a',
+        '  GET /b',
+        'Give each operation an operationId that differs from the others in more than case or spacing.'
+      ].join('\n')
+    );
+  });
+
+  // As a gateway exports them: on every path, with no operationId, and here on a path no page can be named after.
+  it('has no page for an OPTIONS, TRACE or QUERY operation, and no folder for a tag that holds only those', async () => {
+    const bare = { responses: ok };
+    writeSpec(
+      {
+        '/pets:batch': { post: { operationId: 'batch', tags: ['pets'], responses: ok }, options: bare },
+        '/pets/{id}': { options: bare, trace: bare },
+        '/pets/id': { options: bare, query: { ...bare, tags: ['searches'] } }
+      },
+      { webhooks: { 'pet:new': { options: bare } } }
+    );
+
+    expect(await filesOf()).to.have.members([
+      'api/pets/meta.json',
+      'api/pets/pets/meta.json',
+      'api/pets/pets/batch.mdx'
+    ]);
   });
 
   // A folder has one meta, and an operation it left out would be missing from the sidebar.
