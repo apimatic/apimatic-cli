@@ -95,7 +95,8 @@ function namedPages(pages: FilePath[], output: DirectoryPath): string {
       const file = page.relativeTo(output);
       return `/${page.name().is(HOME_PAGE) ? file.slice(0, -HOME_PAGE.length - 1) : file}`;
     })
-    .sort();
+    // By code point, as `DirectoryPath.compare` is: the same order on every machine, whatever its locale.
+    .sort((left, right) => (left < right ? -1 : Number(left > right)));
   const rest = addresses.length - NAMED_PAGES;
   return listedInProse(rest > 0 ? [...addresses.slice(0, NAMED_PAGES), `${rest} more`] : addresses);
 }
