@@ -625,6 +625,21 @@ const pagesAsking = (output: DirectoryPath) =>
     expect(read('guides/intro/index.html')).to.not.contain('<figcaption');
   });
 
+  // Dropped until now without a word: an .mdx page kept its tags, and a Markdown page lost them.
+  it('shows the HTML written in a Markdown page, with its attributes', () => {
+    const page = read('guides/html/index.html');
+
+    expect(page).to.match(/<details[^>]*data-track="faq_opened"[^>]*data-track-section="billing"/);
+    expect(page).to.contain('<summary>Is HTML shown?</summary>');
+    expect(page).to.contain('<span data-track="term_seen">labelled span</span>');
+    expect(page).to.contain('Markdown above the HTML.');
+  });
+
+  // `rehype-raw` drops a fence's meta, which is where its author's title is.
+  it("keeps the title of a Markdown page's code block", () => {
+    expect(read('guides/html/index.html')).to.match(/<figcaption[^>]*>install\.sh<\/figcaption>/);
+  });
+
   // The template registers them, so an author's page names them without importing them. Only what
   // the server renders is here: an inactive tab, a closed folder or accordion is drawn in the browser.
   it("renders Fumadocs' components on an author's page", () => {
@@ -1273,6 +1288,11 @@ const pagesAsking = (output: DirectoryPath) =>
       '/api/llms.txt',
       '/api/api/search.json'
     ]);
+  });
+
+  // An HTML link is the portal's own link, as a Markdown one is, so the router gives it the path.
+  it('links an HTML link in a Markdown page under the path', () => {
+    expect(read('authentication/index.html')).to.contain('<a href="/api/figures">figures</a>');
   });
 
   // Bundled, so it carries the base; a linked `/images/diagram.png` would be fetched from the host's
