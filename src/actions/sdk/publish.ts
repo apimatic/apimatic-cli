@@ -128,7 +128,11 @@ export class SdkPublishAction {
       )
     );
 
-    switch (publishingOutcome) {
+    if (publishingOutcome.approvalUrl) {
+      this.prompts.approvalNeeded(publishingOutcome.approvalUrl);
+    }
+
+    switch (publishingOutcome.status) {
       case 'succeeded':
         return ActionResult.success();
       case 'cancelled':

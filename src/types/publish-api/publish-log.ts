@@ -15,6 +15,8 @@ export interface PublishLogEventItem {
   sdkUrl: string | null;
   packageUrl: string | null;
   sourceUrl: string | null;
+  awaitingApproval?: boolean;
+  approvalUrl?: string | null;
 }
 
 export interface PublishLogItem {
