@@ -18,11 +18,11 @@ import {
   STATIC_DIRECTORY_NAME
 } from './project-layout.js';
 import { PLACEHOLDER_SITE, SiteConfig, SuggestedSite } from './portal/config/site-config.js';
-import { AcceptedContent, ContentFile, ContentTree, ReadPage } from './portal/content-tree.js';
+import { AcceptedContent, ContentFile, ContentTree, ReadPage, ReadSnippet } from './portal/content-tree.js';
 import { FrameFiles, ReadHtmlFile } from './portal/frame-files.js';
 import { GeneratedPages, PluginSource } from './portal/generated-pages.js';
 import { OpenApiDocument } from './portal/openapi-document.js';
-import { parsePage } from './portal/page.js';
+import { parsePage, parseSnippet } from './portal/page.js';
 import { PortalConfig } from './portal/portal-config.js';
 import { addLanguagesOrRemove, PortalLanguages } from './portal/portal-languages.js';
 import { NAVIGATION_FILE_NAME, TOKENS } from './portal/portal-navigation.js';
@@ -238,45 +238,57 @@ export class PortalSourceContext {
     }
 
     const content = new ContentTree(tree, this.sourceDirectory);
-    const pages = await this.readPages(content.pages());
+    const pages = await this.readParsed(content.pages(), parsePage);
+    const snippets = await this.readParsed(content.snippets(), parseSnippet);
     const read = {
       pages,
+      snippets,
       navigationFiles: await this.read(content.navigationFiles()),
-      missingImages: await this.missingImages(pages, content)
+      missingImages: await this.missingImages(pages, snippets, content)
     };
     return content.check(read, specs, generatedPages).map((notices) => ({
       notices,
-      // Each was read, or the check would have refused the page it could not.
-      files: [...read.pages, ...read.navigationFiles].flatMap(({ file, contents }) =>
+      // Each was read, or the check would have refused the one it could not.
+      files: [...read.pages, ...read.snippets, ...read.navigationFiles].flatMap(({ file, contents }) =>
         contents === undefined ? [] : [{ file, contents }]
       )
     }));
   }
 
-  private async readPages(files: FilePath[]): Promise<ReadPage[]> {
+  private async readParsed<T>(
+    files: FilePath[],
+    parse: (contents: string, fileName: FileName, label: string) => Promise<T>
+  ): Promise<(ContentFile & { parsed: T | undefined })[]> {
     const read = await this.read(files);
     return await Promise.all(
       read.map(async ({ file, contents }) => ({
         file,
         contents,
         parsed:
-          contents === undefined
-            ? undefined
-            : await parsePage(contents, file.name(), file.relativeTo(this.sourceDirectory))
+          contents === undefined ? undefined : await parse(contents, file.name(), file.relativeTo(this.sourceDirectory))
       }))
     );
   }
 
   // The build imports each one, and fails as a whole over one it cannot find, naming no page.
-  private async missingImages(pages: ReadPage[], content: ContentTree): Promise<MissingLoadedFile[]> {
-    const images = pages.flatMap(({ file: page, parsed }) =>
-      (parsed?.images ?? []).map(({ url, line, from, path }) => {
-        const file = FilePath.resolve(from === 'static' ? this.staticDirectory : page.directory(), path);
-        // One beside its page that `content/`'s copy leaves out is never looked for, nor one a `..` takes out of `static/`.
-        const lookedFor = from === 'page' ? content.holds(file) : this.staticDirectory.contains(file.directory());
-        return { file: page, line, address: url, missing: lookedFor ? file : null };
-      })
-    );
+  private async missingImages(
+    pages: ReadPage[],
+    snippets: ReadSnippet[],
+    content: ContentTree
+  ): Promise<MissingLoadedFile[]> {
+    const imagesOf = ({ file, parsed }: ReadPage | ReadSnippet) =>
+      (parsed?.images ?? []).map((image) => ({ page: file, ...image }));
+    const written = [
+      ...pages.flatMap(imagesOf),
+      // The build looks for a snippet's other images beside the page that includes it, which isn't known here.
+      ...snippets.flatMap(imagesOf).filter(({ from }) => from === 'static')
+    ];
+    const images = written.map(({ page, url, line, from, path }) => {
+      const file = FilePath.resolve(from === 'static' ? this.staticDirectory : page.directory(), path);
+      // One beside its page that `content/`'s copy leaves out is never looked for, nor one a `..` takes out of `static/`.
+      const lookedFor = from === 'page' ? content.holds(file) : this.staticDirectory.contains(file.directory());
+      return { file: page, line, address: url, missing: lookedFor ? file : null };
+    });
     const lookedFor = images.flatMap(({ missing }) => (missing === null ? [] : [missing]));
     const onDisk = await this.fileService.spellingsOnDisk(this.sourceDirectory, lookedFor);
     const spelt = new Map(lookedFor.map((file, index) => [file.toString(), onDisk[index]]));

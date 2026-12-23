@@ -6,12 +6,13 @@ import { FileName } from '../file/fileName.js';
 import { FilePath } from '../file/filePath.js';
 import { ContentNotices } from './content-notices.js';
 import { GENERATED_SECTIONS, GeneratedPages } from './generated-pages.js';
-import { ParsedPage } from './page.js';
+import { ParsedPage, ParsedSnippet } from './page.js';
 import {
   API_REFERENCE_NAME,
   GROUP_FOLDER,
   INDEX_NAME,
   isSameTabEntry,
+  isSnippet,
   NAVIGATION_FILE_NAME,
   NavigationContext,
   NavigationSettings,
@@ -70,9 +71,15 @@ export interface ReadPage extends ContentFile {
   parsed: ParsedPage | undefined;
 }
 
+/** A snippet of the tree as read and parsed; `parsed` is undefined exactly where `contents` is. */
+export interface ReadSnippet extends ContentFile {
+  parsed: ParsedSnippet | undefined;
+}
+
 /** What `check` is handed, since the tree reads nothing: its files as read, and the images looked for on disk and not found. */
 export interface ContentRead {
   pages: ReadPage[];
+  snippets: ReadSnippet[];
   navigationFiles: ContentFile[];
   missingImages: MissingLoadedFile[];
 }
@@ -142,9 +149,16 @@ export class ContentTree {
     return this.contentPages().map(({ file }) => file);
   }
 
+  /** The Markdown a page can include and that is no page itself. */
+  public snippets(): FilePath[] {
+    return this.markdownFiles().filter((file) => this.isWithinSnippet(file));
+  }
+
   /** The `nav.json` files the build reads, which its glob matches by code point. */
   public navigationFiles(): FilePath[] {
-    return this.tree.getAllFiles().filter((file) => file.name().isEqual(NAVIGATION_FILE) && !this.isSkipped(file));
+    return this.tree
+      .getAllFiles()
+      .filter((file) => file.name().isEqual(NAVIGATION_FILE) && !this.isSkipped(file) && !this.isWithinSnippet(file));
   }
 
   /** Whether the build would read `file` as part of `content/`: below it, and not passed over. */
@@ -162,7 +176,8 @@ export class ContentTree {
     const addressProblems = ContentTree.addressProblems(pages);
 
     // The build fails as a whole over one page whose front matter it refuses, or one image it cannot import.
-    const { titled, errors: frontMatterErrors } = this.titledPages(read.pages);
+    const { titled, errors: pageErrors } = this.titledPages(read.pages);
+    const frontMatterErrors = [...pageErrors, ...this.snippetErrors(read.snippets)];
     const problems: ContentProblem[] = [];
     if (frontMatterErrors.length > 0) {
       problems.push({ kind: 'invalidFrontMatter', errors: frontMatterErrors });
@@ -205,14 +220,33 @@ export class ContentTree {
   }
 
   private contentPages(): ContentPage[] {
-    return this.tree
-      .getAllFiles()
-      .filter((file) => pageName(file.name()) !== undefined && !this.isSkipped(file))
-      .map((file) => ({ file, segments: file.relativeTo(this.tree.directoryPath).split('/') }));
+    return this.markdownFiles()
+      .filter((file) => !this.isWithinSnippet(file))
+      .map((file) => ({ file, segments: this.segments(file) }));
+  }
+
+  private markdownFiles(): FilePath[] {
+    return this.tree.getAllFiles().filter((file) => pageName(file.name()) !== undefined && !this.isSkipped(file));
   }
 
   private isSkipped(file: FilePath): boolean {
     return isSkippedWithin(file, this.tree.directoryPath);
+  }
+
+  private isWithinSnippet(file: FilePath): boolean {
+    return this.segments(file).some(isSnippet);
+  }
+
+  private segments(file: FilePath): string[] {
+    return file.relativeTo(this.tree.directoryPath).split('/');
+  }
+
+  /** A page that includes one of these fails the build, and stops the preview. */
+  private snippetErrors(snippets: ReadSnippet[]): string[] {
+    return snippets.flatMap(({ file, parsed }) => {
+      const frontMatter = parsed?.frontMatter ?? err(`${file.relativeTo(this.sourceDirectory)} could not be read.`);
+      return frontMatter.isErr() ? [frontMatter.error] : [];
+    });
   }
 
   /** Every page the build accepts with its title, and what it would refuse in the front matter of the rest. */
@@ -526,12 +560,13 @@ class NavigationWalk {
 
   private static listing(directory: Directory): DirectoryListing {
     const listing: DirectoryListing = { entries: [], navigationFile: undefined, ignoredFiles: [] };
+    const isPassedOver = (name: string): boolean => isSkippedByGlob(name) || isSnippet(name);
     for (const item of directory.items) {
       if (item instanceof Directory) {
-        if (!isSkippedByGlob(item.directoryPath.leafName())) {
+        if (!isPassedOver(item.directoryPath.leafName())) {
           listing.entries.push({ folder: item });
         }
-      } else if (!isSkippedByGlob(item.fileName.toString())) {
+      } else if (!isPassedOver(item.fileName.toString())) {
         const file = new FilePath(directory.directoryPath, item.fileName);
         const page = pageName(item.fileName);
         if (item.fileName.isEqual(NAVIGATION_FILE)) {

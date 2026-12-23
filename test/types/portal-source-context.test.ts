@@ -2670,6 +2670,34 @@ describe('PortalSourceContext', () => {
       ]);
     });
 
+    // The build looks for a snippet's other images beside each page that includes it.
+    it("names a snippet's missing static image, and leaves its others to the build", async () => {
+      write(
+        'content/_snippets/note.mdx',
+        'Text.\n\n![Logo](/images/logo.png)\n\n![Key](/images/missing.png)\n\n![Diagram](./diagram.png)\n'
+      );
+
+      expect(await missingImages()).to.deep.equal([
+        ['content/_snippets/note.mdx:5', '/images/missing.png', 'static/images/missing.png']
+      ]);
+    });
+
+    it('asks a snippet for no title, and refuses front matter that is not valid YAML', async () => {
+      write('content/_snippets/note.mdx', 'Text.\n');
+      write('content/_snippets/shared.md', '---\nowner: docs\n---\n\nText.\n');
+      write('content/index.md', page('Home'));
+      expect((await resolve()).isOk()).to.be.true;
+
+      write('content/_snippets/note.mdx', '---\ntitle: [\n---\n\nText.\n');
+      const problem = contentProblem((await resolve())._unsafeUnwrapErr());
+
+      expect(problem.kind).to.equal('invalidFrontMatter');
+      expect(problem).to.have.property('errors').with.lengthOf(1);
+      expect((problem as { errors: string[] }).errors[0]).to.contain(
+        'content/_snippets/note.mdx: its front matter is not valid YAML.'
+      );
+    });
+
     it('reports the images with the other problems in the content', async () => {
       write('content/notes.md', '# Notes');
       write('content/index.md', page('Home') + '![Logo](/images/missing.png)\n');

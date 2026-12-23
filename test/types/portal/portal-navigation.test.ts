@@ -69,6 +69,17 @@ describe('PortalNavigation', () => {
       ]);
     });
 
+    it('says a name starting with _ is there to include, and is not in the sidebar', () => {
+      const sentence =
+        "content/nav.json: '_snippets' starts with '_', so pages can include it but it is not in the sidebar. " +
+        "Remove the entry, or rename the file or folder without the '_'.";
+
+      expect(errorsFor(['_snippets'])).to.deep.equal([sentence]);
+      expect(PortalNavigation.validate('{ "tabs": ["_snippets"] }', contextFor())._unsafeUnwrapErr()).to.deep.equal([
+        sentence
+      ]);
+    });
+
     it('accepts the name of a page beside an empty folder of the same name', () => {
       expect(validate(['drafts'], { childNames: ['drafts'], emptyFolders: ['drafts'] }).isOk()).to.be.true;
     });

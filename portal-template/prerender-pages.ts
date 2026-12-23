@@ -8,8 +8,8 @@ import { openApiSection } from './src/lib/openapi-section.server';
 
 const CONTENT_EXTENSIONS = new Set(['.md', '.mdx']);
 
-/** Passed over by Vite's `import.meta.glob`, which the content collection is read through. */
-const isSkippedByGlob = (segment: string) => segment.startsWith('.') || segment === 'node_modules';
+/** Not read as a page: passed over by Vite's `import.meta.glob`, or left out by the docs collection (`source.ts`). */
+const isNoPage = (segment: string) => segment.startsWith('.') || segment.startsWith('_') || segment === 'node_modules';
 
 /**
  * Every URL the static build has to emit. TanStack Start's crawler misses links inside
@@ -51,7 +51,7 @@ async function contentUrls(contentDir: string): Promise<string[]> {
   const files = entries
     .filter((entry) => entry.isFile() && CONTENT_EXTENSIONS.has(path.extname(entry.name)))
     .map((entry) => path.relative(contentDir, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'))
-    .filter((file) => !file.split('/').some(isSkippedByGlob))
+    .filter((file) => !file.split('/').some(isNoPage))
     .map((file) => {
       // The content source's own slug rules, not a second implementation: "(group)" folders
       // drop out, "index" collapses into its parent.

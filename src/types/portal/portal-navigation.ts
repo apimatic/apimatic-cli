@@ -25,6 +25,12 @@ export const INDEX_NAME = 'index';
 /** A `(group)` folder, which a page's address leaves out and a folder's name leaves unbracketed. */
 export const GROUP_FOLDER = /^\((.+)\)$/;
 
+/**
+ * A file or folder kept for `<include>`, which a page can bring in and which is no page itself.
+ * The docs collection (`portal-template/src/lib/source.ts`) and the prerendered pages leave out the same names.
+ */
+export const isSnippet = (name: string) => name.startsWith('_');
+
 export const NAVIGATION_FILE_NAME = 'nav.json';
 
 /** Orders the folder's nodes; at the content root, Home's sidebar. */
@@ -59,6 +65,7 @@ type EntryTarget =
   | { kind: 'folder'; name: string }
   | { kind: 'page'; name: string }
   | { kind: 'emptyFolder'; name: string }
+  | { kind: 'snippet' }
   | { kind: 'nothing' };
 
 /** What a misspelled entry was most likely meant as. */
@@ -252,7 +259,7 @@ export class PortalNavigation {
     if (context.emptyFolders.includes(entry)) {
       return { kind: 'emptyFolder', name: entry };
     }
-    return { kind: 'nothing' };
+    return { kind: isSnippet(entry) ? 'snippet' : 'nothing' };
   }
 
   private static namedTwice(earlier: ListedEntry, later: ListedEntry, context: NavigationContext): string {
@@ -311,6 +318,8 @@ export class PortalNavigation {
         return `${context.label}: ${PortalNavigation.pageIsNoTab(target.name)}`;
       case 'emptyFolder':
         return PortalNavigation.emptyFolderError(entry, context);
+      case 'snippet':
+        return PortalNavigation.snippetError(entry, context);
       case 'nothing':
         return `${context.label}: '${entry}' is not a folder in this directory.${PortalNavigation.tabSuggestion(
           entry,
@@ -346,6 +355,8 @@ export class PortalNavigation {
           : undefined;
       case 'emptyFolder':
         return PortalNavigation.emptyFolderError(entry, context);
+      case 'snippet':
+        return PortalNavigation.snippetError(entry, context);
       case 'nothing':
         return `${context.label}: '${entry}' is not a page or folder in this directory.${PortalNavigation.suggestion(
           entry,
@@ -421,6 +432,13 @@ export class PortalNavigation {
     return (
       `${context.label}: '${entry}' is a folder with no page in it or below it, so it is not in the ` +
       `sidebar. Add a page to it, or remove the entry.`
+    );
+  }
+
+  private static snippetError(entry: string, context: NavigationContext): string {
+    return (
+      `${context.label}: '${entry}' starts with '_', so pages can include it but it is not in the sidebar. ` +
+      `Remove the entry, or rename the file or folder without the '_'.`
     );
   }
 
