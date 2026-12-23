@@ -1,3 +1,10 @@
+## [1.5.1](https://github.com/apimatic/apimatic-cli/compare/v1.5.0...v1.5.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **sdk:** show when an npm publish is staged for approval ([add0512](https://github.com/apimatic/apimatic-cli/commit/add05126fdf7af518f6b3792e203b2f54ec09551))
+
 # [1.5.0](https://github.com/apimatic/apimatic-cli/compare/v1.4.0...v1.5.0) (2026-09-14)
 
 
