@@ -1537,3 +1537,40 @@ const INVENTORY_STATUS = 'api/inventory/health/getInventoryStatus';
     expect(read(`${LIST_STOCK}/index.html`)).to.contain('client.stock.listStock()');
   });
 });
+
+/**
+ * A page that throws while the server renders it, as one naming a component that does not exist does. React
+ * writes it without its content and the build passes, so a reader would get an error screen (apimatic-io#2395).
+ */
+(enabled ? describe : describe.skip)('portal build, of a page that does not render (end to end)', function () {
+  this.timeout(10 * 60 * 1000);
+
+  let root: string | undefined;
+
+  after(() => {
+    if (root !== undefined) fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it('fails, naming the page and keeping its error in the log', async () => {
+    root = canonical(fs.mkdtempSync(path.join(os.tmpdir(), 'portal-e2e-')));
+    const fixture = new DirectoryPath(root).join('src');
+    fs.cpSync(path.join(process.cwd(), 'test/resources/portal-inputs/without-sdks/src'), fixture.toString(), {
+      recursive: true
+    });
+    fs.writeFileSync(
+      path.join(fixture.toString(), 'content', 'broken.mdx'),
+      '---\ntitle: Broken\n---\n\n<Calout>A misspelt component.</Calout>\n'
+    );
+    const source = (await new PortalSourceContext(fixture).resolve({ analytics: true }))._unsafeUnwrap();
+    const project = new DirectoryPath(root).join('build');
+    fs.mkdirSync(project.toString(), { recursive: true });
+    const prepared = (
+      await new PortalProjectService().prepare(project, source, PortalArtifacts.none())
+    )._unsafeUnwrap();
+
+    const failure = (await new PortalBuildService().build(prepared))._unsafeUnwrapErr();
+
+    expect(failure.message).to.equal('The portal build could not render /broken.');
+    expect(failure.log).to.contain('Expected component `Calout` to be defined');
+  });
+});

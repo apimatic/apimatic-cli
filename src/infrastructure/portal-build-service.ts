@@ -4,8 +4,17 @@ import { DirectoryPath } from '../types/file/directoryPath.js';
 import { FileName } from '../types/file/fileName.js';
 import { FilePath } from '../types/file/filePath.js';
 import { SHELL_FILE_NAME } from '../types/portal-context.js';
+import { listedInProse } from '../utils/string-utils.js';
 import { FileService } from './file-service.js';
 import { CONTENT_COPY_DIRECTORY_NAME, PortalProjectPaths, PortalProjectService } from './portal-project-service.js';
+
+const HOME_PAGE = 'index.html';
+
+// What React writes in place of a part of a page that threw while the server rendered it: the build passes all the same.
+const UNRENDERED_MARKER = '<!--$!-->';
+
+// One broken component stops every page that uses it, so a message names the first few and counts the rest.
+const NAMED_PAGES = 5;
 
 export interface PortalBuildFailure {
   message: string;
@@ -42,30 +51,53 @@ export class PortalBuildService {
     }
 
     const output = distDirectory.join('client');
-    if (!(await this.fileService.fileExists(new FilePath(output, new FileName('index.html'))))) {
+    if (!(await this.fileService.fileExists(new FilePath(output, new FileName(HOME_PAGE))))) {
       return err({ message: 'The portal build produced no home page.', log });
     }
 
-    const pageCount = await this.countPages(output);
-    if (pageCount === null) {
+    const pages = await this.writtenPages(output);
+    if (pages === null) {
       return err({ message: 'The portal build output could not be read.', log });
     }
-    if (pageCount === 0) {
+    if (pages.count === 0) {
       return err({ message: 'The portal build produced no pages.', log });
     }
+    if (pages.unrendered.length > 0) {
+      return err({ message: `The portal build could not render ${namedPages(pages.unrendered, output)}.`, log });
+    }
 
-    return ok({ output, pageCount });
+    return ok({ output, pageCount: pages.count });
   }
 
-  private async countPages(output: DirectoryPath): Promise<number | null> {
+  private async writtenPages(output: DirectoryPath): Promise<{ count: number; unrendered: FilePath[] } | null> {
     try {
       const directory = await this.fileService.getDirectory(output);
       const isPage = (file: FilePath) => file.name().hasExtension('.html') && !file.name().is(SHELL_FILE_NAME);
-      return directory.getAllFiles().filter(isPage).length;
+      const pages = directory.getAllFiles().filter(isPage);
+      const unrendered: FilePath[] = [];
+      // One at a time, so a portal of thousands of pages is never held in memory at once.
+      for (const page of pages) {
+        if ((await this.fileService.getContents(page)).includes(UNRENDERED_MARKER)) {
+          unrendered.push(page);
+        }
+      }
+      return { count: pages.length, unrendered };
     } catch {
       return null;
     }
   }
+}
+
+/** Each page by the address it is served at, `/guides/intro` for `guides/intro/index.html`. */
+function namedPages(pages: FilePath[], output: DirectoryPath): string {
+  const addresses = pages
+    .map((page) => {
+      const file = page.relativeTo(output);
+      return `/${page.name().is(HOME_PAGE) ? file.slice(0, -HOME_PAGE.length - 1) : file}`;
+    })
+    .sort();
+  const rest = addresses.length - NAMED_PAGES;
+  return listedInProse(rest > 0 ? [...addresses.slice(0, NAMED_PAGES), `${rest} more`] : addresses);
 }
 
 // The build reads a copy of the pages, in a temporary directory; a reader knows each page by its place in the source.
