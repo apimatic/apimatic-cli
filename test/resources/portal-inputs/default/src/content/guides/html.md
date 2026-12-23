@@ -15,3 +15,6 @@ A sentence with a <span data-track="term_seen">labelled span</span> in it.
 ```bash title="install.sh"
 npm install calc
 ```
+
+<title>A pasted title</title>
+<script>window.fromThePage = true;</script>

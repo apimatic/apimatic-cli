@@ -1,0 +1,83 @@
+import { expect } from 'chai';
+import rehypeRaw from 'rehype-raw';
+import { MDX_NODE_TYPES } from '../../portal-template/src/lib/mdx-node-types';
+import { rehypePageHtml } from '../../portal-template/src/lib/rehype-page-html';
+
+describe("the HTML of an author's page", () => {
+  interface Node {
+    type: string;
+    tagName?: string;
+    name?: string;
+    value?: string;
+    properties?: Record<string, unknown>;
+    children?: Node[];
+  }
+
+  const html = (value: string): Node => ({ type: 'raw', value });
+
+  /** The page once the steps have run as the authors' collection runs them: `rehype-raw`, then this one. */
+  const shown = (...written: Node[]): Node => {
+    const page: Node = { type: 'root', children: written };
+    const raw = rehypeRaw({ passThrough: MDX_NODE_TYPES })(page as never, { path: 'page.md' } as never) as Node;
+    rehypePageHtml()(raw);
+    return raw;
+  };
+
+  const all = (node: Node): Node[] => [node, ...(node.children ?? []).flatMap(all)];
+  const tags = (page: Node): string[] => all(page).flatMap(({ tagName }) => (tagName === undefined ? [] : [tagName]));
+  const propertiesOf = (page: Node, tagName: string) => all(page).find((node) => node.tagName === tagName)?.properties;
+
+  it('keeps an element as written, with its attributes', () => {
+    const page = shown(
+      html('<details data-track="faq_opened" data-track-section="billing"><summary>Refunds</summary></details>')
+    );
+
+    expect(tags(page)).to.deep.equal(['details', 'summary']);
+    expect(propertiesOf(page, 'details')).to.deep.equal({ dataTrack: 'faq_opened', dataTrackSection: 'billing' });
+  });
+
+  // It would run on a first load and never after a page change, so a page cannot rely on it.
+  it('leaves out a script, written in the page or loaded from a file, and keeps what is around it', () => {
+    const page = shown(
+      html('<p>Before</p><script>window.pasted = 1;</script><script src="/js/a.js"></script><p>After</p>')
+    );
+
+    expect(tags(page)).to.deep.equal(['p', 'p']);
+  });
+
+  // React moves the first three into the document's head, and a browser reads every address against a `<base>`.
+  it("leaves out what would stand in for the portal's own head, and a <base>", () => {
+    const page = shown(
+      html(
+        '<title>Vendor</title><meta name="robots" content="noindex"><link rel="canonical" href="https://vendor.test/">'
+      ),
+      html('<base href="https://vendor.test/"><p>Kept</p>')
+    );
+
+    expect(tags(page)).to.deep.equal(['p']);
+  });
+
+  it("keeps an SVG's title, which names the drawing, and leaves out its script", () => {
+    const page = shown(
+      html('<svg><title>Warning</title><circle r="1"></circle><script>window.pasted = 1;</script></svg>')
+    );
+
+    expect(tags(page)).to.deep.equal(['svg', 'title', 'circle']);
+  });
+
+  it('keeps a head tag that carries itemprop, which React leaves where it is written', () => {
+    const page = shown(
+      html(
+        '<div itemscope><meta itemprop="position" content="1"><link itemprop="url" href="https://docs.test/faq"></div>'
+      )
+    );
+
+    expect(tags(page)).to.deep.equal(['div', 'meta', 'link']);
+  });
+
+  it("leaves an .mdx page's own tags to its author", () => {
+    const script: Node = { type: 'mdxJsxFlowElement', name: 'script', children: [] };
+
+    expect(shown(script).children).to.deep.equal([script]);
+  });
+});

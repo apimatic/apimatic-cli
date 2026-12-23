@@ -15,6 +15,7 @@ import { sharedJsonMagic } from './shared-json-magic.ts';
 import { specReload } from './spec-reload.ts';
 import { MDX_NODE_TYPES } from './src/lib/mdx-node-types.ts';
 import { rehypeKeepCodeMeta } from './src/lib/rehype-code-titles.ts';
+import { rehypePageHtml } from './src/lib/rehype-page-html.ts';
 import { remarkImageReferences } from './src/lib/remark-image-references.ts';
 import { rehypeCodeOptions } from './src/lib/transformer-language.ts';
 import { staticFunctionsBase } from './static-functions-base.ts';
@@ -46,7 +47,12 @@ export default defineConfig(async ({ command, isPreview }) => {
             remarkPlugins: (plugins) => [remarkImageReferences, [remarkJsxImages, { publicDir }], ...plugins],
             // Shows the HTML of a Markdown page, which MDX drops. Ahead of the preset's own: `rehypeCode` reads
             // the meta the first keeps through `rehype-raw`, where a fence's title is.
-            rehypePlugins: (plugins) => [rehypeKeepCodeMeta, [rehypeRaw, { passThrough: MDX_NODE_TYPES }], ...plugins],
+            rehypePlugins: (plugins) => [
+              rehypeKeepCodeMeta,
+              [rehypeRaw, { passThrough: MDX_NODE_TYPES }],
+              rehypePageHtml,
+              ...plugins
+            ],
             rehypeCodeOptions
           }
         }

@@ -640,6 +640,15 @@ const pagesAsking = (output: DirectoryPath) =>
     expect(read('guides/html/index.html')).to.match(/<figcaption[^>]*>install\.sh<\/figcaption>/);
   });
 
+  // A script would run on a first load and never after a page change, and the title would stand in for the page's own.
+  it('leaves a script and a title written in a Markdown page out of the page', () => {
+    const page = read('guides/html/index.html');
+
+    expect(page).to.not.contain('fromThePage');
+    expect(page).to.not.contain('A pasted title');
+    expect(page).to.match(/<title>HTML in a page[^<]*<\/title>/);
+  });
+
   // The template registers them, so an author's page names them without importing them. Only what
   // the server renders is here: an inactive tab, a closed folder or accordion is drawn in the browser.
   it("renders Fumadocs' components on an author's page", () => {
