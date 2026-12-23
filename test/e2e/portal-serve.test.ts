@@ -69,12 +69,12 @@ const enabled = process.env.APIMATIC_E2E === '1';
   };
 
   let checkout: { project: DirectoryPath; server: PortalDevServer };
-  let linked: { source: DirectoryPath; server: PortalDevServer };
+  let linked: { source: DirectoryPath; project: DirectoryPath; server: PortalDevServer };
 
   before(async () => {
     checkout = await startPreview(fixture);
     const source = linkedCopy();
-    linked = { source, server: (await startPreview(source)).server };
+    linked = { source, ...(await startPreview(source)) };
   });
 
   after(async () => {
@@ -168,6 +168,23 @@ const enabled = process.env.APIMATIC_E2E === '1';
 
     expect(response.status).to.equal(200);
     expect(response.headers.get('content-type')).to.equal('image/png');
+  });
+
+  it('shows an edited snippet on the page that includes it', async () => {
+    const { source, project, server } = linked;
+    const content = source.join('content');
+    const includingPage = async () =>
+      await (await globalThis.fetch(`${server.url.toString()}/guides/components.md`)).text();
+    expect(await includingPage()).to.contain('Snippet about the API key.');
+
+    fs.writeFileSync(path.join(content.toString(), '_snippets', 'api-key-note.mdx'), 'Edited snippet.\n');
+    (await new PortalProjectService().applyContent(project, content, []))._unsafeUnwrap();
+
+    const deadline = Date.now() + 60 * 1000;
+    while (!(await includingPage()).includes('Edited snippet.') && Date.now() < deadline) {
+      await sleep(250);
+    }
+    expect(await includingPage()).to.contain('Edited snippet.');
   });
 
   it('leaves out the reference of a specification saved half written, serving the rest, until it is fixed', async () => {

@@ -91,6 +91,17 @@ describe('ContentTree', () => {
     expect(withSnippets.holds(inContent('_snippets', 'key.png'))).to.equal(true);
   });
 
+  it('refuses a snippet it was told could not be read', () => {
+    const snippets = [{ file: inContent('_snippets', 'note.mdx'), contents: undefined, parsed: undefined }];
+
+    const checked = tree.check({ pages, snippets, navigationFiles: [], missingImages: [] }, [], GENERATED);
+
+    expect(checked._unsafeUnwrapErr()).to.deep.include({
+      kind: 'invalidSnippets',
+      errors: ['content/_snippets/note.mdx could not be read.']
+    });
+  });
+
   it('counts no snippet as a page of its folder', async () => {
     const onlySnippets = new ContentTree(
       folder(content, [file('index.md'), file('nav.json'), folder(content.join('parts'), [file('_note.mdx')])]),

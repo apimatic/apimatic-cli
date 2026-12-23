@@ -176,11 +176,14 @@ export class ContentTree {
     const addressProblems = ContentTree.addressProblems(pages);
 
     // The build fails as a whole over one page whose front matter it refuses, or one image it cannot import.
-    const { titled, errors: pageErrors } = this.titledPages(read.pages);
-    const frontMatterErrors = [...pageErrors, ...this.snippetErrors(read.snippets)];
+    const { titled, errors: frontMatterErrors } = this.titledPages(read.pages);
+    const snippetErrors = this.snippetErrors(read.snippets);
     const problems: ContentProblem[] = [];
     if (frontMatterErrors.length > 0) {
       problems.push({ kind: 'invalidFrontMatter', errors: frontMatterErrors });
+    }
+    if (snippetErrors.length > 0) {
+      problems.push({ kind: 'invalidSnippets', errors: snippetErrors });
     }
     if (read.missingImages.length > 0) {
       problems.push({ kind: 'missingImages', images: read.missingImages });
@@ -241,12 +244,10 @@ export class ContentTree {
     return file.relativeTo(this.tree.directoryPath).split('/');
   }
 
-  /** A page that includes one of these fails the build, and stops the preview. */
   private snippetErrors(snippets: ReadSnippet[]): string[] {
-    return snippets.flatMap(({ file, parsed }) => {
-      const frontMatter = parsed?.frontMatter ?? err(`${file.relativeTo(this.sourceDirectory)} could not be read.`);
-      return frontMatter.isErr() ? [frontMatter.error] : [];
-    });
+    return snippets.flatMap(
+      ({ file, parsed }) => parsed?.errors ?? [`${file.relativeTo(this.sourceDirectory)} could not be read.`]
+    );
   }
 
   /** Every page the build accepts with its title, and what it would refuse in the front matter of the rest. */

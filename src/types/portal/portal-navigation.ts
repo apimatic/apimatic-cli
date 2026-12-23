@@ -438,7 +438,7 @@ export class PortalNavigation {
   private static snippetError(entry: string, context: NavigationContext): string {
     return (
       `${context.label}: '${entry}' starts with '_', so pages can include it but it is not in the sidebar. ` +
-      `Remove the entry, or rename the file or folder without the '_'.`
+      `Remove the entry, or take the '_' off both the entry and the file or folder.`
     );
   }
 

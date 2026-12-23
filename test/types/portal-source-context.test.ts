@@ -2670,32 +2670,16 @@ describe('PortalSourceContext', () => {
       ]);
     });
 
-    // The build looks for a snippet's other images beside each page that includes it.
-    it("names a snippet's missing static image, and leaves its others to the build", async () => {
+    it("names a snippet's missing images as a page's", async () => {
       write(
         'content/_snippets/note.mdx',
-        'Text.\n\n![Logo](/images/logo.png)\n\n![Key](/images/missing.png)\n\n![Diagram](./diagram.png)\n'
+        'Text.\n\n![Logo](/images/logo.png)\n\n![Key](/images/missing.png)\n\n![Diagram](./missing.png)\n'
       );
 
       expect(await missingImages()).to.deep.equal([
-        ['content/_snippets/note.mdx:5', '/images/missing.png', 'static/images/missing.png']
+        ['content/_snippets/note.mdx:5', '/images/missing.png', 'static/images/missing.png'],
+        ['content/_snippets/note.mdx:7', './missing.png', 'content/_snippets/missing.png']
       ]);
-    });
-
-    it('asks a snippet for no title, and refuses front matter that is not valid YAML', async () => {
-      write('content/_snippets/note.mdx', 'Text.\n');
-      write('content/_snippets/shared.md', '---\nowner: docs\n---\n\nText.\n');
-      write('content/index.md', page('Home'));
-      expect((await resolve()).isOk()).to.be.true;
-
-      write('content/_snippets/note.mdx', '---\ntitle: [\n---\n\nText.\n');
-      const problem = contentProblem((await resolve())._unsafeUnwrapErr());
-
-      expect(problem.kind).to.equal('invalidFrontMatter');
-      expect(problem).to.have.property('errors').with.lengthOf(1);
-      expect((problem as { errors: string[] }).errors[0]).to.contain(
-        'content/_snippets/note.mdx: its front matter is not valid YAML.'
-      );
     });
 
     it('reports the images with the other problems in the content', async () => {
@@ -2705,6 +2689,43 @@ describe('PortalSourceContext', () => {
       const kinds = contentProblems((await resolve())._unsafeUnwrapErr()).map(({ kind }) => kind);
 
       expect(kinds).to.deep.equal(['invalidFrontMatter', 'missingImages']);
+    });
+  });
+
+  // Included in pages, and no pages themselves.
+  describe('files whose names start with _', () => {
+    beforeEach(() => {
+      writeConfig({ site: { name: 'Calc' } });
+      write('spec/api.json', OPENAPI);
+      write('content/index.md', page('Home'));
+    });
+
+    it('need no title, and are handed on with the pages as checked', async () => {
+      write('content/_snippets/note.mdx', 'Text.\n');
+      write('content/_shared.md', '---\nowner: docs\n---\n\nText with a { in it.\n');
+      const context = new PortalSourceContext(new DirectoryPath(root));
+      const { specs, generatedPages } = (await resolve())._unsafeUnwrap();
+
+      const { files } = (await context.resolveContent(specs, generatedPages))._unsafeUnwrap();
+
+      expect(files.map(({ file }) => file.relativeTo(new DirectoryPath(root)))).to.have.members([
+        'content/index.md',
+        'content/_snippets/note.mdx',
+        'content/_shared.md'
+      ]);
+    });
+
+    it('are refused by name when no page could include them', async () => {
+      write('content/_snippets/yaml.mdx', '---\ntitle: [\n---\n\nText.\n');
+      write('content/_snippets/open.mdx', '---\nowner: docs\n---\n\nText {oops\n');
+
+      const problem = contentProblem((await resolve())._unsafeUnwrapErr());
+
+      expect(problem.kind).to.equal('invalidSnippets');
+      const errors = problem.kind === 'invalidSnippets' ? [...problem.errors].sort() : [];
+      expect(errors).to.have.lengthOf(2);
+      expect(errors[0]).to.match(/^content\/_snippets\/open\.mdx is not valid MDX: 5:\d+: Unexpected end of file/);
+      expect(errors[1]).to.contain('content/_snippets/yaml.mdx: its front matter is not valid YAML.');
     });
   });
 

@@ -434,6 +434,11 @@ function reportContentProblem(problem: ContentProblem, sourceDirectory: Director
       log.message(`Start each page with front matter that gives its title, for example:\n${TITLE_EXAMPLE}`);
       return;
     }
+    case 'invalidSnippets': {
+      log.error(`Pages can't include these files in ${f.path(sourceDirectory)}:`);
+      log.message(problem.errors.map((error) => `  • ${error}`).join('\n'));
+      return;
+    }
     case 'invalidNavigation': {
       log.error(`The page order in ${f.path(sourceDirectory)} could not be applied:`);
       log.message(problem.errors.map((error) => `  • ${error}`).join('\n'));

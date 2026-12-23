@@ -617,6 +617,18 @@ describe('reportSourceProblem', () => {
     });
   });
 
+  it('lists each snippet no page could include, without the advice on titles', () => {
+    reportContent({
+      kind: 'invalidSnippets',
+      errors: ['content/_snippets/note.mdx is not valid MDX: 5:7: Unexpected end of file.']
+    });
+
+    const [heading, ...rest] = printed().split('\n');
+
+    expect(heading).to.match(/^Pages can't include these files in .+:$/);
+    expect(rest).to.deep.equal(['  • content/_snippets/note.mdx is not valid MDX: 5:7: Unexpected end of file.']);
+  });
+
   it('lists each page whose front matter the build would refuse, and shows front matter that works', () => {
     reportContent({
       kind: 'invalidFrontMatter',

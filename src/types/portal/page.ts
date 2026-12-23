@@ -28,9 +28,10 @@ export interface ParsedPage {
   images: PageImage[];
 }
 
-/** A snippet as the build parses it into each page that includes it, which holds its front matter to no schema. */
+/** A snippet as the build parses it into each page that includes it, holding its front matter to no schema. */
 export interface ParsedSnippet {
-  frontMatter: Result<void, string>;
+  /** Why no page can include it. The build would name the page rather than the snippet. */
+  errors: string[];
   images: PageImage[];
 }
 
@@ -54,19 +55,23 @@ const NOT_A_FILE = /^(?:[a-z][a-z\d+.-]*:|\/\/)/i;
 /** Parsed once, as the build parses it, `.mdx` as MDX; a body that does not parse is the build's to report. */
 export async function parsePage(contents: string, fileName: FileName, label: string): Promise<ParsedPage> {
   const parsed = parsedFrontMatter(contents, label);
-  return parsed.isErr()
-    ? { frontMatter: err([parsed.error]), images: [] }
-    : {
-        frontMatter: await checkedFrontMatter(parsed.value, label),
-        images: await imagesIn(contents, parsed.value.matter, fileName)
-      };
+  if (parsed.isErr()) {
+    return { frontMatter: err([parsed.error]), images: [] };
+  }
+  const body = await parsedBody(contents, parsed.value.matter, fileName, label);
+  return {
+    frontMatter: await checkedFrontMatter(parsed.value, label),
+    images: body.map(imagesIn).unwrapOr([])
+  };
 }
 
 export async function parseSnippet(contents: string, fileName: FileName, label: string): Promise<ParsedSnippet> {
   const parsed = parsedFrontMatter(contents, label);
-  return parsed.isErr()
-    ? { frontMatter: err(parsed.error), images: [] }
-    : { frontMatter: ok(undefined), images: await imagesIn(contents, parsed.value.matter, fileName) };
+  if (parsed.isErr()) {
+    return { errors: [parsed.error], images: [] };
+  }
+  const body = await parsedBody(contents, parsed.value.matter, fileName, label);
+  return body.isErr() ? { errors: [body.error], images: [] } : { errors: [], images: imagesIn(body.value) };
 }
 
 function parsedFrontMatter(contents: string, label: string): Result<{ matter: string; data: unknown }, string> {
@@ -127,19 +132,26 @@ function titleError(title: unknown, label: string): string {
   return `${label}: 'title' must be text. Put it in quotes if it looks like a number or true or false.`;
 }
 
-async function imagesIn(contents: string, matter: string, fileName: FileName): Promise<PageImage[]> {
+async function parsedBody(
+  contents: string,
+  matter: string,
+  fileName: FileName,
+  label: string
+): Promise<Result<MarkdownNode, string>> {
   // Blanked rather than cut, so every line keeps its number.
   const body = '\n'.repeat(matter.split('\n').length - 1) + contents.slice(matter.length);
   // On first use, as the schema is: most commands never read a page.
   const { remark } = await import('remark');
   const processor = fileName.hasExactExtension('.mdx') ? remark().use((await import('remark-mdx')).default) : remark();
-  let tree: MarkdownNode;
   try {
-    tree = processor.parse(body) as MarkdownNode;
-  } catch {
-    return [];
+    return ok(processor.parse(body) as MarkdownNode);
+  } catch (error) {
+    // Its message starts with the line and the column.
+    return err(`${label} is not valid MDX: ${String(error).split('\n')[0]}`);
   }
+}
 
+function imagesIn(tree: MarkdownNode): PageImage[] {
   // The template writes `![a][ref]` as `![a](url)` before the build imports it (remark-image-references.ts).
   const definitions = new Map<string, string>();
   const define = (node: MarkdownNode) => {

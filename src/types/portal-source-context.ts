@@ -244,7 +244,7 @@ export class PortalSourceContext {
       pages,
       snippets,
       navigationFiles: await this.read(content.navigationFiles()),
-      missingImages: await this.missingImages(pages, snippets, content)
+      missingImages: await this.missingImages([...pages, ...snippets], content)
     };
     return content.check(read, specs, generatedPages).map((notices) => ({
       notices,
@@ -271,24 +271,15 @@ export class PortalSourceContext {
   }
 
   // The build imports each one, and fails as a whole over one it cannot find, naming no page.
-  private async missingImages(
-    pages: ReadPage[],
-    snippets: ReadSnippet[],
-    content: ContentTree
-  ): Promise<MissingLoadedFile[]> {
-    const imagesOf = ({ file, parsed }: ReadPage | ReadSnippet) =>
-      (parsed?.images ?? []).map((image) => ({ page: file, ...image }));
-    const written = [
-      ...pages.flatMap(imagesOf),
-      // The build looks for a snippet's other images beside the page that includes it, which isn't known here.
-      ...snippets.flatMap(imagesOf).filter(({ from }) => from === 'static')
-    ];
-    const images = written.map(({ page, url, line, from, path }) => {
-      const file = FilePath.resolve(from === 'static' ? this.staticDirectory : page.directory(), path);
-      // One beside its page that `content/`'s copy leaves out is never looked for, nor one a `..` takes out of `static/`.
-      const lookedFor = from === 'page' ? content.holds(file) : this.staticDirectory.contains(file.directory());
-      return { file: page, line, address: url, missing: lookedFor ? file : null };
-    });
+  private async missingImages(files: (ReadPage | ReadSnippet)[], content: ContentTree): Promise<MissingLoadedFile[]> {
+    const images = files.flatMap(({ file: page, parsed }) =>
+      (parsed?.images ?? []).map(({ url, line, from, path }) => {
+        const file = FilePath.resolve(from === 'static' ? this.staticDirectory : page.directory(), path);
+        // One beside its page that `content/`'s copy leaves out is never looked for, nor one a `..` takes out of `static/`.
+        const lookedFor = from === 'page' ? content.holds(file) : this.staticDirectory.contains(file.directory());
+        return { file: page, line, address: url, missing: lookedFor ? file : null };
+      })
+    );
     const lookedFor = images.flatMap(({ missing }) => (missing === null ? [] : [missing]));
     const onDisk = await this.fileService.spellingsOnDisk(this.sourceDirectory, lookedFor);
     const spelt = new Map(lookedFor.map((file, index) => [file.toString(), onDisk[index]]));
