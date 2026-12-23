@@ -9,6 +9,7 @@ module.exports = {
   // migration is needed. (Previously `beta` used `channel: false` to point
   // `latest` at the beta because no stable channel existed; `main` now owns it.)
   branches: [
+    "1.x",
     "main",
     {
       name: "beta",

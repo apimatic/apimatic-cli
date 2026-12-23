@@ -10,7 +10,10 @@ import { noteWrapped, withSpinner } from '../prompt.js';
 import { format as f } from '../format.js';
 import { PublishingProfile } from '../../types/publish/publishing-profile.js';
 
-export type PublishingOutcome = 'succeeded' | 'failed' | 'cancelled';
+export type PublishingOutcome = {
+  status: 'succeeded' | 'failed' | 'cancelled';
+  approvalUrl: string | null;
+};
 
 export class SdkPublishPrompts {
   public publishSdk(fn: Promise<Result<PublishingInfo, ServiceError>>) {
@@ -38,6 +41,13 @@ ${f.link(publishingLogUrl)}`;
     noteWrapped(message, 'Publishing Logs');
   }
 
+  public approvalNeeded(approvalUrl: string) {
+    const message = `Your package was staged on npm and is not public yet.
+To publish it, follow this link and approve the staged version:
+${f.link(approvalUrl)}`;
+    noteWrapped(message, 'Approve on npm');
+  }
+
   public async pollPublishingStatus(
     getSdkPublishingLogFn: () => Promise<Result<PublishLogItem, ServiceError>>
   ): Promise<PublishingOutcome> {
@@ -59,7 +69,7 @@ ${f.link(publishingLogUrl)}`;
 
       if (publishingLogResult.isErr()) {
         spin.stop('Failed to fetch publishing status.', 1);
-        return 'failed';
+        return { status: 'failed', approvalUrl: null };
       }
 
       const { events } = publishingLogResult.value;
@@ -71,7 +81,7 @@ ${f.link(publishingLogUrl)}`;
           const eventLabels: Record<string, string> = {
             Queued: 'Queued',
             InProgress: 'In Progress',
-            Succeeded: 'Published'
+            Succeeded: event.awaitingApproval ? 'Staged' : 'Published'
           };
           const label = eventLabels[event.eventType] ?? 'Failed';
           return `${target}: [${label}]`;
@@ -80,8 +90,12 @@ ${f.link(publishingLogUrl)}`;
 
       if (executionCompleted) {
         const isExecutionSuccessful = events.every((event) => event.eventType === 'Succeeded');
+        const stagedEvent = events.find((event) => event.eventType === 'Succeeded' && event.awaitingApproval);
         spin.stop(statusMessage, isExecutionSuccessful ? 0 : 1);
-        return isExecutionSuccessful ? 'succeeded' : 'failed';
+        return {
+          status: isExecutionSuccessful ? 'succeeded' : 'failed',
+          approvalUrl: stagedEvent?.approvalUrl ?? null
+        };
       }
 
       spin.message(statusMessage);
@@ -95,7 +109,7 @@ ${f.link(publishingLogUrl)}`;
       abortWait = undefined;
     }
 
-    return 'cancelled';
+    return { status: 'cancelled', approvalUrl: null };
   }
 }
 
