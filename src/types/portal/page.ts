@@ -92,8 +92,10 @@ function describeIssue(issue: SchemaIssue, fields: Record<string, unknown>, labe
     return titleError(fields.title, label);
   }
   // The schema also takes an element for an icon, which front matter can't hold.
-  const type = field === 'icon' ? 'string' : issue.code === 'invalid_type' ? issue.expected : '';
-  const expected = EXPECTED[type];
+  if (field === 'icon') {
+    return `${label}: 'icon' must be text.`;
+  }
+  const expected = issue.code === 'invalid_type' ? EXPECTED[issue.expected] : undefined;
   return expected === undefined
     ? `${label}: '${field}': ${issue.message}.`
     : `${label}: '${field}' must be ${expected}.`;

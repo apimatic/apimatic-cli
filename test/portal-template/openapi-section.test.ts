@@ -622,38 +622,31 @@ describe('openApiSection', () => {
     );
   });
 
-  it('refuses two operationIds that are one page once their spaces are hyphens', async () => {
-    expect(
-      await failureFor({
-        '/a': { get: { operationId: 'get pet', tags: ['Pets'], responses: ok } },
-        '/b': { get: { operationId: 'get-pet', tags: ['Pets'], responses: ok } }
-      })
-    ).to.equal(
-      [
-        "Two operations in 'api.json' would be documented on the same page:",
-        '  GET /a',
-        '  GET /b',
-        'Give each operation an operationId that differs from the others in more than case or spacing.'
-      ].join('\n')
-    );
-  });
-
-  // Windows and macOS would keep the two pages in one file.
-  it('refuses two operationIds that differ only in case, under tags that share a folder', async () => {
-    expect(
-      await failureFor({
-        '/a': { get: { operationId: 'List', tags: ['Pets'], responses: ok } },
-        '/b': { get: { operationId: 'list', tags: ['pets'], responses: ok } }
-      })
-    ).to.equal(
-      [
-        "Two operations in 'api.json' would be documented on the same page:",
-        '  GET /a',
-        '  GET /b',
-        'Give each operation an operationId that differs from the others in more than case or spacing.'
-      ].join('\n')
-    );
-  });
+  // Windows and macOS would keep two pages whose names differ only in case in one file.
+  for (const [difference, first, second] of [
+    ['a space for a hyphen', { operationId: 'get pet', tags: ['Pets'] }, { operationId: 'get-pet', tags: ['Pets'] }],
+    [
+      'case, under tags that share a folder',
+      { operationId: 'List', tags: ['Pets'] },
+      { operationId: 'list', tags: ['pets'] }
+    ]
+  ] as const) {
+    it(`refuses two operationIds that differ only in ${difference}`, async () => {
+      expect(
+        await failureFor({
+          '/a': { get: { ...first, responses: ok } },
+          '/b': { get: { ...second, responses: ok } }
+        })
+      ).to.equal(
+        [
+          "Two operations in 'api.json' would be documented on the same page:",
+          '  GET /a',
+          '  GET /b',
+          'Give each operation an operationId that differs from the others in more than case or spacing.'
+        ].join('\n')
+      );
+    });
+  }
 
   // As a gateway exports them: on every path, with no operationId, and here on a path no page can be named after.
   it('has no page for an OPTIONS, TRACE or QUERY operation, and no folder for a tag that holds only those', async () => {
