@@ -336,7 +336,7 @@ jobs:
           if-no-files-found: ignore
 
   # ---- stage 3, analytics -----------------------------------------------
-  # portal.analytics and portal.scripts. Each describe generates and serves
+  # portal.insights.analytics and portal.scripts. Each describe generates and serves
   # its own copy of petstore, so this needs no generate step. A test-suite
   # ref older than the analytics suites has no `test:analytics` script; the
   # job then says so and passes, rather than fail on a script it can't have.

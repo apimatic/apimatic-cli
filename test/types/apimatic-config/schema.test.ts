@@ -112,11 +112,14 @@ describe('apimatic.schema.json', () => {
             showLogoAndName: false
           },
           ai: { pageActions: false },
-          analytics: {
-            googleTagManager: { containerId: 'GTM-ABC123', environment: { auth: 'abc', preview: 'env-3' } },
-            googleAnalytics: { measurementId: 'G-ABC123' },
-            googleConsentMode: { default: 'denied' },
-            keepQueryParams: ['campaign_id']
+          insights: {
+            analytics: {
+              googleTagManager: { containerId: 'GTM-ABC123', environment: { auth: 'abc', preview: 'env-3' } },
+              googleAnalytics: { measurementId: 'G-ABC123' },
+              googleConsentMode: { default: 'denied' },
+              keepQueryParams: ['campaign_id']
+            },
+            feedback: { question: 'Did this page help?', maxLength: 255 }
           },
           seo: { googleSiteVerification: 'abc' },
           scripts: [
@@ -172,36 +175,88 @@ describe('apimatic.schema.json', () => {
       ['a link with two slashes in its query', { navigation: { links: [{ label: 'Next', url: '/start?next=//x' }] } }],
       ['a context plugin hosted elsewhere', { pluginUrl: 'https://plugins.acme.test/calc.zip?v=2' }],
       ['a plugin address with several query parameters', { pluginUrl: 'https://s3.test/calc.zip?a=1&b=2' }],
-      ['a GTM container', { analytics: { googleTagManager: { containerId: 'GTM-ABC123' } } }],
+      ['a GTM container', { insights: { analytics: { googleTagManager: { containerId: 'GTM-ABC123' } } } }],
       [
         'a GTM container with an environment',
         {
-          analytics: { googleTagManager: { containerId: 'GTM-ABC123', environment: { auth: 'abc', preview: 'env-3' } } }
-        }
-      ],
-      ['a GA4 stream', { analytics: { googleAnalytics: { measurementId: 'G-ABC123' } } }],
-      [
-        'both vendors, with spaces around the IDs',
-        {
-          analytics: {
-            googleTagManager: { containerId: ' GTM-ABC123 ' },
-            googleAnalytics: { measurementId: ' G-ABC123 ' }
+          insights: {
+            analytics: {
+              googleTagManager: { containerId: 'GTM-ABC123', environment: { auth: 'abc', preview: 'env-3' } }
+            }
           }
         }
       ],
-      ['a kept query parameter name', { analytics: { keepQueryParams: ['campaign_id'] } }],
-      ['a consent mode that starts as denied', { analytics: { googleConsentMode: { default: 'denied' } } }],
-      ['an empty analytics block', { analytics: {} }],
+      ['a GA4 stream', { insights: { analytics: { googleAnalytics: { measurementId: 'G-ABC123' } } } }],
+      [
+        'both vendors, with spaces around the IDs',
+        {
+          insights: {
+            analytics: {
+              googleTagManager: { containerId: ' GTM-ABC123 ' },
+              googleAnalytics: { measurementId: ' G-ABC123 ' }
+            }
+          }
+        }
+      ],
+      ['a kept query parameter name', { insights: { analytics: { keepQueryParams: ['campaign_id'] } } }],
+      [
+        'a consent mode that starts as denied',
+        { insights: { analytics: { googleConsentMode: { default: 'denied' } } } }
+      ],
+      ['an empty insights block', { insights: {} }],
+      ['feedback turned off', { insights: { feedback: false } }],
+      [
+        'feedback turned off beside a vendor',
+        { insights: { analytics: { googleTagManager: { containerId: 'GTM-ABC123' } }, feedback: false } }
+      ],
+      [
+        'a feedback question beside a GTM container',
+        {
+          insights: {
+            analytics: { googleTagManager: { containerId: 'GTM-ABC123' } },
+            feedback: { question: 'Did this page help?' }
+          }
+        }
+      ],
+      [
+        'a feedback question beside a GA4 stream',
+        {
+          insights: {
+            analytics: { googleAnalytics: { measurementId: 'G-ABC123' } },
+            feedback: { question: ' Did this page help? ' }
+          }
+        }
+      ],
+      ...[1, 255, 750].map((maxLength): [string, object] => [
+        `a feedback comment limit of ${maxLength}`,
+        {
+          insights: {
+            analytics: { googleTagManager: { containerId: 'GTM-ABC123' } },
+            feedback: { question: 'Did this page help?', maxLength }
+          }
+        }
+      ]),
+      ['an empty analytics block', { insights: { analytics: {} } }],
       ['a verification value', { seo: { googleSiteVerification: 'abc_123-XYZ' } }],
       // The vendors' formats are theirs to check, so each ID and value is any non-blank string.
-      ['a lowercase container ID', { analytics: { googleTagManager: { containerId: 'gtm-abc123' } } }],
+      ['a lowercase container ID', { insights: { analytics: { googleTagManager: { containerId: 'gtm-abc123' } } } }],
       [
         'an environment value with a space, and a preview without env-',
-        { analytics: { googleTagManager: { containerId: 'GTM-1', environment: { auth: 'a b', preview: '3' } } } }
+        {
+          insights: {
+            analytics: { googleTagManager: { containerId: 'GTM-1', environment: { auth: 'a b', preview: '3' } } }
+          }
+        }
       ],
-      ['a Universal Analytics ID as the measurement ID', { analytics: { googleAnalytics: { measurementId: 'UA-1' } } }],
-      ['a kept name with a space, and an OAuth answer name', { analytics: { keepQueryParams: ['a b', 'code'] } }],
-      ['an empty list of kept names', { analytics: { keepQueryParams: [] } }],
+      [
+        'a Universal Analytics ID as the measurement ID',
+        { insights: { analytics: { googleAnalytics: { measurementId: 'UA-1' } } } }
+      ],
+      [
+        'a kept name with a space, and an OAuth answer name',
+        { insights: { analytics: { keepQueryParams: ['a b', 'code'] } } }
+      ],
+      ['an empty list of kept names', { insights: { analytics: { keepQueryParams: [] } } }],
       ['a verification value with a space', { seo: { googleSiteVerification: 'abc 123' } }],
       ['a script at an address', { scripts: [{ src: 'https://cdn.example.com/widget.js', category: 'analytics' }] }],
       [
@@ -386,46 +441,100 @@ describe('apimatic.schema.json', () => {
       ['a plugin address that is not a string', { pluginUrl: 7 }],
       ['a plugin address with a space', { pluginUrl: 'https://plugins.acme.test/my plugin.zip' }],
       ['a plugin address with trailing whitespace', { pluginUrl: 'https://plugins.acme.test/calc.zip ' }],
-      ['analytics that is not an object', { analytics: 'GTM-ABC123' }],
-      ['an unknown vendor', { analytics: { posthog: {} } }],
-      ['a bare container ID', { analytics: { googleTagManager: 'GTM-ABC123' } }],
-      ['a GTM block without its ID', { analytics: { googleTagManager: {} } }],
-      ['a blank container ID', { analytics: { googleTagManager: { containerId: ' ' } } }],
+      ['insights that is not an object', { insights: 'GTM-ABC123' }],
+      ['an unknown insights key', { insights: { tracking: {} } }],
+      ['analytics that is not an object', { insights: { analytics: 'GTM-ABC123' } }],
+      ['an unknown vendor', { insights: { analytics: { posthog: {} } } }],
+      ['a bare container ID', { insights: { analytics: { googleTagManager: 'GTM-ABC123' } } }],
+      ['a GTM block without its ID', { insights: { analytics: { googleTagManager: {} } } }],
+      ['a blank container ID', { insights: { analytics: { googleTagManager: { containerId: ' ' } } } }],
       [
         'a key beside the container ID',
-        { analytics: { googleTagManager: { containerId: 'GTM-ABC123', serverUrl: 'x' } } }
+        { insights: { analytics: { googleTagManager: { containerId: 'GTM-ABC123', serverUrl: 'x' } } } }
       ],
       [
         'an environment that is not an object',
-        { analytics: { googleTagManager: { containerId: 'GTM-ABC123', environment: 'env-3' } } }
+        { insights: { analytics: { googleTagManager: { containerId: 'GTM-ABC123', environment: 'env-3' } } } }
       ],
       [
         'an environment without its preview',
-        { analytics: { googleTagManager: { containerId: 'GTM-ABC123', environment: { auth: 'abc' } } } }
+        { insights: { analytics: { googleTagManager: { containerId: 'GTM-ABC123', environment: { auth: 'abc' } } } } }
       ],
-      ['a GA4 block without its ID', { analytics: { googleAnalytics: {} } }],
-      ['a measurement ID that is not a string', { analytics: { googleAnalytics: { measurementId: 7 } } }],
-      ['kept names that are not a list', { analytics: { keepQueryParams: 'campaign_id' } }],
-      ['a kept name that is not a string', { analytics: { keepQueryParams: [1] } }],
+      ['a GA4 block without its ID', { insights: { analytics: { googleAnalytics: {} } } }],
+      ['a measurement ID that is not a string', { insights: { analytics: { googleAnalytics: { measurementId: 7 } } } }],
+      ['kept names that are not a list', { insights: { analytics: { keepQueryParams: 'campaign_id' } } }],
+      ['a kept name that is not a string', { insights: { analytics: { keepQueryParams: [1] } } }],
       ['seo that is not an object', { seo: 'abc' }],
-      ['analytics that is null', { analytics: null }],
+      ['analytics that is null', { insights: { analytics: null } }],
       [
         'an environment without its auth',
-        { analytics: { googleTagManager: { containerId: 'GTM-ABC123', environment: { preview: 'env-3' } } } }
+        {
+          insights: {
+            analytics: { googleTagManager: { containerId: 'GTM-ABC123', environment: { preview: 'env-3' } } }
+          }
+        }
       ],
       [
         'a GA4 block with a key beside the ID',
-        { analytics: { googleAnalytics: { measurementId: 'G-ABC123', debug: true } } }
+        { insights: { analytics: { googleAnalytics: { measurementId: 'G-ABC123', debug: true } } } }
       ],
-      ['a blank kept name', { analytics: { keepQueryParams: [' '] } }],
-      ['a consent mode that is a bare word', { analytics: { googleConsentMode: 'denied' } }],
-      ['a consent mode without its default', { analytics: { googleConsentMode: {} } }],
-      ['a consent mode that starts as granted', { analytics: { googleConsentMode: { default: 'granted' } } }],
+      ['a blank kept name', { insights: { analytics: { keepQueryParams: [' '] } } }],
+      ['a consent mode that is a bare word', { insights: { analytics: { googleConsentMode: 'denied' } } }],
+      ['a consent mode without its default', { insights: { analytics: { googleConsentMode: {} } } }],
+      [
+        'a consent mode that starts as granted',
+        { insights: { analytics: { googleConsentMode: { default: 'granted' } } } }
+      ],
       [
         'a consent mode with an unknown key',
-        { analytics: { googleConsentMode: { default: 'denied', region: ['DE'] } } }
+        { insights: { analytics: { googleConsentMode: { default: 'denied', region: ['DE'] } } } }
       ],
-      ['the events switched off in the file', { analytics: { events: 'off' } }],
+      ['the events switched off in the file', { insights: { analytics: { events: 'off' } } }],
+      ...(
+        [
+          ['feedback switched on with true', true],
+          ['feedback that is a bare question', 'Was this page helpful?'],
+          ['feedback that is null', null],
+          ['feedback that is a number', 750],
+          ['feedback that is a list', [{ question: 'Did this page help?' }]],
+          ['a feedback block without its question', {}],
+          ['a blank feedback question', { question: ' ' }],
+          ['a feedback question that is not a string', { question: 7 }],
+          ['a feedback block with a switch', { question: 'Did this page help?', enabled: true }],
+          ['a feedback comment limit of 0', { question: 'Did this page help?', maxLength: 0 }],
+          ['a feedback comment limit of 751', { question: 'Did this page help?', maxLength: 751 }],
+          ['a feedback comment limit that is not whole', { question: 'Did this page help?', maxLength: 1.5 }],
+          ['a feedback comment limit below zero', { question: 'Did this page help?', maxLength: -255 }],
+          ['a feedback comment limit in quotes', { question: 'Did this page help?', maxLength: '255' }],
+          ['a feedback comment limit that is null', { question: 'Did this page help?', maxLength: null }],
+          ['a feedback comment limit without a question', { maxLength: 255 }]
+        ] as [string, unknown][]
+      ).map(([label, feedback]): [string, object] => [
+        label,
+        { insights: { analytics: { googleTagManager: { containerId: 'GTM-ABC123' } }, feedback } }
+      ]),
+      // Its answers are reported to Google Tag Manager and Google Analytics, and to nothing else.
+      ['a feedback question with no analytics block', { insights: { feedback: { question: 'Did this page help?' } } }],
+      [
+        'a feedback question beside an empty analytics block',
+        { insights: { analytics: {}, feedback: { question: 'Did this page help?' } } }
+      ],
+      [
+        'a feedback question beside a consent mode and a kept name alone',
+        {
+          insights: {
+            analytics: { googleConsentMode: { default: 'denied' }, keepQueryParams: ['campaign_id'] },
+            feedback: { question: 'Did this page help?' }
+          }
+        }
+      ],
+      [
+        'a feedback question beside a listed script alone',
+        {
+          insights: { feedback: { question: 'Did this page help?' } },
+          scripts: [{ src: 'https://cdn.example.com/widget.js', category: 'analytics' }]
+        }
+      ],
       ['an unknown seo key', { seo: { foo: 1 } }],
       ['a blank verification value', { seo: { googleSiteVerification: ' ' } }],
       ['scripts that are not a list', { scripts: { src: 'https://cdn.example.com/widget.js' } }],

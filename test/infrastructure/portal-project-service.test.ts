@@ -596,10 +596,12 @@ describe('PortalProjectService', () => {
     it('writes the vendors, the consent mode and the events a config holds, and no vendor or event from one without analytics', async () => {
       const config = configFor({
         site: { name: 'My API' },
-        analytics: {
-          googleTagManager: { containerId: 'GTM-ABC123' },
-          googleAnalytics: { measurementId: 'G-ABC123' },
-          googleConsentMode: { default: 'denied' }
+        insights: {
+          analytics: {
+            googleTagManager: { containerId: 'GTM-ABC123' },
+            googleAnalytics: { measurementId: 'G-ABC123' },
+            googleConsentMode: { default: 'denied' }
+          }
         }
       });
       (await service.prepare(project, sourceFor({ config: config.withoutAnalytics() }), NO_ARTIFACTS))._unsafeUnwrap();

@@ -936,7 +936,7 @@ describe('PortalServeAction', () => {
     it('leaves the vendor tags and the events out of the project and of each rewrite under --no-analytics', async () => {
       const applyConfig = sinon.spy(PortalProjectService.prototype, 'applyConfig');
       const config = originalConfig();
-      config.portal.analytics = { googleTagManager: { containerId: 'GTM-ABC123' } };
+      config.portal.insights = { analytics: { googleTagManager: { containerId: 'GTM-ABC123' } } };
       writeConfig(config);
 
       await whileServing(async () => {
