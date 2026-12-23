@@ -113,6 +113,21 @@ describe('ContentTree', () => {
     expect(relative(notices.ignoredNavigationFiles)).to.deep.equal(['content/Nav.json']);
   });
 
+  it('says which page holds HTML the build does not show as written', async () => {
+    const navigationFiles = handed(
+      [inContent('nav.json'), JSON.stringify({ tabs: ['guides'], pages: ['index'] })],
+      [inContent('guides', 'nav.json'), JSON.stringify({ title: 'Guides' })]
+    );
+    const withHtml = await parsed(
+      [inContent('index.md'), '---\ntitle: Home\n---\n\n<script src="/js/a.js"></script>\n'],
+      [inContent('guides', 'intro.mdx'), '---\ntitle: Intro\n---\n\n<script src="/js/a.js"></script>\n']
+    );
+
+    const notices = tree.check({ pages: withHtml, navigationFiles, missingImages: [] }, [], GENERATED)._unsafeUnwrap();
+
+    expect(notices.pageHtml).to.deep.equal([{ kind: 'script', line: 5, loadsFile: true, file: inContent('index.md') }]);
+  });
+
   // The shared-name warning describes the tabs, so it lists them as the tab bar shows them.
   it('names the tabs in the order the tab bar shows them, tokens interleaved with folders', () => {
     const navigationFiles = handed(

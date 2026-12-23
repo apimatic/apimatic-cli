@@ -1,9 +1,11 @@
 import { frontmatter } from 'fumadocs-core/content/md/frontmatter';
 import type { pageSchema } from 'fumadocs-core/source/schema';
 import { err, ok, Result } from 'neverthrow';
+import { defaultTreeAdapter, DefaultTreeAdapterTypes, parseFragment } from 'parse5';
 import { errorMessage } from '../../utils/error-utils.js';
 import { isJsonObject } from '../../utils/json-utils.js';
 import { FileName } from '../file/fileName.js';
+import { isEventAttribute } from './custom-html.js';
 
 /** What the build reads from a page's front matter that the CLI needs. */
 export interface PageFrontMatter {
@@ -22,10 +24,20 @@ export interface PageImage {
   path: string;
 }
 
+/** HTML in a `.md` page that the build leaves out of the page, or reads another way than its author meant. */
+export type PageHtmlNotice =
+  // `loadsFile` for one with a `src`, a script file already, which `portal.scripts` loads instead.
+  | { kind: 'script'; line: number; loadsFile: boolean }
+  | { kind: 'headTag'; line: number; tag: string }
+  | { kind: 'eventAttribute'; line: number; attribute: string }
+  | { kind: 'notClosed'; line: number; tag: string };
+
 /** A page as the build parses it: its front matter held to the build's schema, and the images the build imports. */
 export interface ParsedPage {
   frontMatter: Result<PageFrontMatter, string[]>;
   images: PageImage[];
+  /** None for an `.mdx` page, whose tags are JSX and reach the page as written. */
+  htmlNotices: PageHtmlNotice[];
 }
 
 type SchemaIssue = NonNullable<ReturnType<typeof pageSchema.safeParse>['error']>['issues'][number];
@@ -37,13 +49,20 @@ interface MarkdownNode {
   url?: string;
   identifier?: string;
   name?: string | null;
+  value?: string;
   attributes?: { type: string; name?: string; value?: unknown }[];
-  position?: { start: { line: number } };
+  position?: { start: { line: number }; end: { line: number } };
   children?: MarkdownNode[];
 }
 
 // A scheme, a drive letter or a network path: none of them names a file the build imports.
 const NOT_A_FILE = /^(?:[a-z][a-z\d+.-]*:|\/\/)/i;
+
+// As `rehype-page-html.ts` in the template reads them, which takes each out of the page with a script and a `<base>`.
+const HEAD_TAGS = new Set(['title', 'meta', 'link']);
+
+// Each takes what follows as its own text until its end tag, so one named in a sentence holds the rest of it.
+const TEXT_TAGS = new Set(['style', 'textarea', 'iframe', 'noscript', 'xmp', 'noembed', 'noframes']);
 
 /** Parsed once, as the build parses it, `.mdx` as MDX; a body that does not parse is the build's to report. */
 export async function parsePage(contents: string, fileName: FileName, label: string): Promise<ParsedPage> {
@@ -52,13 +71,20 @@ export async function parsePage(contents: string, fileName: FileName, label: str
     parsed = frontmatter(contents);
   } catch (error) {
     const reason = errorMessage(error).split('\n')[0];
-    return { frontMatter: err([`${label}: its front matter is not valid YAML. ${reason}`]), images: [] };
+    return {
+      frontMatter: err([`${label}: its front matter is not valid YAML. ${reason}`]),
+      images: [],
+      htmlNotices: []
+    };
   }
   // Blanked rather than cut, so every line keeps its number.
   const body = '\n'.repeat(parsed.matter.split('\n').length - 1) + contents.slice(parsed.matter.length);
+  const isMdx = fileName.hasExactExtension('.mdx');
+  const tree = await markdownTree(body, isMdx);
   return {
     frontMatter: await checkedFrontMatter(parsed, label),
-    images: await imagesIn(body, fileName.hasExactExtension('.mdx'))
+    images: tree === null ? [] : imagesIn(tree),
+    htmlNotices: tree === null || isMdx ? [] : (tree.children ?? []).flatMap(htmlNoticesIn)
   };
 }
 
@@ -106,17 +132,63 @@ function titleError(title: unknown, label: string): string {
   return `${label}: 'title' must be text. Put it in quotes if it looks like a number or true or false.`;
 }
 
-async function imagesIn(body: string, isMdx: boolean): Promise<PageImage[]> {
+async function markdownTree(body: string, isMdx: boolean): Promise<MarkdownNode | null> {
   // On first use, as the schema is: most commands never read a page.
   const { remark } = await import('remark');
   const processor = isMdx ? remark().use((await import('remark-mdx')).default) : remark();
-  let tree: MarkdownNode;
   try {
-    tree = processor.parse(body) as MarkdownNode;
+    return processor.parse(body) as MarkdownNode;
   } catch {
+    return null;
+  }
+}
+
+/** One block of a page at a time, as an unclosed tag reaches no further in the build either. */
+function htmlNoticesIn(block: MarkdownNode): PageHtmlNotice[] {
+  const tags = [block, ...descendantsOf(block)].filter(({ type }) => type === 'html');
+  if (tags.length === 0) {
     return [];
   }
+  // Only the line breaks between its tags are kept: each tag keeps its line, and an `<svg>` still holds the next ones.
+  const firstLine = tags[0].position?.start.line ?? 1;
+  let line = firstLine;
+  let written = '';
+  for (const tag of tags) {
+    written += '\n'.repeat(Math.max(0, (tag.position?.start.line ?? line) - line)) + (tag.value ?? '');
+    line = tag.position?.end.line ?? line;
+  }
+  const lineOf = (within: number | undefined) => firstLine + (within ?? 1) - 1;
 
+  const notices: PageHtmlNotice[] = [];
+  const visit = (parent: DefaultTreeAdapterTypes.ParentNode, inSvg: boolean): void => {
+    for (const element of parent.childNodes.filter((node) => defaultTreeAdapter.isElementNode(node))) {
+      const { tagName, attrs, sourceCodeLocation: location } = element;
+      const staysInPlace = (inSvg && tagName === 'title') || attrs.some(({ name }) => name === 'itemprop');
+      if (tagName === 'script') {
+        const loadsFile = attrs.some(({ name }) => name === 'src');
+        notices.push({ kind: 'script', line: lineOf(location?.startLine), loadsFile });
+      } else if (tagName === 'base' || (HEAD_TAGS.has(tagName) && !staysInPlace)) {
+        notices.push({ kind: 'headTag', line: lineOf(location?.startLine), tag: tagName });
+      } else {
+        // A flow of HTML may close its tag in a later block; a sentence cannot.
+        if (block.type !== 'html' && TEXT_TAGS.has(tagName) && location?.endTag === undefined) {
+          notices.push({ kind: 'notClosed', line: lineOf(location?.startLine), tag: tagName });
+        }
+        for (const { name } of attrs.filter((attribute) => isEventAttribute(attribute.name))) {
+          notices.push({ kind: 'eventAttribute', line: lineOf(location?.attrs?.[name]?.startLine), attribute: name });
+        }
+        visit(element, inSvg || tagName === 'svg');
+      }
+    }
+  };
+  visit(parseFragment(written, { sourceCodeLocationInfo: true }), false);
+  return notices;
+}
+
+const descendantsOf = (node: MarkdownNode): MarkdownNode[] =>
+  (node.children ?? []).flatMap((child) => [child, ...descendantsOf(child)]);
+
+function imagesIn(tree: MarkdownNode): PageImage[] {
   // The template writes `![a][ref]` as `![a](url)` before the build imports it (remark-image-references.ts).
   const definitions = new Map<string, string>();
   const define = (node: MarkdownNode) => {

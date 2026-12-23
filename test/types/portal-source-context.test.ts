@@ -3094,6 +3094,29 @@ describe('PortalSourceContext', () => {
     });
   });
 
+  describe('the HTML of a Markdown page', () => {
+    beforeEach(() => {
+      writeConfig({ site: { name: 'Calc' } });
+      write('spec/api.json', OPENAPI);
+    });
+
+    // The build passes without the tag, so the source is accepted and the author is told.
+    it('accepts a page holding a tag the build leaves out, and says where it is', async () => {
+      write('content/index.md', `${page('Welcome')}\n<script src="/js/widget.js"></script>\n`);
+
+      const source = (await resolve())._unsafeUnwrap();
+
+      expect(source.contentNotices.pageHtml).to.deep.equal([
+        {
+          kind: 'script',
+          line: 5,
+          loadsFile: true,
+          file: new FilePath(new DirectoryPath(root).join('content'), new FileName('index.md'))
+        }
+      ]);
+    });
+  });
+
   describe('tab names', () => {
     beforeEach(() => {
       writeConfig({ site: { name: 'Calc' } });

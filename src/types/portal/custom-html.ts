@@ -406,10 +406,14 @@ function tagProblems(element: DefaultTreeAdapterTypes.Element): HtmlProblem[] {
   ];
 }
 
+/** A handler is `on` and letters alone, so a custom element's `only-icons` is not taken for one. */
+export function isEventAttribute(name: string): boolean {
+  const afterOn = name.startsWith('on') ? name.slice('on'.length) : '';
+  return afterOn !== '' && endOfRun(afterOn, 0, (character) => LETTERS.has(character)) === afterOn.length;
+}
+
 function attributeProblems({ element, attribute, written, line }: ReadAttribute): HtmlProblem[] {
-  // A handler is `on` and letters alone, so a custom element's `only-icons` is not taken for one.
-  const afterOn = attribute.name.startsWith('on') ? attribute.name.slice('on'.length) : '';
-  if (afterOn !== '' && endOfRun(afterOn, 0, (character) => LETTERS.has(character)) === afterOn.length) {
+  if (isEventAttribute(attribute.name)) {
     return [{ kind: 'eventAttribute', line, attribute: attribute.name }];
   }
   if (attribute.name === 'srcdoc') {

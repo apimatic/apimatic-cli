@@ -200,7 +200,10 @@ export class ContentTree {
           : undefined,
       // Home's name shows only in a tab bar, and one tab draws none.
       unseenHomeTitle:
-        rootNavigation?.settings.title !== undefined && tabs.length === 1 ? rootNavigation.file : undefined
+        rootNavigation?.settings.title !== undefined && tabs.length === 1 ? rootNavigation.file : undefined,
+      pageHtml: read.pages.flatMap(({ file, parsed }) =>
+        (parsed?.htmlNotices ?? []).map((notice) => ({ ...notice, file }))
+      )
     });
   }
 

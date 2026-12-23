@@ -18,7 +18,8 @@ describe('PreviewContent', () => {
     ignoredNavigationFiles: [],
     sharedTabNames: [],
     noTabsListed: undefined,
-    unseenHomeTitle: undefined
+    unseenHomeTitle: undefined,
+    pageHtml: []
   };
   const notices = (overrides: Partial<ContentNotices>): ContentNotices => ({ ...NONE, ...overrides });
 
@@ -101,6 +102,21 @@ describe('PreviewContent', () => {
 
     expect(noticesAfter(titled, NONE).unseenHomeTitle).to.deep.equal(titled.unseenHomeTitle);
     expect(noticesAfter(titled, titled).unseenHomeTitle).to.be.undefined;
+  });
+
+  // A save that leaves the page's HTML as it was says nothing; one that adds a tag lists them all, as the page now is.
+  it("gives a page's HTML once, and all of it again when a save adds to it", () => {
+    const guide = new FilePath(folder('guides'), new FileName('intro.md'));
+    const script = { kind: 'script', line: 7, loadsFile: false, file: guide } as const;
+    const handler = { kind: 'eventAttribute', line: 9, attribute: 'onclick', file: guide } as const;
+    const before = notices({ pageHtml: [script] });
+    const after = notices({ pageHtml: [script, handler] });
+
+    expect(noticesAfter(before, NONE).pageHtml).to.deep.equal([script]);
+    expect(noticesAfter(notices({ pageHtml: [{ ...script }] }), before).pageHtml).to.deep.equal([]);
+    expect(noticesAfter(after, before).pageHtml).to.deep.equal([script, handler]);
+    expect(noticesAfter(notices({ pageHtml: [{ ...script, loadsFile: true }] }), before).pageHtml).to.have.length(1);
+    expect(noticesAfter(NONE, after).pageHtml).to.deep.equal([]);
   });
 
   it('gives a name shared by another tab than before', () => {

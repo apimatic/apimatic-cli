@@ -1,6 +1,9 @@
 import { FilePath } from '../file/filePath.js';
+import { PageHtmlNotice } from './page.js';
 import { TabEntry } from './portal-navigation.js';
 import { SharedTabName } from './portal-tabs.js';
+
+export type PageHtmlFileNotice = { file: FilePath } & PageHtmlNotice;
 
 /** The root `nav.json` has no `tabs`, or there is no such file, while nothing positions these root nodes. */
 export interface NoTabsListed {
@@ -27,4 +30,6 @@ export interface ContentNotices {
   noTabsListed: NoTabsListed | undefined;
   /** The root `nav.json` that titles Home while Home is the only tab, so no tab bar shows the name. */
   unseenHomeTitle: FilePath | undefined;
+  /** HTML in a Markdown page that the build leaves out of the page, or reads another way than its author meant. */
+  pageHtml: PageHtmlFileNotice[];
 }

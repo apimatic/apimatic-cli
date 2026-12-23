@@ -203,7 +203,8 @@ describe('PortalServePrompts', () => {
       ignoredNavigationFiles: [],
       sharedTabNames: [],
       noTabsListed: undefined,
-      unseenHomeTitle: undefined
+      unseenHomeTitle: undefined,
+      pageHtml: []
     };
 
     /** What `show` says succeeded, without its colours. */

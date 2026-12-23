@@ -2,7 +2,7 @@ import { log } from '@clack/prompts';
 import { APIMATIC_CONFIG_FILE_NAME } from '../../types/apimatic-config/document.js';
 import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { listedInProse } from '../../utils/string-utils.js';
-import { ContentNotices, NoTabsListed } from '../../types/portal/content-notices.js';
+import { ContentNotices, NoTabsListed, PageHtmlFileNotice } from '../../types/portal/content-notices.js';
 import { SCRIPTS_SETTING } from '../../types/portal/portal-config.js';
 import { API_REFERENCE_TOKEN, NAVIGATION_FILE_NAME, TabEntry } from '../../types/portal/portal-navigation.js';
 import {
@@ -495,6 +495,43 @@ export function reportHtmlNotices(notices: HtmlFileNotice[], sourceDirectory: Di
   reportHints(notices.map(htmlNoticeHint));
 }
 
+function pageHtmlSentence(notice: PageHtmlFileNotice): string {
+  switch (notice.kind) {
+    case 'script':
+      return notice.loadsFile
+        ? `${f.var('<script>')} is not supported. List it in ${f.var(SCRIPTS_SETTING)}.`
+        : `${f.var('<script>')} is not supported. ${SCRIPT_FIX}`;
+    case 'headTag':
+      return `${f.var('<' + notice.tag + '>')} is not supported.`;
+    case 'eventAttribute':
+      return `${f.var(notice.attribute)} is not supported. ${SCRIPT_FIX}`;
+    case 'notClosed':
+      return `${f.var('<' + notice.tag + '>')} is not closed, so the rest of its paragraph is read as part of it.`;
+  }
+}
+
+function pageHtmlHint(notice: PageHtmlFileNotice): string | null {
+  switch (notice.kind) {
+    case 'headTag':
+      return notice.tag === 'title' || notice.tag === 'meta'
+        ? `a page's title and description come from its front matter.`
+        : null;
+    case 'notClosed':
+      return 'write a tag meant as text in backticks.';
+    case 'script':
+    case 'eventAttribute':
+      return null;
+  }
+}
+
+export function reportPageHtmlNotices(notices: PageHtmlFileNotice[], sourceDirectory: DirectoryPath): void {
+  for (const [file, ofFile] of byFile(notices)) {
+    const lines = ofFile.map((notice) => `line ${notice.line}: ${pageHtmlSentence(notice)}`);
+    log.warn(underFile(file, lines, sourceDirectory));
+  }
+  reportHints(notices.map(pageHtmlHint));
+}
+
 export function reportShadowedFiles(shadowed: FileName[]): void {
   if (shadowed.length === 0) {
     return;
@@ -547,6 +584,7 @@ export function reportContentNotices(notices: ContentNotices, sourceDirectory: D
   reportSharedTabNames(notices.sharedTabNames, sourceDirectory);
   reportNoTabsListed(notices.noTabsListed, sourceDirectory);
   reportUnseenHomeTitle(notices.unseenHomeTitle, sourceDirectory);
+  reportPageHtmlNotices(notices.pageHtml, sourceDirectory);
 }
 
 /** Nothing names these root nodes and no `tabs` says they are no tab, so the choice is put once per build. */

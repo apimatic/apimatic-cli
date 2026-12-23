@@ -7,6 +7,7 @@ import {
   reportHtmlNotices,
   reportLeftOutSpecs,
   reportNoTabsListed,
+  reportPageHtmlNotices,
   reportShadowedFiles,
   reportSharedTabNames,
   reportSourceProblem,
@@ -782,6 +783,79 @@ describe('reportHtmlNotices', () => {
 
   it('says nothing without a notice', () => {
     reportHtmlNotices([], source);
+
+    expect(warn.called).to.be.false;
+    expect(message.called).to.be.false;
+  });
+});
+
+describe('reportPageHtmlNotices', () => {
+  const source = new DirectoryPath('project').join('src');
+  const guide = new FilePath(source.join('content').join('guides'), new FileName('intro.md'));
+  let warn: sinon.SinonStub;
+  let message: sinon.SinonStub;
+
+  beforeEach(() => {
+    warn = sinon.stub(log, 'warn');
+    message = sinon.stub(log, 'message');
+  });
+
+  afterEach(() => {
+    sinon.restore();
+  });
+
+  const printed = () =>
+    [...warn.getCalls(), ...message.getCalls()].flatMap((call) =>
+      stripVTControlCharacters(String(call.args[0])).split('\n')
+    );
+
+  it('lists what a page holds that the build leaves out under the page, a line each with what to do', () => {
+    const home = new FilePath(source.join('content'), new FileName('index.md'));
+    reportPageHtmlNotices(
+      [
+        { kind: 'headTag', line: 5, tag: 'title', file: guide },
+        { kind: 'headTag', line: 6, tag: 'link', file: guide },
+        { kind: 'script', line: 8, loadsFile: false, file: guide },
+        { kind: 'script', line: 9, loadsFile: true, file: guide },
+        { kind: 'eventAttribute', line: 11, attribute: 'onclick', file: guide },
+        { kind: 'headTag', line: 3, tag: 'meta', file: home }
+      ],
+      source
+    );
+
+    expect(warn.callCount).to.equal(2);
+    expect(printed()).to.deep.equal([
+      "'content/guides/intro.md'",
+      "  line 5: '<title>' is not supported.",
+      "  line 6: '<link>' is not supported.",
+      "  line 8: '<script>' is not supported. Put the code in a separate script file.",
+      "  line 9: '<script>' is not supported. List it in 'portal.scripts'.",
+      "  line 11: 'onclick' is not supported. Put the code in a separate script file.",
+      "'content/index.md'",
+      "  line 3: '<meta>' is not supported.",
+      "Hint: a page's title and description come from its front matter."
+    ]);
+  });
+
+  it('says a tag left open takes the rest of its paragraph, and how to write one meant as text', () => {
+    reportPageHtmlNotices(
+      [
+        { kind: 'notClosed', line: 7, tag: 'style', file: guide },
+        { kind: 'notClosed', line: 9, tag: 'iframe', file: guide }
+      ],
+      source
+    );
+
+    expect(printed()).to.deep.equal([
+      "'content/guides/intro.md'",
+      "  line 7: '<style>' is not closed, so the rest of its paragraph is read as part of it.",
+      "  line 9: '<iframe>' is not closed, so the rest of its paragraph is read as part of it.",
+      'Hint: write a tag meant as text in backticks.'
+    ]);
+  });
+
+  it('says nothing without a notice', () => {
+    reportPageHtmlNotices([], source);
 
     expect(warn.called).to.be.false;
     expect(message.called).to.be.false;
