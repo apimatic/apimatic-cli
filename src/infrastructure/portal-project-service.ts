@@ -43,6 +43,7 @@ export const LINKED_DEPENDENCIES = [
   'rehype-raw',
   'remark',
   'shiki',
+  'style-to-js',
   'tailwindcss',
   'tslib',
   'vite',

@@ -11,6 +11,7 @@ import { generatedPagesReload } from './generated-pages-reload.ts';
 import { readBuildPaths, readPortalIdentity } from './portal-config.ts';
 import { prerenderPages } from './prerender-pages.ts';
 import { remarkJsxImages } from './remark-jsx-images.ts';
+import { remarkJsxStyles } from './remark-jsx-styles.ts';
 import { sharedJsonMagic } from './shared-json-magic.ts';
 import { specReload } from './spec-reload.ts';
 import { MDX_NODE_TYPES } from './src/lib/mdx-node-types.ts';
@@ -44,7 +45,12 @@ export default defineConfig(async ({ command, isPreview }) => {
           mdxOptions: {
             remarkImageOptions: { publicDir: publicDir || undefined, external: false },
             // A function, so it runs ahead of the preset's own plugins, `remarkImage` among them.
-            remarkPlugins: (plugins) => [remarkImageReferences, [remarkJsxImages, { publicDir }], ...plugins],
+            remarkPlugins: (plugins) => [
+              remarkImageReferences,
+              [remarkJsxImages, { publicDir }],
+              remarkJsxStyles,
+              ...plugins
+            ],
             // Shows the HTML of a Markdown page, which MDX drops. Ahead of the preset's own: `rehypeCode` reads
             // the meta the first keeps through `rehype-raw`, where a fence's title is.
             rehypePlugins: (plugins) => [

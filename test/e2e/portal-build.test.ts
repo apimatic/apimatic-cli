@@ -657,6 +657,13 @@ const pagesAsking = (output: DirectoryPath) =>
     expect(page).to.not.contain('onclick');
   });
 
+  // Given the text, React threw when the page rendered, and the build passed all the same (apimatic-io#2395).
+  it('applies a style written as text on a tag of an .mdx page', () => {
+    expect(read('authentication/index.html')).to.contain(
+      '<div style="margin:8px 0;-webkit-line-clamp:2">Styled as HTML writes it.</div>'
+    );
+  });
+
   // The template registers them, so an author's page names them without importing them. Only what
   // the server renders is here: an inactive tab, a closed folder or accordion is drawn in the browser.
   it("renders Fumadocs' components on an author's page", () => {

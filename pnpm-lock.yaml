@@ -168,6 +168,9 @@ importers:
       striptags:
         specifier: ^3.2.0
         version: 3.2.0
+      style-to-js:
+        specifier: 1.1.21
+        version: 1.1.21
       tailwindcss:
         specifier: 4.3.3
         version: 4.3.3
