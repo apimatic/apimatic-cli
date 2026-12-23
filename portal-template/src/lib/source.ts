@@ -15,7 +15,11 @@ const MDX_NODE_TYPES = ['mdxFlowExpression', 'mdxJsxFlowElement', 'mdxJsxTextEle
 // the filesystem. The loader that reads the OpenAPI documents lives in `source.server.ts`.
 export const docs = defineDocs({
   dir: 'content',
-  docs: { async: true, postprocess: { includeProcessedMarkdown: true } },
+  docs: {
+    async: true,
+    // The default renders the page, and drops an attribute that holds JSX from its Markdown.
+    postprocess: { includeProcessedMarkdown: { output: 'string' } }
+  },
   // Restricted to our own file, replacing the default of every .json and .yaml in the
   // content directory. Without it a leftover `meta.json` is loaded as a folder's metadata
   // and applied before the transformer runs -- and since a metadata file hides whatever it

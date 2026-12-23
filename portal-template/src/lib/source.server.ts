@@ -3,7 +3,13 @@ import { lucideIconsPlugin } from 'fumadocs-core/source/lucide-icons';
 import { openapiPlugin } from 'fumadocs-openapi/server';
 import { docsRoute } from './shared';
 import { docs, generated } from './source';
-import { GENERATED_SOURCE, navigationTransformer, OPENAPI_SOURCE, tabsTransformer } from './navigation';
+import {
+  GENERATED_SOURCE,
+  keepIndexFolders,
+  navigationTransformer,
+  OPENAPI_SOURCE,
+  tabsTransformer
+} from './navigation';
 import { openApiSource } from './openapi.server';
 
 // Reads every OpenAPI document off disk, so this only runs at build time, inside server
@@ -17,7 +23,7 @@ export const source = loader(
   },
   {
     baseUrl: docsRoute,
-    plugins: [lucideIconsPlugin(), openapiPlugin()],
+    plugins: [lucideIconsPlugin(), openapiPlugin(), keepIndexFolders()],
     // No fallback tree: it is built from the files that became no node, and `nav.json` never
     // does, so every build would otherwise grow a second tree that nothing renders and that
     // the sidebar payload carries to every visitor. The tabs are formed from the root once it

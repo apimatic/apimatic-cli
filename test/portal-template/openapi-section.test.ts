@@ -638,33 +638,22 @@ describe('openApiSection', () => {
     );
   });
 
-  // Each writes a meta into the folder, and the one read last would hide the other's operations.
-  it('refuses two tags on different operations that would share a folder, naming both', async () => {
-    expect(
-      await failureFor({
-        '/a': { get: { operationId: 'promote', tags: ['Price Points'], responses: ok } },
-        '/b': { get: { operationId: 'list', tags: ['price points'], responses: ok } }
-      })
-    ).to.equal(
-      [
-        "The tags 'Price Points' and 'price points' in 'api.json' would share the folder 'price-points', so the portal would show only one of them.",
-        'Rename one of them so they differ in more than case or spacing.'
-      ].join('\n')
-    );
-  });
+  // A folder has one meta, and an operation it left out would be missing from the sidebar.
+  it('lists every operation of the tags that share a folder', async () => {
+    const paths = {
+      '/a': { get: { operationId: 'promote', tags: ['Price Points'], responses: ok } },
+      '/b': { get: { operationId: 'list', tags: ['price points'], responses: ok } },
+      '/c': { get: { operationId: 'tagged', tags: ['Unknown'], responses: ok } },
+      '/d': { get: { operationId: 'untagged', responses: ok } }
+    };
+    writeSpec(paths, {});
+    const metas = (await section()).files.filter((file) => file.type === 'meta');
 
-  it('refuses a tag whose folder is the one the operations without a tag are filed under', async () => {
-    expect(
-      await failureFor({
-        '/a': { get: { operationId: 'a', tags: ['Unknown'], responses: ok } },
-        '/b': { get: { operationId: 'b', responses: ok } }
-      })
-    ).to.equal(
-      [
-        "The tag 'Unknown' in 'api.json' would share the folder 'unknown' with the operations that have no tag.",
-        'Rename the tag, or tag those operations.'
-      ].join('\n')
-    );
+    expect(metas.map((file) => [file.path, file.data.pages])).to.deep.equal([
+      ['api/pets/meta.json', ['price-points', 'unknown']],
+      ['api/pets/price-points/meta.json', ['promote', 'list']],
+      ['api/pets/unknown/meta.json', ['tagged', 'untagged']]
+    ]);
   });
 
   // A tag's folder sits in its parent's, so alike slugs under different parents never meet.
@@ -685,31 +674,5 @@ describe('openApiSection', () => {
         }
       )
     ).to.have.members(['api/pets/billing/rates/a.mdx', 'api/pets/shipping/rates/b.mdx']);
-  });
-
-  it('names only the tags in the shared folder when alike slugs sit under different parents', async () => {
-    expect(
-      await failureFor(
-        {
-          '/a': { get: { operationId: 'a', tags: ['rates'], responses: ok } },
-          '/b': { get: { operationId: 'b', tags: ['Rates'], responses: ok } },
-          '/c': { get: { operationId: 'c', tags: ['RATES'], responses: ok } }
-        },
-        {
-          tags: [
-            { name: 'Billing' },
-            { name: 'Shipping' },
-            { name: 'rates', parent: 'Billing' },
-            { name: 'Rates', parent: 'Shipping' },
-            { name: 'RATES', parent: 'Shipping' }
-          ]
-        }
-      )
-    ).to.equal(
-      [
-        "The tags 'Rates' and 'RATES' in 'api.json' would share the folder 'shipping/rates', so the portal would show only one of them.",
-        'Rename one of them so they differ in more than case or spacing.'
-      ].join('\n')
-    );
   });
 });

@@ -74,7 +74,8 @@ async function checkedFrontMatter(
   // On first use: zod, which the schema is written in, adds a tenth of a second to every command's start.
   const { pageSchema: schema } = await import('fumadocs-core/source/schema');
   const fields = isJsonObject(data) ? data : {};
-  const checked = schema.safeParse(fields);
+  // The title is the portal's own rule: Fumadocs names a page without one after its file.
+  const checked = schema.required({ title: true }).safeParse(fields);
   if (!checked.success) {
     return err(checked.error.issues.map((issue) => describeIssue(issue, fields, label)));
   }
