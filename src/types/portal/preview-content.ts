@@ -27,6 +27,9 @@ export class PreviewContent {
   private static since(current: ContentNotices, previous: ContentNotices): ContentNotices {
     return {
       hiddenPages: whenAnyNew(current.hiddenPages, previous.hiddenPages, (left, right) => left.isEqual(right)),
+      unpublishedPages: whenAnyNew(current.unpublishedPages, previous.unpublishedPages, (left, right) =>
+        left.isEqual(right)
+      ),
       ignoredNavigationFiles: whenAnyNew(
         current.ignoredNavigationFiles,
         previous.ignoredNavigationFiles,

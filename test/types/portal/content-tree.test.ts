@@ -92,7 +92,8 @@ describe('ContentTree', () => {
   });
 
   it('refuses a snippet it was told could not be read', () => {
-    const snippets = [{ file: inContent('_snippets', 'note.mdx'), contents: undefined, parsed: undefined }];
+    const note = { file: inContent('_snippets', 'note.mdx'), contents: undefined, parsed: undefined };
+    const snippets = [{ ...note, isIncluded: true }];
 
     const checked = tree.check({ pages, snippets, navigationFiles: [], missingImages: [] }, [], GENERATED);
 

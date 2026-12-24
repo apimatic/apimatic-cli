@@ -4,6 +4,7 @@ import sinon from 'sinon';
 import { log } from '@clack/prompts';
 import { PortalServePrompts } from '../../../src/prompts/portal/serve.js';
 import {
+  reportContentNotices,
   reportHtmlNotices,
   reportLeftOutSpecs,
   reportNoTabsListed,
@@ -825,6 +826,46 @@ describe('reportShadowedFiles', () => {
     expect(printed()).to.equal(
       "'robots.txt', 'sitemap.xml' and 'llms.txt' in 'static' replace the files the portal would have generated."
     );
+  });
+});
+
+describe('reportContentNotices, on files that look like pages and are none', () => {
+  const source = new DirectoryPath('src');
+  const inContent = (name: string) => new FilePath(source.join('content'), new FileName(name));
+
+  const warningsFor = (...files: FilePath[]) => {
+    const warn = sinon.stub(log, 'warn');
+    try {
+      reportContentNotices(
+        {
+          hiddenPages: [],
+          unpublishedPages: files,
+          ignoredNavigationFiles: [],
+          sharedTabNames: [],
+          noTabsListed: undefined,
+          unseenHomeTitle: undefined
+        },
+        source
+      );
+      return warn.getCalls().map((call) => stripVTControlCharacters(String(call.args[0])));
+    } finally {
+      warn.restore();
+    }
+  };
+
+  it('names each, and how to publish it', () => {
+    const rule = "A file or folder whose name starts with '_' is only there for pages to include.";
+
+    expect(warningsFor(inContent('_a.md'))).to.deep.equal([
+      `'content/_a.md' is not published. ${rule} To publish it, take the '_' off the name.`
+    ]);
+    expect(warningsFor(inContent('_a.md'), inContent('_b.md'))).to.deep.equal([
+      `'content/_a.md' and 'content/_b.md' are not published. ${rule} To publish them, take the '_' off the name.`
+    ]);
+  });
+
+  it('says nothing when there is none', () => {
+    expect(warningsFor()).to.deep.equal([]);
   });
 });
 

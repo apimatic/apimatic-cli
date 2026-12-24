@@ -200,6 +200,7 @@ describe('PortalServePrompts', () => {
   describe('a save the preview accepts', () => {
     const NO_NOTICES: ContentNotices = {
       hiddenPages: [],
+      unpublishedPages: [],
       ignoredNavigationFiles: [],
       sharedTabNames: [],
       noTabsListed: undefined,

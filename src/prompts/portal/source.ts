@@ -548,6 +548,7 @@ export function reportIgnoredNavigationFiles(files: FilePath[], sourceDirectory:
 
 export function reportContentNotices(notices: ContentNotices, sourceDirectory: DirectoryPath): void {
   reportHiddenPages(notices.hiddenPages, sourceDirectory);
+  reportUnpublishedPages(notices.unpublishedPages, sourceDirectory);
   reportIgnoredNavigationFiles(notices.ignoredNavigationFiles, sourceDirectory);
   reportSharedTabNames(notices.sharedTabNames, sourceDirectory);
   reportNoTabsListed(notices.noTabsListed, sourceDirectory);
@@ -627,6 +628,17 @@ export function reportSharedTabNames(shared: SharedTabName[], sourceDirectory: D
     `Rename all but one tab of each name with a ${f.var('title')} in its folder's ` +
       `${f.var(NAVIGATION_FILE_NAME)}, or in ${f.var(ROOT_NAVIGATION_FILE)} for the Home tab; the SDKs and ` +
       `Context Plugin sections keep their names.`
+  );
+}
+
+function reportUnpublishedPages(files: FilePath[], sourceDirectory: DirectoryPath): void {
+  if (files.length === 0) {
+    return;
+  }
+  const [verb, pronoun] = files.length === 1 ? ['is', 'it'] : ['are', 'them'];
+  log.warn(
+    `${listed(files, sourceDirectory)} ${verb} not published. A file or folder whose name starts with ${f.var('_')} ` +
+      `is only there for pages to include. To publish ${pronoun}, take the ${f.var('_')} off the name.`
   );
 }
 

@@ -173,18 +173,32 @@ const enabled = process.env.APIMATIC_E2E === '1';
   it('shows an edited snippet on the page that includes it', async () => {
     const { source, project, server } = linked;
     const content = source.join('content');
+    const snippet = path.join(content.toString(), '_snippets', 'api-key-note.mdx');
+    const written = fs.readFileSync(snippet, 'utf8');
     const includingPage = async () =>
       await (await globalThis.fetch(`${server.url.toString()}/guides/components.md`)).text();
     expect(await includingPage()).to.contain('Snippet about the API key.');
 
-    fs.writeFileSync(path.join(content.toString(), '_snippets', 'api-key-note.mdx'), 'Edited snippet.\n');
-    (await new PortalProjectService().applyContent(project, content, []))._unsafeUnwrap();
+    // As `portal serve` does on each save.
+    const save = async (text: string) => {
+      fs.writeFileSync(snippet, text);
+      const context = new PortalSourceContext(source);
+      const { specs, generatedPages } = (await context.resolve({ analytics: true }))._unsafeUnwrap();
+      const { files } = (await context.resolveContent(specs, generatedPages))._unsafeUnwrap();
+      (await new PortalProjectService().applyContent(project, content, files))._unsafeUnwrap();
+    };
 
-    const deadline = Date.now() + 60 * 1000;
-    while (!(await includingPage()).includes('Edited snippet.') && Date.now() < deadline) {
-      await sleep(250);
+    try {
+      await save('Edited snippet.\n');
+
+      const deadline = Date.now() + 60 * 1000;
+      while (!(await includingPage()).includes('Edited snippet.') && Date.now() < deadline) {
+        await sleep(250);
+      }
+      expect(await includingPage()).to.contain('Edited snippet.');
+    } finally {
+      await save(written);
     }
-    expect(await includingPage()).to.contain('Edited snippet.');
   });
 
   it('leaves out the reference of a specification saved half written, serving the rest, until it is fixed', async () => {

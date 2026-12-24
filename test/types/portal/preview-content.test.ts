@@ -15,6 +15,7 @@ describe('PreviewContent', () => {
 
   const NONE: ContentNotices = {
     hiddenPages: [],
+    unpublishedPages: [],
     ignoredNavigationFiles: [],
     sharedTabNames: [],
     noTabsListed: undefined,
@@ -35,7 +36,11 @@ describe('PreviewContent', () => {
     new PreviewContent(previous).show(current).notices;
 
   it('gives every notice the first time', () => {
-    const current = notices({ hiddenPages: [page('notes.md')], sharedTabNames: [shared('Guides', [home, guides])] });
+    const current = notices({
+      hiddenPages: [page('notes.md')],
+      unpublishedPages: [page('_draft.md')],
+      sharedTabNames: [shared('Guides', [home, guides])]
+    });
 
     expect(noticesAfter(current, NONE)).to.deep.equal(current);
   });
@@ -43,11 +48,13 @@ describe('PreviewContent', () => {
   it('gives nothing that was given before, whichever file now names a tab', () => {
     const current = notices({
       hiddenPages: [page('notes.md')],
+      unpublishedPages: [page('_draft.md')],
       ignoredNavigationFiles: [new FilePath(content, new FileName('Nav.json'))],
       sharedTabNames: [shared('Guides', [home, guides])]
     });
     const again = notices({
       hiddenPages: [page('notes.md')],
+      unpublishedPages: [page('_draft.md')],
       ignoredNavigationFiles: [new FilePath(content, new FileName('Nav.json'))],
       sharedTabNames: [shared('Guides', [{ ...guides, namedBy: null }, home])]
     });

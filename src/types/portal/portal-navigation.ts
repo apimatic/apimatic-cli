@@ -37,6 +37,8 @@ export const NAVIGATION_FILE_NAME = 'nav.json';
 const PAGES_FIELD = 'pages';
 /** The root file's list of the tabs after Home, which are the only tabs. */
 const TABS_FIELD = 'tabs';
+
+const MARKDOWN_EXTENSION = /\.mdx?$/i;
 type ListName = typeof PAGES_FIELD | typeof TABS_FIELD;
 
 // A misspelled field would otherwise be stripped by Fumadocs' own schema and leave the
@@ -90,6 +92,8 @@ export interface NavigationContext {
   folderNames: string[];
   /** Subdirectories with no page in them or below them, which are no folder in the sidebar. */
   emptyFolders: string[];
+  /** Files and subfolders kept for `<include>`, which are nothing in the sidebar. */
+  snippetNames: string[];
   /** Subfolders that serve the home page, as a `(group)` folder's index page can at the content root. */
   homePageFolders: string[];
 }
@@ -259,7 +263,7 @@ export class PortalNavigation {
     if (context.emptyFolders.includes(entry)) {
       return { kind: 'emptyFolder', name: entry };
     }
-    return { kind: isSnippet(entry) ? 'snippet' : 'nothing' };
+    return { kind: context.snippetNames.includes(entry.replace(MARKDOWN_EXTENSION, '')) ? 'snippet' : 'nothing' };
   }
 
   private static namedTwice(earlier: ListedEntry, later: ListedEntry, context: NavigationContext): string {
@@ -456,9 +460,10 @@ export class PortalNavigation {
     }
     // At the root it names the Home tab, which exists without a page; a folder without one does not.
     if (!context.isContentRoot && !context.becomesFolder) {
+      const passedOver = context.snippetNames.length > 0 ? `A name that starts with '_' is no page. ` : '';
       return [
         `${context.label}: 'title' names this folder, but a directory with no page in it or ` +
-          `below it is no folder in the sidebar. Add a page, or remove the setting.`
+          `below it is no folder in the sidebar. ${passedOver}Add a page, or remove the setting.`
       ];
     }
     if (typeof title !== 'string' || title.trim().length === 0) {
@@ -510,7 +515,7 @@ export class PortalNavigation {
     const lowered = entry.toLowerCase();
     // Matched without the extension too, so `api.md` is answered like `api` rather than
     // pointed at a name that is refused the moment they write it.
-    const stripped = lowered.replace(/\.mdx?$/i, '');
+    const stripped = lowered.replace(MARKDOWN_EXTENSION, '');
     if (context.isContentRoot) {
       if (stripped === API_REFERENCE_NAME) {
         return { kind: 'apiReference' };
