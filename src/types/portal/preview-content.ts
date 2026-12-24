@@ -64,11 +64,11 @@ function isSameFile(left: FilePath | undefined, right: FilePath | undefined): bo
   return left === undefined || right === undefined ? left === right : left.isEqual(right);
 }
 
-function isSamePageHtml(
-  { file: leftFile, ...left }: PageHtmlFileNotice,
-  { file: rightFile, ...right }: PageHtmlFileNotice
-): boolean {
-  return leftFile.isEqual(rightFile) && isDeepStrictEqual(left, right);
+// What a notice says, without where: its line moves with every line written above it.
+const saidBy = (notice: PageHtmlFileNotice) => ({ ...notice, file: undefined, line: undefined });
+
+function isSamePageHtml(left: PageHtmlFileNotice, right: PageHtmlFileNotice): boolean {
+  return left.file.isEqual(right.file) && isDeepStrictEqual(saidBy(left), saidBy(right));
 }
 
 function isSameNoTabs(left: NoTabsListed, right: NoTabsListed): boolean {

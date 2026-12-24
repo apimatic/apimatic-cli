@@ -134,6 +134,22 @@ describe('PreviewContent', () => {
     expect(noticesAfter(NONE, after).pageHtml).to.deep.equal([]);
   });
 
+  // Each notice's line moves with every line written above it.
+  it('gives no page HTML again for a save that only moved its lines', () => {
+    const guide = new FilePath(folder('guides'), new FileName('intro.md'));
+    const script = { kind: 'script', line: 7, loadsFile: false, file: guide } as const;
+    const handler = { kind: 'eventAttribute', line: 9, attribute: 'onclick', file: guide } as const;
+    const before = notices({ pageHtml: [script, handler] });
+    const moved = notices({
+      pageHtml: [
+        { ...script, line: 8 },
+        { ...handler, line: 10 }
+      ]
+    });
+
+    expect(noticesAfter(moved, before).pageHtml).to.deep.equal([]);
+  });
+
   it('gives a name shared by another tab than before', () => {
     const sdks: PortalTab = { owner: { kind: 'generated', section: SDK_SECTION }, name: 'Guides', namedBy: null };
     const plugin: PortalTab = { owner: { kind: 'generated', section: PLUGIN_SECTION }, name: 'Guides', namedBy: null };
