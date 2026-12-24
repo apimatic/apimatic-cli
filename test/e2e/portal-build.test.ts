@@ -694,6 +694,11 @@ const pagesAsking = (output: DirectoryPath) =>
     expect(page).to.not.contain('onclick');
   });
 
+  // MDX stops the build over such a style, where the page built before its HTML was shown.
+  it('leaves a style that is not CSS out of a Markdown page, and keeps its element', () => {
+    expect(read('guides/html/index.html')).to.contain('<p>A style that is not CSS.</p>');
+  });
+
   // Given the text, React threw when the page rendered, and the build passed all the same (apimatic-io#2395).
   it('applies a style written as text on a tag of an .mdx page', () => {
     expect(read('authentication/index.html')).to.contain(

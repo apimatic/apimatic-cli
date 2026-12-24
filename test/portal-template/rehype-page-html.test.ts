@@ -92,6 +92,14 @@ describe("the HTML of an author's page", () => {
     expect(tick.properties).to.deep.equal({ type: 'checkbox', defaultChecked: true });
   });
 
+  // MDX reads the style next, and stops the build over one it cannot read.
+  it('leaves out a style that is not CSS, and keeps one that is', () => {
+    const page = shown(html('<div style="color" class="box">Text</div><span style="color: red">Red</span>'));
+
+    expect(propertiesOf(page, 'div')).to.deep.equal({ className: ['box'] });
+    expect(propertiesOf(page, 'span')).to.deep.equal({ style: 'color: red' });
+  });
+
   it("leaves an .mdx page's own tags to its author", () => {
     const script: Node = { type: 'mdxJsxFlowElement', name: 'script', children: [] };
 

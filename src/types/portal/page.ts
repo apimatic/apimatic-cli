@@ -1,7 +1,8 @@
 import { frontmatter } from 'fumadocs-core/content/md/frontmatter';
 import type { pageSchema } from 'fumadocs-core/source/schema';
 import { err, ok, Result } from 'neverthrow';
-import { defaultTreeAdapter, DefaultTreeAdapterTypes, parseFragment } from 'parse5';
+import { defaultTreeAdapter, DefaultTreeAdapterTypes, html, parseFragment } from 'parse5';
+import styleToJs from 'style-to-js';
 import { errorMessage } from '../../utils/error-utils.js';
 import { isJsonObject } from '../../utils/json-utils.js';
 import { FileName } from '../file/fileName.js';
@@ -30,7 +31,10 @@ export type PageHtmlNotice =
   | { kind: 'script'; line: number; loadsFile: boolean }
   | { kind: 'headTag'; line: number; tag: string }
   | { kind: 'eventAttribute'; line: number; attribute: string }
-  | { kind: 'notClosed'; line: number; tag: string };
+  // Not CSS, which stops the build when MDX reads it, so the build leaves the attribute out.
+  | { kind: 'invalidStyle'; line: number; style: string }
+  // `takes` is how far the tag reaches: the rest of its own block, or every block after it as well.
+  | { kind: 'notClosed'; line: number; tag: string; takes: 'paragraph' | 'page' };
 
 /** What the build takes in for a body. */
 interface BodyFiles {
@@ -79,8 +83,31 @@ const NOT_A_FILE = /^(?:[a-z][a-z\d+.-]*:|\/\/)/i;
 // As `rehype-page-html.ts` in the template reads them, which takes each out of the page with a script and a `<base>`.
 const HEAD_TAGS = new Set(['title', 'meta', 'link']);
 
-// Each takes what follows as its own text until its end tag, so one named in a sentence holds the rest of it.
-const TEXT_TAGS = new Set(['style', 'textarea', 'iframe', 'noscript', 'xmp', 'noembed', 'noframes']);
+// None has an end tag to leave out.
+const VOID_TAGS = new Set([
+  'area',
+  'base',
+  'br',
+  'col',
+  'embed',
+  'hr',
+  'img',
+  'input',
+  'link',
+  'meta',
+  'source',
+  'track',
+  'wbr'
+]);
+
+// HTML lets each go without its end tag, so one left open is no slip unless it takes in the blocks after it.
+const END_TAG_OPTIONAL = new Set(['li', 'dt', 'dd', 'p', 'rt', 'rp', 'optgroup', 'option']);
+
+// The element the build writes each kind of block as; any other block ends a tag left open in it as a `<div>` does.
+const BLOCK_ELEMENTS: Partial<Record<string, string>> = { paragraph: 'p', heading: 'h2' };
+
+// Marks the block after the one being read, to see which of its tags that block ends up inside.
+const NEXT_BLOCK = 'data-next-block';
 
 /** Parsed once, as the build parses it, `.mdx` as MDX; a body that does not parse is the build's to report. */
 export async function parsePage(contents: string, fileName: FileName, label: string): Promise<ParsedPage> {
@@ -172,7 +199,7 @@ function titleError(title: unknown, label: string): string {
 // None for an `.mdx` tree, which holds no `html` node.
 const htmlNoticesOf = (tree: MarkdownNode): PageHtmlNotice[] => (tree.children ?? []).flatMap(htmlNoticesIn);
 
-/** One block of a page at a time, as an unclosed tag reaches no further in the build either. */
+/** One block of a page at a time, read as the build reads it: a tag left open in it may take in the blocks after it. */
 function htmlNoticesIn(block: MarkdownNode): PageHtmlNotice[] {
   const tags = [block, ...descendantsOf(block)].filter(({ type }) => type === 'html');
   if (tags.length === 0) {
@@ -188,10 +215,27 @@ function htmlNoticesIn(block: MarkdownNode): PageHtmlNotice[] {
   }
   const lineAt = (within: number | undefined) => firstLine + (within ?? 1) - 1;
 
+  // A flow of HTML may close its tag in a later block; a sentence cannot, so it is read with the block after it.
+  const isSentence = block.type !== 'html';
+  const element = BLOCK_ELEMENTS[block.type] ?? 'div';
+  // On one line with the block, so every tag keeps its line; the space is what the build writes between two blocks.
+  const [before, after] = isSentence ? [`<${element}>`, `</${element}> <p ${NEXT_BLOCK}></p>`] : ['', ''];
+  const fragment = parseFragment(before + written + after, { sourceCodeLocationInfo: true });
+  const aroundNext = new Set(isSentence ? openAround(fragment, NEXT_BLOCK) : []);
+
   const notices: PageHtmlNotice[] = [];
+  // By where its tag starts: the parser opens a tag again in the next block as a second element of the same place.
+  const read = new Set<number>();
   const visit = (parent: DefaultTreeAdapterTypes.ParentNode, inSvg: boolean): void => {
-    for (const element of parent.childNodes.filter((node) => defaultTreeAdapter.isElementNode(node))) {
-      const { tagName, attrs, sourceCodeLocation: location } = element;
+    for (const child of elementsOf(parent)) {
+      const { tagName, attrs, sourceCodeLocation: location } = child;
+      const start = startOf(child);
+      const isOfBlock = start >= before.length && start < before.length + written.length;
+      if (!isOfBlock || read.has(start)) {
+        visit(child, inSvg);
+        continue;
+      }
+      read.add(start);
       const staysInPlace = (inSvg && tagName === 'title') || attrs.some(({ name }) => name === 'itemprop');
       if (tagName === 'script') {
         const loadsFile = attrs.some(({ name }) => name === 'src');
@@ -199,19 +243,71 @@ function htmlNoticesIn(block: MarkdownNode): PageHtmlNotice[] {
       } else if (tagName === 'base' || (HEAD_TAGS.has(tagName) && !staysInPlace)) {
         notices.push({ kind: 'headTag', line: lineAt(location?.startLine), tag: tagName });
       } else {
-        // A flow of HTML may close its tag in a later block; a sentence cannot.
-        if (block.type !== 'html' && TEXT_TAGS.has(tagName) && location?.endTag === undefined) {
-          notices.push({ kind: 'notClosed', line: lineAt(location?.startLine), tag: tagName });
+        const takes = aroundNext.has(start) ? 'page' : 'paragraph';
+        const isSlip = takes === 'page' || !END_TAG_OPTIONAL.has(tagName);
+        if (isSentence && isSlip && isLeftOpen(child, before + written, inSvg)) {
+          notices.push({ kind: 'notClosed', line: lineAt(location?.startLine), tag: tagName, takes });
         }
-        for (const { name } of attrs.filter((attribute) => isEventAttribute(attribute.name))) {
-          notices.push({ kind: 'eventAttribute', line: lineAt(location?.attrs?.[name]?.startLine), attribute: name });
+        for (const { name, value } of attrs) {
+          if (isEventAttribute(name)) {
+            notices.push({ kind: 'eventAttribute', line: lineAt(location?.attrs?.[name]?.startLine), attribute: name });
+          } else if (name === 'style' && !isCss(value)) {
+            notices.push({ kind: 'invalidStyle', line: lineAt(location?.attrs?.[name]?.startLine), style: value });
+          }
         }
-        visit(element, inSvg || tagName === 'svg');
+        visit(child, inSvg || tagName === 'svg');
       }
     }
   };
-  visit(parseFragment(written, { sourceCodeLocationInfo: true }), false);
+  visit(fragment, false);
   return notices;
+}
+
+const elementsOf = (parent: DefaultTreeAdapterTypes.ParentNode): DefaultTreeAdapterTypes.Element[] =>
+  parent.childNodes.filter((node) => defaultTreeAdapter.isElementNode(node));
+
+const startOf = (element: DefaultTreeAdapterTypes.Element): number => element.sourceCodeLocation?.startOffset ?? -1;
+
+/** Where each tag starts that the element marked `attribute` ends up inside: one still open, or one opened again for it. */
+function openAround(parent: DefaultTreeAdapterTypes.ParentNode, attribute: string, above: number[] = []): number[] {
+  for (const element of elementsOf(parent)) {
+    if (element.attrs.some(({ name }) => name === attribute)) {
+      return above;
+    }
+    // What a `<template>` holds is kept apart from its children.
+    const inside = element.tagName === 'template' ? contentOf(element) : element;
+    const found = openAround(inside, attribute, [...above, startOf(element)]);
+    if (found.length > 0) {
+      return found;
+    }
+  }
+  return [];
+}
+
+const contentOf = (template: DefaultTreeAdapterTypes.Element): DefaultTreeAdapterTypes.ParentNode =>
+  defaultTreeAdapter.getTemplateContent(template as DefaultTreeAdapterTypes.Template);
+
+/** Whether a tag has no end tag where it needs one. In an SVG or in MathML, `/>` ends a tag and the parser ends the rest. */
+function isLeftOpen(element: DefaultTreeAdapterTypes.Element, source: string, inSvg: boolean): boolean {
+  const { tagName, namespaceURI, sourceCodeLocation: location } = element;
+  if (location?.endTag !== undefined || VOID_TAGS.has(tagName)) {
+    return false;
+  }
+  if (namespaceURI === html.NS.HTML) {
+    return true;
+  }
+  const startTag = source.slice(location?.startTag?.startOffset, location?.startTag?.endOffset);
+  return !inSvg && (tagName === 'svg' || tagName === 'math') && !startTag.endsWith('/>');
+}
+
+/** As MDX reads the `style` of a tag in a `.md` page, by the same parser. */
+function isCss(style: string): boolean {
+  try {
+    styleToJs(style, { reactCompat: true });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 const descendantsOf = (node: MarkdownNode): MarkdownNode[] =>

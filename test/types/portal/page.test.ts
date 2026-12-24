@@ -251,8 +251,56 @@ describe('parsePage', () => {
       const markdown = 'Intro.\n\nAdd a <style> tag to your page.\n\nUse an <iframe> or a <textarea> here.\n';
 
       expect(await notices(markdown)).to.deep.equal([
-        { kind: 'notClosed', line: 3, tag: 'style' },
-        { kind: 'notClosed', line: 5, tag: 'iframe' }
+        { kind: 'notClosed', line: 3, tag: 'style', takes: 'paragraph' },
+        { kind: 'notClosed', line: 5, tag: 'iframe', takes: 'paragraph' }
+      ]);
+    });
+
+    // The parser keeps each open past its paragraph, or opens it again in the next: what follows is folded, bold or gone.
+    it('says which tag left open in a sentence takes the rest of the page', async () => {
+      const markdown =
+        'Use the <details> tag to fold a section.\n\nWrap it in <b> to make it bold.\n\n' +
+        'A <template> holds markup.\n\nEach <li> is an item.\n';
+
+      expect(await notices(markdown)).to.deep.equal([
+        { kind: 'notClosed', line: 1, tag: 'details', takes: 'page' },
+        { kind: 'notClosed', line: 3, tag: 'b', takes: 'page' },
+        { kind: 'notClosed', line: 5, tag: 'template', takes: 'page' },
+        { kind: 'notClosed', line: 7, tag: 'li', takes: 'page' }
+      ]);
+    });
+
+    // A heading or a list item ends the tag as it ends, where a paragraph would not.
+    it('says which takes no more than the rest of its paragraph, heading or list item', async () => {
+      const markdown =
+        'A <span> wraps text, and <id> stands for the id.\n\n## The <details> tag\n\n- Use <details> in an item\n';
+
+      expect(await notices(markdown)).to.deep.equal([
+        { kind: 'notClosed', line: 1, tag: 'span', takes: 'paragraph' },
+        { kind: 'notClosed', line: 1, tag: 'id', takes: 'paragraph' },
+        { kind: 'notClosed', line: 3, tag: 'details', takes: 'paragraph' },
+        { kind: 'notClosed', line: 5, tag: 'details', takes: 'paragraph' }
+      ]);
+    });
+
+    it('says nothing of a tag that is closed, has no end tag, or may go without one', async () => {
+      const markdown =
+        'A <b>closed</b> tag, a <br> break, an <img src="/a.png" alt=""> and an ' +
+        '<svg viewBox="0 0 1 1"><circle r="1"/></svg> icon.\n\n' +
+        'A list: <ul><li>one<li>two</ul> inline, and a <p> tag.\n';
+
+      expect(await notices(markdown)).to.deep.equal([]);
+    });
+
+    // MDX stops the build over one, so the template leaves it out.
+    it('says a style that is not CSS is left out, and nothing of one that is', async () => {
+      const markdown =
+        '<div style="color">Text.</div>\n\n' +
+        'A <span style="color: red; margin: 0">red</span> word and a <b\n  style="bold">bold</b> one.\n';
+
+      expect(await notices(markdown)).to.deep.equal([
+        { kind: 'invalidStyle', line: 1, style: 'color' },
+        { kind: 'invalidStyle', line: 4, style: 'bold' }
       ]);
     });
 

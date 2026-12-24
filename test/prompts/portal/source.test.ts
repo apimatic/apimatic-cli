@@ -851,11 +851,11 @@ describe('reportPageHtmlNotices', () => {
     ]);
   });
 
-  it('says a tag left open takes the rest of its paragraph, and how to write one meant as text', () => {
+  it('says how far a tag left open reaches, and how to write one meant as text', () => {
     reportPageHtmlNotices(
       [
-        { kind: 'notClosed', line: 7, tag: 'style', file: guide },
-        { kind: 'notClosed', line: 9, tag: 'iframe', file: guide }
+        { kind: 'notClosed', line: 7, tag: 'style', takes: 'paragraph', file: guide },
+        { kind: 'notClosed', line: 9, tag: 'details', takes: 'page', file: guide }
       ],
       source
     );
@@ -863,8 +863,17 @@ describe('reportPageHtmlNotices', () => {
     expect(printed()).to.deep.equal([
       "'content/guides/intro.md'",
       "  line 7: '<style>' is not closed, so the rest of its paragraph is read as part of it.",
-      "  line 9: '<iframe>' is not closed, so the rest of its paragraph is read as part of it.",
+      "  line 9: '<details>' is not closed, so the rest of the page is read as part of it.",
       'Hint: write a tag meant as text in backticks.'
+    ]);
+  });
+
+  it('says a style that is not CSS is left out, as it is written', () => {
+    reportPageHtmlNotices([{ kind: 'invalidStyle', line: 4, style: 'color', file: guide }], source);
+
+    expect(printed()).to.deep.equal([
+      "'content/guides/intro.md'",
+      `  line 4: 'style="color"' is not valid CSS, so the page leaves it out.`
     ]);
   });
 

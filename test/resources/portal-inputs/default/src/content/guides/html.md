@@ -20,3 +20,5 @@ npm install calc
 <script>window.fromThePage = true;</script>
 
 <button type="button" onclick="start()" data-track="cta_clicked">Start</button>
+
+<p style="color">A style that is not CSS.</p>

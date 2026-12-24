@@ -1,3 +1,5 @@
+import styleToJs from 'style-to-js';
+
 interface HastNode {
   type: string;
   tagName?: string;
@@ -35,10 +37,23 @@ function isHandler(name: string): boolean {
   return afterOn !== '' && [...afterOn].every((character) => character.toLowerCase() !== character.toUpperCase());
 }
 
+/** A `style` that is not CSS, by the parser MDX reads it with next: it stops the build there. */
+function isUnreadStyle(name: string, value: unknown): boolean {
+  if (name !== 'style' || typeof value !== 'string') {
+    return false;
+  }
+  try {
+    styleToJs(value, { reactCompat: true });
+    return false;
+  } catch {
+    return true;
+  }
+}
+
 /**
  * Leaves out of a page's HTML what a portal page cannot hold, once `rehype-raw` has made elements of it: a script,
  * which would run on a first load and never after a page change; a `<base>`, which moves every address on the page;
- * what React takes to the head; and an inline handler.
+ * what React takes to the head; an inline handler; and a `style` that is not CSS.
  */
 export function rehypePageHtml() {
   const visit = (node: HastNode, inSvg: boolean): void => {
@@ -48,7 +63,9 @@ export function rehypePageHtml() {
     node.children = node.children.filter((child) => !isLeftOut(child, inSvg));
     for (const child of node.children) {
       if (child.type === 'element' && child.properties !== undefined) {
-        const kept = Object.entries(child.properties).filter(([name]) => !isHandler(name));
+        const kept = Object.entries(child.properties).filter(
+          ([name, value]) => !isHandler(name) && !isUnreadStyle(name, value)
+        );
         child.properties = Object.fromEntries(
           child.tagName === 'input' ? kept.map(([name, value]) => [INPUT_DEFAULTS.get(name) ?? name, value]) : kept
         );

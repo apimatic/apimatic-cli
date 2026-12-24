@@ -92,4 +92,11 @@ describe('the inline styles of the .mdx content pages', () => {
       .to.throw('The style "color" is not valid CSS: property missing \':\'.')
       .with.nested.property('place.start.line', 3);
   });
+
+  // A component may take any text for its `style`, such as the name of a look.
+  it('leaves a style that is not CSS as written on a component, in a line of text too', () => {
+    const mdx = '<Btn style="outline">Go</Btn>\n\nPress <ui.Btn style="ghost" /> to go.\n';
+
+    expect(transformed(mdx)).to.equal(mdx);
+  });
 });

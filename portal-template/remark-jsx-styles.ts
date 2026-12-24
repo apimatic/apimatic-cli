@@ -3,6 +3,7 @@ import styleToJs from 'style-to-js';
 /** An mdast node, as far as a `style` written on a tag of an `.mdx` page goes. */
 interface MarkdownNode {
   type: string;
+  name?: string | null;
   attributes?: JsxAttribute[];
   position?: unknown;
   children?: MarkdownNode[];
@@ -23,7 +24,12 @@ export function remarkJsxStyles() {
           ? node.attributes?.find(({ type, name }) => type === 'mdxJsxAttribute' && name === 'style')
           : undefined;
       if (typeof style?.value === 'string') {
-        style.value = expressionOf(readStyle(style.value, node, file));
+        const read = readStyle(style.value);
+        if ('css' in read) {
+          style.value = expressionOf(read.css);
+        } else if (!isComponent(node.name ?? '')) {
+          file.fail(`The style "${style.value}" is not valid CSS: ${read.reason}.`, node.position);
+        }
       }
       node.children?.forEach(visit);
     };
@@ -31,17 +37,18 @@ export function remarkJsxStyles() {
   };
 }
 
+/** As JSX tells the two apart. A component may take any text for its `style`, so one that is not CSS stays as written. */
+function isComponent(name: string): boolean {
+  const first = name.charAt(0);
+  return name.includes('.') || first !== first.toLowerCase();
+}
+
 /** Read as an `.md` page's is, by the parser MDX gives a raw tag's `style` to. */
-function readStyle(
-  style: string,
-  node: MarkdownNode,
-  file: { fail(reason: string, place?: unknown): never }
-): Record<string, string> {
+function readStyle(style: string): { css: Record<string, string> } | { reason: string } {
   try {
-    return styleToJs(style, { reactCompat: true });
+    return { css: styleToJs(style, { reactCompat: true }) };
   } catch (error) {
-    const reason = error instanceof Error && 'reason' in error ? String(error.reason) : String(error);
-    return file.fail(`The style "${style}" is not valid CSS: ${reason}.`, node.position);
+    return { reason: error instanceof Error && 'reason' in error ? String(error.reason) : String(error) };
   }
 }
 

@@ -510,8 +510,12 @@ function pageHtmlSentence(notice: PageHtmlFileNotice): string {
       return `${f.var('<' + notice.tag + '>')} is not supported.`;
     case 'eventAttribute':
       return `${f.var(notice.attribute)} is not supported. ${SCRIPT_FIX}`;
-    case 'notClosed':
-      return `${f.var('<' + notice.tag + '>')} is not closed, so the rest of its paragraph is read as part of it.`;
+    case 'invalidStyle':
+      return `${f.var(`style="${notice.style}"`)} is not valid CSS, so the page leaves it out.`;
+    case 'notClosed': {
+      const rest = notice.takes === 'page' ? 'the rest of the page' : 'the rest of its paragraph';
+      return `${f.var('<' + notice.tag + '>')} is not closed, so ${rest} is read as part of it.`;
+    }
   }
 }
 
@@ -525,6 +529,7 @@ function pageHtmlHint(notice: PageHtmlFileNotice): string | null {
       return 'write a tag meant as text in backticks.';
     case 'script':
     case 'eventAttribute':
+    case 'invalidStyle':
       return null;
   }
 }
