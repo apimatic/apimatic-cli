@@ -32,6 +32,8 @@ interface BodyFiles {
 /** A page as the build parses it, its front matter held to the build's schema. */
 export interface ParsedPage extends BodyFiles {
   frontMatter: Result<PageFrontMatter, string[]>;
+  /** The line of the first `<include>` in a `.md` page. Only MDX reads one, so its path is shown as text. */
+  unreadInclude: number | undefined;
 }
 
 /** A snippet as the build parses it into each page that includes it, holding its front matter to no schema. */
@@ -64,12 +66,13 @@ const NOT_A_FILE = /^(?:[a-z][a-z\d+.-]*:|\/\/)/i;
 export async function parsePage(contents: string, fileName: FileName, label: string): Promise<ParsedPage> {
   const parsed = parsedFrontMatter(contents, label);
   if (parsed.isErr()) {
-    return { frontMatter: err([parsed.error]), images: [], includes: [] };
+    return { frontMatter: err([parsed.error]), images: [], includes: [], unreadInclude: undefined };
   }
   const body = await parsedBody(contents, parsed.value.matter, fileName, label);
   return {
     frontMatter: await checkedFrontMatter(parsed.value, label),
-    ...body.map(filesIn).unwrapOr({ images: [], includes: [] })
+    ...body.map(filesIn).unwrapOr({ images: [], includes: [] }),
+    unreadInclude: body.map((tree) => firstIn(tree, unreadIncludeAt)).unwrapOr(undefined)
   };
 }
 
@@ -88,11 +91,11 @@ export async function parseSnippet(contents: string, fileName: FileName, label: 
 
 function includableFiles(body: MarkdownNode, label: string): Result<BodyFiles, string> {
   // Only a `.md` file has any, as MDX reads tags as components.
-  const html = firstOf(body, 'html');
-  return html === undefined
+  const line = firstIn(body, (node) => (node.type === 'html' ? lineOf(node) : undefined));
+  return line === undefined
     ? ok(filesIn(body))
     : err(
-        `${label} has HTML on line ${lineOf(html)}, which a page can't include from a .md file. Rename the file to ` +
+        `${label} has HTML on line ${line}, which a page can't include from a .md file. Rename the file to ` +
           `.mdx, close empty tags as in <br />, and write comments as {/* … */}.`
       );
 }
@@ -174,13 +177,26 @@ async function parsedBody(
   }
 }
 
-function firstOf(node: MarkdownNode, type: string): MarkdownNode | undefined {
-  if (node.type === type) {
-    return node;
+function unreadIncludeAt(node: MarkdownNode): number | undefined {
+  const { type, value = '' } = node;
+  // A comment shows nothing.
+  if (type !== 'html' || value.startsWith('<!--')) {
+    return undefined;
+  }
+  // The tag may stand further down in a block of HTML.
+  const before = /^(.*?)<include\b/s.exec(value)?.[1];
+  return before === undefined ? undefined : lineOf(node) + before.split('\n').length - 1;
+}
+
+/** The first answer `find` has for a node, in the order of the text. */
+function firstIn<T>(node: MarkdownNode, find: (node: MarkdownNode) => T | undefined): T | undefined {
+  const found = find(node);
+  if (found !== undefined) {
+    return found;
   }
   for (const child of node.children ?? []) {
-    const found = firstOf(child, type);
-    if (found !== undefined) return found;
+    const below = firstIn(child, find);
+    if (below !== undefined) return below;
   }
   return undefined;
 }

@@ -2805,6 +2805,18 @@ describe('PortalSourceContext', () => {
       expect(await unpublished()).to.deep.equal([]);
     });
 
+    it('are not shown by a .md page that includes one, which is said with its line', async () => {
+      write('content/_snippets/note.mdx', 'Text.\n');
+      write('content/guide.md', page('Guide') + including('_snippets/note.mdx'));
+      write('content/setup.mdx', page('Setup') + including('_snippets/note.mdx'));
+
+      const { unreadIncludes } = (await resolve())._unsafeUnwrap().contentNotices;
+
+      expect(unreadIncludes.map(({ file, line }) => [file.relativeTo(new DirectoryPath(root)), line])).to.deep.equal([
+        ['content/guide.md', 5]
+      ]);
+    });
+
     it('are told apart from a name that is not there, whether a file or a folder', async () => {
       write('content/_snippets/note.mdx', 'Text.\n');
       write('content/_note.md', 'Text.\n');

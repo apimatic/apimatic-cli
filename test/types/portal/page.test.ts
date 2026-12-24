@@ -106,6 +106,22 @@ describe('parsePage', () => {
     });
   });
 
+  describe('an <include> that is not read', () => {
+    const line = async (body: string, name?: string) => (await page(`---\ntitle: A\n---\n${body}`, name)).unreadInclude;
+
+    it('is the first of a .md page, by its line', async () => {
+      expect(await line('\nText.\n\n<include>./_a.mdx</include>\n\n<include>./_b.mdx</include>\n')).to.equal(7);
+      expect(await line('- See <include cwd>content/_a.mdx</include>.\n')).to.equal(4);
+      expect(await line('<div>\n\n</div>\n\n<div>\n  <include>./_a.mdx</include>\n</div>\n')).to.equal(9);
+    });
+
+    it('is none in an .mdx page, in code or in a comment', async () => {
+      expect(await line('<include>./_a.mdx</include>\n', 'page.mdx')).to.be.undefined;
+      expect(await line('`<include>` and:\n\n```\n<include>./_a.mdx</include>\n```\n')).to.be.undefined;
+      expect(await line('<!--\n<include>./_a.mdx</include>\n-->\n')).to.be.undefined;
+    });
+  });
+
   describe('the images', () => {
     const images = async (markdown: string, name?: string) => (await page(markdown, name)).images;
 

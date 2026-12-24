@@ -16,6 +16,7 @@ describe('PreviewContent', () => {
   const NONE: ContentNotices = {
     hiddenPages: [],
     unpublishedPages: [],
+    unreadIncludes: [],
     ignoredNavigationFiles: [],
     sharedTabNames: [],
     noTabsListed: undefined,
@@ -60,6 +61,13 @@ describe('PreviewContent', () => {
     });
 
     expect(noticesAfter(again, current)).to.deep.equal(NONE);
+  });
+
+  it('gives an <include> in a .md page once, however its line moves', () => {
+    const at = (line: number) => notices({ unreadIncludes: [{ file: page('index.md'), line }] });
+
+    expect(noticesAfter(at(5), NONE)).to.deep.equal(at(5));
+    expect(noticesAfter(at(9), at(5))).to.deep.equal(NONE);
   });
 
   // The whole list, so the notice still says all that is true of the content.

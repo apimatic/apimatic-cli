@@ -14,6 +14,7 @@ import {
   reportUnmergedSpecs,
   reportUnseenHomeTitle
 } from '../../../src/prompts/portal/source.js';
+import { ContentNotices } from '../../../src/types/portal/content-notices.js';
 import { ContentProblem, UnreadableSpecReason } from '../../../src/types/portal/portal-source.js';
 import { DirectoryPath } from '../../../src/types/file/directoryPath.js';
 import { FileName } from '../../../src/types/file/fileName.js';
@@ -829,21 +830,23 @@ describe('reportShadowedFiles', () => {
   });
 });
 
-describe('reportContentNotices, on files that look like pages and are none', () => {
+describe('reportContentNotices', () => {
   const source = new DirectoryPath('src');
   const inContent = (name: string) => new FilePath(source.join('content'), new FileName(name));
 
-  const warningsFor = (...files: FilePath[]) => {
+  const warningsFor = (notices: Partial<ContentNotices>) => {
     const warn = sinon.stub(log, 'warn');
     try {
       reportContentNotices(
         {
           hiddenPages: [],
-          unpublishedPages: files,
+          unpublishedPages: [],
+          unreadIncludes: [],
           ignoredNavigationFiles: [],
           sharedTabNames: [],
           noTabsListed: undefined,
-          unseenHomeTitle: undefined
+          unseenHomeTitle: undefined,
+          ...notices
         },
         source
       );
@@ -853,19 +856,34 @@ describe('reportContentNotices, on files that look like pages and are none', () 
     }
   };
 
-  it('names each, and how to publish it', () => {
+  it('names each file that looks like a page and is none, and how to publish it', () => {
     const rule = "A file or folder whose name starts with '_' is only there for pages to include.";
 
-    expect(warningsFor(inContent('_a.md'))).to.deep.equal([
+    expect(warningsFor({ unpublishedPages: [inContent('_a.md')] })).to.deep.equal([
       `'content/_a.md' is not published. ${rule} To publish it, take the '_' off the name.`
     ]);
-    expect(warningsFor(inContent('_a.md'), inContent('_b.md'))).to.deep.equal([
+    expect(warningsFor({ unpublishedPages: [inContent('_a.md'), inContent('_b.md')] })).to.deep.equal([
       `'content/_a.md' and 'content/_b.md' are not published. ${rule} To publish them, take the '_' off the name.`
     ]);
   });
 
-  it('says nothing when there is none', () => {
-    expect(warningsFor()).to.deep.equal([]);
+  it('names each .md page with an <include> and its line, and how to make it work', () => {
+    const [index, guide] = [
+      { file: inContent('index.md'), line: 12 },
+      { file: inContent('guide.md'), line: 5 }
+    ];
+    const rule = "'<include>', which works only in an '.mdx' page: readers see its path in place of the file.";
+
+    expect(warningsFor({ unreadIncludes: [index] })).to.deep.equal([
+      `'content/index.md:12' has an ${rule} Rename the page to '.mdx'.`
+    ]);
+    expect(warningsFor({ unreadIncludes: [index, guide] })).to.deep.equal([
+      `'content/index.md:12' and 'content/guide.md:5' have an ${rule} Rename the pages to '.mdx'.`
+    ]);
+  });
+
+  it('says nothing when there is nothing to say', () => {
+    expect(warningsFor({})).to.deep.equal([]);
   });
 });
 

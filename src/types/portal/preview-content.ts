@@ -30,6 +30,10 @@ export class PreviewContent {
       unpublishedPages: whenAnyNew(current.unpublishedPages, previous.unpublishedPages, (left, right) =>
         left.isEqual(right)
       ),
+      // Its line moves with every line written above it.
+      unreadIncludes: whenAnyNew(current.unreadIncludes, previous.unreadIncludes, (left, right) =>
+        left.file.isEqual(right.file)
+      ),
       ignoredNavigationFiles: whenAnyNew(
         current.ignoredNavigationFiles,
         previous.ignoredNavigationFiles,

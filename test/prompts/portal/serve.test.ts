@@ -201,6 +201,7 @@ describe('PortalServePrompts', () => {
     const NO_NOTICES: ContentNotices = {
       hiddenPages: [],
       unpublishedPages: [],
+      unreadIncludes: [],
       ignoredNavigationFiles: [],
       sharedTabNames: [],
       noTabsListed: undefined,

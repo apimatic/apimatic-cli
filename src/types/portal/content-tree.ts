@@ -248,6 +248,9 @@ export class ContentTree {
     return ok({
       hiddenPages: ContentTree.hiddenPages(this.contentPages, specs),
       unpublishedPages: this.unpublishedPages(read),
+      unreadIncludes: read.pages.flatMap(({ file, parsed }) =>
+        parsed?.unreadInclude === undefined ? [] : [{ file, line: parsed.unreadInclude }]
+      ),
       ignoredNavigationFiles: navigation.ignoredFiles,
       sharedTabNames: sharedTabNames(tabs),
       // Said once rather than silently; `"tabs": []` says the same on purpose.
