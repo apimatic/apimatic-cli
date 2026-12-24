@@ -806,10 +806,12 @@ describe('PortalSourceContext', () => {
     it('leaves out the vendor tags and the events under --no-analytics, and keeps the consent default and the query names', async () => {
       writeConfig({
         site: { name: 'Calc' },
-        analytics: {
-          googleTagManager: { containerId: 'GTM-ABC123' },
-          googleConsentMode: { default: 'denied' },
-          keepQueryParams: ['campaign_id']
+        insights: {
+          analytics: {
+            googleTagManager: { containerId: 'GTM-ABC123' },
+            googleConsentMode: { default: 'denied' },
+            keepQueryParams: ['campaign_id']
+          }
         }
       });
       const off = { analytics: false };
@@ -3288,7 +3290,8 @@ describe('PortalSourceContext', () => {
     it('writes a file the schema it names accepts', async () => {
       await scaffold(writeSpec({ title: 'Petstore', version: '1', description: 'All the pets.' }));
       const schema = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'apimatic.schema.json'), 'utf8'));
-      const validate = new Ajv({ strict: true, allErrors: true }).compile(schema);
+      // `doNotSuggest` is VS Code's, which validation ignores; strict mode refuses keywords it doesn't know.
+      const validate = new Ajv({ strict: true, allErrors: true, keywords: ['doNotSuggest'] }).compile(schema);
 
       expect(validate(JSON.parse(read('apimatic.json'))), JSON.stringify(validate.errors)).to.be.true;
     });

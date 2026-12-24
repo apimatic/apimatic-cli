@@ -580,6 +580,29 @@ describe('PortalConfig', () => {
         "'portal.brand.colorMode' must be one of 'light', 'dark' or 'both'."
       ]);
     });
+
+    describe('whiteLabel', () => {
+      it('leaves the portal branded unless the block white-labels it, and tells the browser', () => {
+        expect(config({}).identity().whiteLabel).to.be.false;
+        expect(config({ brand: { whiteLabel: false } }).identity().whiteLabel).to.be.false;
+        expect(config({ brand: { whiteLabel: true } }).identity().whiteLabel).to.be.true;
+      });
+
+      it('refuses anything but true or false', () => {
+        for (const whiteLabel of ['true', 1, null, {}]) {
+          expect(errorsOf({ brand: { whiteLabel } }), JSON.stringify(whiteLabel)).to.deep.equal([
+            "'portal.brand.whiteLabel' must be true or false."
+          ]);
+        }
+      });
+
+      // Quickstart writes `toJSON()`, and white labelling is not advertised.
+      it('is left out of the block, set or not', () => {
+        for (const brand of [{}, { whiteLabel: false }, { whiteLabel: true }]) {
+          expect(config({ brand }).toJSON().brand, JSON.stringify(brand)).to.not.have.property('whiteLabel');
+        }
+      });
+    });
   });
 
   describe('navigation', () => {
@@ -692,12 +715,20 @@ describe('PortalConfig', () => {
     });
   });
 
-  describe('analytics', () => {
-    const gtm = 'portal.analytics.googleTagManager';
-    const ga = 'portal.analytics.googleAnalytics';
-    const keep = 'portal.analytics.keepQueryParams';
+  describe('insights', () => {
+    const gtm = 'portal.insights.analytics.googleTagManager';
+    const ga = 'portal.insights.analytics.googleAnalytics';
+    const keep = 'portal.insights.analytics.keepQueryParams';
+
+    it('refuses an insights block that is not an object, and a key beside analytics and feedback', () => {
+      expect(errorsOf({ insights: 'GTM-ABC123' })).to.deep.equal(["'portal.insights' must be a JSON object."]);
+      expect(errorsOf({ insights: { tracking: {} } })).to.deep.equal([
+        "'portal.insights.tracking' is not a 'portal' setting."
+      ]);
+    });
 
     it('tells the browser to load nothing when the block sets nothing', () => {
+      expect(config({ insights: {} }).identity().analytics).to.deep.equal(config({}).identity().analytics);
       expect(config({}).identity().analytics).to.deep.equal({
         googleTagManager: null,
         googleAnalytics: null,
@@ -714,7 +745,7 @@ describe('PortalConfig', () => {
         keepQueryParams: ['campaign_id', ' code ']
       };
 
-      expect(config({ analytics }).identity().analytics).to.deep.equal({
+      expect(config({ insights: { analytics } }).identity().analytics).to.deep.equal({
         googleTagManager: { containerId: 'GTM-ABC123', environment: { auth: 'a1_b-2', preview: 'env-3' } },
         googleAnalytics: { measurementId: 'G-ABC123' },
         googleConsentMode: null,
@@ -734,15 +765,15 @@ describe('PortalConfig', () => {
 
       for (const set of vendors) {
         expect(
-          config({ analytics: { ...set, googleConsentMode } }).identity().analytics.googleConsentMode,
+          config({ insights: { analytics: { ...set, googleConsentMode } } }).identity().analytics.googleConsentMode,
           JSON.stringify(set)
         ).to.deep.equal(googleConsentMode);
       }
     });
 
     it('refuses a consent mode that is not an object with default set to denied, each mistake by name', () => {
-      const mode = 'portal.analytics.googleConsentMode';
-      const errorsFor = (googleConsentMode: unknown) => errorsOf({ analytics: { googleConsentMode } });
+      const mode = 'portal.insights.analytics.googleConsentMode';
+      const errorsFor = (googleConsentMode: unknown) => errorsOf({ insights: { analytics: { googleConsentMode } } });
 
       expect(errorsFor('denied')).to.deep.equal([`'${mode}' must be a JSON object with 'default'.`]);
       expect(errorsFor(true)).to.deep.equal([`'${mode}' must be a JSON object with 'default'.`]);
@@ -757,43 +788,48 @@ describe('PortalConfig', () => {
     // What a build made with --no-analytics turns off is the flag's to say, never a line in the file.
     it('hands events to scripts in every config as written, and takes no setting that says otherwise', () => {
       expect(config({}).identity().analytics.events).to.equal('on');
-      expect(errorsOf({ analytics: { events: 'off' } })).to.deep.equal([
-        "'portal.analytics.events' is not a 'portal' setting."
+      expect(errorsOf({ insights: { analytics: { events: 'off' } } })).to.deep.equal([
+        "'portal.insights.analytics.events' is not a 'portal' setting."
       ]);
     });
 
     it('refuses a block, a vendor or an environment that is not an object, as a bare ID is the likely slip', () => {
-      expect(errorsOf({ analytics: 'GTM-ABC123' })).to.deep.equal(["'portal.analytics' must be a JSON object."]);
-      expect(errorsOf({ analytics: { googleTagManager: 'GTM-ABC123' } })).to.deep.equal([
+      expect(errorsOf({ insights: { analytics: 'GTM-ABC123' } })).to.deep.equal([
+        "'portal.insights.analytics' must be a JSON object."
+      ]);
+      expect(errorsOf({ insights: { analytics: { googleTagManager: 'GTM-ABC123' } } })).to.deep.equal([
         `'${gtm}' must be a JSON object with 'containerId'.`
       ]);
-      expect(errorsOf({ analytics: { googleAnalytics: 'G-ABC123' } })).to.deep.equal([
+      expect(errorsOf({ insights: { analytics: { googleAnalytics: 'G-ABC123' } } })).to.deep.equal([
         `'${ga}' must be a JSON object with 'measurementId'.`
       ]);
       expect(
-        errorsOf({ analytics: { googleTagManager: { containerId: 'GTM-ABC123', environment: 'env-3' } } })
+        errorsOf({ insights: { analytics: { googleTagManager: { containerId: 'GTM-ABC123', environment: 'env-3' } } } })
       ).to.deep.equal([`'${gtm}.environment' must be a JSON object with 'auth' and 'preview'.`]);
     });
 
     it('requires each ID as a non-empty string, and leaves its format to the vendor', () => {
-      expect(errorsOf({ analytics: { googleTagManager: {}, googleAnalytics: {} } })).to.deep.equal([
+      expect(errorsOf({ insights: { analytics: { googleTagManager: {}, googleAnalytics: {} } } })).to.deep.equal([
         `'${gtm}.containerId' is required.`,
         `'${ga}.measurementId' is required.`
       ]);
       expect(
-        errorsOf({ analytics: { googleTagManager: { containerId: ' ' }, googleAnalytics: { measurementId: 1 } } })
+        errorsOf({
+          insights: { analytics: { googleTagManager: { containerId: ' ' }, googleAnalytics: { measurementId: 1 } } }
+        })
       ).to.deep.equal([
         `'${gtm}.containerId' must be a non-empty string.`,
         `'${ga}.measurementId' must be a non-empty string.`
       ]);
       expect(
-        config({ analytics: { googleTagManager: { containerId: 'gtm-abc123' } } }).identity().analytics.googleTagManager
+        config({ insights: { analytics: { googleTagManager: { containerId: 'gtm-abc123' } } } }).identity().analytics
+          .googleTagManager
       ).to.deep.equal({ containerId: 'gtm-abc123', environment: null });
     });
 
     it('requires both environment values as non-empty strings', () => {
       const withEnvironment = (environment: unknown) =>
-        errorsOf({ analytics: { googleTagManager: { containerId: 'GTM-ABC123', environment } } });
+        errorsOf({ insights: { analytics: { googleTagManager: { containerId: 'GTM-ABC123', environment } } } });
 
       expect(withEnvironment({})).to.deep.equal([
         `'${gtm}.environment.auth' is required.`,
@@ -808,18 +844,20 @@ describe('PortalConfig', () => {
     it('names an unknown key beside a vendor or an environment like any other', () => {
       expect(
         errorsOf({
-          analytics: {
-            posthog: {},
-            googleTagManager: {
-              containerId: 'GTM-ABC123',
-              serverUrl: 'x',
-              environment: { auth: 'a', preview: 'env-1', url: 'x' }
-            },
-            googleAnalytics: { measurementId: 'G-ABC123', debug: true }
+          insights: {
+            analytics: {
+              posthog: {},
+              googleTagManager: {
+                containerId: 'GTM-ABC123',
+                serverUrl: 'x',
+                environment: { auth: 'a', preview: 'env-1', url: 'x' }
+              },
+              googleAnalytics: { measurementId: 'G-ABC123', debug: true }
+            }
           }
         })
       ).to.deep.equal([
-        "'portal.analytics.posthog' is not a 'portal' setting.",
+        "'portal.insights.analytics.posthog' is not a 'portal' setting.",
         `'${gtm}.serverUrl' is not a 'portal' setting.`,
         `'${gtm}.environment.url' is not a 'portal' setting.`,
         `'${ga}.debug' is not a 'portal' setting.`
@@ -827,10 +865,10 @@ describe('PortalConfig', () => {
     });
 
     it('takes a list of kept names, each a non-empty string', () => {
-      expect(errorsOf({ analytics: { keepQueryParams: 'campaign_id' } })).to.deep.equal([
+      expect(errorsOf({ insights: { analytics: { keepQueryParams: 'campaign_id' } } })).to.deep.equal([
         `'${keep}' must be a list of query parameter names.`
       ]);
-      expect(errorsOf({ analytics: { keepQueryParams: ['', ' ', 1] } })).to.deep.equal([
+      expect(errorsOf({ insights: { analytics: { keepQueryParams: ['', ' ', 1] } } })).to.deep.equal([
         `'${keep}[0]' must be a non-empty string.`,
         `'${keep}[1]' must be a non-empty string.`,
         `'${keep}[2]' must be a non-empty string.`
@@ -840,15 +878,17 @@ describe('PortalConfig', () => {
     it('reports every fault at once, unknown keys first', () => {
       expect(
         errorsOf({
-          analytics: {
-            posthog: {},
-            googleTagManager: { containerId: '' },
-            googleAnalytics: 'G-1',
-            keepQueryParams: [1]
+          insights: {
+            analytics: {
+              posthog: {},
+              googleTagManager: { containerId: '' },
+              googleAnalytics: 'G-1',
+              keepQueryParams: [1]
+            }
           }
         })
       ).to.deep.equal([
-        "'portal.analytics.posthog' is not a 'portal' setting.",
+        "'portal.insights.analytics.posthog' is not a 'portal' setting.",
         `'${gtm}.containerId' must be a non-empty string.`,
         `'${ga}' must be a JSON object with 'measurementId'.`,
         `'${keep}[0]' must be a non-empty string.`
@@ -856,14 +896,14 @@ describe('PortalConfig', () => {
     });
 
     // A script such a build keeps may load a Google tag of its own, which has to start as denied there too.
-    it('tells a build without analytics to load no vendor and hand over no event, and keeps the consent default', () => {
+    it('tells a build without analytics to load no vendor, ask no question and hand over no event, and keeps the consent default', () => {
       const analytics = {
         googleTagManager: { containerId: 'GTM-ABC123' },
         googleAnalytics: { measurementId: 'G-ABC123' },
         googleConsentMode: { default: 'denied' },
         keepQueryParams: ['campaign_id']
       };
-      const portal = config({ analytics });
+      const portal = config({ insights: { analytics } });
 
       expect(portal.withoutAnalytics().identity()).to.deep.equal({
         ...portal.identity(),
@@ -873,27 +913,179 @@ describe('PortalConfig', () => {
           googleConsentMode: { default: 'denied' },
           keepQueryParams: ['campaign_id'],
           events: 'off'
-        }
+        },
+        feedback: null
       });
     });
 
     it('refuses a null block, and an environment without its auth value', () => {
-      expect(errorsOf({ analytics: null })).to.deep.equal(["'portal.analytics' must be a JSON object."]);
+      expect(errorsOf({ insights: { analytics: null } })).to.deep.equal([
+        "'portal.insights.analytics' must be a JSON object."
+      ]);
       expect(
-        errorsOf({ analytics: { googleTagManager: { containerId: 'GTM-ABC123', environment: { preview: 'env-3' } } } })
+        errorsOf({
+          insights: {
+            analytics: { googleTagManager: { containerId: 'GTM-ABC123', environment: { preview: 'env-3' } } }
+          }
+        })
       ).to.deep.equal([`'${gtm}.environment.auth' is required.`]);
     });
 
     it('keeps an empty list of names as none', () => {
-      expect(config({ analytics: { keepQueryParams: [] } }).identity().analytics.keepQueryParams).to.deep.equal([]);
+      expect(
+        config({ insights: { analytics: { keepQueryParams: [] } } }).identity().analytics.keepQueryParams
+      ).to.deep.equal([]);
     });
 
     it('uses Google Analytics only with a measurement ID', () => {
       expect(config({}).usesGoogleAnalytics()).to.be.false;
-      expect(config({ analytics: { googleTagManager: { containerId: 'GTM-ABC123' } } }).usesGoogleAnalytics()).to.be
-        .false;
-      expect(config({ analytics: { googleAnalytics: { measurementId: 'G-ABC123' } } }).usesGoogleAnalytics()).to.be
-        .true;
+      expect(
+        config({ insights: { analytics: { googleTagManager: { containerId: 'GTM-ABC123' } } } }).usesGoogleAnalytics()
+      ).to.be.false;
+      expect(
+        config({ insights: { analytics: { googleAnalytics: { measurementId: 'G-ABC123' } } } }).usesGoogleAnalytics()
+      ).to.be.true;
+    });
+
+    // An answer is reported to Google Tag Manager and Google Analytics and to nothing else.
+    it('ends each page with the question on a portal that sets either vendor, and on no other', () => {
+      const asked = (block: unknown) => config(block).identity().feedback;
+      const script = { src: 'https://cdn.example.com/widget.js', category: 'analytics' };
+
+      for (const vendor of [
+        { googleTagManager: { containerId: 'GTM-ABC123' } },
+        { googleAnalytics: { measurementId: 'G-ABC123' } }
+      ]) {
+        expect(asked({ insights: { analytics: vendor } }), JSON.stringify(vendor)).to.deep.equal({
+          question: 'Was this page helpful?',
+          maxLength: 750
+        });
+      }
+      expect(asked({})).to.be.null;
+      expect(asked({ insights: { analytics: { googleConsentMode: { default: 'denied' } } } })).to.be.null;
+      expect(asked({ scripts: [script] })).to.be.null;
+    });
+
+    describe('feedback', () => {
+      const feedback = 'portal.insights.feedback';
+      const vendors = [
+        { googleTagManager: { containerId: 'GTM-ABC123' } },
+        { googleAnalytics: { measurementId: 'G-ABC123' } }
+      ];
+      const nowhere = `'${feedback}' is set, but 'portal.insights.analytics' sets neither 'googleTagManager' nor 'googleAnalytics'. Set one of them, or remove 'feedback'.`;
+      /** The block with `feedback` beside a vendor, so only the setting itself is at fault. */
+      const beside = (given: unknown) => ({ insights: { analytics: vendors[0], feedback: given } });
+      const asked = (block: unknown) => config(block).identity().feedback;
+
+      it('asks nothing when set to false, with a vendor or without one', () => {
+        for (const vendor of vendors) {
+          expect(asked({ insights: { analytics: vendor, feedback: false } }), JSON.stringify(vendor)).to.be.null;
+        }
+        expect(asked({ insights: { feedback: false } })).to.be.null;
+        expect(asked({ insights: { analytics: {}, feedback: false } })).to.be.null;
+      });
+
+      it('asks the question the block words, trimmed, beside either vendor, and takes a comment of 750 characters', () => {
+        for (const vendor of vendors) {
+          expect(
+            asked({ insights: { analytics: vendor, feedback: { question: '  Did this page help?  ' } } }),
+            JSON.stringify(vendor)
+          ).to.deep.equal({ question: 'Did this page help?', maxLength: 750 });
+        }
+      });
+
+      it('takes the comment limit the block sets, any whole number from 1 to 750', () => {
+        for (const maxLength of [1, 100, 255, 750]) {
+          expect(asked(beside({ question: 'Did this page help?', maxLength })), String(maxLength)).to.deep.equal({
+            question: 'Did this page help?',
+            maxLength
+          });
+        }
+      });
+
+      it('refuses a limit that is not a whole number from 1 to 750, a number in quotes included', () => {
+        for (const maxLength of [0, 751, 1.5, -255, 7500, '255', true, null, [255]]) {
+          expect(
+            errorsOf(beside({ question: 'Did this page help?', maxLength })),
+            JSON.stringify(maxLength)
+          ).to.deep.equal([`'${feedback}.maxLength' must be a whole number from 1 to 750.`]);
+        }
+      });
+
+      it('requires the question beside a limit too, and names both where both are at fault', () => {
+        expect(errorsOf(beside({ maxLength: 255 }))).to.deep.equal([`'${feedback}.question' is required.`]);
+        expect(errorsOf(beside({ question: ' ', maxLength: 0 }))).to.deep.equal([
+          `'${feedback}.question' must be a non-empty string.`,
+          `'${feedback}.maxLength' must be a whole number from 1 to 750.`
+        ]);
+      });
+
+      // Left out, the question is dropped quietly on such a portal. Worded, it was asked for.
+      it('refuses a worded question where no vendor is set, which a script or a consent mode is not', () => {
+        const worded = { question: 'Did this page help?' };
+        const script = { src: 'https://cdn.example.com/widget.js', category: 'analytics' };
+
+        expect(errorsOf({ insights: { feedback: worded } })).to.deep.equal([nowhere]);
+        expect(errorsOf({ insights: { analytics: {}, feedback: worded } })).to.deep.equal([nowhere]);
+        expect(
+          errorsOf({
+            insights: {
+              analytics: { googleConsentMode: { default: 'denied' }, keepQueryParams: ['campaign_id'] },
+              feedback: worded
+            }
+          })
+        ).to.deep.equal([nowhere]);
+        expect(errorsOf({ insights: { feedback: worded }, scripts: [script] })).to.deep.equal([nowhere]);
+      });
+
+      it('refuses anything but false or an object, true included, with a vendor or without one', () => {
+        const expected = [`'${feedback}' must be false, or a JSON object with 'question'.`];
+
+        for (const given of [true, 'Was this page helpful?', null, 0, 750, [], ['Was this page helpful?']]) {
+          expect(errorsOf(beside(given)), JSON.stringify(given)).to.deep.equal(expected);
+          expect(errorsOf({ insights: { feedback: given } }), JSON.stringify(given)).to.deep.equal(expected);
+        }
+      });
+
+      it('requires the question in an object, as a non-empty string', () => {
+        expect(errorsOf(beside({}))).to.deep.equal([`'${feedback}.question' is required.`]);
+        for (const question of ['', '   ', 7, true, null, ['Did this page help?']]) {
+          expect(errorsOf(beside({ question })), JSON.stringify(question)).to.deep.equal([
+            `'${feedback}.question' must be a non-empty string.`
+          ]);
+        }
+      });
+
+      it('names an unknown key in the object like any other, a switch included', () => {
+        expect(errorsOf(beside({ question: 'Did this page help?', enabled: true }))).to.deep.equal([
+          `'${feedback}.enabled' is not a 'portal' setting.`
+        ]);
+        expect(errorsOf(beside({ enabled: false, reasons: [] }))).to.deep.equal([
+          `'${feedback}.enabled' is not a 'portal' setting.`,
+          `'${feedback}.reasons' is not a 'portal' setting.`,
+          `'${feedback}.question' is required.`
+        ]);
+      });
+
+      it('reports its faults beside the analytics ones, and asks for a vendor once the rest is right', () => {
+        expect(errorsOf({ insights: { analytics: { posthog: {} }, feedback: true } })).to.deep.equal([
+          "'portal.insights.analytics.posthog' is not a 'portal' setting.",
+          `'${feedback}' must be false, or a JSON object with 'question'.`
+        ]);
+        expect(errorsOf({ insights: { feedback: { question: '' } } })).to.deep.equal([
+          `'${feedback}.question' must be a non-empty string.`
+        ]);
+        expect(errorsOf({ insights: { feedback: { question: 'Did this page help?' } } })).to.deep.equal([nowhere]);
+      });
+
+      // The flag is given to a build, and a file at fault is at fault in every build.
+      it('asks nothing in a build without analytics, whatever the block words', () => {
+        const worded = config(beside({ question: 'Did this page help?' }));
+
+        expect(worded.identity().feedback).to.deep.equal({ question: 'Did this page help?', maxLength: 750 });
+        expect(worded.withoutAnalytics().identity().feedback).to.be.null;
+        expect(config(beside(false)).withoutAnalytics().identity().feedback).to.be.null;
+      });
     });
   });
 
@@ -1201,6 +1393,7 @@ describe('PortalConfig', () => {
           { label: 'Changelog', url: '/changelog', external: false }
         ],
         showLogoAndName: true,
+        whiteLabel: false,
         pageActions: false,
         analytics: {
           googleTagManager: null,
@@ -1209,6 +1402,7 @@ describe('PortalConfig', () => {
           keepQueryParams: [],
           events: 'on'
         },
+        feedback: null,
         seo: { googleSiteVerification: null },
         scripts: []
       });
@@ -1224,6 +1418,7 @@ describe('PortalConfig', () => {
         colorMode: 'both',
         links: [],
         showLogoAndName: true,
+        whiteLabel: false,
         pageActions: true,
         analytics: {
           googleTagManager: null,
@@ -1232,6 +1427,7 @@ describe('PortalConfig', () => {
           keepQueryParams: [],
           events: 'on'
         },
+        feedback: null,
         seo: { googleSiteVerification: null },
         scripts: []
       });
@@ -1297,7 +1493,7 @@ describe('PortalConfig', () => {
   });
 
   describe('scaffolded', () => {
-    it('spells out every default, so the block shows what can be set', () => {
+    it('spells out every default but white labelling, so the block shows what can be set', () => {
       expect(JSON.parse(JSON.stringify(PortalConfig.scaffolded(suggested)))).to.deep.equal({
         site: { name: 'Spec Title', description: 'What the spec says.' },
         brand: { colors: {}, colorMode: 'both' },

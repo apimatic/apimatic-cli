@@ -112,7 +112,7 @@ describe('PortalProjectService', () => {
     expect(service.runtimeProblem()).to.be.null;
   });
 
-  // The init hook is the only Node version gate, so a template dependency that raises its own
+  // The launcher's check is the only Node version gate, so a template dependency that raises its own
   // floor above the CLI's must raise `engines.node` with it rather than crash inside Vite.
   it('supports only Node versions every template dependency supports', () => {
     const readManifest = (directory: string) =>
@@ -596,10 +596,12 @@ describe('PortalProjectService', () => {
     it('writes the vendors, the consent mode and the events a config holds, and no vendor or event from one without analytics', async () => {
       const config = configFor({
         site: { name: 'My API' },
-        analytics: {
-          googleTagManager: { containerId: 'GTM-ABC123' },
-          googleAnalytics: { measurementId: 'G-ABC123' },
-          googleConsentMode: { default: 'denied' }
+        insights: {
+          analytics: {
+            googleTagManager: { containerId: 'GTM-ABC123' },
+            googleAnalytics: { measurementId: 'G-ABC123' },
+            googleConsentMode: { default: 'denied' }
+          }
         }
       });
       (await service.prepare(project, sourceFor({ config: config.withoutAnalytics() }), NO_ARTIFACTS))._unsafeUnwrap();

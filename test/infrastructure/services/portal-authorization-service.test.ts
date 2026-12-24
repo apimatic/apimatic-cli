@@ -7,6 +7,7 @@ import { PortalAuthorizationService } from '../../../src/infrastructure/services
 import { DirectoryPath } from '../../../src/types/file/directoryPath';
 import { ServiceErrorCode } from '../../../src/infrastructure/service-error';
 import { envInfo } from '../../../src/infrastructure/env-info';
+import { withoutEnvironment } from '../../helpers/environment.js';
 
 const BASE_URL = 'http://portal-authorization.test';
 
@@ -23,6 +24,7 @@ const profile = (isOnPremGenerationAllowed: boolean) => ({
 });
 
 describe('PortalAuthorizationService', () => {
+  withoutEnvironment('APIMATIC_ENGINE_URL');
   const service = new PortalAuthorizationService();
   let configDir: DirectoryPath;
   let configRoot: string;
