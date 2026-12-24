@@ -2,7 +2,7 @@ import { log } from '@clack/prompts';
 import { APIMATIC_CONFIG_FILE_NAME } from '../../types/apimatic-config/document.js';
 import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { listedInProse } from '../../utils/string-utils.js';
-import { ContentNotices, NoTabsListed, PageHtmlFileNotice } from '../../types/portal/content-notices.js';
+import { ContentNotices, NoTabsListed, PageHtmlFileNotice, UnreadInclude } from '../../types/portal/content-notices.js';
 import { SCRIPTS_SETTING } from '../../types/portal/portal-config.js';
 import { API_REFERENCE_TOKEN, NAVIGATION_FILE_NAME, TabEntry } from '../../types/portal/portal-navigation.js';
 import {
@@ -434,6 +434,11 @@ function reportContentProblem(problem: ContentProblem, sourceDirectory: Director
       log.message(`Start each page with front matter that gives its title, for example:\n${TITLE_EXAMPLE}`);
       return;
     }
+    case 'invalidSnippets': {
+      log.error(`Pages can't include these files in ${f.path(sourceDirectory)}:`);
+      log.message(problem.errors.map((error) => `  • ${error}`).join('\n'));
+      return;
+    }
     case 'invalidNavigation': {
       log.error(`The page order in ${f.path(sourceDirectory)} could not be applied:`);
       log.message(problem.errors.map((error) => `  • ${error}`).join('\n'));
@@ -580,6 +585,8 @@ export function reportIgnoredNavigationFiles(files: FilePath[], sourceDirectory:
 
 export function reportContentNotices(notices: ContentNotices, sourceDirectory: DirectoryPath): void {
   reportHiddenPages(notices.hiddenPages, sourceDirectory);
+  reportUnpublishedPages(notices.unpublishedPages, sourceDirectory);
+  reportUnreadIncludes(notices.unreadIncludes, sourceDirectory);
   reportIgnoredNavigationFiles(notices.ignoredNavigationFiles, sourceDirectory);
   reportSharedTabNames(notices.sharedTabNames, sourceDirectory);
   reportNoTabsListed(notices.noTabsListed, sourceDirectory);
@@ -660,6 +667,29 @@ export function reportSharedTabNames(shared: SharedTabName[], sourceDirectory: D
     `Rename all but one tab of each name with a ${f.var('title')} in its folder's ` +
       `${f.var(NAVIGATION_FILE_NAME)}, or in ${f.var(ROOT_NAVIGATION_FILE)} for the Home tab; the SDKs and ` +
       `Context Plugin sections keep their names.`
+  );
+}
+
+function reportUnpublishedPages(files: FilePath[], sourceDirectory: DirectoryPath): void {
+  if (files.length === 0) {
+    return;
+  }
+  const [verb, pronoun] = files.length === 1 ? ['is', 'it'] : ['are', 'them'];
+  log.warn(
+    `${listed(files, sourceDirectory)} ${verb} not published. A file or folder whose name starts with ${f.var('_')} ` +
+      `is only there for pages to include. To publish ${pronoun}, take the ${f.var('_')} off the name.`
+  );
+}
+
+function reportUnreadIncludes(includes: UnreadInclude[], sourceDirectory: DirectoryPath): void {
+  if (includes.length === 0) {
+    return;
+  }
+  const names = listedInProse(includes.map(({ file, line }) => f.var(`${file.relativeTo(sourceDirectory)}:${line}`)));
+  const [verb, noun] = includes.length === 1 ? ['has', 'page'] : ['have', 'pages'];
+  log.warn(
+    `${names} ${verb} an ${f.var('<include>')}, which works only in an ${f.var('.mdx')} page: readers see its path ` +
+      `in place of the file. Rename the ${noun} to ${f.var('.mdx')}.`
   );
 }
 

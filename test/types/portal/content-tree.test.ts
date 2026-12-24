@@ -64,13 +64,77 @@ describe('ContentTree', () => {
     expect(tree.holds(new FilePath(source.join('static'), new FileName('logo.png')))).to.equal(false);
   });
 
+  it('keeps what a name starting with _ holds for including, whatever its depth', () => {
+    const withSnippets = new ContentTree(
+      folder(content, [
+        file('index.md'),
+        file('_draft.md'),
+        folder(content.join('_snippets'), [
+          file('note.mdx'),
+          file('nav.json'),
+          file('key.png'),
+          folder(content.join('_snippets', 'deep'), [file('more.md')])
+        ]),
+        folder(content.join('guides'), [file('_local.mdx'), file('set_up.mdx')])
+      ]),
+      source
+    );
+
+    expect(relative(withSnippets.pages())).to.deep.equal(['content/index.md', 'content/guides/set_up.mdx']);
+    expect(relative(withSnippets.snippets())).to.have.members([
+      'content/_draft.md',
+      'content/_snippets/note.mdx',
+      'content/_snippets/deep/more.md',
+      'content/guides/_local.mdx'
+    ]);
+    expect(withSnippets.navigationFiles()).to.be.empty;
+    expect(withSnippets.holds(inContent('_snippets', 'key.png'))).to.equal(true);
+  });
+
+  it('refuses a snippet it was told could not be read', () => {
+    const note = { file: inContent('_snippets', 'note.mdx'), contents: undefined, parsed: undefined };
+    const snippets = [{ ...note, isIncluded: true }];
+
+    const checked = tree.check({ pages, snippets, navigationFiles: [], missingImages: [] }, [], GENERATED);
+
+    expect(checked._unsafeUnwrapErr()).to.deep.include({
+      kind: 'invalidSnippets',
+      errors: ['content/_snippets/note.mdx could not be read.']
+    });
+  });
+
+  it('counts no snippet as a page of its folder', async () => {
+    const onlySnippets = new ContentTree(
+      folder(content, [file('index.md'), file('nav.json'), folder(content.join('parts'), [file('_note.mdx')])]),
+      source
+    );
+    const navigationFiles = handed([inContent('nav.json'), JSON.stringify({ tabs: [], pages: ['index', 'parts'] })]);
+    const home = await parsed([inContent('index.md'), '---\ntitle: Home\n---\n']);
+
+    const checked = onlySnippets.check(
+      { pages: home, snippets: [], navigationFiles, missingImages: [] },
+      [],
+      GENERATED
+    );
+
+    expect(checked._unsafeUnwrapErr()).to.deep.equal([
+      {
+        kind: 'invalidNavigation',
+        errors: [
+          "content/nav.json: 'parts' is a folder with no page in it or below it, so it is not in the sidebar. " +
+            'Add a page to it, or remove the entry.'
+        ]
+      }
+    ]);
+  });
+
   it('judges the files it is handed', () => {
     const navigationFiles = handed(
       [inContent('nav.json'), JSON.stringify({ tabs: ['guides'], pages: ['index', 'missing'] })],
       [inContent('guides', 'nav.json'), JSON.stringify({ title: 'Guides' })]
     );
 
-    const checked = tree.check({ pages, navigationFiles, missingImages: [] }, [], GENERATED);
+    const checked = tree.check({ pages, snippets: [], navigationFiles, missingImages: [] }, [], GENERATED);
 
     expect(checked._unsafeUnwrapErr()).to.deep.equal([
       {
@@ -93,7 +157,9 @@ describe('ContentTree', () => {
       missing: new FilePath(source.join('static', 'images'), new FileName('logo.png'))
     };
 
-    const problems = tree.check({ pages, navigationFiles, missingImages: [image] }, [], GENERATED)._unsafeUnwrapErr();
+    const problems = tree
+      .check({ pages, snippets: [], navigationFiles, missingImages: [image] }, [], GENERATED)
+      ._unsafeUnwrapErr();
 
     expect(problems.map(({ kind }) => kind)).to.deep.equal(['missingImages', 'invalidNavigation']);
     expect(problems[0]).to.deep.equal({ kind: 'missingImages', images: [image] });
@@ -105,7 +171,9 @@ describe('ContentTree', () => {
       [inContent('guides', 'nav.json'), JSON.stringify({ title: 'Guides' })]
     );
 
-    const notices = tree.check({ pages, navigationFiles, missingImages: [] }, [], GENERATED)._unsafeUnwrap();
+    const notices = tree
+      .check({ pages, snippets: [], navigationFiles, missingImages: [] }, [], GENERATED)
+      ._unsafeUnwrap();
 
     expect(notices.sharedTabNames.map(({ name, tabs }) => [name, tabs.map(({ owner }) => owner.kind)])).to.deep.equal([
       ['Guides', ['home', 'folder']]
@@ -123,7 +191,9 @@ describe('ContentTree', () => {
       [inContent('guides', 'intro.mdx'), '---\ntitle: Intro\n---\n\n<script src="/js/a.js"></script>\n']
     );
 
-    const notices = tree.check({ pages: withHtml, navigationFiles, missingImages: [] }, [], GENERATED)._unsafeUnwrap();
+    const notices = tree
+      .check({ pages: withHtml, snippets: [], navigationFiles, missingImages: [] }, [], GENERATED)
+      ._unsafeUnwrap();
 
     expect(notices.pageHtml).to.deep.equal([{ kind: 'script', line: 5, loadsFile: true, file: inContent('index.md') }]);
   });
@@ -138,7 +208,9 @@ describe('ContentTree', () => {
       [inContent('guides', 'nav.json'), JSON.stringify({ title: 'Guides' })]
     );
 
-    const notices = tree.check({ pages, navigationFiles, missingImages: [] }, [], GENERATED)._unsafeUnwrap();
+    const notices = tree
+      .check({ pages, snippets: [], navigationFiles, missingImages: [] }, [], GENERATED)
+      ._unsafeUnwrap();
 
     expect(notices.sharedTabNames).to.deep.equal([]);
   });
@@ -149,7 +221,9 @@ describe('ContentTree', () => {
       [inContent('guides', 'nav.json'), JSON.stringify({ title: 'Guides' })]
     );
 
-    const notices = tree.check({ pages, navigationFiles, missingImages: [] }, [], GENERATED)._unsafeUnwrap();
+    const notices = tree
+      .check({ pages, snippets: [], navigationFiles, missingImages: [] }, [], GENERATED)
+      ._unsafeUnwrap();
 
     expect(notices.sharedTabNames.map(({ name, tabs }) => [name, tabs.map(({ owner }) => owner.kind)])).to.deep.equal([
       ['SDKs', ['home', 'generated']]
@@ -163,6 +237,7 @@ describe('ContentTree', () => {
         .check(
           {
             pages,
+            snippets: [],
             navigationFiles: handed(
               [inContent('nav.json'), JSON.stringify(root)],
               [inContent('guides', 'nav.json'), JSON.stringify({ title: 'Guides' })]

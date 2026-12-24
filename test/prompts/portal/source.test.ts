@@ -4,6 +4,7 @@ import sinon from 'sinon';
 import { log } from '@clack/prompts';
 import { PortalServePrompts } from '../../../src/prompts/portal/serve.js';
 import {
+  reportContentNotices,
   reportHtmlNotices,
   reportLeftOutSpecs,
   reportNoTabsListed,
@@ -14,6 +15,7 @@ import {
   reportUnmergedSpecs,
   reportUnseenHomeTitle
 } from '../../../src/prompts/portal/source.js';
+import { ContentNotices } from '../../../src/types/portal/content-notices.js';
 import { ContentProblem, UnreadableSpecReason } from '../../../src/types/portal/portal-source.js';
 import { DirectoryPath } from '../../../src/types/file/directoryPath.js';
 import { FileName } from '../../../src/types/file/fileName.js';
@@ -618,6 +620,18 @@ describe('reportSourceProblem', () => {
     });
   });
 
+  it('lists each snippet no page could include, without the advice on titles', () => {
+    reportContent({
+      kind: 'invalidSnippets',
+      errors: ['content/_snippets/note.mdx is not valid MDX: 5:7: Unexpected end of file.']
+    });
+
+    const [heading, ...rest] = printed().split('\n');
+
+    expect(heading).to.match(/^Pages can't include these files in .+:$/);
+    expect(rest).to.deep.equal(['  • content/_snippets/note.mdx is not valid MDX: 5:7: Unexpected end of file.']);
+  });
+
   it('lists each page whose front matter the build would refuse, and shows front matter that works', () => {
     reportContent({
       kind: 'invalidFrontMatter',
@@ -887,6 +901,64 @@ describe('reportShadowedFiles', () => {
     expect(printed()).to.equal(
       "'robots.txt', 'sitemap.xml' and 'llms.txt' in 'static' replace the files the portal would have generated."
     );
+  });
+});
+
+describe('reportContentNotices', () => {
+  const source = new DirectoryPath('src');
+  const inContent = (name: string) => new FilePath(source.join('content'), new FileName(name));
+
+  const warningsFor = (notices: Partial<ContentNotices>) => {
+    const warn = sinon.stub(log, 'warn');
+    try {
+      reportContentNotices(
+        {
+          hiddenPages: [],
+          unpublishedPages: [],
+          unreadIncludes: [],
+          ignoredNavigationFiles: [],
+          sharedTabNames: [],
+          noTabsListed: undefined,
+          unseenHomeTitle: undefined,
+          pageHtml: [],
+          ...notices
+        },
+        source
+      );
+      return warn.getCalls().map((call) => stripVTControlCharacters(String(call.args[0])));
+    } finally {
+      warn.restore();
+    }
+  };
+
+  it('names each file that looks like a page and is none, and how to publish it', () => {
+    const rule = "A file or folder whose name starts with '_' is only there for pages to include.";
+
+    expect(warningsFor({ unpublishedPages: [inContent('_a.md')] })).to.deep.equal([
+      `'content/_a.md' is not published. ${rule} To publish it, take the '_' off the name.`
+    ]);
+    expect(warningsFor({ unpublishedPages: [inContent('_a.md'), inContent('_b.md')] })).to.deep.equal([
+      `'content/_a.md' and 'content/_b.md' are not published. ${rule} To publish them, take the '_' off the name.`
+    ]);
+  });
+
+  it('names each .md page with an <include> and its line, and how to make it work', () => {
+    const [index, guide] = [
+      { file: inContent('index.md'), line: 12 },
+      { file: inContent('guide.md'), line: 5 }
+    ];
+    const rule = "'<include>', which works only in an '.mdx' page: readers see its path in place of the file.";
+
+    expect(warningsFor({ unreadIncludes: [index] })).to.deep.equal([
+      `'content/index.md:12' has an ${rule} Rename the page to '.mdx'.`
+    ]);
+    expect(warningsFor({ unreadIncludes: [index, guide] })).to.deep.equal([
+      `'content/index.md:12' and 'content/guide.md:5' have an ${rule} Rename the pages to '.mdx'.`
+    ]);
+  });
+
+  it('says nothing when there is nothing to say', () => {
+    expect(warningsFor({})).to.deep.equal([]);
   });
 });
 

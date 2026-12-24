@@ -43,6 +43,9 @@ describe('PortalSourceContext', () => {
   /** The smallest page the build accepts: front matter giving its title. */
   const page = (title: string) => `---\ntitle: ${title}\n---\n`;
 
+  /** An `<include>` of each path, in a paragraph of its own. */
+  const including = (...paths: string[]) => paths.map((path) => `\n<include>${path}</include>\n`).join('');
+
   /** The smallest `languages` block the portal accepts. */
   const LANGUAGES = { typescript: {} };
 
@@ -2670,6 +2673,19 @@ describe('PortalSourceContext', () => {
       ]);
     });
 
+    // The build looks for `./…` beside each page that includes the snippet, and names that page.
+    it("names a snippet's missing images from static/ alone, and only once a page includes it", async () => {
+      const images = '![Key](/images/missing.png)\n\n![Diagram](./missing.png)\n';
+      write('content/_snippets/note.mdx', images);
+      write('content/_snippets/draft.mdx', images);
+      write('content/_snippets/parts.mdx', `## One\n\nText.\n\n## Two\n\n${images}`);
+      write('content/guide.mdx', page('Guide') + including('_snippets/note.mdx', '_snippets/parts.mdx#one'));
+
+      expect(await missingImages()).to.deep.equal([
+        ['content/_snippets/note.mdx:1', '/images/missing.png', 'static/images/missing.png']
+      ]);
+    });
+
     it('reports the images with the other problems in the content', async () => {
       write('content/notes.md', '# Notes');
       write('content/index.md', page('Home') + '![Logo](/images/missing.png)\n');
@@ -2677,6 +2693,157 @@ describe('PortalSourceContext', () => {
       const kinds = contentProblems((await resolve())._unsafeUnwrapErr()).map(({ kind }) => kind);
 
       expect(kinds).to.deep.equal(['invalidFrontMatter', 'missingImages']);
+    });
+  });
+
+  // Included in pages, and no pages themselves.
+  describe('files whose names start with _', () => {
+    beforeEach(() => {
+      writeConfig({ site: { name: 'Calc' } });
+      write('spec/api.json', OPENAPI);
+      write('content/index.md', page('Home'));
+    });
+
+    it('need no title, and are handed on with the pages as checked', async () => {
+      write('content/_snippets/note.mdx', 'Text.\n');
+      write('content/_shared.md', '---\nowner: docs\n---\n\nText with a { in it.\n');
+      const context = new PortalSourceContext(new DirectoryPath(root));
+      const { specs, generatedPages } = (await resolve())._unsafeUnwrap();
+
+      const { files } = (await context.resolveContent(specs, generatedPages))._unsafeUnwrap();
+
+      expect(files.map(({ file }) => file.relativeTo(new DirectoryPath(root)))).to.have.members([
+        'content/index.md',
+        'content/_snippets/note.mdx',
+        'content/_shared.md'
+      ]);
+    });
+
+    it('are refused by name when a page includes one the build cannot', async () => {
+      write('content/_snippets/yaml.mdx', '---\ntitle: [\n---\n\nText.\n');
+      write('content/_snippets/open.mdx', '---\nowner: docs\n---\n\nText {oops\n');
+      write('content/_snippets/break.md', 'Line one\n\nLine<br>two\n');
+      // Reached through another snippet, in the middle of a sentence and with spaces around the path.
+      write('content/_snippets/all.mdx', 'All: <include> ./open.mdx </include>, <include>break.md</include>.\n');
+      write('content/guides/setup.mdx', page('Setup') + including('../_snippets/all.mdx', '../_snippets/yaml.mdx'));
+
+      const problem = contentProblem((await resolve())._unsafeUnwrapErr());
+
+      const errors = problem.kind === 'invalidSnippets' ? [...problem.errors].sort() : [];
+      expect(errors).to.have.lengthOf(3);
+      expect(errors[0]).to.contain("content/_snippets/break.md has HTML on line 3, which a page can't include");
+      expect(errors[1]).to.match(/^content\/_snippets\/open\.mdx is not valid MDX: 5:\d+: Unexpected end of file/);
+      expect(errors[2]).to.contain('content/_snippets/yaml.mdx: its front matter is not valid YAML.');
+    });
+
+    // The build may never read what is wrong with one: it takes a section alone, or shows the file as code.
+    it('are left to the build unless a page includes the whole of them', async () => {
+      write('content/_wip.mdx', '<Callout>\n\nNever closed.\n');
+      write('content/_code.mdx', 'Text {oops\n');
+      write('content/_parts.md', '<!-- Owned by the docs team -->\n\n## Install\n\nText.\n');
+      write(
+        'content/guide.mdx',
+        page('Guide') +
+          including('_parts.md#install') +
+          '\n<include lang="mdx">./_code.mdx</include>\n\n<include cwd>./_code.mdx</include>\n'
+      );
+
+      expect((await resolve()).isOk()).to.be.true;
+    });
+
+    it('are refused when one cannot be read, as the build is given a copy of each', async () => {
+      write('content/_note.mdx', 'Text.\n');
+      const read = sinon.stub(FileService.prototype, 'getContents').callThrough();
+      read
+        .withArgs(sinon.match((file: FilePath) => file.name().toString() === '_note.mdx'))
+        .rejects(new Error('EPERM'));
+      try {
+        const problem = contentProblem((await resolve())._unsafeUnwrapErr());
+
+        expect(problem).to.deep.include({
+          kind: 'invalidSnippets',
+          errors: ['content/_note.mdx could not be read.']
+        });
+      } finally {
+        read.restore();
+      }
+    });
+
+    const unpublished = async () =>
+      (await resolve())
+        ._unsafeUnwrap()
+        .contentNotices.unpublishedPages.map((file) => file.relativeTo(new DirectoryPath(root)));
+
+    it('are named when they look like pages: they have a title, and no page takes them in', async () => {
+      write('content/_v1/start.mdx', page('Start'));
+      write('content/guides/_index.md', page('Guides') + 'Line<br>two\n');
+      write('content/_open.mdx', page('Open') + 'Text {oops\n');
+      write('content/_draft.mdx', 'No title.\n');
+      write('content/guide.mdx', page('Guide') + '[Start](_v1/start.mdx)\n');
+
+      expect(await unpublished()).to.have.members([
+        'content/_v1/start.mdx',
+        'content/guides/_index.md',
+        'content/_open.mdx'
+      ]);
+    });
+
+    it('are not named when a page takes them in some way, even one that does not parse while it is edited', async () => {
+      for (const name of ['whole', 'nested', 'part', 'code', 'cwd', 'partial', 'case']) {
+        write(`content/_snippets/${name}.mdx`, page(name));
+      }
+      write('content/_snippets/whole.mdx', page('Whole') + including('./nested.mdx'));
+      write(
+        'content/guides/setup.mdx',
+        page('Setup') +
+          "import Partial from '../_snippets/partial.mdx'\n" +
+          including('../_snippets/whole.mdx', '../_snippets/part.mdx#one', '../_Snippets/Case.mdx') +
+          '\n<include lang="mdx">../_snippets/code.mdx</include>\n' +
+          '\n<include cwd>content/_snippets/cwd.mdx</include>\n\n<Callout>\n'
+      );
+
+      expect(await unpublished()).to.deep.equal([]);
+    });
+
+    it('are not shown by a .md page that includes one, which is said with its line', async () => {
+      write('content/_snippets/note.mdx', 'Text.\n');
+      write('content/guide.md', page('Guide') + including('_snippets/note.mdx'));
+      write('content/setup.mdx', page('Setup') + including('_snippets/note.mdx'));
+
+      const { unreadIncludes } = (await resolve())._unsafeUnwrap().contentNotices;
+
+      expect(unreadIncludes.map(({ file, line }) => [file.relativeTo(new DirectoryPath(root)), line])).to.deep.equal([
+        ['content/guide.md', 5]
+      ]);
+    });
+
+    it('are told apart from a name that is not there, whether a file or a folder', async () => {
+      write('content/_snippets/note.mdx', 'Text.\n');
+      write('content/_note.md', 'Text.\n');
+      write('content/nav.json', '{ "pages": ["_snippets", "_note.md", "_guides"] }');
+
+      const problem = contentProblem((await resolve())._unsafeUnwrapErr());
+
+      const errors = problem.kind === 'invalidNavigation' ? problem.errors : [];
+      expect(errors).to.have.lengthOf(3);
+      expect(errors[0]).to.contain("'_snippets' starts with '_'");
+      expect(errors[1]).to.contain("'_note.md' starts with '_'");
+      expect(errors[2]).to.contain("'_guides' is not a page or folder");
+    });
+
+    it('are why a folder that holds nothing else is no folder in the sidebar', async () => {
+      write('content/guides/_index.md', page('Guides'));
+      write('content/guides/nav.json', '{ "title": "Guides" }');
+
+      const problem = contentProblem((await resolve())._unsafeUnwrapErr());
+
+      expect(problem).to.deep.include({
+        kind: 'invalidNavigation',
+        errors: [
+          "content/guides/nav.json: 'title' names this folder, but a directory with no page in it or below it is no " +
+            "folder in the sidebar. A name that starts with '_' is no page. Add a page, or remove the setting."
+        ]
+      });
     });
   });
 

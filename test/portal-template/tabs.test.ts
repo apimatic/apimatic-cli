@@ -5,6 +5,7 @@ import type { Folder, Node, Root } from 'fumadocs-core/page-tree';
 import { isLayoutTabActive } from 'fumadocs-ui/layouts/shared';
 import {
   GENERATED_SOURCE,
+  keepIndexFolders,
   navigationTransformer,
   OPENAPI_SOURCE,
   tabsTransformer
@@ -38,6 +39,7 @@ describe('tabsTransformer', () => {
     // The page-tree options of `source.server.ts`, in the same order.
     return loader(input, {
       baseUrl: '/',
+      plugins: [keepIndexFolders()],
       pageTree: { transformers: [navigationTransformer(), tabsTransformer()], generateFallback: false }
     });
   };

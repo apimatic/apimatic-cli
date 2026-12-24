@@ -69,12 +69,12 @@ const enabled = process.env.APIMATIC_E2E === '1';
   };
 
   let checkout: { project: DirectoryPath; server: PortalDevServer };
-  let linked: { source: DirectoryPath; server: PortalDevServer };
+  let linked: { source: DirectoryPath; project: DirectoryPath; server: PortalDevServer };
 
   before(async () => {
     checkout = await startPreview(fixture);
     const source = linkedCopy();
-    linked = { source, server: (await startPreview(source)).server };
+    linked = { source, ...(await startPreview(source)) };
   });
 
   after(async () => {
@@ -136,6 +136,27 @@ const enabled = process.env.APIMATIC_E2E === '1';
     });
   });
 
+  // Saved half-written, as a page often is, while a reader's search or a page action asks for its contents.
+  it('keeps running when a page that does not compile is asked for, and serves it once it does', async () => {
+    const page = path.join(checkout.project.toString(), 'content', 'guides', 'components.mdx');
+    const written = fs.readFileSync(page, 'utf8');
+    const statusOf = async (address: string) =>
+      (await globalThis.fetch(`${checkout.server.url.toString()}${address}`)).status;
+
+    fs.writeFileSync(page, '---\ntitle: Components\n---\n\n<Callout>\n\nnever closed\n');
+    try {
+      expect(await servesMarkdownOnceIt(checkout.server, '/guides/components.md', false)).to.be.false;
+      expect(await statusOf('/api/search.json')).to.equal(500);
+      // The process ends a moment after it answers.
+      await sleep(1000);
+      expect(await servesMarkdown(checkout.server, '/index.md')).to.be.true;
+    } finally {
+      fs.writeFileSync(page, written);
+    }
+
+    expect(await servesMarkdownOnceIt(checkout.server, '/guides/components.md', true)).to.be.true;
+  });
+
   // The dev server names a module by its real path, which its allow list has to name too (apimatic-io#2287).
   it('serves a static file by its real path when its folder is reached through a link', async () => {
     const image = fs
@@ -149,6 +170,37 @@ const enabled = process.env.APIMATIC_E2E === '1';
     expect(response.headers.get('content-type')).to.equal('image/png');
   });
 
+  it('shows an edited snippet on the page that includes it', async () => {
+    const { source, project, server } = linked;
+    const content = source.join('content');
+    const snippet = path.join(content.toString(), '_snippets', 'api-key-note.mdx');
+    const written = fs.readFileSync(snippet, 'utf8');
+    const includingPage = async () =>
+      await (await globalThis.fetch(`${server.url.toString()}/guides/components.md`)).text();
+    expect(await includingPage()).to.contain('Snippet about the API key.');
+
+    // As `portal serve` does on each save.
+    const save = async (text: string) => {
+      fs.writeFileSync(snippet, text);
+      const context = new PortalSourceContext(source);
+      const { specs, generatedPages } = (await context.resolve({ analytics: true }))._unsafeUnwrap();
+      const { files } = (await context.resolveContent(specs, generatedPages))._unsafeUnwrap();
+      (await new PortalProjectService().applyContent(project, content, files))._unsafeUnwrap();
+    };
+
+    try {
+      await save('Edited snippet.\n');
+
+      const deadline = Date.now() + 60 * 1000;
+      while (!(await includingPage()).includes('Edited snippet.') && Date.now() < deadline) {
+        await sleep(250);
+      }
+      expect(await includingPage()).to.contain('Edited snippet.');
+    } finally {
+      await save(written);
+    }
+  });
+
   it('leaves out the reference of a specification saved half written, serving the rest, until it is fixed', async () => {
     const { source, server } = linked;
     const spec = specFile(source);
@@ -159,6 +211,8 @@ const enabled = process.env.APIMATIC_E2E === '1';
     try {
       expect(await servesMarkdownOnceIt(server, reference, false), 'the reference while broken').to.be.false;
       expect(await servesMarkdown(server, '/authentication.md'), 'a Markdown page while broken').to.be.true;
+      // Vite's watcher drops a second change to a file within 50 ms of the first.
+      await sleep(200);
     } finally {
       fs.writeFileSync(spec, written);
     }

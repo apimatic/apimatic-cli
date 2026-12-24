@@ -496,7 +496,7 @@ describe('openApiSection', () => {
         "Two operations in 'api.json' would be documented on the same page:",
         '  POST /pets',
         '  POST New Pet (webhook)',
-        'Give each operation a unique operationId.'
+        'Give each operation an operationId that differs from the others in more than case or spacing.'
       ].join('\n')
     );
   });
@@ -622,49 +622,90 @@ describe('openApiSection', () => {
     );
   });
 
-  it('refuses two operationIds that are one page once their spaces are hyphens', async () => {
-    expect(
-      await failureFor({
-        '/a': { get: { operationId: 'get pet', tags: ['Pets'], responses: ok } },
-        '/b': { get: { operationId: 'get-pet', tags: ['Pets'], responses: ok } }
-      })
-    ).to.equal(
-      [
-        "Two operations in 'api.json' would be documented on the same page:",
-        '  GET /a',
-        '  GET /b',
-        'Give each operation a unique operationId.'
-      ].join('\n')
+  // Windows and macOS would keep two pages whose names differ only in case in one file.
+  for (const [difference, first, second] of [
+    ['a space for a hyphen', { operationId: 'get pet', tags: ['Pets'] }, { operationId: 'get-pet', tags: ['Pets'] }],
+    [
+      'case, under tags that share a folder',
+      { operationId: 'List', tags: ['Pets'] },
+      { operationId: 'list', tags: ['pets'] }
+    ]
+  ] as const) {
+    it(`refuses two operationIds that differ only in ${difference}`, async () => {
+      expect(
+        await failureFor({
+          '/a': { get: { ...first, responses: ok } },
+          '/b': { get: { ...second, responses: ok } }
+        })
+      ).to.equal(
+        [
+          "Two operations in 'api.json' would be documented on the same page:",
+          '  GET /a',
+          '  GET /b',
+          'Give each operation an operationId that differs from the others in more than case or spacing.'
+        ].join('\n')
+      );
+    });
+  }
+
+  // As a gateway exports them: on every path, with no operationId, and here on a path no page can be named after.
+  it('has no page for an OPTIONS, TRACE or QUERY operation, and no folder for a tag that holds only those', async () => {
+    const bare = { responses: ok };
+    writeSpec(
+      {
+        '/pets:batch': { post: { operationId: 'batch', tags: ['pets'], responses: ok }, options: bare },
+        '/pets/{id}': { options: bare, trace: bare },
+        '/pets/id': { options: bare, query: { ...bare, tags: ['searches'] } }
+      },
+      { webhooks: { 'pet:new': { options: bare } } }
     );
+
+    expect(await filesOf()).to.have.members([
+      'api/pets/meta.json',
+      'api/pets/pets/meta.json',
+      'api/pets/pets/batch.mdx'
+    ]);
   });
 
-  // Each writes a meta into the folder, and the one read last would hide the other's operations.
-  it('refuses two tags on different operations that would share a folder, naming both', async () => {
-    expect(
-      await failureFor({
-        '/a': { get: { operationId: 'promote', tags: ['Price Points'], responses: ok } },
-        '/b': { get: { operationId: 'list', tags: ['price points'], responses: ok } }
-      })
-    ).to.equal(
-      [
-        "The tags 'Price Points' and 'price points' in 'api.json' would share the folder 'price-points', so the portal would show only one of them.",
-        'Rename one of them so they differ in more than case or spacing.'
-      ].join('\n')
+  // Every page's payload carries the tags, so the name of a section kept from readers would reach them.
+  it('leaves out of each payload a tag whose operations are all internal or have no page', async () => {
+    const tagged = (tag: string, internal = false) => ({ tags: [tag], responses: ok, 'x-internal': internal });
+    writeSpec(
+      {
+        '/pets': { get: { operationId: 'list', ...tagged('pets') } },
+        '/flush': { options: tagged('Internal options', true) },
+        '/admin': { get: { operationId: 'admin', ...tagged('Admin', true) }, options: tagged('Admin') }
+      },
+      {
+        tags: [{ name: 'pets' }, { name: 'Internal options', description: 'Not for readers.' }, { name: 'Admin' }],
+        'x-tagGroups': [{ name: 'Hidden', tags: ['Internal options', 'Admin'] }]
+      }
     );
+    const page = (await section()).files.find((file) => file.path.endsWith('list.mdx'));
+    const { bundled } = (
+      page?.data as { getOpenAPIPageProps: () => { payload: { bundled: Record<string, unknown> } } }
+    ).getOpenAPIPageProps().payload;
+
+    expect(bundled.tags).to.deep.equal([{ name: 'pets' }]);
+    expect(bundled['x-tagGroups']).to.deep.equal([]);
   });
 
-  it('refuses a tag whose folder is the one the operations without a tag are filed under', async () => {
-    expect(
-      await failureFor({
-        '/a': { get: { operationId: 'a', tags: ['Unknown'], responses: ok } },
-        '/b': { get: { operationId: 'b', responses: ok } }
-      })
-    ).to.equal(
-      [
-        "The tag 'Unknown' in 'api.json' would share the folder 'unknown' with the operations that have no tag.",
-        'Rename the tag, or tag those operations.'
-      ].join('\n')
-    );
+  // A folder has one meta, and an operation it left out would be missing from the sidebar.
+  it('lists every operation of the tags that share a folder', async () => {
+    const paths = {
+      '/a': { get: { operationId: 'promote', tags: ['Price Points'], responses: ok } },
+      '/b': { get: { operationId: 'list', tags: ['price points'], responses: ok } },
+      '/c': { get: { operationId: 'tagged', tags: ['Unknown'], responses: ok } },
+      '/d': { get: { operationId: 'untagged', responses: ok } }
+    };
+    writeSpec(paths, {});
+    const metas = (await section()).files.filter((file) => file.type === 'meta');
+
+    expect(metas.map((file) => [file.path, file.data.pages])).to.deep.equal([
+      ['api/pets/meta.json', ['price-points', 'unknown']],
+      ['api/pets/price-points/meta.json', ['promote', 'list']],
+      ['api/pets/unknown/meta.json', ['tagged', 'untagged']]
+    ]);
   });
 
   // A tag's folder sits in its parent's, so alike slugs under different parents never meet.
@@ -685,31 +726,5 @@ describe('openApiSection', () => {
         }
       )
     ).to.have.members(['api/pets/billing/rates/a.mdx', 'api/pets/shipping/rates/b.mdx']);
-  });
-
-  it('names only the tags in the shared folder when alike slugs sit under different parents', async () => {
-    expect(
-      await failureFor(
-        {
-          '/a': { get: { operationId: 'a', tags: ['rates'], responses: ok } },
-          '/b': { get: { operationId: 'b', tags: ['Rates'], responses: ok } },
-          '/c': { get: { operationId: 'c', tags: ['RATES'], responses: ok } }
-        },
-        {
-          tags: [
-            { name: 'Billing' },
-            { name: 'Shipping' },
-            { name: 'rates', parent: 'Billing' },
-            { name: 'Rates', parent: 'Shipping' },
-            { name: 'RATES', parent: 'Shipping' }
-          ]
-        }
-      )
-    ).to.equal(
-      [
-        "The tags 'Rates' and 'RATES' in 'api.json' would share the folder 'shipping/rates', so the portal would show only one of them.",
-        'Rename one of them so they differ in more than case or spacing.'
-      ].join('\n')
-    );
   });
 });

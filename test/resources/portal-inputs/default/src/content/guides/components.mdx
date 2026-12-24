@@ -17,6 +17,8 @@ description: Every component an author can write without importing it.
 
 <Callout type="idea" title="Idea title">Idea callout body.</Callout>
 
+<Callout title={<>JSX <em>title</em></>}>JSX callout body.</Callout>
+
 <CalloutContainer type="info">
   <CalloutTitle>Composed title</CalloutTitle>
   <CalloutDescription>Composed callout body.</CalloutDescription>
@@ -128,6 +130,12 @@ echo composed-second
   }}
 />
 
+## Expression {1 + 1}
+
+An expression body, {2 + 2}.
+
 ## Include
 
 <include>./intro.md</include>
+
+<include>../_snippets/api-key-note.mdx</include>

@@ -4,6 +4,7 @@ import rehypeRaw from 'rehype-raw';
 import { MDX_NODE_TYPES } from './mdx-node-types';
 import { rehypeCodeTitles, rehypeKeepCodeMeta } from './rehype-code-titles';
 import { navigationSchema } from './navigation-schema';
+import { remarkStaticOutputs } from './remark-static-outputs';
 import { rehypeCodeOptions } from './transformer-language';
 
 // The CLI copies the source's pages here. Relative, because the macro embeds the literal in the
@@ -13,12 +14,17 @@ import { rehypeCodeOptions } from './transformer-language';
 // the filesystem. The loader that reads the OpenAPI documents lives in `source.server.ts`.
 export const docs = defineDocs({
   dir: 'content',
-  docs: { async: true, postprocess: { includeProcessedMarkdown: true } },
+  docs: {
+    // A name starting with `_` is kept for `<include>`: `isSnippet` in the CLI's portal-navigation.ts.
+    files: ['**/*.{md,mdx}', '!**/_*', '!**/_*/**'],
+    async: true,
+    postprocess: { includeProcessedMarkdown: true }
+  },
   // Restricted to our own file, replacing the default of every .json and .yaml in the
   // content directory. Without it a leftover `meta.json` is loaded as a folder's metadata
   // and applied before the transformer runs -- and since a metadata file hides whatever it
   // does not name, the transformer could not put those pages back. The schema keeps `tabs`.
-  meta: { files: ['**/nav.json'], schema: navigationSchema }
+  meta: { files: ['**/nav.json', '!**/_*/**'], schema: navigationSchema }
 });
 
 // The pages the CLI writes into this project, resolved against the Vite root like `content`.
@@ -32,6 +38,7 @@ export const generated = defineDocs({
     mdxOptions: applyMdxPreset({
       // A remote image is never fetched for its size, which would make the build depend on its host.
       remarkImageOptions: { external: false },
+      remarkPlugins: (plugins) => [remarkStaticOutputs, ...plugins],
       // The SDK pages' design heads a block with its title alone, without Fumadocs' language icon.
       rehypeCodeOptions: { ...rehypeCodeOptions, icon: false },
       // The SDK docs' HTML fails the build unrendered; not sanitized, as it comes from the owner's own spec.

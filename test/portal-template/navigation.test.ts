@@ -4,6 +4,7 @@ import type { Node } from 'fumadocs-core/page-tree';
 import {
   GENERATED_SECTIONS as TEMPLATE_SECTIONS,
   GENERATED_SOURCE,
+  keepIndexFolders,
   navigationTransformer,
   OPENAPI_SOURCE
 } from '../../portal-template/src/lib/navigation';
@@ -39,6 +40,7 @@ describe('navigationTransformer', () => {
     // The same page-tree options as `source.server.ts`, so the tree under test is the one built.
     return loader(input, {
       baseUrl: '/',
+      plugins: [keepIndexFolders()],
       pageTree: { transformers: [navigationTransformer()], generateFallback: false }
     });
   };
@@ -528,6 +530,7 @@ describe('navigationTransformer', () => {
         childNames: ['index', 'authentication'],
         folderNames: [],
         emptyFolders: [],
+        snippetNames: [],
         homePageFolders: []
       }).isOk();
 

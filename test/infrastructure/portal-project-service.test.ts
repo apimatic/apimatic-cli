@@ -81,6 +81,8 @@ describe('PortalProjectService', () => {
     shadowedFiles: [],
     contentNotices: {
       hiddenPages: [],
+      unpublishedPages: [],
+      unreadIncludes: [],
       ignoredNavigationFiles: [],
       sharedTabNames: [],
       noTabsListed: undefined,

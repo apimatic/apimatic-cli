@@ -150,6 +150,7 @@ export type ContentProblem =
   | { kind: 'reservedAddresses'; pages: ReservedAddressPage[] }
   | { kind: 'sharedAddresses'; addresses: SharedAddress[] }
   | { kind: 'invalidFrontMatter'; errors: string[] }
+  | { kind: 'invalidSnippets'; errors: string[] }
   | { kind: 'invalidNavigation'; errors: string[] }
   | { kind: 'missingImages'; images: MissingLoadedFile[] };
 

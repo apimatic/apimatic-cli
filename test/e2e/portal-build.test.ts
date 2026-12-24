@@ -38,6 +38,31 @@ const SDK_DOCS =
   '```bash\nnpm install calc\n```\n\n## Quick Start\n\nCreate one client and reuse it.\n\n' +
   'Use **identical method names**, **(identical)** and *`code`* here.\n';
 
+/** The prerendered server-function cache entries carrying the sidebar. */
+function sidebarEntries(output: DirectoryPath): string[] {
+  const cache = path.join(output.toString(), '__tsr/staticServerFnCache');
+  return fs
+    .readdirSync(cache)
+    .map((name) => fs.readFileSync(path.join(cache, name), 'utf8'))
+    .filter((text) => text.includes('"pageTree"'));
+}
+
+/**
+ * The sidebar as Fumadocs' JSON. The entry holds it as a string, which the start plugin escapes as
+ * JavaScript would, `<` included, before it writes the entry's own JSON.
+ */
+function sidebarOf(output: DirectoryPath): string {
+  let sidebar: string | undefined;
+  JSON.parse(sidebarEntries(output)[0], (_key, value: unknown) => {
+    if (typeof value === 'string' && value.startsWith('{\\"type\\":\\"root\\"')) {
+      sidebar = JSON.parse(`"${value.replaceAll('\\x3C', '<')}"`) as string;
+    }
+    return value;
+  });
+  expect(sidebar, 'no sidebar in the cache entry').to.not.be.undefined;
+  return sidebar!;
+}
+
 interface BuiltPortal {
   root: string;
   project: DirectoryPath;
@@ -250,15 +275,6 @@ const pagesAsking = (output: DirectoryPath) =>
   );
   const { read, exists } = portal;
 
-  /** The prerendered server-function cache entries carrying the sidebar tree. */
-  const treeCacheFiles = () => {
-    const cache = '__tsr/staticServerFnCache';
-    return fs
-      .readdirSync(path.join(portal.output().toString(), cache))
-      .map((name) => `${cache}/${name}`)
-      .filter((relative) => read(relative).includes('"pageTree"'));
-  };
-
   it('writes a home page carrying the content page', () => {
     expect(exists('index.html')).to.be.true;
     expect(read('index.html')).to.contain('Hello from the fixture.');
@@ -304,6 +320,25 @@ const pagesAsking = (output: DirectoryPath) =>
   it('writes a search index and the llms files', () => {
     expect(exists('api/search.json')).to.be.true;
     expect(read('llms.txt')).to.contain('Welcome');
+  });
+
+  it('searches the text inside a component, and none of its props', () => {
+    const index = read('api/search.json');
+
+    for (const text of ['Install it', 'Accordion body.', 'Second tab body.']) {
+      expect(index).to.contain(text);
+    }
+    expect(index, 'the SDK pages').to.not.match(/SdkActions|packageUrl|__downloads/i);
+    expect(index, "an author's page").to.not.match(/<(Accordion|Tab|Step)/);
+  });
+
+  // An expression in the text may need the reader's browser, so none is run for these.
+  it('takes the search text, heading links and Markdown of a page from its source', () => {
+    const [heading, text] = ['Expression {1 + 1}', 'An expression body, {2 + 2}.'];
+
+    expect(read('api/search.json')).to.contain(heading).and.contain(text).and.contain('#expression-1--1');
+    expect(read('guides/components.md')).to.contain(`## ${heading} [#expression-1--1]`).and.contain(text);
+    expect(read('guides/components/index.html')).to.contain('id="expression-1--1"');
   });
 
   it('writes a sitemap and robots file naming the configured address', () => {
@@ -512,14 +547,14 @@ const pagesAsking = (output: DirectoryPath) =>
   });
 
   it('writes the sidebar tree to one cache file instead of into every page payload', () => {
-    expect(treeCacheFiles()).to.have.length(1);
+    expect(sidebarEntries(portal.output())).to.have.length(1);
   });
 
   // The only end-to-end proof that `nav.json` reaches the build: the Vite glob, the macro's
   // `meta.files` restriction and the transformer over real on-disk storage. The folder is a tab
   // only because the file lists it, and the defaults would put the SDKs above the reference.
   it('orders the sidebar by nav.json, with the SDKs and the API reference where their tokens name them', () => {
-    const tree = read(treeCacheFiles()[0]);
+    const tree = sidebarOf(portal.output());
     const order = ['Welcome', 'Authentication', 'Developer Guides', 'API Reference', 'SDKs'].map((name) =>
       tree.indexOf(`"${name}"`)
     );
@@ -534,7 +569,7 @@ const pagesAsking = (output: DirectoryPath) =>
   // With one specification the section's name only restates the portal title, so the level
   // is lifted away and the tag folders sit directly under the reference.
   it('leaves no section level in the sidebar for a single specification', () => {
-    const tree = read(treeCacheFiles()[0]);
+    const tree = sidebarOf(portal.output());
 
     // The tag group, which the specification names; and the section, which is named after
     // the specification's file and is the level that should be gone.
@@ -545,7 +580,7 @@ const pagesAsking = (output: DirectoryPath) =>
   // The fixture's `content/guides/` is named by its `nav.json` rather than by its directory,
   // which is the only proof the title reaches a real build rather than the in-memory loader.
   it('names a folder from its nav.json instead of its directory', () => {
-    const tree = read(treeCacheFiles()[0]);
+    const tree = sidebarOf(portal.output());
 
     expect(tree).to.contain('"Developer Guides"');
     expect(tree).to.not.contain('"Guides"');
@@ -695,6 +730,25 @@ const pagesAsking = (output: DirectoryPath) =>
     }
   });
 
+  it('keeps an attribute that holds JSX in the Markdown copy of the page', () => {
+    expect(read('guides/components.md')).to.contain('title={<>JSX <em>title</em></>}');
+  });
+
+  it('shows a snippet on the page that includes it, and gives it no page of its own', () => {
+    const text = 'Snippet about the API key.';
+
+    expect(read('guides/components/index.html')).to.contain(text);
+    expect(read('guides/components.md')).to.contain(text);
+    expect(read('llms-full.txt').split(text)).to.have.lengthOf(2);
+    expect(read('api/search.json')).to.contain(text);
+    // Its file name is in none of the lists either, nor in the sidebar.
+    for (const list of ['llms.txt', 'llms-full.txt', 'sitemap.xml', 'api/search.json']) {
+      expect(read(list), list).to.not.match(/api-key-note|draft-note/i);
+    }
+    expect(sidebarOf(portal.output())).to.not.match(/snippets|api-key-note|draft-note/i);
+    expect(pages().filter((page) => /api-key-note|draft-note/.test(page))).to.deep.equal([]);
+  });
+
   it('links an external card as written, at the root of its host', () => {
     expect(cardLink(read('guides/components/index.html'), 'Agent-Friendly Docs')).to.equal('/llms.txt');
   });
@@ -741,7 +795,7 @@ const pagesAsking = (output: DirectoryPath) =>
   });
 
   it('lists each language in the SDKs tab of the sidebar', () => {
-    const tree = read(treeCacheFiles()[0]);
+    const tree = sidebarOf(portal.output());
 
     expect(tree.indexOf('"SDKs"')).to.not.equal(-1);
     expect(tree.indexOf('"TypeScript SDK"')).to.be.greaterThan(tree.indexOf('"SDKs"'));
@@ -780,7 +834,8 @@ const pagesAsking = (output: DirectoryPath) =>
 
   // Tailwind reads the template and the copy of the pages, and nothing else. A scan that missed the
   // template stacked the SDK cards; one that took in node_modules grew this from 93 KB to 134 KB.
-  // Fumadocs UI 16.18 and fumadocs-openapi 12.6 brought it to 119 KB with their own components.
+  // Fumadocs UI 16.20 and fumadocs-openapi 12.6.14 brought it to 127 KB with their own components, and
+  // such a scan to 169 KB.
   it('builds the stylesheet from the template and the pages alone', () => {
     const css = stylesheetOf(portal.output());
 
@@ -788,7 +843,7 @@ const pagesAsking = (output: DirectoryPath) =>
     expect(css).to.contain('.\\@2xl\\:grid-cols-2');
     expect(read('authentication/index.html')).to.contain('class="tracking-[0.3125em]"');
     expect(css).to.contain('.tracking-\\[0\\.3125em\\]');
-    expect(css.length).to.be.below(128 * 1024);
+    expect(css.length).to.be.below(144 * 1024);
   });
 
   // The counterpart of the branded portal's forced mode: the same label, present here.
@@ -943,13 +998,9 @@ const pagesAsking = (output: DirectoryPath) =>
 
   it('builds a home page without an index page, with the header link and a tab of its own', () => {
     const page = read('index.html');
-    const tree = fs
-      .readdirSync(path.join(portal.output().toString(), '__tsr/staticServerFnCache'))
-      .map((name) => fs.readFileSync(path.join(portal.output().toString(), '__tsr/staticServerFnCache', name), 'utf8'))
-      .find((text) => text.includes('"pageTree"'));
+    const tree = sidebarOf(portal.output());
 
     expect(page).to.contain('href="https://status.example.com"');
-    expect(tree, 'no page tree').to.not.be.undefined;
     expect(tree).to.contain('/tab/home');
     expect(tree).to.contain('/page/home');
   });
@@ -1131,56 +1182,11 @@ const pagesAsking = (output: DirectoryPath) =>
     children?: TreeNode[];
   }
 
-  /** The top-level nodes of the prerendered sidebar tree: the array holding the Home tab. */
-  const rootNodes = (): TreeNode[] => {
-    const cache = path.join(portal.output().toString(), '__tsr/staticServerFnCache');
-    const carrying = fs
-      .readdirSync(cache)
-      .map((name) => fs.readFileSync(path.join(cache, name), 'utf8'))
-      .find((text) => text.includes('"pageTree"'));
-    expect(carrying, 'no page tree').to.not.be.undefined;
-
-    // The entry is seroval's encoding, as the start plugin writes it: an object is `{t:10,p:{k,v}}`
-    // with keys and values in step, an array `{t:9,a}`, a string `{t:1,s}`; anything else here
-    // is a constant the walk does not need.
-    const decode = (value: unknown): unknown => {
-      if (typeof value !== 'object' || value === null) return value;
-      const node = value as { t?: number; s?: unknown; a?: unknown[]; p?: { k: string[]; v: unknown[] } };
-      if (node.t === 1) return node.s;
-      if (node.t === 9) return (node.a ?? []).map(decode);
-      if (node.t === 10 && node.p !== undefined) {
-        return Object.fromEntries(node.p.k.map((key, index) => [key, decode(node.p?.v[index])]));
-      }
-      // A constant or a back-reference, which the walk does not need; or the plain wrapper around the root.
-      if (typeof node.t === 'number') return undefined;
-      return Object.fromEntries(Object.entries(node).map(([key, item]) => [key, decode(item)]));
-    };
-
-    const holdingHome = (value: unknown): TreeNode[] | undefined => {
-      if (Array.isArray(value)) {
-        if (value.some((item) => (item as TreeNode)?.$id === '/tab/home')) return value as TreeNode[];
-        for (const item of value) {
-          const found = holdingHome(item);
-          if (found !== undefined) return found;
-        }
-      } else if (typeof value === 'object' && value !== null) {
-        for (const item of Object.values(value)) {
-          const found = holdingHome(item);
-          if (found !== undefined) return found;
-        }
-      }
-      return undefined;
-    };
-    const found = holdingHome(decode(JSON.parse(carrying ?? '')));
-    expect(found, 'no Home tab in the tree').to.not.be.undefined;
-    return found ?? [];
-  };
-
   const names = (nodes: TreeNode[]) => nodes.map((node) => (typeof node.name === 'string' ? node.name : '?'));
 
   // The sections keep the CLI's order among the user's pages, and the reference keeps its title.
   it('lists the API reference and each generated section in Home’s sidebar, where pages names them', () => {
-    const roots = rootNodes();
+    const roots = (JSON.parse(sidebarOf(portal.output())) as { children: TreeNode[] }).children;
     const home = roots[0];
 
     expect(roots.map((node) => node.$id)).to.deep.equal(['/tab/home']);

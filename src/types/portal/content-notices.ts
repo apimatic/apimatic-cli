@@ -12,6 +12,12 @@ export interface NoTabsListed {
   unplaced: TabEntry[];
 }
 
+/** The first `<include>` of a `.md` page, which shows its path as text. */
+export interface UnreadInclude {
+  file: FilePath;
+  line: number;
+}
+
 /** What a build accepts in `content/`, but the user should hear of. */
 export interface ContentNotices {
   /**
@@ -19,6 +25,9 @@ export interface ContentNotices {
    * metadata lists only the reference pages, so these never appear in the sidebar.
    */
   hiddenPages: FilePath[];
+  /** Files with a title that are no pages, as their name or a folder's starts with `_`, and that no file takes in. */
+  unpublishedPages: FilePath[];
+  unreadIncludes: UnreadInclude[];
   /**
    * A `nav.json` written in a case the build's glob does not match, such as `Nav.json`, and
    * so read by nothing. Reported rather than left to sit there doing nothing.

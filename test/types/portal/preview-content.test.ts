@@ -15,6 +15,8 @@ describe('PreviewContent', () => {
 
   const NONE: ContentNotices = {
     hiddenPages: [],
+    unpublishedPages: [],
+    unreadIncludes: [],
     ignoredNavigationFiles: [],
     sharedTabNames: [],
     noTabsListed: undefined,
@@ -36,7 +38,11 @@ describe('PreviewContent', () => {
     new PreviewContent(previous).show(current).notices;
 
   it('gives every notice the first time', () => {
-    const current = notices({ hiddenPages: [page('notes.md')], sharedTabNames: [shared('Guides', [home, guides])] });
+    const current = notices({
+      hiddenPages: [page('notes.md')],
+      unpublishedPages: [page('_draft.md')],
+      sharedTabNames: [shared('Guides', [home, guides])]
+    });
 
     expect(noticesAfter(current, NONE)).to.deep.equal(current);
   });
@@ -44,16 +50,25 @@ describe('PreviewContent', () => {
   it('gives nothing that was given before, whichever file now names a tab', () => {
     const current = notices({
       hiddenPages: [page('notes.md')],
+      unpublishedPages: [page('_draft.md')],
       ignoredNavigationFiles: [new FilePath(content, new FileName('Nav.json'))],
       sharedTabNames: [shared('Guides', [home, guides])]
     });
     const again = notices({
       hiddenPages: [page('notes.md')],
+      unpublishedPages: [page('_draft.md')],
       ignoredNavigationFiles: [new FilePath(content, new FileName('Nav.json'))],
       sharedTabNames: [shared('Guides', [{ ...guides, namedBy: null }, home])]
     });
 
     expect(noticesAfter(again, current)).to.deep.equal(NONE);
+  });
+
+  it('gives an <include> in a .md page once, however its line moves', () => {
+    const at = (line: number) => notices({ unreadIncludes: [{ file: page('index.md'), line }] });
+
+    expect(noticesAfter(at(5), NONE)).to.deep.equal(at(5));
+    expect(noticesAfter(at(9), at(5))).to.deep.equal(NONE);
   });
 
   // The whole list, so the notice still says all that is true of the content.

@@ -32,12 +32,28 @@ export type PageHtmlNotice =
   | { kind: 'eventAttribute'; line: number; attribute: string }
   | { kind: 'notClosed'; line: number; tag: string };
 
-/** A page as the build parses it: its front matter held to the build's schema, and the images the build imports. */
-export interface ParsedPage {
-  frontMatter: Result<PageFrontMatter, string[]>;
+/** What the build takes in for a body. */
+interface BodyFiles {
   images: PageImage[];
+  /** The path of each file its `<include>`s bring in whole, from its own folder. */
+  includes: string[];
+}
+
+/** A page as the build parses it, its front matter held to the build's schema. */
+export interface ParsedPage extends BodyFiles {
+  frontMatter: Result<PageFrontMatter, string[]>;
+  /** The line of the first `<include>` in a `.md` page. Only MDX reads one, so its path is shown as text. */
+  unreadInclude: number | undefined;
   /** None for an `.mdx` page, whose tags are JSX and reach the page as written. */
   htmlNotices: PageHtmlNotice[];
+}
+
+/** A snippet as the build parses it into each page that includes it, holding its front matter to no schema. */
+export interface ParsedSnippet {
+  /** Which only a page needs. */
+  hasTitle: boolean;
+  /** Fails with why no page can include it, since the build would name the page rather than the snippet. */
+  body: Result<BodyFiles, string>;
 }
 
 type SchemaIssue = NonNullable<ReturnType<typeof pageSchema.safeParse>['error']>['issues'][number];
@@ -46,10 +62,10 @@ const EXPECTED: Partial<Record<string, string>> = { string: 'text', boolean: 'tr
 
 interface MarkdownNode {
   type: string;
+  value?: string;
   url?: string;
   identifier?: string;
   name?: string | null;
-  value?: string;
   attributes?: { type: string; name?: string; value?: unknown }[];
   position?: { start: { line: number }; end: { line: number } };
   children?: MarkdownNode[];
@@ -66,26 +82,51 @@ const TEXT_TAGS = new Set(['style', 'textarea', 'iframe', 'noscript', 'xmp', 'no
 
 /** Parsed once, as the build parses it, `.mdx` as MDX; a body that does not parse is the build's to report. */
 export async function parsePage(contents: string, fileName: FileName, label: string): Promise<ParsedPage> {
-  let parsed: { matter: string; data: unknown };
+  const parsed = parsedFrontMatter(contents, label);
+  if (parsed.isErr()) {
+    return { frontMatter: err([parsed.error]), images: [], includes: [], unreadInclude: undefined, htmlNotices: [] };
+  }
+  const body = await parsedBody(contents, parsed.value.matter, fileName, label);
+  return {
+    frontMatter: await checkedFrontMatter(parsed.value, label),
+    ...body.map(filesIn).unwrapOr({ images: [], includes: [] }),
+    unreadInclude: body.map((tree) => firstIn(tree, unreadIncludeAt)).unwrapOr(undefined),
+    // An `.mdx` tree holds no `html` node.
+    htmlNotices: body.map((tree) => (tree.children ?? []).flatMap(htmlNoticesIn)).unwrapOr([])
+  };
+}
+
+export async function parseSnippet(contents: string, fileName: FileName, label: string): Promise<ParsedSnippet> {
+  const parsed = parsedFrontMatter(contents, label);
+  if (parsed.isErr()) {
+    return { hasTitle: false, body: err(parsed.error) };
+  }
+  const { matter, data } = parsed.value;
+  const tree = await parsedBody(contents, matter, fileName, label);
+  return {
+    hasTitle: isJsonObject(data) && data.title !== undefined,
+    body: tree.andThen((body) => includableFiles(body, label))
+  };
+}
+
+function includableFiles(body: MarkdownNode, label: string): Result<BodyFiles, string> {
+  // Only a `.md` file has any, as MDX reads tags as components.
+  const line = firstIn(body, (node) => (node.type === 'html' ? lineOf(node) : undefined));
+  return line === undefined
+    ? ok(filesIn(body))
+    : err(
+        `${label} has HTML on line ${line}, which a page can't include from a .md file. Rename the file to ` +
+          `.mdx, close empty tags as in <br />, and write comments as {/* … */}.`
+      );
+}
+
+function parsedFrontMatter(contents: string, label: string): Result<{ matter: string; data: unknown }, string> {
   try {
-    parsed = frontmatter(contents);
+    return ok(frontmatter(contents));
   } catch (error) {
     const reason = errorMessage(error).split('\n')[0];
-    return {
-      frontMatter: err([`${label}: its front matter is not valid YAML. ${reason}`]),
-      images: [],
-      htmlNotices: []
-    };
+    return err(`${label}: its front matter is not valid YAML. ${reason}`);
   }
-  // Blanked rather than cut, so every line keeps its number.
-  const body = '\n'.repeat(parsed.matter.split('\n').length - 1) + contents.slice(parsed.matter.length);
-  const isMdx = fileName.hasExactExtension('.mdx');
-  const tree = await markdownTree(body, isMdx);
-  return {
-    frontMatter: await checkedFrontMatter(parsed, label),
-    images: tree === null ? [] : imagesIn(tree),
-    htmlNotices: tree === null || isMdx ? [] : (tree.children ?? []).flatMap(htmlNoticesIn)
-  };
 }
 
 /** Held to the build's own schema, which fails the whole build over one page. */
@@ -100,7 +141,8 @@ async function checkedFrontMatter(
   // On first use: zod, which the schema is written in, adds a tenth of a second to every command's start.
   const { pageSchema: schema } = await import('fumadocs-core/source/schema');
   const fields = isJsonObject(data) ? data : {};
-  const checked = schema.safeParse(fields);
+  // The title is the portal's own rule: Fumadocs names a page without one after its file.
+  const checked = schema.required({ title: true }).safeParse(fields);
   if (!checked.success) {
     return err(checked.error.issues.map((issue) => describeIssue(issue, fields, label)));
   }
@@ -115,6 +157,10 @@ function describeIssue(issue: SchemaIssue, fields: Record<string, unknown>, labe
   const field = issue.path.join('.');
   if (field === 'title') {
     return titleError(fields.title, label);
+  }
+  // The schema also takes an element for an icon, which front matter can't hold.
+  if (field === 'icon') {
+    return `${label}: 'icon' must be text.`;
   }
   const expected = issue.code === 'invalid_type' ? EXPECTED[issue.expected] : undefined;
   return expected === undefined
@@ -132,17 +178,6 @@ function titleError(title: unknown, label: string): string {
   return `${label}: 'title' must be text. Put it in quotes if it looks like a number or true or false.`;
 }
 
-async function markdownTree(body: string, isMdx: boolean): Promise<MarkdownNode | null> {
-  // On first use, as the schema is: most commands never read a page.
-  const { remark } = await import('remark');
-  const processor = isMdx ? remark().use((await import('remark-mdx')).default) : remark();
-  try {
-    return processor.parse(body) as MarkdownNode;
-  } catch {
-    return null;
-  }
-}
-
 /** One block of a page at a time, as an unclosed tag reaches no further in the build either. */
 function htmlNoticesIn(block: MarkdownNode): PageHtmlNotice[] {
   const tags = [block, ...descendantsOf(block)].filter(({ type }) => type === 'html');
@@ -157,7 +192,7 @@ function htmlNoticesIn(block: MarkdownNode): PageHtmlNotice[] {
     written += '\n'.repeat(Math.max(0, (tag.position?.start.line ?? line) - line)) + (tag.value ?? '');
     line = tag.position?.end.line ?? line;
   }
-  const lineOf = (within: number | undefined) => firstLine + (within ?? 1) - 1;
+  const lineAt = (within: number | undefined) => firstLine + (within ?? 1) - 1;
 
   const notices: PageHtmlNotice[] = [];
   const visit = (parent: DefaultTreeAdapterTypes.ParentNode, inSvg: boolean): void => {
@@ -166,16 +201,16 @@ function htmlNoticesIn(block: MarkdownNode): PageHtmlNotice[] {
       const staysInPlace = (inSvg && tagName === 'title') || attrs.some(({ name }) => name === 'itemprop');
       if (tagName === 'script') {
         const loadsFile = attrs.some(({ name }) => name === 'src');
-        notices.push({ kind: 'script', line: lineOf(location?.startLine), loadsFile });
+        notices.push({ kind: 'script', line: lineAt(location?.startLine), loadsFile });
       } else if (tagName === 'base' || (HEAD_TAGS.has(tagName) && !staysInPlace)) {
-        notices.push({ kind: 'headTag', line: lineOf(location?.startLine), tag: tagName });
+        notices.push({ kind: 'headTag', line: lineAt(location?.startLine), tag: tagName });
       } else {
         // A flow of HTML may close its tag in a later block; a sentence cannot.
         if (block.type !== 'html' && TEXT_TAGS.has(tagName) && location?.endTag === undefined) {
-          notices.push({ kind: 'notClosed', line: lineOf(location?.startLine), tag: tagName });
+          notices.push({ kind: 'notClosed', line: lineAt(location?.startLine), tag: tagName });
         }
         for (const { name } of attrs.filter((attribute) => isEventAttribute(attribute.name))) {
-          notices.push({ kind: 'eventAttribute', line: lineOf(location?.attrs?.[name]?.startLine), attribute: name });
+          notices.push({ kind: 'eventAttribute', line: lineAt(location?.attrs?.[name]?.startLine), attribute: name });
         }
         visit(element, inSvg || tagName === 'svg');
       }
@@ -187,6 +222,66 @@ function htmlNoticesIn(block: MarkdownNode): PageHtmlNotice[] {
 
 const descendantsOf = (node: MarkdownNode): MarkdownNode[] =>
   (node.children ?? []).flatMap((child) => [child, ...descendantsOf(child)]);
+
+async function parsedBody(
+  contents: string,
+  matter: string,
+  fileName: FileName,
+  label: string
+): Promise<Result<MarkdownNode, string>> {
+  // Blanked rather than cut, so every line keeps its number.
+  const body = '\n'.repeat(matter.split('\n').length - 1) + contents.slice(matter.length);
+  // On first use, as the schema is: most commands never read a page.
+  const { remark } = await import('remark');
+  const processor = fileName.hasExactExtension('.mdx') ? remark().use((await import('remark-mdx')).default) : remark();
+  try {
+    return ok(processor.parse(body) as MarkdownNode);
+  } catch (error) {
+    // Its message starts with the line and the column.
+    return err(`${label} is not valid MDX: ${String(error).split('\n')[0]}`);
+  }
+}
+
+function unreadIncludeAt(node: MarkdownNode): number | undefined {
+  const { type, value = '' } = node;
+  // A comment shows nothing.
+  if (type !== 'html' || value.startsWith('<!--')) {
+    return undefined;
+  }
+  // The tag may stand further down in a block of HTML.
+  const before = /^(.*?)<include\b/s.exec(value)?.[1];
+  return before === undefined ? undefined : lineOf(node) + before.split('\n').length - 1;
+}
+
+/** The first answer `find` has for a node, in the order of the text. */
+function firstIn<T>(node: MarkdownNode, find: (node: MarkdownNode) => T | undefined): T | undefined {
+  const found = find(node);
+  if (found !== undefined) {
+    return found;
+  }
+  for (const child of node.children ?? []) {
+    const below = firstIn(child, find);
+    if (below !== undefined) return below;
+  }
+  return undefined;
+}
+
+const lineOf = (node: MarkdownNode): number => node.position?.start.line ?? 0;
+
+const filesIn = (tree: MarkdownNode): BodyFiles => ({ images: imagesIn(tree), includes: includesIn(tree) });
+
+function includesIn(node: MarkdownNode): string[] {
+  if (node.name !== 'include') {
+    return (node.children ?? []).flatMap(includesIn);
+  }
+  // With `lang` the file is shown as code, and with `cwd` the path starts elsewhere. A `#` names a part of the file:
+  // it is left on the path, which then matches no file.
+  const isLeftOut = node.attributes?.some(({ name }) => name === 'cwd' || name === 'lang');
+  const path = textOf(node).trim();
+  return isLeftOut || path.length === 0 ? [] : [path];
+}
+
+const textOf = (node: MarkdownNode): string => node.value ?? (node.children ?? []).map(textOf).join('');
 
 function imagesIn(tree: MarkdownNode): PageImage[] {
   // The template writes `![a][ref]` as `![a](url)` before the build imports it (remark-image-references.ts).
@@ -205,7 +300,7 @@ function imagesIn(tree: MarkdownNode): PageImage[] {
     const url = addressOf(node, definitions);
     const image = url !== undefined ? located(url) : null;
     if (image !== null) {
-      images.push({ ...image, line: node.position?.start.line ?? 0 });
+      images.push({ ...image, line: lineOf(node) });
     }
     node.children?.forEach(visit);
   };

@@ -5,7 +5,7 @@ import { bundleSpec } from './openapi-bundle.server';
 import { placeCodeSamples, readCodeSamples } from './code-samples.server';
 import { isJsonObject, type JsonObject } from './json';
 import { operationLabels } from './openapi-labels';
-import { withoutInternalOperations } from './openapi-filter';
+import { withoutInternalOperations, withoutUndocumentedMethods } from './openapi-filter';
 import { apiBaseDir } from './shared';
 
 /**
@@ -16,7 +16,10 @@ import { apiBaseDir } from './shared';
  */
 export async function openApiSection(slug: string, file: string, codeSamplesFile: string | null) {
   const load = async () =>
-    placeCodeSamples(withoutInternalOperations(await bundleSpec(file)), await readCodeSamples(codeSamplesFile, slug));
+    placeCodeSamples(
+      withoutInternalOperations(withoutUndocumentedMethods(await bundleSpec(file))),
+      await readCodeSamples(codeSamplesFile, slug)
+    );
   const specName = path.basename(file);
   const baseDir = `${apiBaseDir}/${slug}`;
   const unsafe = new Set<string>();
@@ -39,7 +42,6 @@ export async function openApiSection(slug: string, file: string, codeSamplesFile
     throw new Error(unsafeNamesMessage([...unsafe], specName));
   }
   refuseSharedPages(section.files, specName);
-  refuseSharedFolders(section.files, baseDir, specName);
   return { files: section.files };
 }
 
@@ -106,7 +108,7 @@ type SectionFile = Awaited<ReturnType<ReturnType<typeof createOpenAPI>['staticSo
 /**
  * Fumadocs writes a page per tag an operation lists, in the tag's folder and named after the
  * operationId, so two pages land at one path, and one is left out without a word, when two
- * operations share an operationId (or have none, and paths that read alike), or when one
+ * operations share an operationId, case aside (or have none, and paths that read alike), or when one
  * operation lists two tags that differ only in case or spacing.
  */
 function refuseSharedPages(files: SectionFile[], specName: string): void {
@@ -115,12 +117,14 @@ function refuseSharedPages(files: SectionFile[], specName: string): void {
     if (file.type === 'meta') {
       continue;
     }
-    const earlier = pages.get(file.path);
+    // Windows and macOS keep names that differ only in case in one file.
+    const page = file.path.toLowerCase();
+    const earlier = pages.get(page);
     if (earlier) {
       const folder = path.basename(path.dirname(file.path));
       throw new Error(sharedPageMessage(folder, documented(earlier), documented(file.data), specName));
     }
-    pages.set(file.path, file.data);
+    pages.set(page, file.data);
   }
 }
 
@@ -183,7 +187,7 @@ function sharedPageMessage(
   return [
     `Two operations in '${specName}' would be documented on the same page:`,
     ...labels,
-    'Give each operation a unique operationId.'
+    'Give each operation an operationId that differs from the others in more than case or spacing.'
   ].join('\n');
 }
 
@@ -206,71 +210,5 @@ function sharedTagFolderMessage(folder: string, operation: DocumentedOperation, 
   return [
     `The operation ${operation.label} in '${specName}' would be documented twice on the same page.`,
     'Give each of its tags a distinct name.'
-  ].join('\n');
-}
-
-/**
- * Fumadocs groups by a tag's name but names the folder after its slug, so two tags that slugify
- * alike, on different operations, write two metas into one folder. One replaces the other, and
- * the operations it listed drop out of the sidebar without a word.
- */
-function refuseSharedFolders(files: SectionFile[], baseDir: string, specName: string): void {
-  const metas = new Set<string>();
-  for (const file of files) {
-    if (file.type !== 'meta') {
-      continue;
-    }
-    if (metas.has(file.path)) {
-      const folder = path.join(path.relative(baseDir, path.dirname(file.path)));
-      const parents = tagParents(files);
-      const tags = [...parents.keys()].filter((tag) => folderOf(tag, parents) === folder);
-      throw new Error(sharedFolderMessage(folder.split(path.sep).join('/'), tags, specName));
-    }
-    metas.add(file.path);
-  }
-}
-
-/** The tags the document declares, then those its operations list without declaring them, each with its parent. */
-function tagParents(files: SectionFile[]): Map<string, string | undefined> {
-  const pages = files.flatMap((file) => (file.type === 'meta' ? [] : [file.data]));
-  const parents = new Map(pages.flatMap(declaredTags));
-  for (const tag of pages.flatMap((page) => documented(page).tags)) {
-    if (!parents.has(tag)) {
-      parents.set(tag, undefined);
-    }
-  }
-  return parents;
-}
-
-/** The tags a page's document declares, each with its parent. */
-function declaredTags(page: OpenAPIPageData): [string, string | undefined][] {
-  const { tags } = page.getOpenAPIPageProps().payload.bundled as unknown as JsonObject;
-  return (Array.isArray(tags) ? tags : []).flatMap((tag): [string, string | undefined][] =>
-    isJsonObject(tag) && typeof tag.name === 'string'
-      ? [[tag.name, typeof tag.parent === 'string' ? tag.parent : undefined]]
-      : []
-  );
-}
-
-/** Where Fumadocs files a tag: its slug, inside its parent's folder. */
-function folderOf(tag: string, parents: Map<string, string | undefined>, seen = new Set<string>()): string {
-  seen.add(tag);
-  const parent = parents.get(tag);
-  const above = parent !== undefined && !seen.has(parent) ? folderOf(parent, parents, seen) : '';
-  return path.join(above, slugify(tag));
-}
-
-function sharedFolderMessage(folder: string, tags: string[], specName: string): string {
-  const [first, second] = tags;
-  if (second !== undefined) {
-    return [
-      `The tags '${first}' and '${second}' in '${specName}' would share the folder '${folder}', so the portal would show only one of them.`,
-      'Rename one of them so they differ in more than case or spacing.'
-    ].join('\n');
-  }
-  // Fumadocs files the operations that list no tag under 'unknown'.
-  return [
-    `The tag '${first ?? folder}' in '${specName}' would share the folder '${folder}' with the operations that have no tag.`,
-    'Rename the tag, or tag those operations.'
   ].join('\n');
 }
