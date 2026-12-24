@@ -1,6 +1,6 @@
 import { getSlugs } from 'fumadocs-core/source/plugins/slugs';
 import { err, ok, Result } from 'neverthrow';
-import { Directory } from '../file/directory.js';
+import { Directory, DirectoryItem } from '../file/directory.js';
 import { DirectoryPath } from '../file/directoryPath.js';
 import { FileName } from '../file/fileName.js';
 import { FilePath } from '../file/filePath.js';
@@ -215,7 +215,7 @@ export class ContentTree {
 
     // The build fails as a whole over one page whose front matter it refuses, or one image it cannot import.
     const { titled, errors: frontMatterErrors } = this.titledPages(read.pages);
-    const snippetErrors = this.snippetErrors(read.snippets);
+    const snippetErrors = ContentTree.snippetErrors(read.snippets, this.sourceDirectory);
     const problems: ContentProblem[] = [];
     if (frontMatterErrors.length > 0) {
       problems.push({ kind: 'invalidFrontMatter', errors: frontMatterErrors });
@@ -247,7 +247,7 @@ export class ContentTree {
     const unplaced = ContentTree.unplaced(rootNavigation?.settings, generatedPages);
     return ok({
       hiddenPages: ContentTree.hiddenPages(this.contentPages, specs),
-      unpublishedPages: this.unpublishedPages(read),
+      unpublishedPages: ContentTree.unpublishedPages(read, this.sourceDirectory),
       unreadIncludes: read.pages.flatMap(({ file, parsed }) =>
         parsed?.unreadInclude === undefined ? [] : [{ file, line: parsed.unreadInclude }]
       ),
@@ -265,22 +265,22 @@ export class ContentTree {
   }
 
   /** What keeps the snippets that pages include from being included, or any from being copied for the build. */
-  private snippetErrors(snippets: ReadSnippet[]): string[] {
+  private static snippetErrors(snippets: ReadSnippet[], sourceDirectory: DirectoryPath): string[] {
     return snippets.flatMap(({ file, parsed, isIncluded }) => {
       if (parsed === undefined) {
-        return [`${file.relativeTo(this.sourceDirectory)} could not be read.`];
+        return [`${file.relativeTo(sourceDirectory)} could not be read.`];
       }
       return isIncluded && parsed.body.isErr() ? [parsed.body.error] : [];
     });
   }
 
   /** Snippets with a title that no file takes in, by what is written, as a page being edited may not parse. */
-  private unpublishedPages({ pages, snippets }: ContentRead): FilePath[] {
+  private static unpublishedPages({ pages, snippets }: ContentRead, sourceDirectory: DirectoryPath): FilePath[] {
     const taken = new Set(
       [...pages, ...snippets].flatMap(({ file, contents = '' }) =>
         [...contents.matchAll(TAKEN_FILE)].flatMap(([, path]) =>
           // With `cwd` the path starts from the source directory.
-          [file.directory(), this.sourceDirectory].map((from) => comparable(FilePath.resolve(from, path.trim())))
+          [file.directory(), sourceDirectory].map((from) => comparable(FilePath.resolve(from, path.trim())))
         )
       )
     );
@@ -459,6 +459,9 @@ function pageName(fileName: FileName): string | undefined {
     : undefined;
 }
 
+const itemName = (item: DirectoryItem): string =>
+  item instanceof Directory ? item.directoryPath.leafName() : item.fileName.toString();
+
 /** A directory's entries as the walk reads them, in the order the directory lists them. */
 interface DirectoryListing {
   entries: ({ page: string; file: FilePath } | { folder: Directory })[];
@@ -602,17 +605,18 @@ class NavigationWalk {
   }
 
   private static listing(directory: Directory): DirectoryListing {
-    const listing: DirectoryListing = { entries: [], navigationFile: undefined, ignoredFiles: [], snippetNames: [] };
-    for (const item of directory.items) {
-      const isFolder = item instanceof Directory;
-      const name = isFolder ? item.directoryPath.leafName() : item.fileName.toString();
-      if (isSkippedByGlob(name)) {
-        continue;
-      }
-      if (isSnippet(name)) {
-        const entry = isFolder ? name : pageName(item.fileName);
-        listing.snippetNames.push(...(entry === undefined ? [] : [entry]));
-      } else if (isFolder) {
+    const items = directory.items.filter((item) => !isSkippedByGlob(itemName(item)));
+    const snippets = items.filter((item) => isSnippet(itemName(item)));
+    const listing: DirectoryListing = {
+      entries: [],
+      navigationFile: undefined,
+      ignoredFiles: [],
+      snippetNames: snippets.flatMap((item) =>
+        item instanceof Directory ? itemName(item) : pageName(item.fileName) ?? []
+      )
+    };
+    for (const item of items.filter((item) => !snippets.includes(item))) {
+      if (item instanceof Directory) {
         listing.entries.push({ folder: item });
       } else {
         const file = new FilePath(directory.directoryPath, item.fileName);
