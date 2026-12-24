@@ -35,7 +35,7 @@ export const GENERATED_SECTIONS = [
 const NAVIGATION_FILE_STEM = 'nav';
 
 /** The page a folder below the content root opens on. */
-const FOLDER_INDEX = /\/index\.mdx?$/;
+const FOLDER_INDEXES = ['/index.mdx', '/index.md'];
 
 const API_REFERENCE_TITLE = 'API Reference';
 
@@ -97,14 +97,19 @@ export function keepIndexFolders(): LoaderPlugin {
   return {
     name: 'apimatic:keep-index-folders',
     transformStorage({ storage }) {
-      for (const page of storage.getFiles().filter((file) => FOLDER_INDEX.test(file))) {
-        const path = page.replace(FOLDER_INDEX, '/meta.json');
+      for (const path of storage.getFiles().flatMap((file) => folderMetaOf(file) ?? [])) {
         if (storage.read(path) === undefined) {
           storage.write(path, { format: 'meta', type: undefined, path, data: {} });
         }
       }
     }
   };
+}
+
+/** The metadata file beside a folder's index page, or undefined for any other file. */
+function folderMetaOf(file: string): string | undefined {
+  const index = FOLDER_INDEXES.find((name) => file.endsWith(name));
+  return index === undefined ? undefined : `${file.slice(0, -index.length)}/meta.json`;
 }
 
 /** A tab per entry of the root `nav.json`'s `tabs`, in its order; everything else is Home. */
