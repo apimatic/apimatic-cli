@@ -356,9 +356,9 @@ export class PortalSourceContext {
   /**
    * The root and the `languages` block are this command's to judge as well, since the portal
    * documents the project's SDK languages. What the `plugin` block holds is the plugin commands'
-   * to judge, so nothing in it is read: an object gets the context plugin page, and anything else
-   * counts as no block. A plugin of either kind with no languages fails the build, as a context
-   * plugin works from the SDKs.
+   * to judge, so only its MCP switch is read, which decides what the build uploads: an object gets
+   * the context plugin page, and anything else counts as no block. A plugin of either kind with no
+   * languages fails the build, as a context plugin works from the SDKs.
    */
   private static parseSettings(
     document: ApimaticConfigDocument,
@@ -380,7 +380,7 @@ export class PortalSourceContext {
     if (config.isErr() || languages.isErr() || errors.length > 0) {
       return err({ kind: 'invalidConfig', errors, missingPortal: block === undefined });
     }
-    const plugin = PortalSourceContext.pluginSource(config.value, pluginSettings);
+    const plugin = PortalSourceContext.pluginSource(config.value, pluginSettings, document.plugin());
     const htmlFiles = config.value
       .brandSettings()
       .htmlFiles()
@@ -409,12 +409,18 @@ export class PortalSourceContext {
   }
 
   /** A hosted plugin is installed from its address, whatever the block says; otherwise the block's is bundled. */
-  private static pluginSource(config: PortalConfig, settings: PluginSettings): PluginSource | null {
+  private static pluginSource(
+    config: PortalConfig,
+    settings: PluginSettings,
+    block: Record<string, unknown> | undefined
+  ): PluginSource | null {
     const url = config.pluginUrl();
     if (url !== null) {
       return { kind: 'hosted', url };
     }
-    return settings === 'plugin' ? { kind: 'bundled' } : null;
+    const resources = block?.resources;
+    const mcp = isJsonObject(resources) ? resources.mcp : undefined;
+    return settings === 'plugin' ? { kind: 'bundled', shipsMcp: isJsonObject(mcp) && mcp.enabled === true } : null;
   }
 
   /**

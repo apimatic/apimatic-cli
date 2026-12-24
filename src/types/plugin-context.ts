@@ -9,6 +9,8 @@ import { PluginContents } from './plugin/plugin-contents.js';
 
 const GIT_DIRECTORY_NAME = '.git';
 
+const MCP_CONFIG_FILE_NAME = '.mcp.json';
+
 export class PluginContext {
   private readonly fileService = new FileService();
   private readonly zipService = new ZipService();
@@ -28,6 +30,10 @@ export class PluginContext {
 
   public async isGitInitialized(): Promise<boolean> {
     return await this.fileService.directoryExists(this.pluginDirectory.join(GIT_DIRECTORY_NAME));
+  }
+
+  public async hasMcpConfig(): Promise<boolean> {
+    return await this.fileService.fileExists(new FilePath(this.pluginDirectory, new FileName(MCP_CONFIG_FILE_NAME)));
   }
 
   public async save(tempPluginFilePath: FilePath): Promise<Result<void, FileProblem>> {

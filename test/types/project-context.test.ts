@@ -118,6 +118,49 @@ describe('ProjectContext', () => {
       expect(entries).to.have.members(['spec/openapi.json', 'content/index.md', 'package-settings/package.json']);
     });
 
+    describe('plugin-resources/', () => {
+      const entriesOf = (zip: { toString(): string }) =>
+        new AdmZip(zip.toString()).getEntries().map((entry) => entry.entryName);
+
+      beforeEach(() => {
+        write('src/spec/openapi.json', '{}');
+        write('src/plugin-resources/mcp/mcp.json', '{}');
+      });
+
+      // The SDK and mock builds have no use for it, and it may hold a credential.
+      it('is left out of the zip for the generators', async () => {
+        const zip = (await project().buildZip(new DirectoryPath(inProject('temp'))))._unsafeUnwrap();
+
+        expect(entriesOf(zip)).to.have.members(['spec/openapi.json']);
+      });
+
+      const portalEntries = async (withResources: boolean) =>
+        entriesOf(
+          (await project().portalBuildZip(new DirectoryPath(inProject('temp')), withResources))._unsafeUnwrap()
+        );
+
+      // The service builds the portal's plugin from this upload, and refuses the switch without the file.
+      it('goes into the zip for a portal whose plugin ships it', async () => {
+        expect(await portalEntries(true)).to.include('plugin-resources/mcp/mcp.json');
+      });
+
+      it('stays out of the zip for a portal whose plugin does not ship it', async () => {
+        expect((await portalEntries(false)).filter((entry) => entry.startsWith('plugin-resources/'))).to.be.empty;
+      });
+
+      it('goes into the zip for a plugin that ships it', async () => {
+        const zip = (await project().pluginBuildZip(new DirectoryPath(inProject('temp')), [], true))._unsafeUnwrap();
+
+        expect(entriesOf(zip)).to.include('plugin-resources/mcp/mcp.json');
+      });
+
+      it('stays out of the zip for a plugin that does not', async () => {
+        const zip = (await project().pluginBuildZip(new DirectoryPath(inProject('temp')), [], false))._unsafeUnwrap();
+
+        expect(entriesOf(zip).filter((entry) => entry.startsWith('plugin-resources/'))).to.be.empty;
+      });
+    });
+
     it('reports a source it could not copy for the generators as one it could not zip', async () => {
       write('src/spec/openapi.json', '{}');
       fs.symlinkSync(

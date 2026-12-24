@@ -7,12 +7,15 @@ import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { FileName } from '../../types/file/fileName.js';
 import { FileProblem } from '../../types/file/file-problem.js';
 import { FilePath } from '../../types/file/filePath.js';
+import { MCP_FILE_NAME, McpFinding } from '../../types/plugin/mcp-servers-file.js';
 import { SharedEndpoint, UnplacedSamples } from '../../types/portal/code-samples.js';
 import { ContentNotices } from '../../types/portal/content-notices.js';
 import { MissingArtifacts } from '../../types/portal/generated-pages.js';
 import { PortalArtifacts } from '../../types/portal/portal-artifacts.js';
 import { HtmlFileNotice, PortalSourceProblem } from '../../types/portal/portal-source.js';
+import { plural } from '../../utils/string-utils.js';
 import { format as f } from '../format.js';
+import { literalSecretsWarning, MCP_SWITCH, mcpFindingSentences } from '../plugin/mcp.js';
 import { notZippedForUpload } from '../prompt.js';
 import { describeMissingArtifacts, generateArtifacts } from './artifacts.js';
 import { reportAuthorizationFailure } from './authorization.js';
@@ -59,6 +62,33 @@ export class PreparePortalProjectPrompts {
 
   public sourceNotZipped(problem: FileProblem, sourceDirectory: DirectoryPath) {
     log.error(notZippedForUpload(sourceDirectory, problem.reason));
+  }
+
+  public mcpFileMissing(path: FilePath) {
+    const message =
+      `${f.var(APIMATIC_CONFIG_FILE_NAME)} turns MCP servers on for the portal's context plugin, but ` +
+      `${f.var(MCP_FILE_NAME)} was not found at ${f.path(path)}. Add the file, or set ${f.var(MCP_SWITCH)} to false.`;
+    log.error(message);
+  }
+
+  public mcpFileInvalid(path: FilePath, findings: readonly McpFinding[]) {
+    const message = `${f.var(MCP_FILE_NAME)} at ${f.path(path)} cannot be used:`;
+    log.error([message, ...mcpFindingSentences(findings)].join('\n'));
+  }
+
+  public mcpServersFound(count: number) {
+    const found = plural(count, 'MCP server');
+    log.info(`Found ${found} in ${f.var(MCP_FILE_NAME)} for the portal's context plugin.`);
+  }
+
+  public mcpNotInSelfHostedPlugin() {
+    log.warn("The portal's context plugin does not include your MCP servers. A self-hosted engine does not add them.");
+  }
+
+  public literalSecrets(fields: readonly string[]) {
+    if (fields.length > 0) {
+      log.warn(literalSecretsWarning(fields, "the portal's context plugin"));
+    }
   }
 
   public generateArtifacts(fn: Promise<Result<PortalArtifacts, ServiceError>>) {

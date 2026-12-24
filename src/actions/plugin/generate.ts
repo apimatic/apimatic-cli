@@ -1,4 +1,4 @@
-import { ResultAsync } from 'neverthrow';
+import { err, Result } from 'neverthrow';
 import { envInfo } from '../../infrastructure/env-info.js';
 import { terminal } from '../../infrastructure/terminal.js';
 import { withDirPath } from '../../infrastructure/tmp-extensions.js';
@@ -10,10 +10,12 @@ import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { PluginConfig } from '../../types/plugin-config-context.js';
 import { PluginContext } from '../../types/plugin-context.js';
 import { PluginGenerationProblem } from '../../types/plugin/generation-problem.js';
+import { decideMcp, McpDecision, recordedBy, shippedBy } from '../../types/plugin/mcp-decision.js';
 import { ProjectContext } from '../../types/project-context.js';
 import { PublishingProfiles } from '../../types/publish/publishing-profiles.js';
 import { TempContext } from '../../types/temp-context.js';
 import { ActionResult } from '../action-result.js';
+import { PluginRecordMcpAction } from './record-mcp.js';
 import { PluginRecordMetadataAction } from './record-metadata.js';
 
 export class PluginGenerateAction {
@@ -60,6 +62,18 @@ export class PluginGenerateAction {
     }
 
     const recorded = configState.state === 'missing' ? PluginConfig.empty : configState;
+    const found = await project.pluginResources().readMcp();
+    const selfHosted = envInfo.engineUrl().isSelfHosted();
+    const standing = decideMcp(recorded.mcp(), found, { interactive: terminal.isInteractive(), selfHosted });
+    if (standing.kind === 'missing') {
+      this.prompts.mcpFileMissing(standing.path);
+      return ActionResult.failed();
+    }
+    if (standing.kind === 'invalid') {
+      this.prompts.mcpFileInvalid(standing.path, standing.findings);
+      return ActionResult.failed();
+    }
+
     if (!recorded.isSetUp() && !terminal.isInteractive()) {
       this.prompts.setupNeedsTerminal(sourceDirectory, recorded);
       return ActionResult.failed();
@@ -73,6 +87,30 @@ export class PluginGenerateAction {
     }
 
     const config = identified.getValue();
+    const metadata = config.metadata();
+    const answered =
+      standing.kind === 'asks'
+        ? await new PluginRecordMcpAction().execute(project)
+        : ActionResult.success<McpDecision>(standing);
+    if (!answered.isSuccess()) {
+      if (metadata !== undefined && !recorded.hasMetadata()) {
+        this.prompts.configurationRecorded(metadata, undefined);
+      }
+      return answered.discardValue();
+    }
+    const decision: McpDecision = answered.getValue();
+
+    const mcp = shippedBy(decision);
+    if (decision.kind === 'ignored') {
+      this.prompts.mcpIgnored(decision.path);
+    }
+    this.prompts.literalSecrets(mcp?.literalSecrets() ?? []);
+
+    const mcpRecorded = recordedBy(decision);
+    if (metadata !== undefined && (mcpRecorded !== undefined || !recorded.hasMetadata())) {
+      this.prompts.configurationRecorded(metadata, mcpRecorded);
+    }
+
     const selection = config.hasRecordedLanguages() ? config.recordedLanguages() : await this.prompts.selectLanguages();
     if (!selection?.length) {
       this.prompts.noLanguagesSelected();
@@ -84,7 +122,7 @@ export class PluginGenerateAction {
 
     // Asked before the config is written, so a declined run leaves no language claimed in it.
     const couldPublishInstead =
-      !envInfo.engineUrl().isSelfHosted() &&
+      !selfHosted &&
       selection.some((language) => !config.publishedLanguages().includes(language)) &&
       (
         await this.prompts.checkPublishingProfiles(
@@ -100,25 +138,43 @@ export class PluginGenerateAction {
     }
 
     const generated = await withDirPath(async (tempDirectory) => {
-      const tempContext = new TempContext(tempDirectory);
       const written = await configContext.recordLanguages(selection);
-      return await written
-        .mapErr((failure): PluginGenerationProblem => ({ kind: 'configNotPrepared', failure }))
-        .asyncAndThen(() => new ResultAsync(project.pluginBuildZip(tempDirectory, selection)))
-        .andThen((upload) =>
-          new ResultAsync(
-            this.prompts.generatePlugin(
-              this.pluginService.generatePlugin(upload, this.configDir, this.commandMetadata, this.authKey)
-            )
-          ).mapErr((error): PluginGenerationProblem => ({ kind: 'generationFailed', error }))
-        )
-        .andThen((stream) => new ResultAsync(tempContext.save(stream).then((archive) => pluginContext.save(archive))));
+      if (written.isErr()) {
+        return err<void, PluginGenerationProblem>({ kind: 'configNotPrepared', failure: written.error });
+      }
+
+      const upload = await project.pluginBuildZip(tempDirectory, selection, mcp !== undefined);
+      if (upload.isErr()) {
+        return err<void, PluginGenerationProblem>(upload.error);
+      }
+
+      const stream = await this.prompts.generatePlugin(
+        this.pluginService.generatePlugin(upload.value, this.configDir, this.commandMetadata, this.authKey)
+      );
+      if (stream.isErr()) {
+        return err<void, PluginGenerationProblem>({ kind: 'generationFailed', error: stream.error });
+      }
+
+      const archive = await new TempContext(tempDirectory).save(stream.value);
+      const saved: Result<void, PluginGenerationProblem> = await pluginContext.save(archive);
+      return saved;
     });
     if (generated.isErr()) {
       this.prompts.pluginNotGenerated(generated.error, sourceDirectory);
       return ActionResult.failed();
     }
 
+    if (decision.kind === 'leftOut') {
+      this.prompts.mcpNotInSelfHostedPlugin();
+    }
+    // Said once the plugin is here to look in: a service older than the servers leaves them out.
+    if (mcp !== undefined) {
+      if (!(await pluginContext.hasMcpConfig())) {
+        this.prompts.mcpNotInPlugin();
+      } else if (decision.kind === 'ships') {
+        this.prompts.mcpServersIncluded(mcp.count());
+      }
+    }
     this.prompts.installPluginLocally(pluginDirectory);
     if (couldPublishInstead) {
       this.prompts.previewOnly();

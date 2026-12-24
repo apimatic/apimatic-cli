@@ -47,6 +47,20 @@ describe('PluginContext', () => {
     });
   });
 
+  describe('hasMcpConfig', () => {
+    it('is true once the plugin holds .mcp.json at its root', async () => {
+      write('.mcp.json', '{}');
+
+      expect(await context.hasMcpConfig()).to.be.true;
+    });
+
+    it('is false for a plugin without one, wherever else the name appears', async () => {
+      write('skills/.mcp.json', '{}');
+
+      expect(await context.hasMcpConfig()).to.be.false;
+    });
+  });
+
   describe('isGitInitialized', () => {
     it('is false when the directory is not a repository', async () => {
       write('README.md', '# plugin');

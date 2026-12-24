@@ -342,7 +342,8 @@ DESCRIPTION
   Generate a context plugin that teaches an AI coding assistant how to use your SDKs. Requires an input directory
   containing a `src` directory with your API specification — `apimatic.json` is created if it is not there. It asks for
   the plugin's name on the first run, and for its languages only when `apimatic.json` records none (`sdk publish`
-  records them). Later runs read both from `apimatic.json` without asking.
+  records them). Later runs read both from `apimatic.json` without asking. It also asks once whether the plugin should
+  ship your own MCP servers, which it reads from `src/plugin-resources/mcp/mcp.json`.
 
 EXAMPLES
   apimatic plugin generate

@@ -117,7 +117,27 @@ export class ApimaticConfigDocument {
     if (typeof version === 'string' && (version.trim() === '' || SemVersion.tryCreate(version).isErr())) {
       findings.push({ block: 'plugin', field: 'plugin.pluginVersion', problem: MALFORMED_PLUGIN_VERSION });
     }
-    return findings;
+    return [...findings, ...ApimaticConfigDocument.resourcesFindings(plugin.resources)];
+  }
+
+  // Both levels are spread by `recordMcp`, so both are refused when they are not objects.
+  private static resourcesFindings(resources: unknown): ConfigFinding[] {
+    if (resources === undefined) {
+      return [];
+    }
+    if (!isJsonObject(resources)) {
+      return [{ block: 'plugin', field: 'plugin.resources', problem: NOT_A_JSON_OBJECT }];
+    }
+    const mcp = resources.mcp;
+    if (mcp === undefined) {
+      return [];
+    }
+    if (!isJsonObject(mcp)) {
+      return [{ block: 'plugin', field: 'plugin.resources.mcp', problem: NOT_A_JSON_OBJECT }];
+    }
+    return mcp.enabled === undefined || typeof mcp.enabled === 'boolean'
+      ? []
+      : [{ block: 'plugin', field: 'plugin.resources.mcp.enabled', problem: 'must be true or false' }];
   }
 
   private static languagesFindings(languages: unknown): ConfigFinding[] {

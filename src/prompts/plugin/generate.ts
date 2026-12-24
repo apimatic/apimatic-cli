@@ -5,10 +5,14 @@ import { PublishingProfileItem } from '../../types/publish-api/publishing-profil
 import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { FilePath } from '../../types/file/filePath.js';
 import { format as f } from '../format.js';
-import { notZippedForUpload, withSpinner } from '../prompt.js';
+import { noteWrapped, notZippedForUpload, withSpinner } from '../prompt.js';
+import { plural } from '../../utils/string-utils.js';
+import { literalSecretsWarning, MCP_SWITCH, mcpFindingSentences } from './mcp.js';
 import { APIMATIC_CONFIG_FILE_NAME } from '../../types/apimatic-config/document.js';
 import { PluginConfig } from '../../types/plugin-config-context.js';
 import { PluginGenerationProblem } from '../../types/plugin/generation-problem.js';
+import { MCP_FILE_NAME, McpFinding } from '../../types/plugin/mcp-servers-file.js';
+import { PluginMetadata } from '../../types/plugin/plugin-config.js';
 import { LANGUAGES_EXAMPLE } from '../../types/apimatic-config/languages-block.js';
 import {
   AVAILABLE_LANGUAGES,
@@ -33,6 +37,15 @@ function describeGenerationProblem(problem: PluginGenerationProblem, sourceDirec
     case 'unzipFailed':
       return `${ServiceError.InvalidResponse.errorMessage}\n${problem.reason}`;
   }
+}
+
+function mcpLine(mcp: number | 'off' | undefined): string {
+  if (mcp === undefined) {
+    return '';
+  }
+  return mcp === 'off'
+    ? `MCP: ${f.var('off')} (set ${f.var(MCP_SWITCH)} to true to add servers)\n`
+    : `MCP: ${f.var(plural(mcp, 'server'))}\n`;
 }
 
 export class PluginGeneratePrompts {
@@ -105,6 +118,54 @@ export class PluginGeneratePrompts {
       `A project's first plugin asks for ${asked}, and there is no terminal to ask in. Run ${command} in a ` +
         `terminal once; later runs read ${kept} from ${configFile}.`
     );
+  }
+
+  public mcpFileMissing(path: FilePath) {
+    const message =
+      `${f.var(APIMATIC_CONFIG_FILE_NAME)} turns MCP servers on, but ${f.var(MCP_FILE_NAME)} was not found at ` +
+      `${f.path(path)}. Add the file, or set ${f.var(MCP_SWITCH)} to false.`;
+    log.error(message);
+  }
+
+  public mcpFileInvalid(path: FilePath, findings: readonly McpFinding[]) {
+    const message = `${f.var(MCP_FILE_NAME)} at ${f.path(path)} cannot be used:`;
+    log.error([message, ...mcpFindingSentences(findings)].join('\n'));
+  }
+
+  // Saying so is the only way the omission is visible, so it is said on every run.
+  public mcpIgnored(path: FilePath) {
+    const message =
+      `${f.var(MCP_FILE_NAME)} at ${f.path(path)} is not included in the plugin. ` +
+      `Set ${f.var(MCP_SWITCH)} to true in ${f.var(APIMATIC_CONFIG_FILE_NAME)} to include it.`;
+    log.info(message);
+  }
+
+  public mcpServersIncluded(count: number) {
+    log.info(`The plugin includes ${plural(count, 'MCP server')} from ${f.var(MCP_FILE_NAME)}.`);
+  }
+
+  public literalSecrets(fields: readonly string[]) {
+    if (fields.length > 0) {
+      log.warn(literalSecretsWarning(fields, 'the plugin'));
+    }
+  }
+
+  public configurationRecorded(metadata: PluginMetadata, mcp: number | 'off' | undefined) {
+    const message =
+      `Plugin ID: ${f.var(metadata.pluginId)}\n` +
+      `Plugin Name: ${f.var(metadata.pluginName)}\n` +
+      `Version: ${f.var(metadata.pluginVersion)}\n` +
+      mcpLine(mcp) +
+      `\nConfiguration saved to: ${f.var(APIMATIC_CONFIG_FILE_NAME)}`;
+    noteWrapped(message, 'Plugin Configuration');
+  }
+
+  public mcpNotInSelfHostedPlugin() {
+    log.warn('The generated plugin does not include your MCP servers. A self-hosted engine does not add them.');
+  }
+
+  public mcpNotInPlugin() {
+    log.warn('The generated plugin does not include your MCP servers. The service does not support them yet.');
   }
 
   public recordedLanguagesIncluded(languages: readonly Language[]) {
