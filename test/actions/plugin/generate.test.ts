@@ -21,15 +21,18 @@ import { FilePath } from '../../../src/types/file/filePath.js';
 import { FileProblem } from '../../../src/types/file/file-problem.js';
 import { ZipService } from '../../../src/infrastructure/zip-service.js';
 import { FileService } from '../../../src/infrastructure/file-service.js';
+import { terminal } from '../../../src/infrastructure/terminal.js';
 import { CommandMetadata } from '../../../src/types/common/command-metadata.js';
 import { PublishingApiService } from '../../../src/infrastructure/services/publishing-api-service.js';
 import { ProjectContext } from '../../../src/types/project-context.js';
 import { TempContext } from '../../../src/types/temp-context.js';
 import { AVAILABLE_LANGUAGES, Language } from '../../../src/types/sdk/generate.js';
+import { withoutEnvironment } from '../../helpers/environment.js';
 
 const COMMAND_METADATA: CommandMetadata = { commandName: 'plugin generate', shell: 'test' };
 
 describe('PluginGenerateAction', () => {
+  const engineUrl = withoutEnvironment('APIMATIC_ENGINE_URL');
   let tmpDirResult: DirectoryResult;
   let sourceDirectory: string;
   let pluginDirectory: string;
@@ -37,7 +40,7 @@ describe('PluginGenerateAction', () => {
 
   let pluginArchive: Buffer;
   let selectLanguages: sinon.SinonStub;
-  let canAsk: sinon.SinonStub;
+  let isInteractive: sinon.SinonStub;
   let getPublishingProfiles: sinon.SinonStub;
   /** Every file in the last zip handed to the service, by entry name. */
   let uploaded: Record<string, string>;
@@ -96,7 +99,7 @@ describe('PluginGenerateAction', () => {
     // the quiet case — the prompt's own every-language default, no profile — so a test that is not
     // about either says nothing about them. Mocha runs without a terminal, which the prompt needs.
     selectLanguages = sinon.stub(PluginGeneratePrompts.prototype, 'selectLanguages').resolves([...AVAILABLE_LANGUAGES]);
-    canAsk = sinon.stub(PluginGeneratePrompts.prototype, 'canAsk').returns(true);
+    isInteractive = sinon.stub(terminal, 'isInteractive').returns(true);
     getPublishingProfiles = sinon.stub(PublishingApiService.prototype, 'getPublishingProfiles').resolves(ok([]));
 
     action = new PluginGenerateAction(new DirectoryPath(tmpDirResult.path), COMMAND_METADATA, 'auth-key');
@@ -176,6 +179,17 @@ describe('PluginGenerateAction', () => {
 
       expect(JSON.parse(uploaded['apimatic.json'])).to.deep.equal({ plugin: PLUGIN, languages: LANGUAGES });
       expect(uploaded['spec/openapi.json']).to.equal('{"openapi": "3.0.0"}');
+    });
+
+    it('keeps content/ and leaves out static/', async () => {
+      generated();
+      await fsExtra.outputFile(path.join(sourceDirectory, 'content', 'index.md'), '# Home');
+      await fsExtra.outputFile(path.join(sourceDirectory, 'static', 'images', 'logo.png'), 'png');
+
+      await execute();
+
+      expect(uploaded['content/index.md']).to.equal('# Home');
+      expect(Object.keys(uploaded).filter((entry) => entry.startsWith('static/'))).to.be.empty;
     });
 
     it('synthesizes nothing: no plugin-config.json is written for the server', async () => {
@@ -286,17 +300,17 @@ describe('PluginGenerateAction', () => {
     });
 
     // A published entry records where the SDK actually went; a selection may add to the file but
-    // never edit what is recorded. Java cannot go into a plugin, so the languages are still asked.
+    // never edit what is recorded. Ruby cannot go into a plugin, so the languages are still asked.
     it('leaves a published entry byte-identical while adding the languages selected beside it', async () => {
-      const java = { publishing: { source: { repositoryUrl: 'https://github.com/acme/acme-java' } } };
-      await writeConfig({ languages: { java } });
+      const ruby = { publishing: { source: { repositoryUrl: 'https://github.com/acme/acme-ruby' } } };
+      await writeConfig({ languages: { ruby } });
       answersMetadata();
       selectLanguages.resolves([Language.TYPESCRIPT]);
       generated();
 
       await execute();
 
-      expect(writtenConfig().languages).to.deep.equal({ java, typescript: {} });
+      expect(writtenConfig().languages).to.deep.equal({ ruby, typescript: {} });
     });
 
     it('generates for a language recorded with neither a source nor a package', async () => {
@@ -354,7 +368,7 @@ describe('PluginGenerateAction', () => {
       });
 
       it('asks only for the languages when the plugin block is there and no language the plugin can carry is recorded', async () => {
-        await writeConfig({ plugin: METADATA, languages: { java: {} } });
+        await writeConfig({ plugin: METADATA, languages: { ruby: {} } });
         const inputPluginMetadata = PluginRecordMetadataPrompts.prototype.inputPluginMetadata as sinon.SinonStub;
         generated();
 
@@ -378,7 +392,7 @@ describe('PluginGenerateAction', () => {
       // Otherwise Node ends the run with a warning about an unsettled await and nothing more.
       it('fails before asking anything when it has to ask and there is no terminal', async () => {
         await fsExtra.remove(configPath());
-        canAsk.returns(false);
+        isInteractive.returns(false);
         const needsTerminal = sinon.stub(PluginGeneratePrompts.prototype, 'setupNeedsTerminal');
         const inputPluginMetadata = PluginRecordMetadataPrompts.prototype.inputPluginMetadata as sinon.SinonStub;
         const generatePlugin = sinon.stub(PluginService.prototype, 'generatePlugin');
@@ -394,7 +408,7 @@ describe('PluginGenerateAction', () => {
 
       it('fails without a terminal when only the plugin identity is missing, and says so', async () => {
         await writeConfig({ languages: { csharp: {} } });
-        canAsk.returns(false);
+        isInteractive.returns(false);
         const needsTerminal = sinon.stub(PluginGeneratePrompts.prototype, 'setupNeedsTerminal');
         const generatePlugin = sinon.stub(PluginService.prototype, 'generatePlugin');
 
@@ -408,7 +422,7 @@ describe('PluginGenerateAction', () => {
 
       it('fails without a terminal when only the languages are missing, and says so', async () => {
         await writeConfig({ plugin: METADATA, languages: {} });
-        canAsk.returns(false);
+        isInteractive.returns(false);
         const needsTerminal = sinon.stub(PluginGeneratePrompts.prototype, 'setupNeedsTerminal');
         const generatePlugin = sinon.stub(PluginService.prototype, 'generatePlugin');
 
@@ -420,7 +434,7 @@ describe('PluginGenerateAction', () => {
       });
 
       it('generates without a terminal for a project set up for a plugin', async () => {
-        canAsk.returns(false);
+        isInteractive.returns(false);
         generated();
 
         expect((await execute()).isSuccess()).to.be.true;
@@ -455,18 +469,18 @@ describe('PluginGenerateAction', () => {
         expect(generatePlugin.called).to.be.false;
       });
 
-      // java, php and ruby have no v4 renderer, so the service drops them. The entry stays; the
+      // php, ruby and go have no v4 renderer, so the service drops them. The entry stays; the
       // omission is named, because nothing else would show it.
       it('names a language the plugin cannot include, and leaves its entry alone', async () => {
-        const java = { publishing: { source: { repositoryUrl: 'https://github.com/acme/acme-java' } } };
-        await writeConfig({ plugin: METADATA, languages: { csharp: CSHARP, java } });
+        const ruby = { publishing: { source: { repositoryUrl: 'https://github.com/acme/acme-ruby' } } };
+        await writeConfig({ plugin: METADATA, languages: { csharp: CSHARP, ruby } });
         const notIncluded = sinon.stub(PluginGeneratePrompts.prototype, 'languagesNotIncluded');
         generated();
 
         await execute();
 
-        expect(notIncluded.calledOnceWith(['java'])).to.be.true;
-        expect(writtenConfig().languages.java).to.deep.equal(java);
+        expect(notIncluded.calledOnceWith(['ruby'])).to.be.true;
+        expect(writtenConfig().languages.ruby).to.deep.equal(ruby);
       });
     });
 
@@ -541,6 +555,22 @@ describe('PluginGenerateAction', () => {
         expect((await execute()).isSuccess()).to.be.true;
         expect(prompts.confirm.called).to.be.false;
         expect(prompts.preview.called).to.be.false;
+      });
+
+      // Publishing runs on the APIMatic platform only, which a self-hosted setup does not call.
+      it('does not look up publishing profiles with a self-hosted engine', async () => {
+        engineUrl.set('http://engine.internal:8080');
+        await writeConfig({ plugin: METADATA, languages: {} });
+        selectLanguages.resolves([Language.CSHARP]);
+        hasProfile();
+        const prompts = stubProfilePrompts();
+        const generatePlugin = generated();
+
+        expect((await execute()).isSuccess()).to.be.true;
+        expect(getPublishingProfiles.called).to.be.false;
+        expect(prompts.confirm.called).to.be.false;
+        expect(prompts.preview.called).to.be.false;
+        expect(generatePlugin.called).to.be.true;
       });
 
       // A run that asks nothing can be unattended, which the prompt is told, so the recommendation stands alone.
@@ -675,12 +705,8 @@ describe('PluginGenerateAction', () => {
     });
 
     it('reports every message the response carries, whatever key it arrived under', async () => {
-      // The service assembles one message from every key, so no key can be dropped for
-      // being one the CLI does not recognise.
-      const error = ServiceError.badRequest('One or more validation errors occurred.\n- a\n- b', {
-        pluginConfig: ['a'],
-        someKeyTheCliDoesNotKnow: ['b']
-      });
+      // The service assembles one message from every key, so a key the CLI does not know is a line too.
+      const error = ServiceError.badRequest('One or more validation errors occurred.\n- a\n- b');
       sinon.stub(PluginService.prototype, 'generatePlugin').resolves(err(error));
       const printed = sinon.stub(log, 'error');
 

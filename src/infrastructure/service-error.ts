@@ -2,6 +2,7 @@ import axios from 'axios';
 import { ApiError, ProblemDetailsError } from '@apimatic/sdk';
 import { format as f } from '../prompts/format.js';
 import { discardStreamBody } from '../utils/utils.js';
+import { ENGINE_URL_VARIABLE, envInfo } from './env-info.js';
 
 export enum ServiceErrorCode {
   NotFound = 'NOT_FOUND',
@@ -19,51 +20,61 @@ export class ServiceError {
     'support@apimatic.io'
   )}`;
 
-  static readonly NotFound = new ServiceError(ServiceErrorCode.NotFound, 'Resource not found.', {});
-  static readonly ServerError = new ServiceError(ServiceErrorCode.ServerError, this.defaultErrorMessage, {});
-  static readonly NetworkError = new ServiceError(
-    ServiceErrorCode.NetworkError,
-    'Unable to connect to the server.',
-    {}
-  );
-  static readonly InvalidResponse = new ServiceError(ServiceErrorCode.InvalidResponse, this.defaultErrorMessage, {});
-  static readonly UnAuthorized = new ServiceError(ServiceErrorCode.UnAuthorized, 'Unauthorized access.', {});
-  static badRequest(customMessage: string, errors: Record<string, string[]>): ServiceError {
-    return new ServiceError(ServiceErrorCode.BadRequest, customMessage, errors);
+  static readonly NotFound = new ServiceError(ServiceErrorCode.NotFound, 'Resource not found.');
+  static readonly ServerError = new ServiceError(ServiceErrorCode.ServerError, this.defaultErrorMessage);
+  static readonly NetworkError = new ServiceError(ServiceErrorCode.NetworkError, 'Unable to connect to the server.');
+  static readonly InvalidResponse = new ServiceError(ServiceErrorCode.InvalidResponse, this.defaultErrorMessage);
+  static readonly UnAuthorized = new ServiceError(ServiceErrorCode.UnAuthorized, 'Unauthorized access.');
+  static badRequest(customMessage: string): ServiceError {
+    return new ServiceError(ServiceErrorCode.BadRequest, customMessage);
   }
   static forbidden(customMessage: string): ServiceError {
-    return new ServiceError(ServiceErrorCode.Forbidden, customMessage, {});
+    return new ServiceError(ServiceErrorCode.Forbidden, customMessage);
   }
   static notFound(customMessage: string): ServiceError {
-    return new ServiceError(ServiceErrorCode.NotFound, customMessage, {});
+    return new ServiceError(ServiceErrorCode.NotFound, customMessage);
   }
   static timeout(customMessage: string): ServiceError {
-    return new ServiceError(ServiceErrorCode.Timeout, customMessage, {});
+    return new ServiceError(ServiceErrorCode.Timeout, customMessage);
+  }
+  static loginRemedy(): string {
+    return ServiceError.signInWording().remedy;
   }
   static unauthorizedWithHint(apiMessage: string | null): ServiceError {
-    // Both remedies name the full `auth login` command: the key is supplied to
-    // that command, not to whichever one hit the 401 — most of them don't accept
-    // an --auth-key flag at all.
-    const loginCommand = f.cmdAlt('apimatic', 'auth', 'login');
+    const message = `${apiMessage ?? 'Authorization has been denied for this request.'} ${ServiceError.loginRemedy()}`;
+    return new ServiceError(ServiceErrorCode.UnAuthorized, message);
+  }
+  static refusedKey(): ServiceError {
+    const { refusal, remedy } = ServiceError.signInWording();
+    return new ServiceError(ServiceErrorCode.UnAuthorized, `${refusal} ${remedy}`);
+  }
+  static unrecognizedProfile(): ServiceError {
+    if (!envInfo.engineUrl().isSelfHosted()) {
+      return ServiceError.InvalidResponse;
+    }
     const message =
-      `${apiMessage ?? 'Authorization has been denied for this request.'} ` +
-      `Please run ${loginCommand} to log in via browser, ` +
-      `or ${loginCommand} ${f.flag('auth-key', '{api-key}')} to log in with an auth key.`;
-    return new ServiceError(ServiceErrorCode.UnAuthorized, message, {});
+      `The address in ${ENGINE_URL_VARIABLE} did not answer like a self-hosted engine. ` +
+      "Check that it is your engine's address.";
+    return new ServiceError(ServiceErrorCode.InvalidResponse, message);
   }
 
-  private constructor(
-    public readonly code: ServiceErrorCode,
-    private readonly defaultMessage: string,
-    private readonly errors: Record<string, string[]>
-  ) {}
+  private static signInWording(): { refusal: string; remedy: string } {
+    // Each remedy names the full `auth login` command: most commands take no --auth-key.
+    const login = f.cmdAlt('apimatic', 'auth', 'login');
+    if (envInfo.engineUrl().isSelfHosted()) {
+      return {
+        refusal: 'Invalid license token provided.',
+        remedy: `Please run ${login} ${f.flag('auth-key', '{license-token}')} to log in with your license token.`
+      };
+    }
+    const withKey = `${login} ${f.flag('auth-key', '{api-key}')} to log in with an auth key.`;
+    return { refusal: 'Invalid API key provided.', remedy: `Please run ${login} to log in via browser, or ${withKey}` };
+  }
+
+  private constructor(public readonly code: ServiceErrorCode, private readonly defaultMessage: string) {}
 
   public get errorMessage(): string {
     return this.defaultMessage;
-  }
-
-  public getError(key: string): string[] | undefined {
-    return this.errors[key];
   }
 }
 
@@ -77,7 +88,7 @@ function mapProblemDetailsError(error: ProblemDetailsError): ServiceError | null
   const firstFieldMessage = Object.values(errors)[0]?.[0];
   const title = error.result?.title ?? 'Request failed.';
   const errorMessage = firstFieldMessage ? `${title}\n- ${firstFieldMessage}` : title;
-  if (error.statusCode === 400) return ServiceError.badRequest(errorMessage, errors);
+  if (error.statusCode === 400) return ServiceError.badRequest(errorMessage);
   if (error.statusCode === 403) return ServiceError.forbidden(errorMessage);
   return null;
 }
@@ -125,7 +136,7 @@ function mapAxiosProblemDetails(error: unknown): ServiceError | undefined {
   const message = firstMessage ? `${title}\n- ${firstMessage}` : title;
 
   if (error.response?.status === 400) {
-    return ServiceError.badRequest(message, errors);
+    return ServiceError.badRequest(message);
   }
   if (error.response?.status === 403) {
     return ServiceError.forbidden(message);

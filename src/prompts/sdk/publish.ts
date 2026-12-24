@@ -11,9 +11,12 @@ import { noteWrapped, withSpinner } from '../prompt.js';
 import { format as f } from '../format.js';
 import { PublishingProfile } from '../../types/publish/publishing-profile.js';
 import { DirectoryPath } from '../../types/file/directoryPath.js';
-import { FileProblem } from '../../types/file/file-problem.js';
+import { APIMATIC_CONFIG_FILE_NAME } from '../../types/apimatic-config/document.js';
 
-export type PublishingOutcome = 'succeeded' | 'failed' | 'cancelled';
+export type PublishingOutcome = {
+  status: 'succeeded' | 'failed' | 'cancelled';
+  approvalUrl: string | null;
+};
 
 export class SdkPublishPrompts {
   public publishSdk(fn: Promise<Result<PublishingInfo, ServiceError>>) {
@@ -24,15 +27,37 @@ export class SdkPublishPrompts {
     log.error(serviceError.errorMessage);
   }
 
-  public sdkNotZipped(sdkDirectory: DirectoryPath, problem: FileProblem) {
-    log.error(`The SDK in ${f.path(sdkDirectory)} could not be zipped for upload: ${problem.reason}`);
+  public sdkNotZipped(sdkDirectory: DirectoryPath, reason: string) {
+    log.error(`The SDK in ${f.path(sdkDirectory)} could not be zipped for upload: ${reason}`);
   }
 
-  public dryRunNotice(publishingSummary: string): void {
+  /** The generation left conflicts for the developer, so nothing is uploaded until they are gone. */
+  public conflictsNotPublished() {
+    log.warn('Nothing was published, since the SDK still has conflicts. Rerun once they are resolved and staged.');
+  }
+
+  /** The directory holds exactly what a run without the flag uploads. */
+  public dryRunNotice(sdk: DirectoryPath, publishingSummary: string): void {
     log.info(
-      `You can publish this SDK by removing the --dry-run flag. It will be published for the following:` +
+      `The SDK in ${f.path(sdk)} is what a run without ${f.flag('dry-run')} uploads: the files git would commit, ` +
+        `so .git, .apimatic and anything its .gitignore excludes stay out. ` +
+        `You can publish it by removing the flag. It will be published for the following:` +
         publishingSummary
     );
+  }
+
+  public sourceCodeOnlyPublishingNotice() {
+    log.info(
+      'Version tags will not be created in your Git repository because you have opted to publish Source Code only.'
+    );
+  }
+
+  /** A publish records itself, and a dry run is the one publish that has nothing to record. */
+  public dryRunPluginConfigNotice() {
+    const message =
+      `Nothing was recorded in ${f.var(APIMATIC_CONFIG_FILE_NAME)} because ${f.flag('dry-run')} does not ` +
+      `publish the SDK. Re-run without ${f.flag('dry-run')} to record it.`;
+    log.info(message);
   }
 
   public publishingRunningNotice(publishingSummary: string): void {
@@ -43,6 +68,13 @@ export class SdkPublishPrompts {
     const message = `To track progress and view publishing logs, please visit:
 ${f.link(publishingLogUrl)}`;
     noteWrapped(message, 'Publishing Logs');
+  }
+
+  public approvalNeeded(approvalUrl: string) {
+    const message = `Your package was staged on npm and is not public yet.
+To publish it, follow this link and approve the staged version:
+${f.link(approvalUrl)}`;
+    noteWrapped(message, 'Approve on npm');
   }
 
   public async pollPublishingStatus(
@@ -66,7 +98,7 @@ ${f.link(publishingLogUrl)}`;
 
       if (publishingLogResult.isErr()) {
         spin.stop('Failed to fetch publishing status.', 1);
-        return 'failed';
+        return { status: 'failed', approvalUrl: null };
       }
 
       const { events } = publishingLogResult.value;
@@ -78,7 +110,7 @@ ${f.link(publishingLogUrl)}`;
           const eventLabels: Record<string, string> = {
             Queued: 'Queued',
             InProgress: 'In Progress',
-            Succeeded: 'Published'
+            Succeeded: event.awaitingApproval ? 'Staged' : 'Published'
           };
           const label = eventLabels[event.eventType] ?? 'Failed';
           return `${target}: [${label}]`;
@@ -87,19 +119,23 @@ ${f.link(publishingLogUrl)}`;
 
       if (executionCompleted) {
         const isExecutionSuccessful = events.every((event) => event.eventType === 'Succeeded');
+        const stagedEvent = events.find((event) => event.eventType === 'Succeeded' && event.awaitingApproval);
         spin.stop(statusMessage, isExecutionSuccessful ? 0 : 1);
-        return isExecutionSuccessful ? 'succeeded' : 'failed';
+        return {
+          status: isExecutionSuccessful ? 'succeeded' : 'failed',
+          approvalUrl: stagedEvent?.approvalUrl ?? null
+        };
       }
 
       spin.message(statusMessage);
 
       const sleepResult = await sleep(POLL_INTERVAL_MS, waitAbort.signal);
       if (sleepResult !== 'ok') {
-        return sleepResult;
+        return { status: sleepResult, approvalUrl: null };
       }
     }
 
-    return 'cancelled';
+    return { status: 'cancelled', approvalUrl: null };
   }
 }
 
@@ -109,6 +145,7 @@ export interface PublishingDetails {
   version: SemVersion;
   publishType: PublishType[];
   stability?: Stability;
+  includeTests?: boolean;
 }
 
 export function formatPublishingDetails({
@@ -116,12 +153,14 @@ export function formatPublishingDetails({
   language,
   version,
   publishType,
-  stability
+  stability,
+  includeTests
 }: PublishingDetails): string {
   const targets = [...publishType]
     .map((t) => (t === PublishType.PackagePublishing ? 'Package' : 'Source Code'))
     .join(' + ');
 
   const level = stability ? `\n  Stability: ${stability}` : '';
-  return `\n\n  Profile:   ${profile}\n  Language:  ${language}\n  Version:   ${version}\n  Targets:   ${targets}${level}`;
+  const tests = includeTests ? '\n  Tests:     generated with the SDK' : '';
+  return `\n\n  Profile:   ${profile}\n  Language:  ${language}\n  Version:   ${version}\n  Targets:   ${targets}${level}${tests}`;
 }

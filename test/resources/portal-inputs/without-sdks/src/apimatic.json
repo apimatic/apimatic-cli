@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "portal": {
+    "site": {
+      "name": "Calculator API",
+      "url": "https://docs.test",
+      "description": "A tiny calculator, documented without SDKs."
+    }
+  }
+}

@@ -6,7 +6,7 @@ import { PreparePortalProjectPrompts } from '../../prompts/portal/prepare-projec
 import { CommandMetadata } from '../../types/common/command-metadata.js';
 import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { PortalArtifacts } from '../../types/portal/portal-artifacts.js';
-import { PortalSource } from '../../types/portal/portal-source.js';
+import { PortalBuildOptions, PortalSource } from '../../types/portal/portal-source.js';
 import { ProjectContext } from '../../types/project-context.js';
 import { ActionResult } from '../action-result.js';
 
@@ -36,6 +36,7 @@ export class PreparePortalProjectAction {
   /** Takes the caller's next step rather than returning, because its temporary directories must outlive this call. */
   public readonly execute = async (
     project: ProjectContext,
+    build: PortalBuildOptions,
     { confirm = async () => true, onPrepared }: PreparationSteps
   ): Promise<ActionResult> => {
     const sourceDirectory = project.sourceDirectory();
@@ -63,16 +64,23 @@ export class PreparePortalProjectAction {
     }
 
     // Ahead of the server run, which can take minutes: a mistake or a question should not wait on it.
-    const source = await project.portalSource().resolve();
+    const source = await project.portalSource().resolve(build);
     if (source.isErr()) {
       this.prompts.sourceProblem(source.error, sourceDirectory);
       return ActionResult.failed();
     }
     this.prompts.filesShadowedByStatic(source.value.shadowedFiles);
     this.prompts.contentNotices(source.value.contentNotices, sourceDirectory);
+    this.prompts.htmlNotices(source.value.frame.notices, sourceDirectory);
     this.prompts.unmergedSpecs(source.value.unmergedSpecs, sourceDirectory);
     this.prompts.leftOutSpecs(source.value.leftOutSpecs, sourceDirectory);
-    this.prompts.sharedEndpoints(source.value.sharedEndpoints, sourceDirectory);
+    if (source.value.config.usesGoogleAnalytics()) {
+      this.prompts.googleAnalyticsCountsPageChanges();
+    }
+    const needsArtifacts = source.value.generatedPages.needsArtifacts();
+    if (!needsArtifacts) {
+      this.prompts.buildingWithoutSdks();
+    }
 
     if (!(await confirm())) {
       return ActionResult.cancelled();
@@ -81,37 +89,47 @@ export class PreparePortalProjectAction {
     // The artifacts live in this directory for as long as the caller needs them, so it wraps
     // everything that reads them rather than being opened and closed around the call.
     return await withDirPath(async (artifactsDirectory) => {
-      const artifacts = await this.prompts.generateArtifacts(
-        this.artifactsService.generate(
-          sourceDirectory,
-          artifactsDirectory,
-          this.configDir,
-          this.commandMetadata,
-          this.authKey
-        )
-      );
-      if (artifacts.isErr()) {
-        return ActionResult.failed();
+      let artifacts = PortalArtifacts.none();
+      if (needsArtifacts) {
+        const build = await project.buildZip(artifactsDirectory);
+        if (build.isErr()) {
+          this.prompts.sourceNotZipped(build.error, sourceDirectory);
+          return ActionResult.failed();
+        }
+
+        const generated = await this.prompts.generateArtifacts(
+          this.artifactsService.generate(
+            build.value,
+            artifactsDirectory,
+            this.configDir,
+            this.commandMetadata,
+            this.authKey
+          )
+        );
+        if (generated.isErr()) {
+          return ActionResult.failed();
+        }
+        artifacts = generated.value;
       }
 
-      this.prompts.unplacedSamples(
-        artifacts.value.codeSampleCatalogs.unplacedIn(source.value.specs.flatMap((spec) => spec.endpoints))
-      );
+      const codeSamples = artifacts.codeSampleCatalogs.placedOn(source.value.specs, source.value.specDirectory);
+      this.prompts.sharedEndpoints(codeSamples.sharedEndpoints(), sourceDirectory);
+      this.prompts.unplacedSamples(codeSamples.unplaced(), sourceDirectory);
 
-      const missing = source.value.generatedPages.missingFrom(artifacts.value);
+      const missing = source.value.generatedPages.missingFrom(artifacts);
       if (missing !== null) {
         this.prompts.artifactsIncomplete(missing);
         return ActionResult.failed();
       }
 
       return await withDirPath(async (tempDirectory) => {
-        const portalProject = await this.projectService.prepare(tempDirectory, source.value, artifacts.value);
+        const portalProject = await this.projectService.prepare(tempDirectory, source.value, artifacts);
         if (portalProject.isErr()) {
           this.prompts.runtimeUnsupported(portalProject.error);
           return ActionResult.failed();
         }
 
-        return await onPrepared(portalProject.value, source.value, artifacts.value);
+        return await onPrepared(portalProject.value, source.value, artifacts);
       });
     });
   };

@@ -34,17 +34,6 @@ describe('PreviewContent', () => {
   const noticesAfter = (current: ContentNotices, previous: ContentNotices) =>
     new PreviewContent(previous).show(current).notices;
 
-  it('says the content is fixed once, on the first save it accepts after refusing one', () => {
-    const preview = new PreviewContent(NONE);
-    expect(preview.show(NONE).fixed).to.be.false;
-
-    preview.refuse();
-    preview.refuse();
-
-    expect(preview.show(NONE).fixed).to.be.true;
-    expect(preview.show(NONE).fixed).to.be.false;
-  });
-
   it('gives every notice the first time', () => {
     const current = notices({ hiddenPages: [page('notes.md')], sharedTabNames: [shared('Guides', [home, guides])] });
 

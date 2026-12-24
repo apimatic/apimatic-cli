@@ -4,6 +4,7 @@ import path from 'path';
 import { expect } from 'chai';
 import sinon from 'sinon';
 import { dependencyDirectories } from '../../portal-template/dependency-directories';
+import { linkDirectory } from '../helpers/directory-link';
 
 describe('dependencyDirectories', () => {
   let root: string;
@@ -14,12 +15,8 @@ describe('dependencyDirectories', () => {
     return directory;
   };
 
-  const link = (name: string, target: string) => {
-    const linkPath = path.join(root, 'project', 'node_modules', ...name.split('/'));
-    fs.mkdirSync(path.dirname(linkPath), { recursive: true });
-    // A junction is the only link type Windows grants without elevation.
-    fs.symlinkSync(target, linkPath, process.platform === 'win32' ? 'junction' : 'dir');
-  };
+  const link = (name: string, target: string) =>
+    linkDirectory(path.join(root, 'project', 'node_modules', ...name.split('/')), target);
 
   const project = () => path.join(root, 'project');
   const real = (...segments: string[]) => fs.realpathSync.native(path.join(root, ...segments));

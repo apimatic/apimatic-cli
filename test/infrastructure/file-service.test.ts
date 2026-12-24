@@ -101,6 +101,136 @@ describe('FileService', () => {
     });
   });
 
+  describe('makeExecutable', () => {
+    const fileService = new FileService();
+    const permissionsOf = (file: FilePath) => fs.statSync(file.toString()).mode & 0o777;
+    let root: string;
+    let hook: FilePath;
+
+    beforeEach(() => {
+      root = fs.mkdtempSync(path.join(os.tmpdir(), 'file-service-'));
+      hook = new FilePath(new DirectoryPath(root), new FileName('pre-push'));
+      fs.writeFileSync(hook.toString(), '#!/bin/sh');
+    });
+
+    afterEach(() => {
+      fs.rmSync(root, { recursive: true, force: true });
+    });
+
+    it('keeps the file writable, so a later run can rewrite it', async () => {
+      await fileService.makeExecutable(hook);
+
+      expect(() => fs.accessSync(hook.toString(), fs.constants.W_OK)).not.to.throw();
+    });
+
+    describe('where the file system keeps execute bits', () => {
+      // Windows keeps none: git runs a hook there whatever its mode.
+      before(function () {
+        if (process.platform === 'win32') this.skip();
+      });
+
+      it('lets whoever may read the file run it', async () => {
+        fs.chmodSync(hook.toString(), 0o644);
+
+        await fileService.makeExecutable(hook);
+
+        expect(permissionsOf(hook)).to.equal(0o755);
+      });
+
+      it('keeps a hook only its owner may read to its owner', async () => {
+        fs.chmodSync(hook.toString(), 0o600);
+
+        await fileService.makeExecutable(hook);
+
+        expect(permissionsOf(hook)).to.equal(0o700);
+      });
+    });
+  });
+
+  describe('hasEntriesExcluding', () => {
+    const fileService = new FileService();
+    let root: string;
+
+    beforeEach(() => {
+      root = fs.mkdtempSync(path.join(os.tmpdir(), 'file-service-'));
+    });
+
+    afterEach(() => {
+      fs.rmSync(root, { recursive: true, force: true });
+    });
+
+    it('counts every entry but the named ones, hidden ones included, and none for a directory that is not there', async () => {
+      const directory = new DirectoryPath(path.join(root, 'sdk'));
+      const git = [new FileName('.git')];
+      expect(await fileService.hasEntriesExcluding(directory, git)).to.be.false;
+
+      fs.mkdirSync(path.join(root, 'sdk', '.git'), { recursive: true });
+      expect(await fileService.hasEntriesExcluding(directory, git)).to.be.false;
+
+      fs.mkdirSync(path.join(root, 'sdk', '.github'));
+      expect(await fileService.hasEntriesExcluding(directory, git)).to.be.true;
+    });
+  });
+
+  describe('writeBytesIfChanged', () => {
+    const fileService = new FileService();
+    let root: string;
+
+    beforeEach(() => {
+      root = fs.mkdtempSync(path.join(os.tmpdir(), 'file-service-'));
+    });
+
+    afterEach(() => {
+      sinon.restore();
+      fs.rmSync(root, { recursive: true, force: true });
+    });
+
+    it('writes the bytes, making the directories above, and skips a file that already holds them', async () => {
+      const file = new FilePath(new DirectoryPath(path.join(root, 'deep', 'er')), new FileName('a.bin'));
+      const bytes = new Uint8Array([0x78, 0x0d, 0x00]);
+
+      expect(await fileService.writeBytesIfChanged(file, bytes)).to.be.true;
+      expect(await fileService.writeBytesIfChanged(file, bytes)).to.be.false;
+      expect(await fileService.writeBytesIfChanged(file, new Uint8Array([0x78]))).to.be.true;
+
+      expect([...fs.readFileSync(file.toString())]).to.deep.equal([0x78]);
+    });
+  });
+
+  describe('removeEmptyDirectories', () => {
+    const fileService = new FileService();
+    let root: string;
+
+    beforeEach(() => {
+      root = fs.mkdtempSync(path.join(os.tmpdir(), 'file-service-'));
+    });
+
+    afterEach(() => {
+      fs.rmSync(root, { recursive: true, force: true });
+    });
+
+    it('removes the directory and each empty parent below the root, stopping at one that holds something', async () => {
+      const within = new DirectoryPath(path.join(root, 'sdk'));
+      fs.mkdirSync(path.join(root, 'sdk', 'models', 'old', 'deep'), { recursive: true });
+      fs.writeFileSync(path.join(root, 'sdk', 'models', 'keep.ts'), 'k');
+
+      await fileService.removeEmptyDirectories(within.join('models', 'old', 'deep'), within);
+
+      expect(fs.existsSync(path.join(root, 'sdk', 'models', 'old'))).to.be.false;
+      expect(fs.existsSync(path.join(root, 'sdk', 'models', 'keep.ts'))).to.be.true;
+    });
+
+    it('leaves the root itself, even when it is empty', async () => {
+      const within = new DirectoryPath(path.join(root, 'sdk'));
+      fs.mkdirSync(path.join(root, 'sdk', 'only'), { recursive: true });
+
+      await fileService.removeEmptyDirectories(within.join('only'), within);
+
+      expect(fs.existsSync(path.join(root, 'sdk'))).to.be.true;
+      expect(fs.readdirSync(path.join(root, 'sdk'))).to.deep.equal([]);
+    });
+  });
+
   describe('spelledOnDisk', () => {
     const fileService = new FileService();
     let root: DirectoryPath;
@@ -218,6 +348,80 @@ describe('FileService', () => {
       const missing = await fileService.findSymlinks(root.join('missing'));
 
       expect(missing._unsafeUnwrapErr()).to.contain('ENOENT');
+    });
+  });
+
+  describe('copyDirectoryContentsFollowingLinks', () => {
+    const fileService = new FileService();
+    let root: DirectoryPath;
+    const inRoot = (...parts: string[]) => path.join(root.toString(), ...parts);
+    // Copied one level deeper than the source, so a relative link kept as a link would point at nothing.
+    const copy = () => root.join('elsewhere', 'copy');
+    const folderLink = process.platform === 'win32' ? 'junction' : 'dir';
+
+    beforeEach(() => {
+      root = new DirectoryPath(fs.mkdtempSync(path.join(os.tmpdir(), 'file-service-')));
+      fsExtra.outputFileSync(inRoot('shared', 'notes.md'), '# notes');
+      fs.mkdirSync(inRoot('source'));
+    });
+
+    afterEach(() => {
+      fs.rmSync(root.toString(), { recursive: true, force: true });
+    });
+
+    it('copies a linked folder as the folder it points to', async () => {
+      fs.symlinkSync(inRoot('shared'), inRoot('source', 'linked'), folderLink);
+
+      await fileService.copyDirectoryContentsFollowingLinks(root.join('source'), copy());
+
+      expect(fs.lstatSync(copy().join('linked').toString()).isSymbolicLink()).to.be.false;
+      expect(fs.readFileSync(path.join(copy().toString(), 'linked', 'notes.md'), 'utf-8')).to.equal('# notes');
+    });
+
+    it('copies a relative file link as the file it points to', async function () {
+      try {
+        fs.symlinkSync(path.join('..', 'shared', 'notes.md'), inRoot('source', 'notes.md'), 'file');
+      } catch {
+        this.skip(); // Windows makes a file link only in Developer Mode or for an administrator.
+      }
+
+      await fileService.copyDirectoryContentsFollowingLinks(root.join('source'), copy());
+
+      expect(fs.readFileSync(path.join(copy().toString(), 'notes.md'), 'utf-8')).to.equal('# notes');
+    });
+
+    it('fails on a link to nothing only once every other entry is copied', async () => {
+      for (let file = 0; file < 400; file++) {
+        fsExtra.outputFileSync(inRoot('source', 'content', `${file}.md`), '');
+      }
+      fs.symlinkSync(inRoot('missing'), inRoot('source', 'broken'), folderLink);
+
+      let thrown: unknown;
+      try {
+        await fileService.copyDirectoryContentsFollowingLinks(root.join('source'), copy());
+      } catch (error) {
+        thrown = error;
+      }
+
+      expect(thrown).to.be.an('error');
+      expect(fs.readdirSync(path.join(copy().toString(), 'content'))).to.have.length(400);
+    });
+
+    it('leaves out a top-level entry it is told to, in any case, and keeps a nested one of that name', async () => {
+      for (const file of ['Static/logo.png', 'content/static/page.md', 'spec/openapi.json']) {
+        fsExtra.outputFileSync(inRoot('source', file), '');
+      }
+
+      await fileService.copyDirectoryContentsFollowingLinks(root.join('source'), copy(), [new FileName('static')]);
+
+      const copied = fs.readdirSync(copy().toString(), { recursive: true, encoding: 'utf-8' });
+      expect(copied.map((entry) => entry.split(path.sep).join('/'))).to.have.members([
+        'content',
+        'content/static',
+        'content/static/page.md',
+        'spec',
+        'spec/openapi.json'
+      ]);
     });
   });
 });

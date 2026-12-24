@@ -1,8 +1,13 @@
 import { ok, Result, ResultAsync } from 'neverthrow';
-import { FileService } from '../infrastructure/file-service.js';
 import { ApimaticConfigContext, ApimaticConfigWriteFailure } from './apimatic-config-context.js';
 import { ApimaticConfigDocument, ConfigBlockName, findingClause } from './apimatic-config/document.js';
-import { isPublished, languagesOf, PluginLanguageEntry, PluginLanguages } from './apimatic-config/languages-block.js';
+import {
+  isPublished,
+  languagesOf,
+  namesNone,
+  PluginLanguageEntry,
+  PluginLanguages
+} from './apimatic-config/languages-block.js';
 import { DirectoryPath } from './file/directoryPath.js';
 import { FilePath } from './file/filePath.js';
 import {
@@ -12,8 +17,6 @@ import {
   PluginIdentityData,
   PluginMetadata
 } from './plugin/plugin-config.js';
-import { PortalLanguages } from './portal/portal-languages.js';
-import { SOURCE_DIRECTORY_NAME } from './project-layout.js';
 import { SemVersion } from './publish/version.js';
 import { isAvailableLanguage, Language } from './sdk/generate.js';
 
@@ -93,10 +96,6 @@ export class PluginConfig {
       () => undefined
     );
   }
-
-  public hasNoSourceRepository(language: Language): boolean {
-    return !this.config.languages?.[language]?.publishing?.source;
-  }
 }
 
 export type PluginConfigWriteFailure = ApimaticConfigWriteFailure;
@@ -127,7 +126,7 @@ const keepsRecord = (language: string, entry: PluginLanguageEntry<Language> | un
 const isUnavailableLanguage = (language: string): boolean => !isAvailableLanguage(language);
 
 const namesNoLanguage = (document: ApimaticConfigDocument): boolean =>
-  PortalLanguages.namesNone(document.languages(), document.findingsFor('languages'));
+  namesNone(document.languages(), document.findingsFor('languages'));
 
 const withMetadata = (
   document: ApimaticConfigDocument,
@@ -147,7 +146,6 @@ const withMetadata = (
 
 export class PluginConfigContext {
   private readonly configContext: ApimaticConfigContext;
-  private readonly fileService = new FileService();
 
   constructor(private readonly sourceDirectory: DirectoryPath) {
     this.configContext = new ApimaticConfigContext(this.sourceDirectory);
@@ -179,7 +177,8 @@ export class PluginConfigContext {
   // Merged against `plugin` alone: a file's `languages` is not what this write could spread or break.
   public async addMetadataIfMissing(metadata: PluginMetadata): Promise<Result<void, PluginConfigWriteFailure>> {
     const state = await this.configContext.read();
-    if (state.state === 'parsed' && state.document.has('plugin')) {
+    // A file that names no language builds a portal without SDKs, which takes no plugin.
+    if (state.state === 'parsed' && (state.document.has('plugin') || namesNoLanguage(state.document))) {
       return ok(undefined);
     }
     const merged = await this.configContext.merge(['plugin'], (document) => withMetadata(document, metadata));
@@ -191,11 +190,16 @@ export class PluginConfigContext {
     return state.state === 'parsed' && namesNoLanguage(state.document);
   }
 
-  // Merged against `languages` alone, as `addMetadataIfMissing` is against `plugin`.
+  // No language removes an empty block instead, as the portal refuses one.
   public async addLanguagesIfMissing(languages: readonly Language[]): Promise<Result<void, PluginConfigWriteFailure>> {
-    const merged = await this.configContext.merge(['languages'], (document) =>
-      namesNoLanguage(document) ? document.with('languages', recorded(document, languages, keepsRecord)) : document
-    );
+    const merged = await this.configContext.merge(['languages'], (document) => {
+      if (!namesNoLanguage(document)) {
+        return document;
+      }
+      return languages.length === 0
+        ? document.without('languages')
+        : document.with('languages', recorded(document, languages, keepsRecord));
+    });
     return merged.map(() => undefined);
   }
 
@@ -206,25 +210,15 @@ export class PluginConfigContext {
     return await this.merge((document) => document.with('languages', recorded(document, languages, keepsRecord)));
   }
 
-  /**
-   * The `src/` to upload: a copy whose `languages` names exactly what the plugin covers. The
-   * user's file keeps the published entries this run leaves out; the service reads the copy.
-   */
-  public async stageUpload(
-    into: DirectoryPath,
-    languages: readonly Language[]
-  ): Promise<Result<DirectoryPath, PluginConfigWriteFailure>> {
-    const staged = into.join(SOURCE_DIRECTORY_NAME);
-    await this.fileService.copyDirectoryContents(this.sourceDirectory, staged);
-
-    const config = new ApimaticConfigContext(staged);
-    const covered = await config.merge(OWNED_BLOCKS, (document) =>
+  /** Only for the build's copy: `languages` comes to name just what the plugin covers, dropping published entries. */
+  public async coverOnly(languages: readonly Language[]): Promise<Result<void, PluginConfigWriteFailure>> {
+    const covered = await this.configContext.merge(OWNED_BLOCKS, (document) =>
       document.with('languages', recorded(document, languages, isUnavailableLanguage))
     );
 
     // The merge writes nothing when it changes nothing, so a mark on the copy can outlive it —
     // and the service reads this file with a parser that will not look past one.
-    return await covered.asyncAndThen(() => new ResultAsync(config.removeByteOrderMark())).map(() => staged);
+    return await covered.asyncAndThen(() => new ResultAsync(this.configContext.removeByteOrderMark()));
   }
 
   private async merge(

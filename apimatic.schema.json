@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://cdn.jsdelivr.net/npm/@apimatic/cli@beta/apimatic.schema.json",
+  "$id": "https://cdn.jsdelivr.net/npm/@apimatic/cli@2/apimatic.schema.json",
   "title": "apimatic.json",
   "description": "The APIMatic CLI's project file, src/apimatic.json: the documentation portal, the context plugin's identity, and the project's SDK languages.",
   "type": "object",
@@ -37,6 +37,35 @@
       "type": "string",
       "description": "A path relative to 'src' inside the 'static' directory, for example 'static/images/logo.png'.",
       "pattern": "^\\s*(?:\\.[\\\\/])?static(?:[\\\\/](?!\\.{1,2}(?:[\\\\/]|\\s*$))[^\\\\/]*[^\\\\/\\s][^\\\\/]*)+\\s*$"
+    },
+    "htmlPath": {
+      "type": "string",
+      "description": "A path relative to 'src', without 'src/' in front, ending in '.html', outside 'static', 'spec' and 'content'.",
+      "pattern": "^\\s*(?!\\s)(?:\\.[\\\\/])?(?!(?:[sS][tT][aA][tT][iI][cC]|[sS][pP][eE][cC]|[cC][oO][nN][tT][eE][nN][tT]|[sS][rR][cC])[\\\\/])(?:(?!\\.{1,2}[\\\\/])[^\\\\/:]*[^\\\\/:\\s][^\\\\/:]*[\\\\/])*[^\\\\/:]*\\.[hH][tT][mM][lL]\\s*$"
+    },
+    "httpsAddress": {
+      "type": "string",
+      "description": "An address starting with 'https://' and a host, with no spaces.",
+      "pattern": "^[hH][tT][tT][pP][sS]://[^\\s/\\\\?#]+(?:[/?#]\\S*)?$"
+    },
+    "imageSource": {
+      "description": "An address starting with 'https://' and a host, with no spaces, user name or password, or a file in the 'static' directory, for example 'https://cdn.example.com/logo.png' or 'static/images/logo.png'.",
+      "anyOf": [
+        {
+          "allOf": [
+            {
+              "$ref": "#/definitions/httpsAddress"
+            }
+          ],
+          "not": {
+            "type": "string",
+            "pattern": "^[^/]*//[^/?#]*@"
+          }
+        },
+        {
+          "$ref": "#/definitions/staticPath"
+        }
+      ]
     },
     "color": {
       "type": "string",
@@ -91,10 +120,10 @@
           "additionalProperties": false,
           "properties": {
             "logo": {
-              "description": "One image for both colour modes, or one per mode.",
+              "description": "One image for both colour modes, or one per mode. Each is an address starting with 'https://', or a file in the 'static' directory.",
               "anyOf": [
                 {
-                  "$ref": "#/definitions/staticPath"
+                  "$ref": "#/definitions/imageSource"
                 },
                 {
                   "type": "object",
@@ -102,10 +131,10 @@
                   "required": ["light", "dark"],
                   "properties": {
                     "light": {
-                      "$ref": "#/definitions/staticPath"
+                      "$ref": "#/definitions/imageSource"
                     },
                     "dark": {
-                      "$ref": "#/definitions/staticPath"
+                      "$ref": "#/definitions/imageSource"
                     }
                   }
                 }
@@ -114,10 +143,10 @@
             "favicon": {
               "allOf": [
                 {
-                  "$ref": "#/definitions/staticPath"
+                  "$ref": "#/definitions/imageSource"
                 }
               ],
-              "description": "Defaults to the light logo."
+              "description": "An address starting with 'https://', or a file in the 'static' directory. Defaults to the light logo."
             },
             "colors": {
               "type": "object",
@@ -150,6 +179,27 @@
               "enum": ["light", "dark", "both"],
               "default": "both",
               "description": "A forced mode hides the switch."
+            },
+            "header": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/htmlPath"
+                }
+              ],
+              "description": "A file of HTML shown above the portal's bar on every page: a path relative to 'src' ending in '.html', outside 'static', 'spec' and 'content', for example 'components/header.html'."
+            },
+            "footer": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/htmlPath"
+                }
+              ],
+              "description": "A file of HTML shown below every page, across its full width: a path relative to 'src' ending in '.html', outside 'static', 'spec' and 'content', for example 'components/footer.html'."
+            },
+            "whiteLabel": {
+              "type": "boolean",
+              "description": "Whether APIMatic's branding is left off the portal, such as the 'Built with APIMatic' badge at the foot of every page.",
+              "doNotSuggest": true
             }
           }
         },
@@ -163,6 +213,11 @@
               "items": {
                 "$ref": "#/definitions/link"
               }
+            },
+            "showLogoAndName": {
+              "type": "boolean",
+              "default": true,
+              "description": "Whether the portal's bar shows the logo and the site name; set it to false when a header file carries them."
             }
           }
         },
@@ -177,16 +232,199 @@
             }
           }
         },
+        "insights": {
+          "type": "object",
+          "description": "What the portal collects about how it is read.",
+          "additionalProperties": false,
+          "$comment": "A question worded in 'feedback' needs somewhere for its answers to go: 'analytics' with 'googleTagManager' or 'googleAnalytics'. Each branch below names its key under 'properties' as well as 'required': a strict validator refuses a required key that the same schema object does not declare.",
+          "if": {
+            "required": ["feedback"],
+            "properties": {
+              "feedback": {
+                "type": "object"
+              }
+            }
+          },
+          "then": {
+            "required": ["analytics"],
+            "properties": {
+              "analytics": {
+                "type": "object",
+                "anyOf": [
+                  {
+                    "required": ["googleTagManager"],
+                    "properties": {
+                      "googleTagManager": {}
+                    }
+                  },
+                  {
+                    "required": ["googleAnalytics"],
+                    "properties": {
+                      "googleAnalytics": {}
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "properties": {
+            "analytics": {
+              "type": "object",
+              "description": "Analytics the portal loads. Every page view goes to window.dataLayer as docs_page_view, and to GA4 when a measurement ID is set.",
+              "additionalProperties": false,
+              "properties": {
+                "googleTagManager": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["containerId"],
+                  "properties": {
+                    "containerId": {
+                      "allOf": [
+                        {
+                          "$ref": "#/definitions/nonBlank"
+                        }
+                      ],
+                      "description": "The container's ID, for example 'GTM-ABC123'."
+                    },
+                    "environment": {
+                      "type": "object",
+                      "description": "A GTM environment, for a staging build only, which loads the container's staging version: the gtm_auth and gtm_preview values from the environment's snippet. Both are public in the built portal, so a production portal sets none.",
+                      "additionalProperties": false,
+                      "required": ["auth", "preview"],
+                      "properties": {
+                        "auth": {
+                          "$ref": "#/definitions/nonBlank"
+                        },
+                        "preview": {
+                          "$ref": "#/definitions/nonBlank"
+                        }
+                      }
+                    }
+                  }
+                },
+                "googleAnalytics": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["measurementId"],
+                  "properties": {
+                    "measurementId": {
+                      "allOf": [
+                        {
+                          "$ref": "#/definitions/nonBlank"
+                        }
+                      ],
+                      "description": "The GA4 web stream's measurement ID, for example 'G-ABC123'. The portal sends its own page views, so turn off the stream's 'Page changes based on browser history events'. Don't also add a GA4 tag to the GTM container: every hit would count twice."
+                    }
+                  }
+                },
+                "googleConsentMode": {
+                  "type": "object",
+                  "description": "Starts Google's own tags in Google's Consent Mode: they load at once, set no cookies and mark every hit as denied until your consent tool calls gtag('consent', 'update'). Other vendors' tags inside a Google Tag Manager container need consent checks of their own there. Set it when a consent banner decides what is tracked. It does not affect which scripts in 'portal.scripts' are loaded, or when.",
+                  "additionalProperties": false,
+                  "required": ["default"],
+                  "properties": {
+                    "default": {
+                      "type": "string",
+                      "enum": ["denied"],
+                      "description": "What the tags take a reader's answer to be until your consent tool gives one."
+                    }
+                  }
+                },
+                "keepQueryParams": {
+                  "type": "array",
+                  "description": "Your own link tags to keep in reported page addresses. Campaign (utm_), ad-click and cross-domain tags are kept already; every other query parameter is dropped.",
+                  "items": {
+                    "$ref": "#/definitions/nonBlank"
+                  }
+                }
+              }
+            },
+            "feedback": {
+              "description": "The question each page ends with, above a Yes and a No. The answer, and the reason and comment a reader may add, go to window.dataLayer as docs_page_feedback and docs_page_feedback_details, and to GA4 when a measurement ID is set. Left out, the question is asked on a portal that sets 'googleTagManager' or 'googleAnalytics'. Set false to ask none, or an object to word the question yourself, which needs one of the two set.",
+              "anyOf": [
+                {
+                  "const": false
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["question"],
+                  "properties": {
+                    "question": {
+                      "allOf": [
+                        {
+                          "$ref": "#/definitions/nonBlank"
+                        }
+                      ],
+                      "description": "What each page asks, for example 'Was this page helpful?'."
+                    },
+                    "maxLength": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 750,
+                      "description": "The most characters a reader's comment may hold, from 1 to 750. Defaults to 750. GA4 is sent the first 100 characters of a comment, and window.dataLayer holds all of it."
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "seo": {
+          "type": "object",
+          "description": "Search engine settings.",
+          "additionalProperties": false,
+          "properties": {
+            "googleSiteVerification": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/nonBlank"
+                }
+              ],
+              "description": "The content value of Google's site verification meta tag, for Search Console. Not needed for a Domain property verified by DNS."
+            }
+          }
+        },
+        "scripts": {
+          "type": "array",
+          "description": "Other vendors' scripts and widgets, loaded on every page in the listed order, except the OAuth callback page. They get the portal's events from window.apimatic.analytics.subscribe(). Any listed script can read what readers type into the API playground, and the token an OAuth 2.0 sign-in leaves in the browser's session storage, so list only vendors you trust.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["src", "category"],
+            "properties": {
+              "src": {
+                "description": "An address starting with 'https://' and a host, with no spaces, or a file in the 'static' directory, for example 'https://cdn.example.com/widget.js' or 'static/analytics.js'.",
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/httpsAddress"
+                  },
+                  {
+                    "$ref": "#/definitions/staticPath"
+                  }
+                ]
+              },
+              "category": {
+                "type": "string",
+                "description": "What the script is for, in the four groups consent tools ask readers about. 'necessary': the portal needs it to work, or the law requires it, such as your consent tool. 'functional': a feature a reader sees or uses, which may remember their choices, such as a chat widget, a feedback form or a status banner. 'analytics': it measures how readers use the portal, such as an analytics tool, a session recorder or an A/B testing tool. 'marketing': it serves or measures advertising, or follows readers across sites, such as an ad pixel. A script that does more than one takes the last of these that applies, so a feedback widget that also records sessions is 'analytics'. --no-analytics leaves out the 'analytics' and 'marketing' scripts.",
+                "enum": ["necessary", "functional", "analytics", "marketing"]
+              }
+            }
+          }
+        },
         "pluginUrl": {
-          "type": "string",
-          "description": "Where the context plugin is hosted, starting with 'https://' and with no spaces. The Context Plugin page installs it from here, and the portal carries no copy of its own.",
-          "pattern": "^[hH][tT][tT][pP][sS]://[^\\s/?#]+(?:[/?#]\\S*)?$"
+          "allOf": [
+            {
+              "$ref": "#/definitions/httpsAddress"
+            }
+          ],
+          "description": "Where the context plugin is hosted, starting with 'https://' and with no spaces. The Context Plugin page installs it from here, and the portal carries no copy of its own. The portal commands refuse it without a 'languages' block."
         }
       }
     },
     "plugin": {
       "type": "object",
-      "description": "The context plugin's identity, which 'apimatic plugin generate' records. Its ID, name and version are required to generate the plugin.",
+      "description": "The context plugin's identity, which 'apimatic plugin generate' records. Its ID, name and version are required to generate the plugin. The portal commands refuse it without a 'languages' block.",
       "additionalProperties": true,
       "required": ["pluginId", "pluginName", "pluginVersion"],
       "properties": {
@@ -239,9 +477,9 @@
     },
     "languages": {
       "type": "object",
-      "description": "The project's SDK languages, which 'apimatic sdk publish' adds to. An entry without 'publishing' is a language that is wanted but not yet published.",
+      "description": "The project's SDK languages, which 'apimatic sdk publish' adds to. An entry without 'publishing' is a language that is wanted but not yet published. Leave the block out to build a portal without SDKs; the portal commands refuse an empty one.",
       "propertyNames": {
-        "enum": ["csharp", "typescript", "python"]
+        "enum": ["csharp", "typescript", "python", "java"]
       },
       "properties": {
         "csharp": {
@@ -252,6 +490,9 @@
         },
         "python": {
           "$ref": "#/definitions/pythonEntry"
+        },
+        "java": {
+          "$ref": "#/definitions/javaEntry"
         }
       },
       "additionalProperties": false
@@ -352,6 +593,32 @@
             },
             "packageConfiguration": {
               "$ref": "#/definitions/typescriptPackageConfiguration"
+            }
+          }
+        }
+      }
+    },
+    "javaEntry": {
+      "type": "object",
+      "description": "An SDK language. Without 'publishing', the language is wanted but not published yet.",
+      "additionalProperties": false,
+      "properties": {
+        "publishing": {
+          "type": "object",
+          "description": "Where the SDK is published.",
+          "additionalProperties": false,
+          "dependencies": {
+            "package": ["packageConfiguration"]
+          },
+          "properties": {
+            "source": {
+              "$ref": "#/definitions/source"
+            },
+            "package": {
+              "$ref": "#/definitions/release"
+            },
+            "packageConfiguration": {
+              "$ref": "#/definitions/javaPackageConfiguration"
             }
           }
         }
@@ -541,6 +808,91 @@
             },
             "directory": {
               "type": ["string", "null"]
+            }
+          }
+        }
+      }
+    },
+    "javaPackageConfiguration": {
+      "type": "object",
+      "description": "How the Maven package is set up. Written by 'apimatic sdk publish' from the publishing profile.",
+      "additionalProperties": false,
+      "required": ["groupId", "artifactId"],
+      "properties": {
+        "groupId": {
+          "type": "string",
+          "description": "The Maven group id, which the SDK card's dependency names."
+        },
+        "artifactId": {
+          "type": "string",
+          "description": "The Maven artifact id, which the SDK card's dependency names."
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "copyright": {
+          "type": ["string", "null"]
+        },
+        "developers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string"
+              },
+              "organization": {
+                "type": ["string", "null"]
+              },
+              "organizationUrl": {
+                "type": ["string", "null"]
+              }
+            }
+          }
+        },
+        "distributionManagement": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "snapShotRepository": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": ["string", "null"]
+                },
+                "url": {
+                  "type": ["string", "null"]
+                }
+              }
+            }
+          }
+        },
+        "scm": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection": {
+              "type": "string"
+            },
+            "developerConnection": {
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
             }
           }
         }

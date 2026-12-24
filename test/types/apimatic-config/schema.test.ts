@@ -8,6 +8,7 @@ import {
   SCHEMA_VERSION
 } from '../../../src/types/apimatic-config/document';
 import { COLOR_MODES } from '../../../src/types/portal/config/brand-config';
+import { SCRIPT_CATEGORIES } from '../../../src/types/portal/config/script';
 import { PortalConfig } from '../../../src/types/portal/portal-config';
 import { PortalLanguages } from '../../../src/types/portal/portal-languages';
 import { AVAILABLE_LANGUAGES, Language } from '../../../src/types/sdk/generate';
@@ -26,8 +27,9 @@ const manifest = JSON.parse(fs.readFileSync(path.join(repositoryRoot, 'package.j
 
 describe('apimatic.schema.json', () => {
   // Strict mode refuses unknown keywords and loose types, so a typo in the schema fails here
-  // rather than silently validating nothing in an editor.
-  const ajv = new Ajv({ allErrors: true, strict: true });
+  // rather than silently validating nothing in an editor. `doNotSuggest` is VS Code's: it keeps
+  // a setting out of the editor's suggestions, and validation ignores it.
+  const ajv = new Ajv({ allErrors: true, strict: true, keywords: ['doNotSuggest'] });
   const validate = ajv.compile(schema);
 
   /** Whether the schema accepts a whole file, with its complaints when it does not. */
@@ -57,12 +59,18 @@ describe('apimatic.schema.json', () => {
     expect(schema.properties.schemaVersion.const).to.equal(SCHEMA_VERSION);
   });
 
+  // White labelling is not advertised: an editor accepts it without offering it.
+  it('keeps white labelling out of an editor’s suggestions', () => {
+    expect(schema.definitions.portal.properties.brand.properties.whiteLabel.doNotSuggest).to.be.true;
+  });
+
   describe('offers exactly the values the parsers accept', () => {
     const portal = schema.definitions.portal.properties;
     const brand = portal.brand.properties;
 
     const cases: [string, unknown, readonly string[]][] = [
       ['brand.colorMode', brand.colorMode.enum, COLOR_MODES],
+      ["a script's category", portal.scripts.items.properties.category.enum, SCRIPT_CATEGORIES],
       ['languages', schema.definitions.languages.propertyNames.enum, AVAILABLE_LANGUAGES]
     ];
 
@@ -91,15 +99,33 @@ describe('apimatic.schema.json', () => {
             logo: { light: 'static/light.svg', dark: '.\\static\\dark.svg' },
             favicon: './static/favicon.ico',
             colors: { primary: { light: '#1d4ed8', dark: '#93c5fd' } },
-            colorMode: 'dark'
+            colorMode: 'dark',
+            header: 'components/header.html',
+            footer: 'components/footer.html',
+            whiteLabel: true
           },
           navigation: {
             links: [
               { label: 'Status', url: 'https://status.test' },
               { label: 'Home', url: '/' }
-            ]
+            ],
+            showLogoAndName: false
           },
-          ai: { pageActions: false }
+          ai: { pageActions: false },
+          insights: {
+            analytics: {
+              googleTagManager: { containerId: 'GTM-ABC123', environment: { auth: 'abc', preview: 'env-3' } },
+              googleAnalytics: { measurementId: 'G-ABC123' },
+              googleConsentMode: { default: 'denied' },
+              keepQueryParams: ['campaign_id']
+            },
+            feedback: { question: 'Did this page help?', maxLength: 255 }
+          },
+          seo: { googleSiteVerification: 'abc' },
+          scripts: [
+            { src: 'https://cdn.example.com/widget.js', category: 'necessary' },
+            { src: '.\\static\\js\\widget.js', category: 'analytics' }
+          ]
         }
       ],
       ['an address with a port', { site: { url: 'https://docs.example.com:8443' } }],
@@ -111,13 +137,146 @@ describe('apimatic.schema.json', () => {
       ['an address whose path only starts like a page', { site: { url: 'https://x.test/docs.htmlx' } }],
       ['one logo for both modes', { brand: { logo: 'static/images/logo.png' } }],
       ['a logo path with its dots inside a name', { brand: { logo: 'static/..hidden/logo.png' } }],
+      ['a logo at an address', { brand: { logo: 'https://cdn.example.com/brand/logo.svg' } }],
+      ['a logo address in capitals, with a query', { brand: { logo: 'HTTPS://CDN.Example.com/logo.svg?v=2' } }],
+      [
+        'a logo with a file for one mode and an address for the other',
+        { brand: { logo: { light: 'static/logo-light.svg', dark: 'https://cdn.example.com/logo-dark.svg' } } }
+      ],
+      ['a favicon at an address', { brand: { favicon: 'https://cdn.example.com/favicon.ico?v=3' } }],
+      [
+        'a logo address with an @ in its path',
+        { brand: { logo: 'https://cdn.jsdelivr.net/npm/brand@1.2.0/logo.svg' } }
+      ],
+      ['a logo address with an @ in its query', { brand: { logo: 'https://cdn.example.com/logo.png?by=a@b' } }],
       ['a three-digit hex primary', { brand: { colors: { primary: ' #FFF ' } } }],
+      ...['header', 'footer'].flatMap((part): [string, object][] => [
+        [`a ${part} file in a folder of src`, { brand: { [part]: `components/${part}.html` } }],
+        [`a ${part} file at the top of src`, { brand: { [part]: `${part}.html` } }],
+        [
+          `a ${part} path written with backslashes, a leading dot and spaces around it`,
+          { brand: { [part]: ` .\\components\\${part}.html ` } }
+        ],
+        [`a ${part} file whose extension is in capitals`, { brand: { [part]: 'components/Part.HTML' } }],
+        [`a ${part} in a folder that only starts like static`, { brand: { [part]: 'statics/part.html' } }],
+        [`a ${part} in a folder with a space in its name`, { brand: { [part]: 'my parts/part.html' } }]
+      ]),
+      [
+        'a header and a footer in one file',
+        { brand: { header: 'components/part.html', footer: 'components/part.html' } }
+      ],
       ['a link with an http address', { navigation: { links: [{ label: 'Old', url: 'http://old.test/docs' }] } }],
       ['a link with a query and a fragment', { navigation: { links: [{ label: 'Tab', url: '/start?tab=1#top' }] } }],
       ['a link through a parent segment', { navigation: { links: [{ label: 'Start', url: '/guides/../start' }] } }],
+      ['the bar without its logo and name', { navigation: { showLogoAndName: false } }],
+      ['a white-labelled portal', { brand: { whiteLabel: true } }],
+      ['a portal that keeps "Built with APIMatic", said outright', { brand: { whiteLabel: false } }],
+      ['the bar with its logo and name, said outright', { navigation: { showLogoAndName: true } }],
       ['a link with two slashes in its query', { navigation: { links: [{ label: 'Next', url: '/start?next=//x' }] } }],
       ['a context plugin hosted elsewhere', { pluginUrl: 'https://plugins.acme.test/calc.zip?v=2' }],
-      ['a plugin address with several query parameters', { pluginUrl: 'https://s3.test/calc.zip?a=1&b=2' }]
+      ['a plugin address with several query parameters', { pluginUrl: 'https://s3.test/calc.zip?a=1&b=2' }],
+      ['a GTM container', { insights: { analytics: { googleTagManager: { containerId: 'GTM-ABC123' } } } }],
+      [
+        'a GTM container with an environment',
+        {
+          insights: {
+            analytics: {
+              googleTagManager: { containerId: 'GTM-ABC123', environment: { auth: 'abc', preview: 'env-3' } }
+            }
+          }
+        }
+      ],
+      ['a GA4 stream', { insights: { analytics: { googleAnalytics: { measurementId: 'G-ABC123' } } } }],
+      [
+        'both vendors, with spaces around the IDs',
+        {
+          insights: {
+            analytics: {
+              googleTagManager: { containerId: ' GTM-ABC123 ' },
+              googleAnalytics: { measurementId: ' G-ABC123 ' }
+            }
+          }
+        }
+      ],
+      ['a kept query parameter name', { insights: { analytics: { keepQueryParams: ['campaign_id'] } } }],
+      [
+        'a consent mode that starts as denied',
+        { insights: { analytics: { googleConsentMode: { default: 'denied' } } } }
+      ],
+      ['an empty insights block', { insights: {} }],
+      ['feedback turned off', { insights: { feedback: false } }],
+      [
+        'feedback turned off beside a vendor',
+        { insights: { analytics: { googleTagManager: { containerId: 'GTM-ABC123' } }, feedback: false } }
+      ],
+      [
+        'a feedback question beside a GTM container',
+        {
+          insights: {
+            analytics: { googleTagManager: { containerId: 'GTM-ABC123' } },
+            feedback: { question: 'Did this page help?' }
+          }
+        }
+      ],
+      [
+        'a feedback question beside a GA4 stream',
+        {
+          insights: {
+            analytics: { googleAnalytics: { measurementId: 'G-ABC123' } },
+            feedback: { question: ' Did this page help? ' }
+          }
+        }
+      ],
+      ...[1, 255, 750].map((maxLength): [string, object] => [
+        `a feedback comment limit of ${maxLength}`,
+        {
+          insights: {
+            analytics: { googleTagManager: { containerId: 'GTM-ABC123' } },
+            feedback: { question: 'Did this page help?', maxLength }
+          }
+        }
+      ]),
+      ['an empty analytics block', { insights: { analytics: {} } }],
+      ['a verification value', { seo: { googleSiteVerification: 'abc_123-XYZ' } }],
+      // The vendors' formats are theirs to check, so each ID and value is any non-blank string.
+      ['a lowercase container ID', { insights: { analytics: { googleTagManager: { containerId: 'gtm-abc123' } } } }],
+      [
+        'an environment value with a space, and a preview without env-',
+        {
+          insights: {
+            analytics: { googleTagManager: { containerId: 'GTM-1', environment: { auth: 'a b', preview: '3' } } }
+          }
+        }
+      ],
+      [
+        'a Universal Analytics ID as the measurement ID',
+        { insights: { analytics: { googleAnalytics: { measurementId: 'UA-1' } } } }
+      ],
+      [
+        'a kept name with a space, and an OAuth answer name',
+        { insights: { analytics: { keepQueryParams: ['a b', 'code'] } } }
+      ],
+      ['an empty list of kept names', { insights: { analytics: { keepQueryParams: [] } } }],
+      ['a verification value with a space', { seo: { googleSiteVerification: 'abc 123' } }],
+      ['a script at an address', { scripts: [{ src: 'https://cdn.example.com/widget.js', category: 'analytics' }] }],
+      [
+        'a script address in capitals, with a query',
+        { scripts: [{ src: 'HTTPS://CDN.Example.com/widget.js?v=2', category: 'analytics' }] }
+      ],
+      ['a script file in the static directory', { scripts: [{ src: 'static/js/widget.js', category: 'analytics' }] }],
+      [
+        'a script address with a backslash in its path',
+        { scripts: [{ src: 'https://cdn.example.com/js\\widget.js', category: 'analytics' }] }
+      ],
+      [
+        'a script file written with backslashes and spaces around it',
+        { scripts: [{ src: ' .\\static\\js\\widget.js ', category: 'analytics' }] }
+      ],
+      ...SCRIPT_CATEGORIES.map((category): [string, object] => [
+        `a script whose category is ${category}`,
+        { scripts: [{ src: 'static/js/widget.js', category }] }
+      ]),
+      ['an empty list of scripts', { scripts: [] }]
     ];
 
     const invalid: [string, object][] = [
@@ -163,7 +322,29 @@ describe('apimatic.schema.json', () => {
         'a logo pair with an unknown key',
         { brand: { logo: { light: 'static/a.svg', dark: 'static/b.svg', auto: 'x' } } }
       ],
+      ['a logo at an http address', { brand: { logo: 'http://cdn.example.com/logo.png' } }],
+      ['a logo address without its scheme', { brand: { logo: '//cdn.example.com/logo.png' } }],
+      ['a logo address without the slashes of its scheme', { brand: { logo: 'https:cdn.example.com/logo.png' } }],
+      ['a logo address without a host', { brand: { logo: 'https:///logo.png' } }],
+      ['a logo address with a space in it', { brand: { logo: 'https://cdn.example.com/my logo.png' } }],
+      ['a logo address after a space', { brand: { logo: ' https://cdn.example.com/logo.png' } }],
+      [
+        'a logo pair with an http address for one mode',
+        { brand: { logo: { light: 'static/a.svg', dark: 'http://cdn.example.com/b.svg' } } }
+      ],
       ['a favicon outside static', { brand: { favicon: 'favicon.ico' } }],
+      ['a favicon at an http address', { brand: { favicon: 'http://cdn.example.com/favicon.ico' } }],
+      [
+        'a logo address with a user name and password',
+        { brand: { logo: 'https://user:s3cret@cdn.example.com/a.png' } }
+      ],
+      ['a logo address with a user name alone', { brand: { logo: 'https://token@cdn.example.com/a.png' } }],
+      ['a logo address with an empty user name', { brand: { logo: 'https://@cdn.example.com/a.png' } }],
+      [
+        'a logo pair with a password in one mode',
+        { brand: { logo: { light: 'static/a.svg', dark: 'https://u:p@cdn.example.com/b.svg' } } }
+      ],
+      ['a favicon address with a password', { brand: { favicon: 'https://u:p@cdn.example.com/favicon.ico' } }],
       ['a named colour', { brand: { colors: { primary: 'blue' } } }],
       ['an oklch colour', { brand: { colors: { primary: 'oklch(0.5 0.2 240)' } } }],
       ['a four-digit hex colour', { brand: { colors: { primary: '#fffa' } } }],
@@ -172,6 +353,40 @@ describe('apimatic.schema.json', () => {
       ['an hsl colour', { brand: { colors: { primary: 'hsl(221, 83%, 53%)' } } }],
       ['an unknown colour key', { brand: { colors: { accent: '#fff' } } }],
       ['an unknown colour mode', { brand: { colorMode: 'auto' } }],
+      ...['header', 'footer'].flatMap((part): [string, object][] => [
+        [`a ${part} that is a number`, { brand: { [part]: 7 } }],
+        [`an empty ${part}`, { brand: { [part]: '' } }],
+        [`a blank ${part}`, { brand: { [part]: '   ' } }],
+        [`a ${part} inside static`, { brand: { [part]: 'static/part.html' } }],
+        // Windows and macOS open `Static/` as `static/`, so the folders are refused in any case.
+        [`a ${part} inside static, written with a capital`, { brand: { [part]: 'Static/part.html' } }],
+        [`a ${part} inside spec, written in capitals`, { brand: { [part]: 'SPEC\\x.html' } }],
+        [`a ${part} inside content, written with a capital`, { brand: { [part]: './Content/x.html' } }],
+        [`a ${part} inside static, past a leading dot`, { brand: { [part]: './static/part.html' } }],
+        // The parser trims before it looks, so the pattern must not take a leading space for part of a folder's name.
+        [`a ${part} inside static, past a leading space`, { brand: { [part]: ' static/part.html' } }],
+        [`a ${part} inside static, past a leading space and dot`, { brand: { [part]: ' ./static/part.html' } }],
+        [`a ${part} inside content, past a leading tab`, { brand: { [part]: '\tcontent\\x.html' } }],
+        [`a ${part} that leaves src, past a leading space`, { brand: { [part]: ' ../part.html' } }],
+        [`a ${part} inside spec`, { brand: { [part]: 'spec\\x.html' } }],
+        [`a ${part} inside content`, { brand: { [part]: 'content/x.html' } }],
+        [`a ${part} that leaves src`, { brand: { [part]: '../part.html' } }],
+        // Written from the project rather than from src, it names `src/src/…`.
+        [`a ${part} written with src in front`, { brand: { [part]: 'src/components/part.html' } }],
+        [`a ${part} written with Src in front, past a leading dot`, { brand: { [part]: './Src\\part.html' } }],
+        [
+          `a ${part} that reaches static through a parent segment`,
+          { brand: { [part]: 'components/../static/x.html' } }
+        ],
+        [`a ${part} path through the directory it names`, { brand: { [part]: 'components/./part.html' } }],
+        [`a ${part} path from the root of the disk`, { brand: { [part]: '/components/part.html' } }],
+        [`a ${part} path with a drive`, { brand: { [part]: 'C:\\site\\part.html' } }],
+        [`a ${part} path with a drive and no folder`, { brand: { [part]: 'C:part.html' } }],
+        [`a ${part} that is not an .html file`, { brand: { [part]: 'components/part.htm' } }],
+        [`a ${part} path with a name missing`, { brand: { [part]: 'components//part.html' } }],
+        [`a ${part} path with a blank name in it`, { brand: { [part]: 'components/ /part.html' } }],
+        [`a ${part} path to a directory`, { brand: { [part]: 'components/' } }]
+      ]),
       ['links that are not a list', { navigation: { links: {} } }],
       ['a link that is a string', { navigation: { links: ['Status'] } }],
       ['a link without an address', { navigation: { links: [{ label: 'x' }] } }],
@@ -214,12 +429,160 @@ describe('apimatic.schema.json', () => {
       ['a blank link label', { navigation: { links: [{ label: ' ', url: '/' }] } }],
       ['a link with an unknown key', { navigation: { links: [{ label: 'x', url: '/', icon: 'x' }] } }],
       ['page actions that are not a boolean', { ai: { pageActions: 'no' } }],
+      ['a logo-and-name switch written as a string', { navigation: { showLogoAndName: 'false' } }],
+      ['a logo-and-name switch written as a number', { navigation: { showLogoAndName: 0 } }],
+      ['a white-label switch written as a string', { brand: { whiteLabel: 'true' } }],
+      ['a white-label switch written as a number', { brand: { whiteLabel: 1 } }],
       ['a plugin address over http', { pluginUrl: 'http://plugins.acme.test/calc.zip' }],
       ['a plugin address on the portal itself', { pluginUrl: '/__downloads/plugin.zip' }],
       ['a plugin address without a host', { pluginUrl: 'https://' }],
+      ['a plugin address without a host before its path', { pluginUrl: 'https:///plugins.acme.test/calc.zip' }],
+      ['a plugin address with a backslash for its host', { pluginUrl: 'https://\\plugins.acme.test/calc.zip' }],
       ['a plugin address that is not a string', { pluginUrl: 7 }],
       ['a plugin address with a space', { pluginUrl: 'https://plugins.acme.test/my plugin.zip' }],
-      ['a plugin address with trailing whitespace', { pluginUrl: 'https://plugins.acme.test/calc.zip ' }]
+      ['a plugin address with trailing whitespace', { pluginUrl: 'https://plugins.acme.test/calc.zip ' }],
+      ['insights that is not an object', { insights: 'GTM-ABC123' }],
+      ['an unknown insights key', { insights: { tracking: {} } }],
+      ['analytics that is not an object', { insights: { analytics: 'GTM-ABC123' } }],
+      ['an unknown vendor', { insights: { analytics: { posthog: {} } } }],
+      ['a bare container ID', { insights: { analytics: { googleTagManager: 'GTM-ABC123' } } }],
+      ['a GTM block without its ID', { insights: { analytics: { googleTagManager: {} } } }],
+      ['a blank container ID', { insights: { analytics: { googleTagManager: { containerId: ' ' } } } }],
+      [
+        'a key beside the container ID',
+        { insights: { analytics: { googleTagManager: { containerId: 'GTM-ABC123', serverUrl: 'x' } } } }
+      ],
+      [
+        'an environment that is not an object',
+        { insights: { analytics: { googleTagManager: { containerId: 'GTM-ABC123', environment: 'env-3' } } } }
+      ],
+      [
+        'an environment without its preview',
+        { insights: { analytics: { googleTagManager: { containerId: 'GTM-ABC123', environment: { auth: 'abc' } } } } }
+      ],
+      ['a GA4 block without its ID', { insights: { analytics: { googleAnalytics: {} } } }],
+      ['a measurement ID that is not a string', { insights: { analytics: { googleAnalytics: { measurementId: 7 } } } }],
+      ['kept names that are not a list', { insights: { analytics: { keepQueryParams: 'campaign_id' } } }],
+      ['a kept name that is not a string', { insights: { analytics: { keepQueryParams: [1] } } }],
+      ['seo that is not an object', { seo: 'abc' }],
+      ['analytics that is null', { insights: { analytics: null } }],
+      [
+        'an environment without its auth',
+        {
+          insights: {
+            analytics: { googleTagManager: { containerId: 'GTM-ABC123', environment: { preview: 'env-3' } } }
+          }
+        }
+      ],
+      [
+        'a GA4 block with a key beside the ID',
+        { insights: { analytics: { googleAnalytics: { measurementId: 'G-ABC123', debug: true } } } }
+      ],
+      ['a blank kept name', { insights: { analytics: { keepQueryParams: [' '] } } }],
+      ['a consent mode that is a bare word', { insights: { analytics: { googleConsentMode: 'denied' } } }],
+      ['a consent mode without its default', { insights: { analytics: { googleConsentMode: {} } } }],
+      [
+        'a consent mode that starts as granted',
+        { insights: { analytics: { googleConsentMode: { default: 'granted' } } } }
+      ],
+      [
+        'a consent mode with an unknown key',
+        { insights: { analytics: { googleConsentMode: { default: 'denied', region: ['DE'] } } } }
+      ],
+      ['the events switched off in the file', { insights: { analytics: { events: 'off' } } }],
+      ...(
+        [
+          ['feedback switched on with true', true],
+          ['feedback that is a bare question', 'Was this page helpful?'],
+          ['feedback that is null', null],
+          ['feedback that is a number', 750],
+          ['feedback that is a list', [{ question: 'Did this page help?' }]],
+          ['a feedback block without its question', {}],
+          ['a blank feedback question', { question: ' ' }],
+          ['a feedback question that is not a string', { question: 7 }],
+          ['a feedback block with a switch', { question: 'Did this page help?', enabled: true }],
+          ['a feedback comment limit of 0', { question: 'Did this page help?', maxLength: 0 }],
+          ['a feedback comment limit of 751', { question: 'Did this page help?', maxLength: 751 }],
+          ['a feedback comment limit that is not whole', { question: 'Did this page help?', maxLength: 1.5 }],
+          ['a feedback comment limit below zero', { question: 'Did this page help?', maxLength: -255 }],
+          ['a feedback comment limit in quotes', { question: 'Did this page help?', maxLength: '255' }],
+          ['a feedback comment limit that is null', { question: 'Did this page help?', maxLength: null }],
+          ['a feedback comment limit without a question', { maxLength: 255 }]
+        ] as [string, unknown][]
+      ).map(([label, feedback]): [string, object] => [
+        label,
+        { insights: { analytics: { googleTagManager: { containerId: 'GTM-ABC123' } }, feedback } }
+      ]),
+      // Its answers are reported to Google Tag Manager and Google Analytics, and to nothing else.
+      ['a feedback question with no analytics block', { insights: { feedback: { question: 'Did this page help?' } } }],
+      [
+        'a feedback question beside an empty analytics block',
+        { insights: { analytics: {}, feedback: { question: 'Did this page help?' } } }
+      ],
+      [
+        'a feedback question beside a consent mode and a kept name alone',
+        {
+          insights: {
+            analytics: { googleConsentMode: { default: 'denied' }, keepQueryParams: ['campaign_id'] },
+            feedback: { question: 'Did this page help?' }
+          }
+        }
+      ],
+      [
+        'a feedback question beside a listed script alone',
+        {
+          insights: { feedback: { question: 'Did this page help?' } },
+          scripts: [{ src: 'https://cdn.example.com/widget.js', category: 'analytics' }]
+        }
+      ],
+      ['an unknown seo key', { seo: { foo: 1 } }],
+      ['a blank verification value', { seo: { googleSiteVerification: ' ' } }],
+      ['scripts that are not a list', { scripts: { src: 'https://cdn.example.com/widget.js' } }],
+      ['a script that is a bare address', { scripts: ['https://cdn.example.com/widget.js'] }],
+      ['a script without src', { scripts: [{ category: 'necessary' }] }],
+      ['a script without a category', { scripts: [{ src: 'static/js/widget.js' }] }],
+      [
+        'a script at an http address',
+        { scripts: [{ src: 'http://cdn.example.com/widget.js', category: 'analytics' }] }
+      ],
+      [
+        'a script address with a space',
+        { scripts: [{ src: 'https://cdn.example.com/my widget.js', category: 'analytics' }] }
+      ],
+      ['a script address without a host', { scripts: [{ src: 'https://', category: 'analytics' }] }],
+      [
+        'a script address with a backslash where its host should be',
+        { scripts: [{ src: 'https://\\cdn.example.com/widget.js', category: 'analytics' }] }
+      ],
+      [
+        'a script address with a backslash in its host',
+        { scripts: [{ src: 'https://cdn.example.com\\widget.js', category: 'analytics' }] }
+      ],
+      [
+        'a script address without a host before its path',
+        { scripts: [{ src: 'https:///cdn.example.com/widget.js', category: 'analytics' }] }
+      ],
+      ['a script address that is only a query', { scripts: [{ src: 'https://?widget.js', category: 'analytics' }] }],
+      [
+        'a protocol-relative script address',
+        { scripts: [{ src: '//cdn.example.com/widget.js', category: 'analytics' }] }
+      ],
+      ['a script file outside the static directory', { scripts: [{ src: 'js/widget.js', category: 'analytics' }] }],
+      [
+        'a script file that leaves the static directory',
+        { scripts: [{ src: 'static/../widget.js', category: 'analytics' }] }
+      ],
+      ['a blank script src', { scripts: [{ src: ' ', category: 'analytics' }] }],
+      ['an unknown script category', { scripts: [{ src: 'static/js/widget.js', category: 'essential' }] }],
+      // Neither is a setting in this release.
+      [
+        'a script with attributes',
+        { scripts: [{ src: 'static/js/widget.js', category: 'analytics', attributes: { 'data-site': 'acme' } }] }
+      ],
+      [
+        'a script with integrity',
+        { scripts: [{ src: 'https://cdn.example.com/widget.js', category: 'analytics', integrity: 'sha384-abc' }] }
+      ]
     ];
 
     for (const [label, block] of valid) {
@@ -324,12 +687,13 @@ describe('apimatic.schema.json', () => {
       expect(schemaVerdict({ languages }).valid, 'schema').to.be.false;
     });
 
-    // Each language names its package in its own field, and the schema asks for the one its
-    // settings reader refuses to map without. Java, PHP, Ruby and Go have no reader, so none.
+    // Each language names its package in its own fields, and the schema asks for the ones its
+    // settings reader refuses to map without. PHP, Ruby and Go have no reader, so none.
     const identity: [string, object][] = [
       ['csharp', { packageId: 'Acme.Calc' }],
       ['typescript', { name: '@acme/calc' }],
-      ['python', { name: 'acme-calc' }]
+      ['python', { name: 'acme-calc' }],
+      ['java', { groupId: 'io.acme', artifactId: 'calc' }]
     ];
 
     for (const [language, packageConfiguration] of identity) {
@@ -343,6 +707,18 @@ describe('apimatic.schema.json', () => {
         ).to.be.false;
       });
     }
+
+    // Codegen reads it from the Maven settings; no publish writes it, as the profile has no such field.
+    it('accepts a copyright in the Java package settings, written by hand', () => {
+      const java = { groupId: 'io.acme', artifactId: 'calc' };
+
+      for (const copyright of ['Acme Inc.', null]) {
+        const languages = { java: { publishing: { packageConfiguration: { ...java, copyright } } } };
+
+        const verdict = schemaVerdict({ languages });
+        expect(verdict.valid, verdict.errors).to.be.true;
+      }
+    });
 
     // The editor asks for what the portal build requires, as it does for the plugin's identity;
     // the parser stays lenient, so a file another APIMatic tool wrote is still read.
@@ -382,15 +758,17 @@ describe('apimatic.schema.json', () => {
       });
     }
 
-    // A file `sdk publish` alone wrote is valid; needing a language is the portal command's rule.
-    it('leaves the one-language minimum to the portal command', () => {
+    // A file `sdk publish` alone wrote is valid; refusing an empty block is the portal command's rule.
+    it('leaves refusing an empty block to the portal command, which builds without SDKs from none', () => {
       expect(schemaVerdict({ languages: {} }).valid).to.be.true;
       expect(languagesAccepted({})).to.be.false;
+      expect(schemaVerdict({}).valid).to.be.true;
+      expect(languagesAccepted(undefined)).to.be.true;
     });
 
     // Nothing generates these yet, so nothing writes them: `sdk generate` refuses a language
     // outside `CODEGEN_OPTIONS`, and a publish records only what it generated.
-    for (const language of ['java', 'php', 'ruby', 'go']) {
+    for (const language of ['php', 'ruby', 'go']) {
       it(`refuses ${language}, which nothing can generate yet`, () => {
         const languages = { [language]: {} };
 
@@ -415,7 +793,7 @@ describe('apimatic.schema.json', () => {
   describe('accepts what `sdk publish` writes', () => {
     const person = { name: 'Acme', email: 'dev@acme.io', url: null };
 
-    const publishable = [Language.CSHARP, Language.TYPESCRIPT, Language.PYTHON] as const;
+    const publishable = [Language.CSHARP, Language.TYPESCRIPT, Language.PYTHON, Language.JAVA] as const;
 
     it('covers every language the CLI can generate', () => {
       expect([...publishable]).to.have.members([...AVAILABLE_LANGUAGES]);
@@ -453,6 +831,16 @@ describe('apimatic.schema.json', () => {
         keywords: ['sdk'],
         homepage: null,
         repository: { type: null, url: null, directory: null }
+      },
+      [Language.JAVA]: {
+        groupId: 'io.acme',
+        artifactId: 'calc',
+        name: 'Acme Calc',
+        description: 'Calc SDK',
+        url: 'https://acme.io',
+        developers: [{ name: 'Acme', email: 'dev@acme.io', organization: null, organizationUrl: null }],
+        distributionManagement: { snapShotRepository: { id: 'ossrh', name: null, url: null } },
+        scm: { connection: 'scm:git:...', developerConnection: 'scm:git:...', url: 'https://github.com/acme/calc' }
       }
     };
 

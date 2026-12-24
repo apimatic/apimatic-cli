@@ -11,7 +11,7 @@ const defaultPortText = String(DEFAULT_PORTAL_PORT);
 export default class PortalServe extends Command {
   static readonly summary = 'Preview your API Documentation Portal with live reload.';
 
-  static readonly description = `Serves the portal described by 'src/apimatic.json' from your machine, reloading the browser as you edit the Markdown pages in 'src/content', reorder them in a 'nav.json', edit the documents in 'src/spec', or change the 'portal', 'languages' or 'plugin' block of 'apimatic.json'.
+  static readonly description = `Serves the portal described by 'src/apimatic.json' from your machine, reloading the browser as you edit the Markdown pages in 'src/content', reorder them in a 'nav.json', edit the documents in 'src/spec', change the 'portal', 'languages' or 'plugin' block of 'apimatic.json', or edit a header or footer file it names.
 
 Adding a language or a 'plugin' block, adding or removing a page in 'src/content', creating 'src/static', changing which documents are in 'src/spec' or which folders its 'APIMATIC-META.json' merges, or changing the path in 'portal.site.url', needs the preview restarted.
 
@@ -36,13 +36,14 @@ Nothing is written to disk; run 'apimatic portal generate' to produce the static
       description: 'open the portal in the default browser.',
       default: false
     }),
+    ...FlagsProvider.noAnalytics,
     ...FlagsProvider.input,
     ...FlagsProvider.authKey
   };
 
   public async run() {
     const {
-      flags: { input, port, open, 'auth-key': authKey }
+      flags: { input, port, open, 'no-analytics': noAnalytics, 'auth-key': authKey }
     } = await this.parse(PortalServe);
 
     const commandMetadata: CommandMetadata = {
@@ -52,7 +53,7 @@ Nothing is written to disk; run 'apimatic portal generate' to produce the static
 
     intro('Portal Serve');
     const action = new PortalServeAction(this.getConfigDir(), commandMetadata, authKey);
-    const result = await action.execute(ProjectContext.at(input), port, open);
+    const result = await action.execute(ProjectContext.at(input), port, open, { analytics: !noAnalytics });
     outro(result);
   }
 

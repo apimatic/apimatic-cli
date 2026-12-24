@@ -7,39 +7,32 @@ import { PublishingProfileItem, PublishType } from '../../../types/publish-api/p
 import { PublishingProfile } from '../../../types/publish/publishing-profile.js';
 import { Language } from '../../../types/sdk/generate.js';
 import { StabilityChoice } from '../../../types/sdk/stability-choice.js';
+import { TestsChoice } from '../../../types/sdk/tests-choice.js';
 import { ActionResult } from '../../action-result.js';
-import { getDownloadsDirectory } from '../../../infrastructure/os-extensions.js';
 import { SemVersion } from '../../../types/publish/version.js';
 import { ProfileId } from '../../../types/publish/profile-id.js';
 import { ProjectContext } from '../../../types/project-context.js';
-import { RecordPublishedSdkAction } from '../record-published-sdk.js';
 import { SdkPublishAction } from '../publish.js';
-import { FileService } from '../../../infrastructure/file-service.js';
 
 export class SdkPublishNonInteractiveAction {
   private readonly prompts: SdkPublishNonInteractivePrompts = new SdkPublishNonInteractivePrompts();
   private readonly publishingApiService: PublishingApiService = new PublishingApiService();
-  private readonly fileService: FileService = new FileService();
 
   public constructor(private readonly configDir: DirectoryPath, private readonly commandMetadata: CommandMetadata) {}
 
   public readonly execute = async (
     project: ProjectContext,
-    sdkDirectory: DirectoryPath,
+    destination: DirectoryPath | undefined,
     language: Language,
     publishTypes: PublishType[],
     force: boolean,
     dryRun: boolean,
     stability: StabilityChoice,
+    tests: TestsChoice,
     onPublishSdkError: (errorMessage: string) => void,
     profileId?: string,
     version?: string
   ): Promise<ActionResult> => {
-    if (project.isSourceDirectory(sdkDirectory)) {
-      this.prompts.directoryCannotBeSame(sdkDirectory);
-      return ActionResult.failed();
-    }
-
     if (!(await project.sourceExists())) {
       this.prompts.sourceDirectoryDoesNotExist(project.sourceDirectory());
       return ActionResult.failed();
@@ -55,6 +48,8 @@ export class SdkPublishNonInteractiveAction {
       this.prompts.interactiveModeNotice();
       return ActionResult.failed();
     }
+
+    const sdkDirectory = project.sdkDirectory(language, destination);
 
     const semVersionResult = SemVersion.tryCreate(version!);
     if (semVersionResult.isErr()) {
@@ -100,10 +95,6 @@ export class SdkPublishNonInteractiveAction {
       return ActionResult.failed();
     }
 
-    if (!publishTypes.includes(PublishType.PackagePublishing)) {
-      this.prompts.sourceCodeOnlyPublishingNotice();
-    }
-
     const semVersion = semVersionResult.value;
     const publishingSummary = formatPublishingDetails({
       profile: publishingProfile,
@@ -111,39 +102,26 @@ export class SdkPublishNonInteractiveAction {
       version: semVersion,
       publishType: publishTypes,
       // Named only when the user chose it, so a run that took the default reads as the doc does.
-      stability: stability.chosenLevel()
+      stability: stability.chosenLevel(),
+      includeTests: tests.generated()
     });
-    const outputDir = dryRun
-      ? await this.fileService.getAvailableDirectoryPath(getDownloadsDirectory('apimatic-sdk'))
-      : sdkDirectory;
-    const publishResult = await new SdkPublishAction(this.configDir, this.commandMetadata).execute(
+    // A run with flags is the CI flow: it never waits on a question, whether a terminal is attached or not, and always keeps the SDK's edits.
+    return await new SdkPublishAction(this.configDir, this.commandMetadata).execute(
       project,
-      outputDir,
+      sdkDirectory,
       language,
+      stability.stabilityLevel(),
+      tests,
       publishTypes,
       force,
+      false,
+      true,
       publishingProfileId,
       semVersion,
       publishingProfile,
       dryRun,
-      stability.stabilityLevel(),
       publishingSummary,
       onPublishSdkError
     );
-    if (publishResult.isFailed()) {
-      return ActionResult.failed();
-    }
-    if (publishResult.isCancelled()) {
-      return ActionResult.cancelled();
-    }
-
-    // A dry run publishes nothing, so recording it would claim an SDK that does not exist anywhere.
-    if (dryRun) {
-      this.prompts.dryRunPluginConfigNotice();
-    } else {
-      await new RecordPublishedSdkAction().execute(project, language, publishingProfile, publishTypes, semVersion);
-    }
-
-    return ActionResult.success();
   };
 }

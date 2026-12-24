@@ -1,0 +1,120 @@
+import { confirm, isCancel, log } from '@clack/prompts';
+import { Result } from 'neverthrow';
+import { StubDirectoryProblem, StubLoadFailure } from '../../infrastructure/mock/stub-directory-service.js';
+import { ServiceError } from '../../infrastructure/service-error.js';
+import { DirectoryPath } from '../../types/file/directoryPath.js';
+import { FileProblem } from '../../types/file/file-problem.js';
+import { StubsReplaceProblem } from '../../types/stubs-context.js';
+import { plural } from '../../utils/string-utils.js';
+import { format as f } from '../format.js';
+import { notZippedForUpload, withSpinner } from '../prompt.js';
+import { describeLoadFailure, problemCount } from './stub-load.js';
+
+export class MockGeneratePrompts {
+  public generateStubs(fn: Promise<Result<NodeJS.ReadableStream, ServiceError>>) {
+    return withSpinner('Generating stubs', 'Stubs generated successfully.', 'Stub generation failed.', fn);
+  }
+
+  public async overwriteStubs(directory: DirectoryPath): Promise<boolean> {
+    const overwrite = await confirm({
+      message: `The destination ${f.path(directory)} is not empty, do you want to overwrite?`,
+      initialValue: false
+    });
+
+    if (isCancel(overwrite)) {
+      return false;
+    }
+
+    return overwrite;
+  }
+
+  /** The overwrite question with no one to answer it. */
+  public cannotAskToOverwrite(directory: DirectoryPath) {
+    log.error(
+      `The destination ${f.path(directory)} is not empty, and this run cannot ask whether to overwrite it. ` +
+        `Rerun in a terminal to be asked, or with ${f.flag('force')} to overwrite.`
+    );
+  }
+
+  public stubsDirectoryNotEmpty() {
+    log.error('Please enter a different destination folder or remove the existing files and try again.');
+  }
+
+  public destinationContainsSource(sourceDirectory: DirectoryPath, stubsDirectory: DirectoryPath) {
+    log.error(
+      `The destination ${f.path(stubsDirectory)} contains your source directory ` +
+        `${f.path(sourceDirectory)}, and everything in the destination is replaced by the ` +
+        `stub files. Choose a destination outside it, such as ${f.flag('destination', './stubs')}.`
+    );
+  }
+
+  public sourceDirectoryDoesNotExist(directory: DirectoryPath) {
+    const message = `The ${f.var('src')} directory does not exist at the provided location: ${f.path(directory)}`;
+    log.error(message);
+  }
+
+  public sourceNotZipped(sourceDirectory: DirectoryPath, problem: FileProblem) {
+    log.error(notZippedForUpload(sourceDirectory, problem.reason));
+  }
+
+  public stubsNotGenerated(error: ServiceError) {
+    log.error(error.errorMessage);
+  }
+
+  public downloadNotUnzipped(problem: FileProblem) {
+    log.error(`${ServiceError.InvalidResponse.errorMessage}\n${problem.reason}`);
+  }
+
+  public stubProblems(failure: StubLoadFailure, stubsDirectory: DirectoryPath) {
+    const serve = `'${f.cmdAlt('apimatic', 'mock', 'serve')}'`;
+    log.error(
+      `${plural(problemCount(failure), 'problem')} in the generated stub files, which ${serve} would refuse. ` +
+        `The stubs directory ${f.relativePath(stubsDirectory)} was left as it was.`
+    );
+    describeLoadFailure(failure, describeDownloadProblem).forEach((message) => log.message(message));
+  }
+
+  public noStubsGenerated(stubsDirectory: DirectoryPath) {
+    log.error(
+      `No stub was generated for this API specification, so there is nothing to serve. ` +
+        `The stubs directory ${f.relativePath(stubsDirectory)} was left as it was.`
+    );
+  }
+
+  public stubsNotWritten(stubsDirectory: DirectoryPath, problem: StubsReplaceProblem) {
+    log.error(describeReplaceProblem(problem, stubsDirectory));
+  }
+
+  public stubsGenerated(stubsDirectory: DirectoryPath, stubCount: number) {
+    log.info(`The stubs directory ${f.relativePath(stubsDirectory)} now holds ${plural(stubCount, 'stub')}.`);
+  }
+
+  // Double quotes, not `f.path`: single quotes are not quoting to `cmd.exe`.
+  public serveCommand(stubsDirectory: DirectoryPath) {
+    const quotedPath = `"${stubsDirectory.relativeTo(DirectoryPath.workingDirectory())}"`;
+    const command = f.cmdAlt('apimatic', 'mock', 'serve', '--stubs', quotedPath);
+
+    log.message(`Run '${command}' to serve them.`);
+  }
+}
+
+function describeReplaceProblem(problem: StubsReplaceProblem, stubsDirectory: DirectoryPath): string {
+  const notWritten = `The stubs could not be written to ${f.relativePath(stubsDirectory)}: ${problem.reason}`;
+  switch (problem.kind) {
+    case 'notEmptied':
+      return `${notWritten}\nIf it held stub files, a part of them may be gone.`;
+    case 'notWritten':
+      return `${notWritten}\nThe stub files it held were removed first, so it now holds at most a part of the new ones.`;
+  }
+}
+
+/** The directory loaded here is the unpacked download, in a temporary folder, so it is never called the stubs directory. */
+function describeDownloadProblem(problem: StubDirectoryProblem): string[] {
+  switch (problem.kind) {
+    case 'missing':
+    case 'notADirectory':
+      return ['The downloaded stub files could not be read.'];
+    case 'unreadable':
+      return [`The downloaded stub files could not be read: ${problem.reason}`];
+  }
+}

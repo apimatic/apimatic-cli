@@ -1,17 +1,13 @@
 import axios from 'axios';
-import FormData from 'form-data';
 import { err, ok, Result } from 'neverthrow';
 import { AuthInfo, getAuthInfo } from '../../client-utils/auth-manager.js';
 import { CommandMetadata } from '../../types/common/command-metadata.js';
 import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { FilePath } from '../../types/file/filePath.js';
-import {
-  PluginGenerationInitiatedResponse,
-  PluginGenerationStatus,
-  PluginGenerationStatusResponse
-} from '../../types/plugin/generation-status.js';
+import { PluginGenerationStatus, PluginGenerationStatusResponse } from '../../types/plugin/generation-status.js';
 import { discardStreamBody } from '../../utils/utils.js';
 import { envInfo } from '../env-info.js';
+import { initiateGeneration } from '../generation-initiator.js';
 import {
   formatValidationErrors,
   GenerationTimings,
@@ -19,12 +15,10 @@ import {
   TIMING_DEFAULTS,
   ValidationErrorFormatter
 } from '../generation-status-poller.js';
-import { FileService } from '../file-service.js';
 import { mapRequestError, mapTransportError, ServiceError } from '../service-error.js';
 
 export class PluginService {
   private readonly apiBaseUrl = 'https://api.apimatic.io' as const;
-  private readonly fileService = new FileService();
   private readonly timings: typeof TIMING_DEFAULTS;
 
   constructor(timings: GenerationTimings = {}) {
@@ -45,12 +39,17 @@ export class PluginService {
       return err(ServiceError.unauthorizedWithHint(null));
     }
 
-    const initiated = await this.initiateGeneration(buildPath, commandMetadata, token);
+    const initiated = await initiateGeneration({
+      client: this.axiosInstance(commandMetadata.shell, token),
+      path: '/plugin',
+      build: buildPath,
+      params: { origin: `APIMATIC CLI ${commandMetadata.commandName}` }
+    });
     if (initiated.isErr()) {
       return err(initiated.error);
     }
 
-    const generationId = initiated.value.id;
+    const generationId = initiated.value;
     const completed = await pollUntilCompleted({
       pollIntervalMs: this.timings.pollIntervalMs,
       fetchStatus: () => this.getGenerationStatus(generationId, commandMetadata.shell, token),
@@ -62,32 +61,6 @@ export class PluginService {
     }
 
     return await this.downloadPlugin(generationId, commandMetadata.shell, token);
-  }
-
-  private async initiateGeneration(
-    buildPath: FilePath,
-    commandMetadata: CommandMetadata,
-    token: string
-  ): Promise<Result<PluginGenerationInitiatedResponse, ServiceError>> {
-    const buildFileStream = await this.fileService.getStream(buildPath);
-
-    try {
-      const formData = new FormData();
-      formData.append('file', buildFileStream);
-
-      const response = await this.axiosInstance(commandMetadata.shell, token).post('/plugin', formData, {
-        headers: formData.getHeaders(),
-        params: { origin: `APIMATIC CLI ${commandMetadata.commandName}` },
-        responseType: 'json'
-      });
-
-      const id = (response.data as PluginGenerationInitiatedResponse | undefined)?.id;
-      return id ? ok({ id }) : err(ServiceError.InvalidResponse);
-    } catch (error) {
-      return err(mapRequestError(error));
-    } finally {
-      buildFileStream.close();
-    }
   }
 
   private async getGenerationStatus(

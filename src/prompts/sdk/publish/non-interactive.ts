@@ -9,16 +9,8 @@ import { PublishingProfileItem } from '../../../types/publish-api/publishing-pro
 import { ProfileId } from '../../../types/publish/profile-id.js';
 import { Language } from '../../../types/sdk/generate.js';
 import { SDK_PUBLISHING_OVERVIEW_URL } from '../../publishing/links.js';
-import { APIMATIC_CONFIG_FILE_NAME } from '../../../types/apimatic-config/document.js';
 
 export class SdkPublishNonInteractivePrompts {
-  public directoryCannotBeSame(directory: DirectoryPath) {
-    const message = `The ${f.var('src')} and ${f.var('sdk')} directories must be different. Current value: ${f.path(
-      directory
-    )}`;
-    log.error(message);
-  }
-
   public sourceDirectoryDoesNotExist(directory: DirectoryPath) {
     log.error(`The ${f.var('src')} does not exist at the provided location: ${f.path(directory)}`);
   }
@@ -81,19 +73,5 @@ export class SdkPublishNonInteractivePrompts {
         SDK_PUBLISHING_OVERVIEW_URL
       )}`
     );
-  }
-
-  public sourceCodeOnlyPublishingNotice() {
-    log.info(
-      'Version tags will not be created in your Git repository because you have opted to publish Source Code only.'
-    );
-  }
-
-  /** A publish records itself, and a dry run is the one publish that has nothing to record. */
-  public dryRunPluginConfigNotice() {
-    const message =
-      `Nothing was recorded in ${f.var(APIMATIC_CONFIG_FILE_NAME)} because ${f.flag('dry-run')} does not ` +
-      `publish the SDK. Re-run without ${f.flag('dry-run')} to record it.`;
-    log.info(message);
   }
 }

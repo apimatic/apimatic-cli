@@ -13,7 +13,7 @@ export default class PortalGenerate extends Command {
 
 Each OpenAPI document at the top of 'src/spec' gets a section of the API reference, and the SDKs are built from one of them. To build the SDKs from several, put each in a folder of its own and set 'MergeConfiguration.MergeApis' to true in an 'APIMATIC-META.json' beside the folders; each folder then gets a section.
 
-The portal is built on your machine and written as static files for any static host, served at its root or, when 'portal.site.url' has a path such as 'https://example.com/docs', at that path. Configure it with 'src/apimatic.json', whose 'languages' block gives the portal a page for each SDK language, and whose 'plugin' block, or a 'pluginUrl' in its 'portal' block for a plugin hosted elsewhere, a page for the context plugin.`;
+The portal is built on your machine and written as static files for any static host, served at its root or, when 'portal.site.url' has a path such as 'https://example.com/docs', at that path. Configure it with 'src/apimatic.json', whose 'languages' block gives the portal a page for each SDK language (leave it out for a portal without SDKs), and whose 'plugin' block, or a 'pluginUrl' in its 'portal' block for a plugin hosted elsewhere, a page for the context plugin. A plugin of either kind needs the 'languages' block.`;
 
   static readonly cmdTxt = format.cmd('apimatic', 'portal', 'generate');
 
@@ -28,6 +28,7 @@ The portal is built on your machine and written as static files for any static h
       default: false,
       description: 'write the generated portal as a .zip archive.'
     }),
+    ...FlagsProvider.noAnalytics,
     ...FlagsProvider.input,
     ...FlagsProvider.destination('portal', 'portal'),
     ...FlagsProvider.force,
@@ -36,7 +37,7 @@ The portal is built on your machine and written as static files for any static h
 
   async run(): Promise<void> {
     const {
-      flags: { input, destination, force, zip: zipPortal, 'auth-key': authKey }
+      flags: { input, destination, force, zip: zipPortal, 'no-analytics': noAnalytics, 'auth-key': authKey }
     } = await this.parse(PortalGenerate);
 
     const project = ProjectContext.at(input);
@@ -47,7 +48,9 @@ The portal is built on your machine and written as static files for any static h
 
     intro('Generate Portal');
     const action = new GenerateAction(this.getConfigDir(), commandMetadata, authKey);
-    const result = await action.execute(project, project.portalDirectory(destination), force, zipPortal);
+    const result = await action.execute(project, project.portalDirectory(destination), force, zipPortal, {
+      analytics: !noAnalytics
+    });
     outro(result);
   }
 

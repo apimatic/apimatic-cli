@@ -19,32 +19,46 @@ import {
 } from './project-layout.js';
 import { PLACEHOLDER_SITE, SiteConfig, SuggestedSite } from './portal/config/site-config.js';
 import { AcceptedContent, ContentFile, ContentTree, ReadPage } from './portal/content-tree.js';
+import { FrameFiles, ReadHtmlFile } from './portal/frame-files.js';
 import { GeneratedPages, PluginSource } from './portal/generated-pages.js';
 import { OpenApiDocument } from './portal/openapi-document.js';
 import { parsePage } from './portal/page.js';
 import { PortalConfig } from './portal/portal-config.js';
-import { PortalLanguages } from './portal/portal-languages.js';
+import { addLanguagesOrRemove, PortalLanguages } from './portal/portal-languages.js';
 import { NAVIGATION_FILE_NAME, TOKENS } from './portal/portal-navigation.js';
 import {
+  ConfigSettings,
   ContentProblem,
-  MissingFile,
-  MissingImage,
-  MissingStaticFile,
+  MissingLoadedFile,
+  PluginSettings,
+  PortalBuildOptions,
   PortalScaffoldProblem,
   PortalSettings,
   PortalSource,
   PortalSourceProblem,
   PortalSpec,
+  SomePluginSettings,
   SpecConversion,
   UnreadableSpecReason
 } from './portal/portal-source.js';
-import { shared } from './portal/shared.js';
 import { ReferencedFile, SpecBundle } from './portal/spec-bundle.js';
 import { SpecMetadata } from './portal/spec-metadata.js';
 import { SpecContext } from './spec-context.js';
 import { TRANSFORMATIONS_DIRECTORY_NAME, transformedFileName } from './transform-context.js';
 
 const METADATA_FILE = new FileName(METADATA_FILE_NAME);
+
+const pluginWithoutLanguages = (does: string, removed: string): string =>
+  `${does}, and ${APIMATIC_CONFIG_FILE_NAME} has no 'languages' block. ${addLanguagesOrRemove(removed)}`;
+
+const HOSTED_PLUGIN = `'portal.pluginUrl' links a context plugin for the project's SDK languages`;
+
+// Removing the pluginUrl alone would leave a bundled plugin, so with both the message names both.
+const PLUGIN_WITHOUT_LANGUAGES: Record<SomePluginSettings, string> = {
+  plugin: pluginWithoutLanguages(`'plugin' builds a context plugin from the project's SDK languages`, `'plugin'`),
+  'portal.pluginUrl': pluginWithoutLanguages(HOSTED_PLUGIN, `'portal.pluginUrl'`),
+  both: pluginWithoutLanguages(HOSTED_PLUGIN, `'portal.pluginUrl' and 'plugin'`)
+};
 
 const definitionNames = (fileNames: FileName[]): FileName[] =>
   fileNames.filter((name) => !name.isEqual(METADATA_FILE) && !name.isHidden());
@@ -136,7 +150,7 @@ export class PortalSourceContext {
   }
 
   /** Reads and validates the whole source directory, or reports the first problem found. */
-  public async resolve(): Promise<Result<PortalSource, PortalSourceProblem>> {
+  public async resolve(build: PortalBuildOptions): Promise<Result<PortalSource, PortalSourceProblem>> {
     const document = await this.readConfigDocument();
     if (document.isErr()) {
       return err(document.error);
@@ -150,33 +164,37 @@ export class PortalSourceContext {
     }
     const { specs, suggestedSite, unmergedSpecs, leftOutSpecs } = discovered.value;
 
-    const settings = await this.settingsFrom(document.value, suggestedSite);
-    if (settings.isErr()) {
-      return err(settings.error);
+    const parsed = PortalSourceContext.parseSettings(document.value, suggestedSite, this.sourceDirectory);
+    if (parsed.isErr()) {
+      return err(parsed.error);
     }
+    const resolved = await this.resolveSettings(parsed.value, build);
+    if (resolved.isErr()) {
+      return err(resolved.error);
+    }
+    const settings = resolved.value;
 
     const staticDirectory = (await this.fileService.directoryExists(this.staticDirectory))
       ? this.staticDirectory
       : null;
     const contentDirectory = await this.existingContentDirectory();
 
-    const accepted = await this.content(contentDirectory, specs, settings.value.generatedPages);
-    if (accepted.isErr()) {
-      return err({ kind: 'invalidContent', problems: accepted.error });
+    const content = await this.content(contentDirectory, specs, settings.generatedPages);
+    if (content.isErr()) {
+      return err({ kind: 'invalidContent', problems: content.error });
     }
 
     return ok({
-      ...settings.value,
+      ...settings,
       suggestedSite,
       specs,
       specDirectory: this.specDirectory,
       unmergedSpecs,
       leftOutSpecs,
-      sharedEndpoints: shared(specs.flatMap(({ file, endpoints }) => endpoints.map((key) => ({ key, file })))),
       contentDirectory,
       staticDirectory,
       shadowedFiles: staticDirectory === null ? [] : await this.shadowedFiles(staticDirectory),
-      contentNotices: accepted.value.notices
+      contentNotices: content.value.notices
     });
   }
 
@@ -250,23 +268,19 @@ export class PortalSourceContext {
   }
 
   // The build imports each one, and fails as a whole over one it cannot find, naming no page.
-  private async missingImages(pages: ReadPage[], content: ContentTree): Promise<MissingImage[]> {
-    const missing: MissingImage[] = [];
-    for (const { file: page, parsed } of pages) {
-      for (const { url, line, from, path } of parsed?.images ?? []) {
+  private async missingImages(pages: ReadPage[], content: ContentTree): Promise<MissingLoadedFile[]> {
+    const images = pages.flatMap(({ file: page, parsed }) =>
+      (parsed?.images ?? []).map(({ url, line, from, path }) => {
         const file = FilePath.resolve(from === 'static' ? this.staticDirectory : page.directory(), path);
-        // One beside its page that `content/`'s copy leaves out is never looked for.
-        if (from === 'page' && !content.holds(file)) {
-          missing.push({ page, line, url, missing: null });
-          continue;
-        }
-        const missingFile = await this.missingFile(file);
-        if (missingFile !== null) {
-          missing.push({ page, line, url, missing: missingFile });
-        }
-      }
-    }
-    return missing;
+        // One beside its page that `content/`'s copy leaves out is never looked for, nor one a `..` takes out of `static/`.
+        const lookedFor = from === 'page' ? content.holds(file) : this.staticDirectory.contains(file.directory());
+        return { file: page, line, address: url, missing: lookedFor ? file : null };
+      })
+    );
+    const lookedFor = images.flatMap(({ missing }) => (missing === null ? [] : [missing]));
+    const onDisk = await this.fileService.spellingsOnDisk(this.sourceDirectory, lookedFor);
+    const spelt = new Map(lookedFor.map((file, index) => [file.toString(), onDisk[index]]));
+    return images.filter(({ missing }) => missing === null || !spelt.get(missing.toString())?.isEqual(missing));
   }
 
   // A file that cannot be read is reported by the check rather than thrown out of `resolve`.
@@ -276,34 +290,56 @@ export class PortalSourceContext {
     );
   }
 
-  /**
-   * The `apimatic.json` half of `resolve`, for `portal serve` to run on every edit, so an edit
-   * is accepted exactly when a build would accept it. `suggested` is what `resolve` found in the
-   * specifications, which are not read again; changing them needs a restart anyway.
-   */
-  public async resolveSettings(suggested: SuggestedSite | null): Promise<Result<PortalSettings, PortalSourceProblem>> {
+  /** `apimatic.json` alone, for `portal serve` to read on every edit; `suggested` is what `resolve` found in the specs. */
+  public async resolveConfig(suggested: SuggestedSite | null): Promise<Result<ConfigSettings, PortalSourceProblem>> {
     const document = await this.readConfigDocument();
-    if (document.isErr()) {
-      return err(document.error);
-    }
-    return this.settingsFrom(document.value, suggested);
+    return document.andThen((read) => PortalSourceContext.parseSettings(read, suggested, this.sourceDirectory));
   }
 
-  private async settingsFrom(
-    document: ApimaticConfigDocument,
-    suggested: SuggestedSite | null
+  /** The files `parsed` names, read as `resolve` reads them: an edit is accepted when a build would accept it. */
+  public async resolveSettings(
+    parsed: ConfigSettings,
+    build: PortalBuildOptions
   ): Promise<Result<PortalSettings, PortalSourceProblem>> {
-    const settings = PortalSourceContext.parseSettings(document, suggested);
-    if (settings.isErr()) {
-      return err(settings.error);
-    }
-    // The block checks the shape of each path, not that the file is there -- and a missing
-    // logo renders as a broken image on every page of a build that otherwise reports success.
-    const missingFiles = await this.missingStaticFiles(settings.value.config);
+    const { config, htmlFiles } = parsed;
+    const assets = config.staticFiles().map((asset) => asset.resolveIn(this.sourceDirectory));
+    const named = [...assets, ...htmlFiles.map(({ file }) => file)].filter(
+      (file, index, all) => all.findIndex((other) => other.isEqual(file)) === index
+    );
+    // The block checks the shape of each path, not that the file is there: a missing logo is a broken image on every page.
+    const namedOnDisk = await this.fileService.spellingsOnDisk(this.sourceDirectory, named);
+    const missingFiles = named.filter((file, index) => !namedOnDisk[index]?.isEqual(file));
     if (missingFiles.length > 0) {
       return err({ kind: 'missingStaticFiles', files: missingFiles });
     }
-    return ok(settings.value);
+
+    const bytesOf = async (file: FilePath): Promise<Result<Uint8Array, string>> => {
+      // Not thrown: a file listed but not opened, as a dangling link is, is a problem like any other.
+      try {
+        return ok(await this.fileService.getBytes(file));
+      } catch (error) {
+        return err(errorMessage(error));
+      }
+    };
+    const read = await Promise.all(
+      htmlFiles.map(
+        async (htmlFile): Promise<ReadHtmlFile> => ({ ...htmlFile, contents: await bytesOf(htmlFile.file) })
+      )
+    );
+    const linked = FrameFiles.linkedStylesheets(read, this.staticDirectory);
+    const stylesheets = await Promise.all(linked.map(async (file) => ({ file, contents: await bytesOf(file) })));
+    const frameFiles = FrameFiles.read(config, read, stylesheets, this.staticDirectory);
+    const loaded = frameFiles.loadedFiles();
+    return frameFiles
+      .shown(await this.fileService.spellingsOnDisk(this.sourceDirectory, loaded))
+      .map((frame) => ({
+        ...parsed,
+        config: build.analytics ? config : config.withoutAnalytics(),
+        frame,
+        // A stylesheet is shown in the page, not loaded from `static/` by it.
+        filesFromStatic: [...assets, ...loaded.filter((file) => !linked.some((stylesheet) => stylesheet.isEqual(file)))]
+      }))
+      .mapErr((problems): PortalSourceProblem => ({ kind: 'invalidHtml', problems, stylesheets: linked }));
   }
 
   private async readConfigDocument(): Promise<Result<ApimaticConfigDocument, PortalSourceProblem>> {
@@ -319,60 +355,71 @@ export class PortalSourceContext {
 
   /**
    * The root and the `languages` block are this command's to judge as well, since the portal
-   * documents the project's SDK languages. The `plugin` block is the plugin commands' to judge,
-   * so it never fails a build and nothing in it is read: an object gets the context plugin page
-   * whatever it holds, and anything else counts as no block.
+   * documents the project's SDK languages. What the `plugin` block holds is the plugin commands'
+   * to judge, so nothing in it is read: an object gets the context plugin page, and anything else
+   * counts as no block. A plugin of either kind with no languages fails the build, as a context
+   * plugin works from the SDKs.
    */
   private static parseSettings(
     document: ApimaticConfigDocument,
-    suggested: SuggestedSite | null
-  ): Result<PortalSettings, PortalSourceProblem> {
+    suggested: SuggestedSite | null,
+    sourceDirectory: DirectoryPath
+  ): Result<ConfigSettings, PortalSourceProblem> {
     const block = document.portal();
     const config = PortalConfig.fromBlock(block, suggested);
     const languages = PortalLanguages.fromBlock(document.languages(), document.findingsFor('languages'));
+    const pluginSettings = PortalSourceContext.pluginSettingsIn(document);
+    // A block that is there and refused has its own error already.
+    const pluginWithoutSdks = pluginSettings !== 'none' && !document.has('languages');
     const errors = [
       ...findingSentences(document.findingsFor('root')),
       ...(config.isErr() ? config.error : []),
-      ...(languages.isErr() ? languages.error : [])
+      ...(languages.isErr() ? languages.error : []),
+      ...(pluginWithoutSdks ? [PLUGIN_WITHOUT_LANGUAGES[pluginSettings]] : [])
     ];
     if (config.isErr() || languages.isErr() || errors.length > 0) {
       return err({ kind: 'invalidConfig', errors, missingPortal: block === undefined });
     }
-    return ok({
-      config: config.value,
-      generatedPages: GeneratedPages.of(languages.value, PortalSourceContext.pluginSource(config.value, document))
-    });
+    const plugin = PortalSourceContext.pluginSource(config.value, pluginSettings);
+    const htmlFiles = config.value
+      .brandSettings()
+      .htmlFiles()
+      .map(({ file, settings }) => ({ named: file, settings, file: file.resolveIn(sourceDirectory) }));
+    return ok({ config: config.value, generatedPages: GeneratedPages.of(languages.value, plugin), htmlFiles });
+  }
+
+  /** The plugin settings `apimatic.json` holds, each of which needs SDK languages; none for a file it cannot read. */
+  public async pluginSettings(): Promise<PluginSettings> {
+    const document = await this.readConfigDocument();
+    return document.isOk() ? PortalSourceContext.pluginSettingsIn(document.value) : 'none';
+  }
+
+  // Read as written, so a `pluginUrl` of any value counts, even in a `portal` block with errors.
+  private static pluginSettingsIn(document: ApimaticConfigDocument): PluginSettings {
+    const portal = document.portal();
+    const block = document.plugin() !== undefined;
+    const url = isJsonObject(portal) && portal.pluginUrl !== undefined;
+    if (block && url) {
+      return 'both';
+    }
+    if (url) {
+      return 'portal.pluginUrl';
+    }
+    return block ? 'plugin' : 'none';
   }
 
   /** A hosted plugin is installed from its address, whatever the block says; otherwise the block's is bundled. */
-  private static pluginSource(config: PortalConfig, document: ApimaticConfigDocument): PluginSource | null {
+  private static pluginSource(config: PortalConfig, settings: PluginSettings): PluginSource | null {
     const url = config.pluginUrl();
     if (url !== null) {
       return { kind: 'hosted', url };
     }
-    return document.plugin() === undefined ? null : { kind: 'bundled' };
-  }
-
-  private async missingStaticFiles(config: PortalConfig): Promise<MissingStaticFile[]> {
-    const missing: MissingStaticFile[] = [];
-    for (const asset of config.staticFiles()) {
-      const missingFile = await this.missingFile(asset.resolveIn(this.sourceDirectory));
-      if (missingFile !== null) {
-        missing.push({ setting: asset.settingPath(), ...missingFile });
-      }
-    }
-    return missing;
-  }
-
-  /** How the build would miss `file`: not there, or there in another case; null when it is there as spelt. */
-  private async missingFile(file: FilePath): Promise<MissingFile | null> {
-    const found = await this.fileService.spelledOnDisk(this.sourceDirectory, file);
-    return found?.isEqual(file) ? null : { file, foundAs: found };
+    return settings === 'plugin' ? { kind: 'bundled' } : null;
   }
 
   /**
-   * Writes everything `portal generate` and `portal serve` need but the `languages` block,
-   * which the user adds by hand until the wizard asks for it. Every fault is reported rather
+   * Writes everything `portal generate` and `portal serve` need; the SDK languages are the
+   * wizard's to record, since a portal builds without them. Every fault is reported rather
    * than thrown, the file service's included: the caller is a wizard that has asked its
    * questions already. Answers with the `apimatic.json` it wrote.
    */
@@ -714,6 +761,11 @@ export class PortalSourceContext {
   ): Promise<Result<SpecBundle, PortalSourceProblem>> {
     const bundle = new SpecBundle(file, document);
     for (let unread = bundle.unread(); unread.length > 0; unread = bundle.unread()) {
+      // A build reads only what is in `src/`.
+      const outside = unread.find(({ file: next }) => !this.sourceDirectory.contains(next.directory()));
+      if (outside !== undefined) {
+        return err({ kind: 'specReferenceOutsideSource', ...outside });
+      }
       const read = Result.combine(
         await Promise.all(unread.map((next) => this.readDocument(next.file, next.referencedBy)))
       );
@@ -735,12 +787,12 @@ export class PortalSourceContext {
     const files = referenced.map(({ file }) => file);
     const spelt = await this.fileService.spellingsOnDisk(this.sourceDirectory, files);
     // Null outside `src/`, whose folders are not the user's, or in no listing, as a name in another Unicode form is.
-    const index = spelt.findIndex((foundAs, at) => foundAs !== null && !foundAs.isEqual(files[at]));
+    const index = spelt.findIndex((found, at) => found !== null && !found.isEqual(files[at]));
     if (index === -1) {
       return undefined;
     }
     const { file, referencedBy } = referenced[index];
-    return { kind: 'missingSpecReference', missing: { file, foundAs: spelt[index] }, referencedBy };
+    return { kind: 'missingSpecReference', missing: file, referencedBy };
   }
 
   private async readDocument(
@@ -753,9 +805,7 @@ export class PortalSourceContext {
     } catch (error) {
       const reason = await this.whyUnread(file, error);
       if (reason.kind === 'gone' && referencedBy !== null) {
-        // Null only for a name listed but not there as a file, as a dangling link is.
-        const missing = (await this.missingFile(file)) ?? { file, foundAs: null };
-        return err({ kind: 'missingSpecReference', missing, referencedBy });
+        return err({ kind: 'missingSpecReference', missing: file, referencedBy });
       }
       return err({ kind: 'unreadableSpec', file, referencedBy, reason });
     }

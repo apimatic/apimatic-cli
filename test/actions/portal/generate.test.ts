@@ -38,12 +38,13 @@ describe('GenerateAction', () => {
   let authorize: sinon.SinonStub;
   let build: sinon.SinonStub;
 
-  const execute = (projectDirectory = FIXTURE, force = false, zip = false) =>
+  const execute = (projectDirectory = FIXTURE, force = false, zip = false, analytics = true) =>
     new GenerateAction(new DirectoryPath(root), COMMAND_METADATA, 'auth-key').execute(
       ProjectContext.in(projectDirectory),
       portalDirectory,
       force,
-      zip
+      zip,
+      { analytics }
     );
 
   const inPortal = (relative: string) => fs.existsSync(path.join(portalDirectory.toString(), relative));
@@ -119,7 +120,9 @@ describe('GenerateAction', () => {
   it('fails when the source and destination are the same directory', async () => {
     const action = new GenerateAction(new DirectoryPath(root), COMMAND_METADATA);
 
-    const result = await action.execute(ProjectContext.in(FIXTURE), FIXTURE.join('src'), false, false);
+    const result = await action.execute(ProjectContext.in(FIXTURE), FIXTURE.join('src'), false, false, {
+      analytics: true
+    });
 
     expect(result.isFailed()).to.be.true;
     expect(prompts.directoryCannotBeSame.calledOnce).to.be.true;
@@ -324,6 +327,46 @@ describe('GenerateAction', () => {
     expect(shared.prompts.unmergedSpecs.firstCall.args[0]).to.deep.equal([]);
     expect(shared.prompts.leftOutSpecs.firstCall.args[0]).to.deep.equal([]);
     expect(shared.prompts.sharedEndpoints.firstCall.args[0]).to.deep.equal([]);
+  });
+
+  describe('an operation two merged specs declare', () => {
+    const MERGED_FIXTURE = new DirectoryPath(process.cwd()).join('test/resources/portal-inputs/merged');
+    const STATUS = { GET: { Example: 'const result = await client.health.getOrdersStatus();' } };
+
+    const deliverSamples = (catalog: object) =>
+      shared.artifacts.resolves(
+        ok(
+          completeArtifacts(undefined, {
+            codeSampleCatalogs: new CodeSampleCatalogs([CodeSampleCatalog.fromJson(Language.TYPESCRIPT, catalog)!])
+          })
+        )
+      );
+
+    it('is named with the specs declaring it once the samples arrive, when they are not filed by spec', async () => {
+      deliverSamples({ paths: { '/status': STATUS } });
+
+      const result = await execute(MERGED_FIXTURE);
+
+      expect(result.isSuccess()).to.be.true;
+      const [endpoints] = shared.prompts.sharedEndpoints.firstCall.args;
+      const named = endpoints.map(({ key, files }) => [`${key}`, files.map((file) => file.relativeTo(MERGED_FIXTURE))]);
+      expect(named).to.deep.equal([
+        ['GET /status', ['src/spec/orders/openapi.yaml', 'src/spec/inventory/openapi.json']]
+      ]);
+      expect(shared.prompts.sharedEndpoints.calledAfter(shared.artifacts)).to.be.true;
+    });
+
+    it('is not named when the samples are filed by spec', async () => {
+      deliverSamples({
+        paths: { '/status': STATUS },
+        specs: { 'orders/openapi.yaml': { paths: { '/status': STATUS } } }
+      });
+
+      const result = await execute(MERGED_FIXTURE);
+
+      expect(result.isSuccess()).to.be.true;
+      expect(shared.prompts.sharedEndpoints.firstCall.args[0]).to.deep.equal([]);
+    });
   });
 
   // The fixture's root nav.json makes a tab of `guides`, and no two of its tabs share a name.

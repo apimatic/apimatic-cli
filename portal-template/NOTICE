@@ -19,7 +19,7 @@ its own copyright:
 The SDK and context plugin pages draw these marks, copied into
 src/components/logos.tsx:
 
-  The C#, Python and TypeScript logos, from Devicon 2.17.0
+  The C#, Java, Python and TypeScript logos, from Devicon 2.17.0
     Copyright (c) 2015 konpa, MIT licensed
     https://github.com/devicons/devicon
 
@@ -28,6 +28,13 @@ src/components/logos.tsx:
 
   Each mark remains the trademark of its owner, and is shown to name the
   language or tool it stands for.
+
+The question at the end of each page, src/components/page-feedback.tsx, is
+adapted from the feedback component of the Fumadocs documentation site:
+
+  apps/docs/components/feedback/client.tsx
+    Copyright (c) 2023 Fuma Nama, MIT licensed
+    https://github.com/fuma-nama/fumadocs
 
 The generated portal also bundles the Geist and Geist Mono typefaces, from the
 Fontsource packages @fontsource-variable/geist and @fontsource-variable/geist-mono.

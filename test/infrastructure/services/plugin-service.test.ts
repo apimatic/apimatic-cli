@@ -5,13 +5,16 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Buffer } from 'node:buffer';
+import { text } from 'node:stream/consumers';
 import { PluginService } from '../../../src/infrastructure/services/plugin-service';
 import { DirectoryPath } from '../../../src/types/file/directoryPath';
 import { FilePath } from '../../../src/types/file/filePath';
 import { ServiceError, ServiceErrorCode } from '../../../src/infrastructure/service-error';
 import { envInfo } from '../../../src/infrastructure/env-info';
+import { withoutEnvironment } from '../../helpers/environment';
 
 describe('PluginService', () => {
+  withoutEnvironment('APIMATIC_ENGINE_URL');
   const GENERATION_ID = '019fdbef-91d5-7a1f-81c2-866af5d76fe9';
   const AUTH_KEY = 'test-auth-key';
   const metadata = { commandName: 'plugin generate', shell: 'bash' };
@@ -46,12 +49,6 @@ describe('PluginService', () => {
   const redirect = (res: http.ServerResponse) => {
     res.writeHead(302, { Location: `/plugin/${GENERATION_ID}/download` });
     res.end();
-  };
-
-  const drain = async (stream: NodeJS.ReadableStream) => {
-    const chunks: Buffer[] = [];
-    for await (const chunk of stream) chunks.push(Buffer.from(chunk));
-    return Buffer.concat(chunks).toString();
   };
 
   const clearBaseUrlCache = () => {
@@ -132,7 +129,7 @@ describe('PluginService', () => {
       const result = await generatePlugin();
 
       expect(result.isOk()).to.be.true;
-      expect(await drain(result._unsafeUnwrap())).to.equal('PK context-plugin');
+      expect(await text(result._unsafeUnwrap())).to.equal('PK context-plugin');
       expect(generateRequests).to.have.length(1);
       expect(statusRequests[0].url).to.equal(`/plugin/${GENERATION_ID}/status`);
     });
@@ -191,7 +188,7 @@ describe('PluginService', () => {
   });
 
   describe('validation failures', () => {
-    it('keeps the plugin-config errors addressable by key and lists every message', async () => {
+    it('lists every plugin-config message', async () => {
       respondToStatus = statusBody({
         status: 'ValidationError',
         errors: { pluginConfig: ["'pluginId' must be lower-case kebab-case.", "'author.email' must be an email."] }
@@ -200,12 +197,11 @@ describe('PluginService', () => {
       const error = errorFrom(await generatePlugin());
 
       expect(error.code).to.equal(ServiceErrorCode.BadRequest);
-      expect(error.getError('pluginConfig')).to.have.length(2);
       expect(error.errorMessage).to.include("'pluginId' must be lower-case kebab-case.");
       expect(error.errorMessage).to.include("'author.email' must be an email.");
     });
 
-    it('keeps the language errors addressable by key', async () => {
+    it('carries the language error’s message', async () => {
       respondToStatus = statusBody({
         status: 'ValidationError',
         errors: { languages: ['no language in languages can be built by this generator'] }
@@ -213,7 +209,7 @@ describe('PluginService', () => {
 
       const error = errorFrom(await generatePlugin());
 
-      expect(error.getError('languages')).to.deep.equal(['no language in languages can be built by this generator']);
+      expect(error.errorMessage).to.include('no language in languages can be built by this generator');
     });
 
     it('qualifies each message with the config path the API keyed it by', async () => {

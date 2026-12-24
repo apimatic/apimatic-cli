@@ -90,7 +90,7 @@ describe('PortalPagesService', () => {
         'install="npm install @acme/calc" packageUrl="https://www.npmjs.com/package/@acme/calc" registry="npm" />'
     );
     expect(read('sdks/typescript.mdx')).to.contain(
-      '<SdkActions download="/__downloads/sdk/typescript.zip" source="https://github.com/acme/calc-ts" ' +
+      '<SdkActions language="typescript" download="/__downloads/sdk/typescript.zip" source="https://github.com/acme/calc-ts" ' +
         'packageUrl="https://www.npmjs.com/package/@acme/calc" registry="npm" />'
     );
   });
@@ -121,6 +121,17 @@ describe('PortalPagesService', () => {
 
     expect(files()).to.deep.equal(['sdks/index.mdx', 'sdks/nav.json', 'sdks/python.mdx']);
     expect(JSON.parse(read('sdks/nav.json')).pages).to.deep.equal(['python']);
+  });
+
+  it('deletes the SDKs folder once the last language goes, and writes it again when one returns', async () => {
+    (await service.write(generated, pagesFor({ typescript: {} })))._unsafeUnwrap();
+    const noLanguages = GeneratedPages.of(PortalLanguages.fromBlock(undefined, [])._unsafeUnwrap(), null);
+
+    expect((await service.write(generated, noLanguages))._unsafeUnwrap()).to.be.true;
+    expect(fs.readdirSync(generated.toString())).to.be.empty;
+
+    expect((await service.write(generated, pagesFor({ typescript: {} })))._unsafeUnwrap()).to.be.true;
+    expect(files()).to.include('sdks/typescript.mdx');
   });
 
   it('deletes the context plugin folder when the block goes, and writes it again when it returns', async () => {

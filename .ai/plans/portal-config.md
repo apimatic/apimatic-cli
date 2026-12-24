@@ -56,6 +56,8 @@ lands in this release even where a behaviour ships thin.
 Required for `portal generate` and `portal serve`: the `portal` block, a
 top-level `languages` block with at least one entry, and `portal.site.name`
 when `spec/` holds two or more specifications. Everything else is optional.
+*(Amended 2026-11-30: `languages` is no longer required. Without it the portal
+is built without SDKs; an empty block is still refused. See `.ai/plans/http-only-portal.md`, D1.)*
 
 In scope: the block's schema, the `languages` requirement on the portal path,
 CLI-side validation and defaults, tabs from `nav.json`, the template changes
@@ -87,15 +89,15 @@ Delivered as **one PR** (section 11).
 | Tab labels | Home takes the root `nav.json`'s `title`, then "Home". A folder tab takes its `nav.json` `title`, then its index page's title, then the folder name; the API tab takes `content/api/nav.json`'s `title`, then a `content/api/index` page, then "API Reference" — both as `dev` already does. "SDKs" and "Context Plugin" are fixed, set by the generated folders' `nav.json` titles (`.ai/plans/generated-pages.md`). Only root-level tabs are affected; nothing nested changes. |
 | Tokens | `apimatic:api` stays and places the API tab. `apimatic:pages` is renamed `apimatic:sdks` and places the SDKs tab; the old name is reported as an unknown entry. A later AI section gets its own token rather than sharing a group, because each generated section is its own tab. *(Amended 2026-09-24: `apimatic:plugin` places the Context Plugin tab, a generated section given its own token by this rule; the AI section is still to come.)* *(Amended 2026-09-29: a token in `tabs` places the section's tab, in `pages` places the section inside Home, and in neither leaves it a tab at its default place. Still valid only in the root file.)* *(Amended 2026-09-30: in neither, the section is a folder in Home, in Fumadocs' order.)* |
 | Home | `content/index.md` rendered in the docs layout, in the Home tab, which always comes first and also holds every page and folder that is no tab of its own, in the file's order, opening on the home page (section 5). |
-| `languages` | The shared top-level block `sdk publish` writes. Required for the portal: at least one entry, each keyed by a `Language` enum value and holding an object. Its `publishing` record (#350) is optional: an entry without one is a language that is wanted but not yet published, and counts. An unknown language key is an error on the portal path (the plugin path stays lenient and preserves it). |
+| `languages` | The shared top-level block `sdk publish` writes. *(Amended 2026-11-30: optional; a missing block builds a portal without SDKs and an empty one is refused, `.ai/plans/http-only-portal.md`, D1.)* Required for the portal: at least one entry, each keyed by a `Language` enum value and holding an object. Its `publishing` record (#350) is optional: an entry without one is a language that is wanted but not yet published, and counts. An unknown language key is an error on the portal path (the plugin path stays lenient and preserves it). |
 | Layout | Fumadocs' notebook layout with the tabs in the header, fixed (section 15). |
 | Primary colour | Overrides `--color-fd-primary`, a contrast-picked `--color-fd-primary-foreground`, and `--color-fd-ring`. Fumadocs' neutral theme supplies every other token (section 15). |
 | Fonts | Geist and Geist Mono from Google Fonts, fixed in the template (section 15). *Amended 2026-09-25:* bundled with the portal instead (section 15). |
-| Favicon default | The light logo; none when there is no logo. The APIMatic mark is never shipped onto a customer's domain. |
+| Favicon default | The light logo; none when there is no logo. The APIMatic mark is never shipped onto a customer's domain. *(Amended 2026-12-17: the favicon default is unchanged, but every portal page now ends with a "Built with APIMatic" badge that shows the APIMatic logo, unless `portal.brand.whiteLabel` is `true`; apimatic-io#2384.)* |
 | Site name default | Derived from `info.title` when the project has exactly one spec. With two or more, `site.name` is required. |
 | Unknown keys | Reported by dotted path, `'portal.brand.colour' is not a 'portal' setting.` No near-miss hints, including for today's flat keys: `title` is reported as unknown like any other key. The live `url`/`site` → `siteUrl` hints are deleted. |
 | JSON schema | `apimatic.schema.json` describes the whole file: root lenient, `portal` strict, `plugin` and `languages` typed with additional properties allowed. Ships in the npm package, referenced from a CDN URL; the scaffold writes `$schema`. A test keeps the `portal` definition and the parser in step. |
-| Defaults | Applied twice, deliberately: the scaffold writes every default into the block ("ship populated"), and `resolve()` fills them for a hand-written minimal block. An explicit default and an absent key produce the same portal. |
+| Defaults | Applied twice, deliberately: the scaffold writes every default into the block ("ship populated"), and `resolve()` fills them for a hand-written minimal block. An explicit default and an absent key produce the same portal. *(Amended 2026-12-17: except `brand.whiteLabel`, which the scaffold leaves out because white labelling is not advertised; apimatic-io#2384.)* |
 | Generated files, not substitution | The CLI writes `portal.identity.json` (client-safe, imported by `portal.ts`) and `src/styles/theme.css`. Re-applying a config edit under `portal serve` is a plain write of those two files; the only substitutions left are the content-directory literals prepare makes once. |
 | Operation filtering | Operations marked `x-internal: true` are left out of the bundled document before pages are generated, and deprecated ones are documented, struck through (section 7). Fixed, with the reference grouped by tag (section 15). |
 | Colour formats | `#rgb` and `#rrggbb` for `brand.colors.primary`, because the foreground derivation has to parse it (narrowed 2026-09-24, section 15). |
@@ -153,7 +155,7 @@ Rejected, with reasons:
 
 ```json
 {
-  "$schema": "https://cdn.jsdelivr.net/npm/@apimatic/cli@beta/apimatic.schema.json",
+  "$schema": "https://cdn.jsdelivr.net/npm/@apimatic/cli@2/apimatic.schema.json",
   "schemaVersion": 1,
   "portal": {
     "site": {
@@ -203,7 +205,7 @@ happens before any release, so no reader of version 1 ever saw the flat shape.
 | `portal.brand.colorMode` | enum | `both` | `light`, `dark`, `both`. A forced mode hides the switch and the `D` hotkey. |
 | `portal.navigation.links[]` | `{label, url}` | `[]` | Rendered in the navbar and the mobile menu. `label` a non-empty string. `url` an absolute `http:` or `https:` URL, marked external, or a site-relative path starting with `/`; anything else (`mailto:`, a bare `docs/x`, `javascript:`) is refused. *As reviewed:* a path is resolved as a browser resolves it and refused when that leaves the site (`/\host`, a tab after the slash) or holds an empty segment, which past its dot segments can resolve to `//host` (`/.//host`, `/docs/..//host`), and written as resolved; the schema's pattern refuses the same empty segment, so the two agree; an absolute URL must carry its `//`, since a browser reads `https:example.com` on an https site as a path of that site. |
 | `portal.ai.pageActions` | boolean | `true` | Today's `aiPageActions`, moved. |
-| `languages` | map | none, required | At least one entry. Keys are `Language` values from `src/types/sdk/generate.ts`: `csharp`, `java`, `php`, `python`, `ruby`, `typescript`, `go`. Each value an object, and its `publishing`, when present, an object too — both shape checks are `ApimaticConfigDocument`'s findings, which the portal now reads (section 8). Nothing inside `publishing` is checked by the portal in this release. |
+| `languages` | map | none, required *(amended 2026-11-30: optional, `.ai/plans/http-only-portal.md`, D1)* | At least one entry. Keys are `Language` values from `src/types/sdk/generate.ts`: `csharp`, `java`, `php`, `python`, `ruby`, `typescript`, `go`. Each value an object, and its `publishing`, when present, an object too — both shape checks are `ApimaticConfigDocument`'s findings, which the portal now reads (section 8). Nothing inside `publishing` is checked by the portal in this release. |
 
 Every error carries its dotted path from the root, and every error is reported
 at once, as `PortalConfig.fromBlock` does today. `languages` errors are listed
@@ -730,6 +732,7 @@ Following `.ai/instructions.md` and the skills in `.ai/skills/`.
   and never to a prerelease, so `@2` leads nowhere until 2.0.0 ships. The
   `beta` dist-tag reaches the newest prerelease, so every scaffold names it
   (decided 2026-09-29, replacing the per-version `schemaUrlFor` of 2026-09-23).
+  *(Superseded 2026-10-26: the 2.0.0 release candidate moved both to `@2`.)*
 - **Prompts.** New source problems: a missing dark logo or favicon named with
   its key; `site.name` required for several specs; the languages errors; the
   serve watcher's re-applied and rejected messages.

@@ -2,22 +2,26 @@ import { log } from '@clack/prompts';
 import { Result } from 'neverthrow';
 import { ServiceError } from '../../infrastructure/service-error.js';
 import { PortalAuthorizationFailure } from '../../infrastructure/services/portal-authorization-service.js';
+import { APIMATIC_CONFIG_FILE_NAME } from '../../types/apimatic-config/document.js';
 import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { FileName } from '../../types/file/fileName.js';
+import { FileProblem } from '../../types/file/file-problem.js';
 import { FilePath } from '../../types/file/filePath.js';
+import { SharedEndpoint, UnplacedSamples } from '../../types/portal/code-samples.js';
 import { ContentNotices } from '../../types/portal/content-notices.js';
 import { MissingArtifacts } from '../../types/portal/generated-pages.js';
 import { PortalArtifacts } from '../../types/portal/portal-artifacts.js';
-import { PortalSourceProblem, SharedEndpoint } from '../../types/portal/portal-source.js';
+import { HtmlFileNotice, PortalSourceProblem } from '../../types/portal/portal-source.js';
 import { format as f } from '../format.js';
+import { notZippedForUpload } from '../prompt.js';
 import { describeMissingArtifacts, generateArtifacts } from './artifacts.js';
 import { reportAuthorizationFailure } from './authorization.js';
-import { reportUnplacedSamples } from './code-samples.js';
+import { reportSharedEndpoints, reportUnplacedSamples } from './code-samples.js';
 import {
   reportContentNotices,
+  reportHtmlNotices,
   reportLeftOutSpecs,
   reportShadowedFiles,
-  reportSharedEndpoints,
   reportSourceProblem,
   reportUnmergedSpecs
 } from './source.js';
@@ -37,6 +41,24 @@ export class PreparePortalProjectPrompts {
 
   public authorizationFailed(failure: PortalAuthorizationFailure) {
     reportAuthorizationFailure(failure);
+  }
+
+  /** The portal reports its own page views, so a GA4 stream that also counts history changes counts each page twice. */
+  public googleAnalyticsCountsPageChanges() {
+    const message =
+      `Google Analytics is set, so the portal sends its own page views. In GA4, turn off the stream's ` +
+      `"Page changes based on browser history events" (Admin → Data streams → your stream → Enhanced ` +
+      `measurement → Page views → advanced settings), or every page change counts twice. ` +
+      `See the analytics page on ${f.link('https://docs.apimatic.io/v4/')}.`;
+    log.warn(message);
+  }
+
+  public buildingWithoutSdks() {
+    log.info(`No SDK languages in ${f.var(APIMATIC_CONFIG_FILE_NAME)}: building a portal without SDKs.`);
+  }
+
+  public sourceNotZipped(problem: FileProblem, sourceDirectory: DirectoryPath) {
+    log.error(notZippedForUpload(sourceDirectory, problem.reason));
   }
 
   public generateArtifacts(fn: Promise<Result<PortalArtifacts, ServiceError>>) {
@@ -63,6 +85,10 @@ export class PreparePortalProjectPrompts {
     reportContentNotices(notices, sourceDirectory);
   }
 
+  public htmlNotices(notices: HtmlFileNotice[], sourceDirectory: DirectoryPath) {
+    reportHtmlNotices(notices, sourceDirectory);
+  }
+
   public unmergedSpecs(files: FilePath[], sourceDirectory: DirectoryPath) {
     reportUnmergedSpecs(files, sourceDirectory);
   }
@@ -75,8 +101,8 @@ export class PreparePortalProjectPrompts {
     reportSharedEndpoints(shared, sourceDirectory);
   }
 
-  public unplacedSamples(endpoints: string[]) {
-    reportUnplacedSamples(endpoints);
+  public unplacedSamples(unplaced: UnplacedSamples[], sourceDirectory: DirectoryPath) {
+    reportUnplacedSamples(unplaced, sourceDirectory);
   }
 
   // A run delivers everything or nothing, so a gap is the server's, and trying again is the fix.

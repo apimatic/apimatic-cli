@@ -1,5 +1,5 @@
 {
-  "$schema": "https://cdn.jsdelivr.net/npm/@apimatic/cli@beta/apimatic.schema.json",
+  "$schema": "https://cdn.jsdelivr.net/npm/@apimatic/cli@2/apimatic.schema.json",
   "schemaVersion": 1,
   "portal": {
     "site": { "name": "Branded Pets" },
@@ -7,7 +7,9 @@
       "logo": { "light": "static/logo-light.svg", "dark": "static/logo-dark.svg" },
       "favicon": "static/favicon.svg",
       "colors": { "primary": "#1d4ed8" },
-      "colorMode": "dark"
+      "colorMode": "dark",
+      "header": "components/header.html",
+      "footer": "components/footer.html"
     },
     "navigation": {
       "links": [{ "label": "Status", "url": "https://status.example.com" }]

@@ -13,6 +13,7 @@ Prompts live at `src/prompts/` and are the sole terminal UI layer for each comma
 - **DO** use `withSpinner(intro, success, failure, fn, options?)` from `../prompt.js` for all async `Result` operations. `success` and `failure` are strings, or functions of the value or error when the message depends on it; pass `{ indicator: 'timer' }` for work measured in tens of seconds.
 - **DO** always check `isCancel()` on interactive prompts (`confirm`, `select`, `text`, `multiselect`) before using the value.
 - **DO** return `false` from `confirm` methods on cancel — not `undefined`.
+- **DO** return `undefined` from a `confirm` method on cancel only when `false` is itself an answer the flow acts on, and type it `Promise<boolean | undefined>` — e.g. `SdkPublishInteractivePrompts.includeTests`, where `false` means "go on without tests", so a cancel returning `false` would carry on instead of stopping.
 - **DO** return `undefined` from `select`, `text`, and `multiselect` methods on cancel.
 - **DO** use `confirm({ message: "...", initialValue: false })` for overwrite/destructive confirmations.
 - **DO** use format helpers for all dynamic content: `f.var("name")` for variables, `f.path(dir)` for paths, `f.link(url)` for URLs.
@@ -25,6 +26,7 @@ Prompts live at `src/prompts/` and are the sole terminal UI layer for each comma
 
 - **DON'T** use a constructor — no parameters, no fields.
 - **DON'T** put business logic in Prompts — only UI rendering and user interaction. This is a wrapper around `@clack/prompts`, nothing more.
+- **DON'T** decide anything from what a value means — a prompt handed a value with several outcomes (`ShareHook`, `SnapshotFetch`) calls its `match` with one handler per outcome and words each; the deciding was done where the value was made.
 - **DON'T** use `console.log` — use `log.*` from `@clack/prompts`.
 - **DON'T** skip the `isCancel()` guard on interactive prompts — omitting it causes a crash when the user presses Ctrl+C.
 - **DON'T** return the raw `symbol` value from interactive prompts — always guard with `isCancel()` first.
@@ -51,7 +53,7 @@ Prompts live at `src/prompts/` and are the sole terminal UI layer for each comma
 - [ ] `format` aliased as `f`: `import { format as f } from "../format.js"`
 - [ ] Import depth matches nesting level (one extra `../` per nesting level)
 - [ ] All interactive prompts check `isCancel()` before using the result
-- [ ] `confirm` returns `false` on cancel; `select`/`text`/`multiselect` return `undefined` on cancel
+- [ ] `confirm` returns `false` on cancel (or `undefined` when `false` is an answer — see DO); `select`/`text`/`multiselect` return `undefined` on cancel
 - [ ] All dynamic content uses `f.var()`, `f.path()`, `f.link()`, etc.
 - [ ] No `console.log`, no business logic, no service or ActionResult imports
 - [ ] Spinner methods accept `Promise<Result<T, E>>` and delegate to `withSpinner()`
@@ -65,7 +67,7 @@ Prompts live at `src/prompts/` and are the sole terminal UI layer for each comma
 | Simple (log + spinner, no interactive prompts) | `src/prompts/auth/login.ts` |
 | Simple (log-only display methods) | `src/prompts/auth/status.ts` |
 | Standard (confirm + log + spinner) | `src/prompts/portal/generate.ts` |
-| Standard (confirm + select + log + spinner) | `src/prompts/sdk/generate.ts` |
+| Standard (confirm + log + spinner + noteWrapped) | `src/prompts/sdk/generate.ts` |
 | Standard (log + spinner + structured display) | `src/prompts/api/validate.ts` |
 | Delegation (select flow + welcome message) | `src/prompts/quickstart.ts` |
 | Wizard (multi-step, noteWrapped, getTree) | `src/prompts/portal/quickstart.ts` |
@@ -179,7 +181,7 @@ export class {PascalName}Prompts {
 ```
 
 **Notes:**
-- `confirm` returns `false` on cancel — never `undefined`.
+- `confirm` returns `false` on cancel — `undefined` only when `false` is itself an answer (see DO).
 - Add `select` or `text` as additional interactive methods with the same `isCancel()` guard + `return undefined` pattern.
 ### Delegation Template
 

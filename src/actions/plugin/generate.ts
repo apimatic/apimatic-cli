@@ -1,4 +1,6 @@
 import { ResultAsync } from 'neverthrow';
+import { envInfo } from '../../infrastructure/env-info.js';
+import { terminal } from '../../infrastructure/terminal.js';
 import { withDirPath } from '../../infrastructure/tmp-extensions.js';
 import { PluginService } from '../../infrastructure/services/plugin-service.js';
 import { PublishingApiService } from '../../infrastructure/services/publishing-api-service.js';
@@ -58,7 +60,7 @@ export class PluginGenerateAction {
     }
 
     const recorded = configState.state === 'missing' ? PluginConfig.empty : configState;
-    if (!recorded.isSetUp() && !this.prompts.canAsk()) {
+    if (!recorded.isSetUp() && !terminal.isInteractive()) {
       this.prompts.setupNeedsTerminal(sourceDirectory, recorded);
       return ActionResult.failed();
     }
@@ -82,6 +84,7 @@ export class PluginGenerateAction {
 
     // Asked before the config is written, so a declined run leaves no language claimed in it.
     const couldPublishInstead =
+      !envInfo.engineUrl().isSelfHosted() &&
       selection.some((language) => !config.publishedLanguages().includes(language)) &&
       (
         await this.prompts.checkPublishingProfiles(
@@ -100,9 +103,8 @@ export class PluginGenerateAction {
       const tempContext = new TempContext(tempDirectory);
       const written = await configContext.recordLanguages(selection);
       return await written
-        .asyncAndThen(() => new ResultAsync(configContext.stageUpload(tempDirectory, selection)))
         .mapErr((failure): PluginGenerationProblem => ({ kind: 'configNotPrepared', failure }))
-        .andThen((staged) => new ResultAsync(tempContext.zip(staged)))
+        .asyncAndThen(() => new ResultAsync(project.pluginBuildZip(tempDirectory, selection)))
         .andThen((upload) =>
           new ResultAsync(
             this.prompts.generatePlugin(

@@ -19,8 +19,10 @@ import { PortalLanguages } from '../../../src/types/portal/portal-languages';
 import { Language, LANGUAGE_NAMES } from '../../../src/types/sdk/generate';
 
 describe('GeneratedPages', () => {
-  const pagesFor = (languages: Record<string, object>, plugin: PluginSource | null = null) =>
+  const pagesFor = (languages: Record<string, object> | undefined, plugin: PluginSource | null = null) =>
     GeneratedPages.of(PortalLanguages.fromBlock(languages, [])._unsafeUnwrap(), plugin);
+
+  const HOSTED: PluginSource = { kind: 'hosted', url: new UrlPath('https://plugins.acme.test/calc.zip') };
 
   /** Each page as the folder and file it is written to, with the template it comes from. */
   const written = (pages: GeneratedPages) =>
@@ -42,6 +44,14 @@ describe('GeneratedPages', () => {
       'sdks/index.mdx <- sdks',
       'sdks/typescript.mdx <- sdk'
     ]);
+  });
+
+  it('gives no SDKs section, page or nav.json when the config names no language', () => {
+    const pages = pagesFor(undefined);
+
+    expect(pages.sections()).to.be.empty;
+    expect(pages.pages()).to.be.empty;
+    expect(pages.navigationFiles()).to.be.empty;
   });
 
   // `sdk publish` appends, and the user reorders by editing the block.
@@ -167,6 +177,20 @@ describe('GeneratedPages', () => {
     });
   });
 
+  describe('whether the server is asked for artifacts', () => {
+    it('is yes with a language, whatever the plugin', () => {
+      for (const plugin of [null, { kind: 'bundled' } as const, HOSTED]) {
+        expect(pagesFor({ typescript: {} }, plugin).needsArtifacts(), plugin?.kind ?? 'no plugin').to.be.true;
+      }
+    });
+
+    it('is no without one, whatever the plugin', () => {
+      for (const plugin of [null, { kind: 'bundled' } as const, HOSTED]) {
+        expect(pagesFor(undefined, plugin).needsArtifacts(), plugin?.kind ?? 'no plugin').to.be.false;
+      }
+    });
+  });
+
   describe('what the artifacts leave out', () => {
     const delivered = new DirectoryPath('artifacts');
     const artifactsWith = (sdks: string[], docs: string[], plugin: boolean) =>
@@ -226,6 +250,11 @@ describe('GeneratedPages', () => {
     expect(typescript.makesSameSectionsAs(bundled)).to.be.false;
     expect(bundled.makesSameSectionsAs(typescript)).to.be.false;
     expect(bundled.makesSameSectionsAs(hosted)).to.be.true;
+  });
+
+  it('makes other sections once the last language goes', () => {
+    expect(pagesFor({ typescript: {} }).makesSameSectionsAs(pagesFor(undefined))).to.be.false;
+    expect(pagesFor(undefined).makesSameSectionsAs(pagesFor({ typescript: {} }))).to.be.false;
   });
 
   it('writes each nav.json as the build reads it, ending in a newline', () => {

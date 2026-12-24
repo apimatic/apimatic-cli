@@ -10,7 +10,6 @@ import { CheckedFile, isSkippedWithin } from '../types/portal/content-tree.js';
 import { GENERATED_DIRECTORY_NAME } from '../types/portal/generated-pages.js';
 import { GENERATED_INCLUDES_DIRECTORY_NAME, PageFragment, pageFragments } from '../types/portal/page-fragments.js';
 import { PortalArtifacts } from '../types/portal/portal-artifacts.js';
-import { PortalConfig } from '../types/portal/portal-config.js';
 import { PLUGIN_DOWNLOAD, SDK_DOWNLOADS_FOLDER, sdkDownload } from '../types/portal/portal-downloads.js';
 import { PortalSettings, PortalSource } from '../types/portal/portal-source.js';
 import { PortalStylesheet } from '../types/portal/portal-stylesheet.js';
@@ -57,6 +56,9 @@ const IDENTITY_FILE_NAME = 'portal.identity.json';
 
 /** In `src/styles/`, beside `app.css`, which imports it. */
 const STYLESHEET_FILE_NAME = 'theme.css';
+
+/** Beside `portal.identity.json`; the root route imports it, so it is written with nothing to show too. */
+const FRAME_FILE_NAME = 'portal.frame.json';
 
 /** Where the SDKs and the context plugin are laid out as the site serves them, inside the project. */
 export const DOWNLOADS_DIRECTORY_NAME = 'downloads';
@@ -128,22 +130,22 @@ export class PortalProjectService {
       projectDirectory,
       source,
       await this.contentDirectory(projectDirectory, source),
-      await this.writeCodeSamples(
-        projectDirectory,
-        artifacts.codeSampleCatalogs.without(source.sharedEndpoints.map(({ key }) => key))
-      ),
+      await this.writeCodeSamples(projectDirectory, source, artifacts.codeSampleCatalogs),
       await this.writeDownloads(projectDirectory, artifacts)
     );
 
-    const pages = await this.pagesService.write(projectDirectory.join(GENERATED_DIRECTORY_NAME), source.generatedPages);
+    // The template reads both, so each exists even with nothing written into it.
+    const generated = projectDirectory.join(GENERATED_DIRECTORY_NAME);
+    const includes = projectDirectory.join(GENERATED_INCLUDES_DIRECTORY_NAME);
+    await this.fileService.createDirectoryIfNotExists(generated);
+    await this.fileService.createDirectoryIfNotExists(includes);
+
+    const pages = await this.pagesService.write(generated, source.generatedPages);
     if (pages.isErr()) {
       return err(pages.error);
     }
     // Once: they change only with the artifacts, which a preview fetches when it starts.
-    await this.writeFragments(
-      projectDirectory.join(GENERATED_INCLUDES_DIRECTORY_NAME),
-      pageFragments(artifacts.sdkDocs)
-    );
+    await this.writeFragments(includes, pageFragments(artifacts.sdkDocs));
 
     return ok({
       projectDirectory,
@@ -192,13 +194,15 @@ export class PortalProjectService {
   // The template places the samples on the specs as it bundles them, so the specs are read where they are.
   private async writeCodeSamples(
     projectDirectory: DirectoryPath,
+    source: PortalSource,
     codeSampleCatalogs: CodeSampleCatalogs
   ): Promise<FilePath | null> {
     if (codeSampleCatalogs.isEmpty()) {
       return null;
     }
     const file = new FilePath(projectDirectory, new FileName('code-samples.json'));
-    await this.fileService.writeContents(file, JSON.stringify(codeSampleCatalogs.toJson()));
+    const placed = codeSampleCatalogs.placedOn(source.specs, source.specDirectory);
+    await this.fileService.writeContents(file, JSON.stringify(placed.toJson()));
     return file;
   }
 
@@ -299,7 +303,7 @@ export class PortalProjectService {
       JSON.stringify(configuration, null, 2)
     );
 
-    await this.writeAppearance(projectDirectory, source.config);
+    await this.writeAppearance(projectDirectory, source);
   }
 
   /**
@@ -313,7 +317,7 @@ export class PortalProjectService {
   ): Promise<Result<boolean, string>> {
     let written = false;
     try {
-      for (const [file, contents] of this.appearanceFiles(projectDirectory, settings.config)) {
+      for (const [file, contents] of this.appearanceFiles(projectDirectory, settings)) {
         if (await this.fileService.replaceContentsIfChanged(file, contents)) {
           written = true;
         }
@@ -373,8 +377,8 @@ export class PortalProjectService {
       .filter((file) => !isSkippedWithin(file, directory));
   }
 
-  private async writeAppearance(projectDirectory: DirectoryPath, config: PortalConfig): Promise<void> {
-    for (const [file, contents] of this.appearanceFiles(projectDirectory, config)) {
+  private async writeAppearance(projectDirectory: DirectoryPath, settings: PortalSettings): Promise<void> {
+    for (const [file, contents] of this.appearanceFiles(projectDirectory, settings)) {
       await this.fileService.writeContents(file, contents);
     }
   }
@@ -383,13 +387,15 @@ export class PortalProjectService {
    * The browser imports `portal.identity.json` whole, since a retained JSON module is not
    * tree-shaken per property, which is why it holds nothing that addresses this machine.
    */
-  private appearanceFiles(projectDirectory: DirectoryPath, config: PortalConfig): [FilePath, string][] {
+  private appearanceFiles(projectDirectory: DirectoryPath, settings: PortalSettings): [FilePath, string][] {
+    const { config, frame } = settings;
     return [
       [new FilePath(projectDirectory, new FileName(IDENTITY_FILE_NAME)), JSON.stringify(config.identity(), null, 2)],
       [
         new FilePath(projectDirectory.join('src').join('styles'), new FileName(STYLESHEET_FILE_NAME)),
-        PortalStylesheet.of(config).toString()
-      ]
+        PortalStylesheet.of(config, frame.fontFaces).toString()
+      ],
+      [new FilePath(projectDirectory, new FileName(FRAME_FILE_NAME)), JSON.stringify(frame.html, null, 2)]
     ];
   }
 

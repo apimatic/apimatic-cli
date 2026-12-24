@@ -19,9 +19,6 @@ describe('ProjectContext', () => {
     fs.writeFileSync(inProject(relative), contents);
   };
 
-  const versionedBuild = (build: object = { generateVersionedPortal: {} }) =>
-    write('src/APIMATIC-BUILD.json', JSON.stringify(build));
-
   beforeEach(() => {
     projectDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'project-context-'));
   });
@@ -36,15 +33,35 @@ describe('ProjectContext', () => {
       expect(project().sourceDirectory().toString()).to.equal(inProject('src'));
     });
 
+    it('reads the spec directory inside the source directory', () => {
+      expect(project().specDirectory().toString()).to.equal(inProject('src', 'spec'));
+    });
+
     it('writes each output beside the source directory', () => {
-      expect(project().sdkDirectory().toString()).to.equal(inProject('sdk'));
+      expect(project().sdkDirectory(Language.PYTHON).toString()).to.equal(inProject('sdk', 'python'));
       expect(project().portalDirectory().toString()).to.equal(inProject('portal'));
       expect(project().pluginDirectory().toString()).to.equal(inProject('plugin'));
+      expect(project().stubsDirectory().toString()).to.equal(inProject('stubs'));
     });
 
     it('writes where the destination flag says instead, when it says anywhere', () => {
-      expect(project().sdkDirectory('elsewhere').toString()).to.equal(path.resolve('elsewhere'));
+      expect(project().sdkDirectory(Language.PYTHON, new DirectoryPath('elsewhere')).toString()).to.equal(
+        path.resolve('elsewhere')
+      );
       expect(project().portalDirectory('').toString()).to.equal(inProject('portal'));
+      expect(project().stubsDirectory('mock/stubs').toString()).to.equal(path.resolve('mock', 'stubs'));
+    });
+
+    it('reads a stubs directory as typed, without the spaces and quotes a shell may leave around it', () => {
+      for (const written of [' mock/stubs ', '"mock/stubs"', ` 'mock/stubs' `]) {
+        expect(project().stubsDirectory(written).toString()).to.equal(path.resolve('mock', 'stubs'));
+      }
+    });
+
+    it('takes a stubs directory that names nothing as none, since mock generate empties the one it is given', () => {
+      for (const written of ['', '  ', '""', ` '' `]) {
+        expect(project().stubsDirectory(written).toString()).to.equal(inProject('stubs'));
+      }
     });
 
     it('takes the project from the input flag, or the directory it runs in without one', () => {
@@ -87,17 +104,32 @@ describe('ProjectContext', () => {
       expect(await project().specsExist()).to.be.true;
     });
 
-    it('zips the source directory for the generators, with the package settings when given', async () => {
+    it('zips src/ for the generators with the package settings and content/, leaving out static/', async () => {
       write('src/spec/openapi.json', '{}');
+      write('src/content/index.md', '# Home');
+      write('src/static/images/logo.png', 'png');
       const temp = new DirectoryPath(inProject('temp'));
       const settings = new DirectoryPath(inProject('settings'));
       write('settings/package.json', '{}');
 
-      const zip = (await project().srcDirZip(temp, settings))._unsafeUnwrap();
+      const zip = (await project().buildZip(temp, settings))._unsafeUnwrap();
 
-      expect(fs.existsSync(zip.toString())).to.be.true;
-      expect(fs.existsSync(inProject('temp', 'src', 'spec', 'openapi.json'))).to.be.true;
-      expect(fs.existsSync(inProject('temp', 'src', 'package-settings', 'package.json'))).to.be.true;
+      const entries = new AdmZip(zip.toString()).getEntries().map((entry) => entry.entryName);
+      expect(entries).to.have.members(['spec/openapi.json', 'content/index.md', 'package-settings/package.json']);
+    });
+
+    it('reports a source it could not copy for the generators as one it could not zip', async () => {
+      write('src/spec/openapi.json', '{}');
+      fs.symlinkSync(
+        inProject('missing'),
+        inProject('src', 'broken'),
+        process.platform === 'win32' ? 'junction' : 'dir'
+      );
+
+      const problem = (await project().buildZip(new DirectoryPath(inProject('temp'))))._unsafeUnwrapErr();
+
+      expect(problem.kind).to.equal('zipFailed');
+      expect(problem.reason).to.contain('ENOENT');
     });
 
     it('zips all of spec/ for validation, so a spec split across files keeps the ones it references', async () => {
@@ -162,101 +194,6 @@ describe('ProjectContext', () => {
       expect(problem.kind).to.equal('zipFailed');
       expect(problem.kind === 'zipFailed' && problem.specDirectory.toString()).to.equal(inProject('src', 'spec'));
       expect(problem.kind === 'zipFailed' && problem.reason).to.contain('ENOENT');
-    });
-  });
-
-  describe('versionToBuild', () => {
-    const ask = () => sinon.stub<[string[]], Promise<string | undefined>>();
-
-    it('builds from the project itself when it has no build file', async () => {
-      const whole = project();
-
-      expect((await whole.versionToBuild(undefined, ask()))._unsafeUnwrap()).to.equal(whole);
-      expect(await whole.isVersioned()).to.be.false;
-    });
-
-    it('builds from the project itself when its build file declares no versions', async () => {
-      versionedBuild({});
-      const whole = project();
-
-      expect((await whole.versionToBuild('v2', ask()))._unsafeUnwrap()).to.equal(whole);
-    });
-
-    it('has nothing to build from when a versioned build holds no versions', async () => {
-      versionedBuild();
-      expect(await project().isVersioned()).to.be.true;
-      expect((await project().versionToBuild(undefined, ask()))._unsafeUnwrapErr()).to.equal('noVersions');
-
-      fs.mkdirSync(inProject('src', 'versioned_docs'));
-
-      expect((await project().versionToBuild(undefined, ask()))._unsafeUnwrapErr()).to.equal('noVersions');
-    });
-
-    it('reads the only version there is without asking', async () => {
-      versionedBuild();
-      fs.mkdirSync(inProject('src', 'versioned_docs', 'v1'), { recursive: true });
-      const asked = ask();
-
-      const version = (await project().versionToBuild(undefined, asked))._unsafeUnwrap();
-
-      expect(version.sourceDirectory().toString()).to.equal(inProject('src', 'versioned_docs', 'v1'));
-      expect(asked.called).to.be.false;
-    });
-
-    it('asks which version when there are several, offering each by name', async () => {
-      versionedBuild();
-      fs.mkdirSync(inProject('src', 'versioned_docs', 'v1'), { recursive: true });
-      fs.mkdirSync(inProject('src', 'versioned_docs', 'v2'), { recursive: true });
-      const asked = ask().resolves('v2');
-
-      const version = (await project().versionToBuild(undefined, asked))._unsafeUnwrap();
-
-      expect(asked.firstCall.args[0]).to.have.members(['v1', 'v2']);
-      expect(version.sourceDirectory().toString()).to.equal(inProject('src', 'versioned_docs', 'v2'));
-    });
-
-    it('reads the version the flag names without asking, even when it is the only one', async () => {
-      versionedBuild({ generateVersionedPortal: {}, versionsPath: 'versions' });
-      fs.mkdirSync(inProject('src', 'versions', 'v3'), { recursive: true });
-      const asked = ask();
-
-      const version = (await project().versionToBuild('v3', asked))._unsafeUnwrap();
-
-      expect(version.sourceDirectory().toString()).to.equal(inProject('src', 'versions', 'v3'));
-      expect(asked.called).to.be.false;
-    });
-
-    it('has no version to build when the flag or the answer names none there is', async () => {
-      versionedBuild();
-      fs.mkdirSync(inProject('src', 'versioned_docs', 'v1'), { recursive: true });
-      fs.mkdirSync(inProject('src', 'versioned_docs', 'v2'), { recursive: true });
-
-      expect((await project().versionToBuild('v9', ask()))._unsafeUnwrapErr()).to.equal('versionNotFound');
-      expect((await project().versionToBuild(undefined, ask().resolves(undefined)))._unsafeUnwrapErr()).to.equal(
-        'versionNotFound'
-      );
-    });
-
-    it('writes a version where the project writes, the SDK under the version it was built from', async () => {
-      versionedBuild();
-      fs.mkdirSync(inProject('src', 'versioned_docs', 'v1'), { recursive: true });
-      const empty = new DirectoryPath(inProject('empty'));
-      fs.mkdirSync(empty.toString());
-
-      const version = (await project().versionToBuild(undefined, ask()))._unsafeUnwrap();
-      const saved = (await version.sdk(Language.TYPESCRIPT, version.sdkDirectory()).save(empty, false))._unsafeUnwrap();
-
-      expect(version.sdkDirectory().toString()).to.equal(inProject('sdk'));
-      expect(saved.toString()).to.equal(inProject('sdk', 'v1', 'typescript'));
-    });
-
-    it('writes an unversioned SDK straight under the SDK directory', async () => {
-      const empty = new DirectoryPath(inProject('empty'));
-      fs.mkdirSync(empty.toString());
-
-      const saved = (await project().sdk(Language.PYTHON, project().sdkDirectory()).save(empty, false))._unsafeUnwrap();
-
-      expect(saved.toString()).to.equal(inProject('sdk', 'python'));
     });
   });
 

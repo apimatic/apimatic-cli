@@ -5,13 +5,18 @@ import { PublishingProfileItem } from '../../types/publish-api/publishing-profil
 import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { FilePath } from '../../types/file/filePath.js';
 import { format as f } from '../format.js';
-import { withSpinner } from '../prompt.js';
+import { notZippedForUpload, withSpinner } from '../prompt.js';
 import { APIMATIC_CONFIG_FILE_NAME } from '../../types/apimatic-config/document.js';
 import { PluginConfig } from '../../types/plugin-config-context.js';
 import { PluginGenerationProblem } from '../../types/plugin/generation-problem.js';
 import { LANGUAGES_EXAMPLE } from '../../types/apimatic-config/languages-block.js';
-import { AVAILABLE_LANGUAGES, Language, languageLabel } from '../../types/sdk/generate.js';
-import { listedInProse } from '../../utils/string-utils.js';
+import {
+  AVAILABLE_LANGUAGES,
+  Language,
+  languageChoiceLabel,
+  languageLabel,
+  languagesInProse
+} from '../../types/sdk/generate.js';
 
 function describeGenerationProblem(problem: PluginGenerationProblem, sourceDirectory: DirectoryPath): string {
   const configFile = `${f.var(APIMATIC_CONFIG_FILE_NAME)} in ${f.path(sourceDirectory)}`;
@@ -24,7 +29,7 @@ function describeGenerationProblem(problem: PluginGenerationProblem, sourceDirec
     case 'generationFailed':
       return problem.error.errorMessage;
     case 'zipFailed':
-      return `${f.path(sourceDirectory)} could not be zipped for upload: ${problem.reason}`;
+      return notZippedForUpload(sourceDirectory, problem.reason);
     case 'unzipFailed':
       return `${ServiceError.InvalidResponse.errorMessage}\n${problem.reason}`;
   }
@@ -85,11 +90,6 @@ export class PluginGeneratePrompts {
     log.error(message);
   }
 
-  // Without a terminal a prompt never answers, and Node exits with nothing said.
-  public canAsk(): boolean {
-    return process.stdin.isTTY === true;
-  }
-
   public setupNeedsTerminal(sourceDirectory: DirectoryPath, config: PluginConfig) {
     const command = `'${f.cmdAlt('apimatic', 'plugin', 'generate')}'`;
     const configFile = `${f.var(APIMATIC_CONFIG_FILE_NAME)} in ${f.path(sourceDirectory)}`;
@@ -112,7 +112,7 @@ export class PluginGeneratePrompts {
       return;
     }
     log.info(
-      `The plugin covers ${listedInProse(languages.map(languageLabel))}, as ${f.var(APIMATIC_CONFIG_FILE_NAME)} ` +
+      `The plugin covers ${languagesInProse(languages)}, as ${f.var(APIMATIC_CONFIG_FILE_NAME)} ` +
         `records them. Edit its ${f.var('languages')} block to change that.`
     );
   }
@@ -120,7 +120,7 @@ export class PluginGeneratePrompts {
   public async selectLanguages(): Promise<Language[] | undefined> {
     const selected = await multiselect<Language>({
       message: 'Which languages should your plugin include?',
-      options: AVAILABLE_LANGUAGES.map((language) => ({ value: language, label: languageLabel(language) })),
+      options: AVAILABLE_LANGUAGES.map((language) => ({ value: language, label: languageChoiceLabel(language) })),
       initialValues: [...AVAILABLE_LANGUAGES],
       required: false
     });

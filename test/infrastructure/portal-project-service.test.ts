@@ -21,11 +21,14 @@ import { GENERATED_DIRECTORY_NAME, GeneratedPages } from '../../src/types/portal
 import { PortalConfig, PortalIdentity } from '../../src/types/portal/portal-config';
 import { PortalArtifacts } from '../../src/types/portal/portal-artifacts';
 import { PortalLanguages } from '../../src/types/portal/portal-languages';
-import { PortalSource } from '../../src/types/portal/portal-source';
+import { HtmlFrame, PortalFrame, PortalSource } from '../../src/types/portal/portal-source';
 import { PortalStylesheet } from '../../src/types/portal/portal-stylesheet';
 import { Language } from '../../src/types/sdk/generate';
 
 const NO_ARTIFACTS = PortalArtifacts.none();
+
+const NO_FRAME: PortalFrame = { header: null, footer: null };
+const framed = (html: PortalFrame = NO_FRAME): HtmlFrame => ({ html, notices: [], fontFaces: [], stylesheets: [] });
 
 describe('PortalProjectService', () => {
   const service = new PortalProjectService();
@@ -38,7 +41,13 @@ describe('PortalProjectService', () => {
     GeneratedPages.of(PortalLanguages.fromBlock(languages, [])._unsafeUnwrap(), plugin ? { kind: 'bundled' } : null);
 
   /** What `portal serve` passes on an edit: the block, and the pages the default source generates. */
-  const settingsFor = (config: PortalConfig, generatedPages = pagesFor()) => ({ config, generatedPages });
+  const settingsFor = (config: PortalConfig, generatedPages = pagesFor(), frame: PortalFrame = NO_FRAME) => ({
+    config,
+    generatedPages,
+    htmlFiles: [],
+    frame: framed(frame),
+    filesFromStatic: []
+  });
 
   /** Every file in the generated directory, relative to it. */
   const generatedFiles = () => {
@@ -53,6 +62,9 @@ describe('PortalProjectService', () => {
   const sourceFor = (overrides: Partial<PortalSource> = {}): PortalSource => ({
     config: configFor({ site: { name: 'My API' } }),
     generatedPages: pagesFor(),
+    htmlFiles: [],
+    frame: framed(),
+    filesFromStatic: [],
     suggestedSite: null,
     specs: [
       {
@@ -64,7 +76,6 @@ describe('PortalProjectService', () => {
     specDirectory: new DirectoryPath(root).join('spec'),
     unmergedSpecs: [],
     leftOutSpecs: [],
-    sharedEndpoints: [],
     contentDirectory: null,
     staticDirectory: null,
     shadowedFiles: [],
@@ -81,6 +92,8 @@ describe('PortalProjectService', () => {
   const readConfig = () => JSON.parse(fs.readFileSync(path.join(project.toString(), 'portal.config.json'), 'utf8'));
   const readIdentity = () =>
     JSON.parse(fs.readFileSync(path.join(project.toString(), 'portal.identity.json'), 'utf8')) as PortalIdentity;
+  const frameFile = () => path.join(project.toString(), 'portal.frame.json');
+  const readFrame = () => JSON.parse(fs.readFileSync(frameFile(), 'utf8')) as PortalFrame;
 
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'portal-project-'));
@@ -99,7 +112,7 @@ describe('PortalProjectService', () => {
     expect(service.runtimeProblem()).to.be.null;
   });
 
-  // The init hook is the only Node version gate, so a template dependency that raises its own
+  // The launcher's check is the only Node version gate, so a template dependency that raises its own
   // floor above the CLI's must raise `engines.node` with it rather than crash inside Vite.
   it('supports only Node versions every template dependency supports', () => {
     const readManifest = (directory: string) =>
@@ -254,8 +267,36 @@ describe('PortalProjectService', () => {
       (await service.prepare(project, sourceFor({ config }), NO_ARTIFACTS))._unsafeUnwrap();
 
       const styles = path.join(project.toString(), 'src/styles');
-      expect(fs.readFileSync(path.join(styles, 'theme.css'), 'utf8')).to.equal(PortalStylesheet.of(config).toString());
+      expect(fs.readFileSync(path.join(styles, 'theme.css'), 'utf8')).to.equal(
+        PortalStylesheet.of(config, []).toString()
+      );
       expect(fs.readFileSync(path.join(styles, 'app.css'), 'utf8')).to.contain("@import './theme.css';");
+    });
+
+    it('tells the browser whether the bar shows the logo and the name', async () => {
+      const config = configFor({ site: { name: 'My API' }, navigation: { showLogoAndName: false } });
+
+      (await service.prepare(project, sourceFor({ config }), NO_ARTIFACTS))._unsafeUnwrap();
+
+      expect(readIdentity().showLogoAndName).to.be.false;
+    });
+
+    it('writes the header and the footer for the root route to import', async () => {
+      const header = '<style>a { color: red; }</style>\n<nav><a href="/">Acme</a></nav>\n';
+      const footer = '<p>(c) Acme</p>\n';
+
+      (await service.prepare(project, sourceFor({ frame: framed({ header, footer }) }), NO_ARTIFACTS))._unsafeUnwrap();
+
+      expect(readFrame()).to.deep.equal({ header, footer });
+      const route = fs.readFileSync(path.join(project.toString(), 'src/routes/__root.tsx'), 'utf8');
+      expect(route).to.contain("from '../../portal.frame.json'");
+    });
+
+    // The root route imports the file whether or not it holds anything, and a build fails on an import it cannot find.
+    it('writes the frame file with no header and no footer, too', async () => {
+      (await service.prepare(project, sourceFor(), NO_ARTIFACTS))._unsafeUnwrap();
+
+      expect(readFrame()).to.deep.equal(NO_FRAME);
     });
 
     it('leaves no identity placeholder in the module the browser receives', async () => {
@@ -293,6 +334,17 @@ describe('PortalProjectService', () => {
       expect(fs.existsSync(config.contentDir)).to.be.true;
       expect(fs.readdirSync(config.contentDir)).to.be.empty;
     });
+
+    it('creates the generated directories with nothing to write into them, so the build has both to read', async () => {
+      const generatedPages = pagesFor();
+      sinon.stub(generatedPages, 'pages').returns([]);
+      sinon.stub(generatedPages, 'navigationFiles').returns([]);
+
+      (await service.prepare(project, sourceFor({ generatedPages }), NO_ARTIFACTS))._unsafeUnwrap();
+
+      expect(fs.readdirSync(path.join(project.toString(), GENERATED_DIRECTORY_NAME))).to.be.empty;
+      expect(fs.readdirSync(path.join(project.toString(), GENERATED_INCLUDES_DIRECTORY_NAME))).to.be.empty;
+    });
   });
 
   describe('code samples', () => {
@@ -308,27 +360,62 @@ describe('PortalProjectService', () => {
       undefined
     );
 
+    const LIST_PETS = { lang: 'typescript', label: 'TypeScript', sources: { Example: 'await client.pets.list();' } };
+
+    /** Two specs in folders of their own, both declaring `GET /pets`. */
+    const sharingSource = () => {
+      const spec = new DirectoryPath(root).join('spec');
+      return sourceFor({
+        specs: ['alpha', 'beta'].map((folder) => ({
+          slug: folder,
+          file: new FilePath(spec.join(folder), new FileName('openapi.json')),
+          endpoints: [new Endpoint('get', '/pets')]
+        }))
+      });
+    };
+
+    const writtenSamples = () => JSON.parse(fs.readFileSync(readConfig().codeSamples, 'utf8'));
+
     it('writes the samples beside the configuration, keyed by path and method, and names them in it', async () => {
       (await service.prepare(project, sourceFor(), withCatalogs))._unsafeUnwrap();
 
       const config = readConfig();
       expect(config.codeSamples).to.equal(path.join(project.toString(), 'code-samples.json').split(path.sep).join('/'));
-      expect(JSON.parse(fs.readFileSync(config.codeSamples, 'utf8'))).to.deep.equal({
-        '/pets': {
-          GET: [{ lang: 'typescript', label: 'TypeScript', sources: { Example: 'await client.pets.list();' } }]
-        }
-      });
+      expect(writtenSamples()).to.deep.equal({ paths: { '/pets': { GET: [LIST_PETS] } }, specs: {} });
     });
 
     // The samples hold one per method and path, which would be another API's call on all but one of the pages.
     it('leaves out the samples of an operation more than one spec declares', async () => {
-      const spec = new DirectoryPath(root).join('spec');
-      const files = ['alpha', 'beta'].map((folder) => new FilePath(spec.join(folder), new FileName('openapi.json')));
-      const source = sourceFor({ sharedEndpoints: [{ key: new Endpoint('get', '/pets'), files }] });
+      (await service.prepare(project, sharingSource(), withCatalogs))._unsafeUnwrap();
 
-      (await service.prepare(project, source, withCatalogs))._unsafeUnwrap();
+      expect(writtenSamples()).to.deep.equal({ paths: {}, specs: {} });
+    });
 
-      expect(JSON.parse(fs.readFileSync(readConfig().codeSamples, 'utf8'))).to.deep.equal({});
+    it("writes each spec's own samples under its slug when the run files them by spec", async () => {
+      const filed = new PortalArtifacts(
+        new CodeSampleCatalogs([
+          CodeSampleCatalog.fromJson(Language.TYPESCRIPT, {
+            paths: { '/pets': { GET: { Example: 'await client.pets.list();' } } },
+            specs: {
+              'alpha/openapi.json': { paths: { '/pets': { GET: { Example: 'await client.pets.list();' } } } },
+              'beta/openapi.json': { paths: { '/pets': { GET: { Example: 'await client.stock.list();' } } } }
+            }
+          }) as CodeSampleCatalog
+        ]),
+        new Map(),
+        new Map(),
+        undefined
+      );
+
+      (await service.prepare(project, sharingSource(), filed))._unsafeUnwrap();
+
+      expect(writtenSamples()).to.deep.equal({
+        paths: {},
+        specs: {
+          alpha: { '/pets': { GET: [LIST_PETS] } },
+          beta: { '/pets': { GET: [{ ...LIST_PETS, sources: { Example: 'await client.stock.list();' } }] } }
+        }
+      });
     });
 
     it('points each spec at its own file, samples or not', async () => {
@@ -506,6 +593,74 @@ describe('PortalProjectService', () => {
     const themeFile = () => path.join(project.toString(), 'src/styles/theme.css');
     const identityFile = () => path.join(project.toString(), 'portal.identity.json');
 
+    it('writes the vendors, the consent mode and the events a config holds, and no vendor or event from one without analytics', async () => {
+      const config = configFor({
+        site: { name: 'My API' },
+        insights: {
+          analytics: {
+            googleTagManager: { containerId: 'GTM-ABC123' },
+            googleAnalytics: { measurementId: 'G-ABC123' },
+            googleConsentMode: { default: 'denied' }
+          }
+        }
+      });
+      (await service.prepare(project, sourceFor({ config: config.withoutAnalytics() }), NO_ARTIFACTS))._unsafeUnwrap();
+
+      expect(readIdentity().analytics).to.deep.equal({
+        googleTagManager: null,
+        googleAnalytics: null,
+        googleConsentMode: { default: 'denied' },
+        keepQueryParams: [],
+        events: 'off'
+      });
+
+      expect((await service.applyConfig(project, settingsFor(config)))._unsafeUnwrap()).to.be.true;
+
+      expect(readIdentity().analytics).to.deep.equal({
+        googleTagManager: { containerId: 'GTM-ABC123', environment: null },
+        googleAnalytics: { measurementId: 'G-ABC123' },
+        googleConsentMode: { default: 'denied' },
+        keepQueryParams: [],
+        events: 'on'
+      });
+    });
+
+    it('writes the listed scripts in order, and the new list when a save changes it', async () => {
+      const setup = { src: 'https://cdn.example.com/setup.js' };
+      const widget = { src: 'https://cdn.example.com/widget.js' };
+      const listing = (scripts: object[]) =>
+        configFor({
+          site: { name: 'My API' },
+          scripts: scripts.map((script) => ({ ...script, category: 'functional' }))
+        });
+      (await service.prepare(project, sourceFor({ config: listing([setup, widget]) }), NO_ARTIFACTS))._unsafeUnwrap();
+
+      expect(readIdentity().scripts).to.deep.equal([setup, widget]);
+
+      expect((await service.applyConfig(project, settingsFor(listing([widget]))))._unsafeUnwrap()).to.be.true;
+
+      expect(readIdentity().scripts).to.deep.equal([widget]);
+    });
+
+    it('writes only the scripts a config without analytics keeps, and every script from the whole config', async () => {
+      const banner = { src: 'https://cdn.example.com/banner.js' };
+      const counter = { src: 'https://cdn.example.com/counter.js' };
+      const config = configFor({
+        site: { name: 'My API' },
+        scripts: [
+          { ...banner, category: 'necessary' },
+          { ...counter, category: 'analytics' }
+        ]
+      });
+      (await service.prepare(project, sourceFor({ config: config.withoutAnalytics() }), NO_ARTIFACTS))._unsafeUnwrap();
+
+      expect(readIdentity().scripts).to.deep.equal([banner]);
+
+      expect((await service.applyConfig(project, settingsFor(config)))._unsafeUnwrap()).to.be.true;
+
+      expect(readIdentity().scripts).to.deep.equal([banner, counter]);
+    });
+
     it('writes nothing, and says so, when the block makes the same site', async () => {
       const config = configFor({ site: { name: 'My API' }, brand: { colors: { primary: '#1d4ed8' } } });
       (await service.prepare(project, sourceFor({ config }), NO_ARTIFACTS))._unsafeUnwrap();
@@ -532,7 +687,7 @@ describe('PortalProjectService', () => {
 
       expect((await service.applyConfig(project, settingsFor(config)))._unsafeUnwrap()).to.be.true;
 
-      expect(fs.readFileSync(themeFile(), 'utf8')).to.equal(PortalStylesheet.of(config).toString());
+      expect(fs.readFileSync(themeFile(), 'utf8')).to.equal(PortalStylesheet.of(config, []).toString());
       expect(readIdentity()).to.deep.equal(config.identity());
     });
 
@@ -547,16 +702,35 @@ describe('PortalProjectService', () => {
       expect(fs.statSync(themeFile()).mtimeMs).to.equal(before);
     });
 
-    // The dev server is watching both files, and could read one truncated before it is written.
+    it('rewrites the frame file for a part that changed, and leaves it alone when neither did', async () => {
+      const { config } = sourceFor();
+      const applying = (frame: PortalFrame) => service.applyConfig(project, settingsFor(config, pagesFor(), frame));
+      const written: PortalFrame = { header: '<nav>Acme</nav>', footer: '<p>(c) Acme</p>' };
+      (await service.prepare(project, sourceFor({ frame: framed(written) }), NO_ARTIFACTS))._unsafeUnwrap();
+      const before = fs.statSync(frameFile()).mtimeMs;
+
+      expect((await applying({ ...written }))._unsafeUnwrap()).to.be.false;
+      expect(fs.statSync(frameFile()).mtimeMs).to.equal(before);
+
+      const renamed: PortalFrame = { ...written, footer: '<p>(c) Acme Inc.</p>' };
+      expect((await applying(renamed))._unsafeUnwrap()).to.be.true;
+      expect(readFrame()).to.deep.equal(renamed);
+
+      expect((await applying(NO_FRAME))._unsafeUnwrap()).to.be.true;
+      expect(readFrame()).to.deep.equal(NO_FRAME);
+    });
+
+    // The dev server is watching the three files, and could read one truncated before it is written.
     it('replaces each file whole rather than writing it in place', async () => {
       (await service.prepare(project, sourceFor(), NO_ARTIFACTS))._unsafeUnwrap();
       const replace = sinon.spy(FileService.prototype, 'replaceContents');
       const write = sinon.spy(FileService.prototype, 'writeContents');
 
       const config = configFor({ site: { name: 'Renamed API' }, brand: { colors: { primary: '#1d4ed8' } } });
-      expect((await service.applyConfig(project, settingsFor(config)))._unsafeUnwrap()).to.be.true;
+      const settings = settingsFor(config, pagesFor(), { ...NO_FRAME, header: '<nav>Acme</nav>' });
+      expect((await service.applyConfig(project, settings))._unsafeUnwrap()).to.be.true;
 
-      expect(replace.args.map(([file]) => file.toString())).to.deep.equal([identityFile(), themeFile()]);
+      expect(replace.args.map(([file]) => file.toString())).to.deep.equal([identityFile(), themeFile(), frameFile()]);
       expect(write.called).to.be.false;
     });
 

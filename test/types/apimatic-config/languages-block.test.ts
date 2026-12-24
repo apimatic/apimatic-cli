@@ -1,5 +1,11 @@
 import { expect } from 'chai';
-import { buildLanguageEntry, PluginLanguages, withLanguage } from '../../../src/types/apimatic-config/languages-block';
+import { ConfigFinding } from '../../../src/types/apimatic-config/document';
+import {
+  buildLanguageEntry,
+  namesNone,
+  PluginLanguages,
+  withLanguage
+} from '../../../src/types/apimatic-config/languages-block';
 import {
   CSharpPackageConfiguration,
   GitConfiguration,
@@ -153,5 +159,22 @@ describe('withLanguage', () => {
 
     expect(languages[Language.PYTHON]?.publishing?.package).to.deep.equal({ version: '1.2.3' });
     expect(languages[Language.CSHARP]).to.be.undefined;
+  });
+});
+
+describe('namesNone', () => {
+  const WRONG_SHAPE: ConfigFinding = { block: 'languages', field: 'languages', problem: 'is not a JSON object' };
+
+  it('is true for a missing block and for an empty one', () => {
+    expect(namesNone(undefined, [])).to.be.true;
+    expect(namesNone({}, [])).to.be.true;
+  });
+
+  it('is false for a block that names a language', () => {
+    expect(namesNone({ typescript: {} }, [])).to.be.false;
+  });
+
+  it('is false for a block of the wrong shape, which its findings report instead', () => {
+    expect(namesNone(undefined, [WRONG_SHAPE])).to.be.false;
   });
 });
