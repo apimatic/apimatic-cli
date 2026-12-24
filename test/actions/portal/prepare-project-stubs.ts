@@ -67,7 +67,8 @@ export function stubPreparePortalProject(): PreparePortalProjectStubs {
       ok({
         projectDirectory,
         viteBinary: new FilePath(projectDirectory, new FileName('vite.js')),
-        contentSource: source.contentDirectory
+        contentSource: source.contentDirectory,
+        staticSource: source.staticDirectory
       })
     )
   };

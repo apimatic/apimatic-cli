@@ -631,7 +631,8 @@ describe('PortalServeAction', () => {
           return ok({
             projectDirectory: directory,
             viteBinary: new FilePath(directory, new FileName('vite.js')),
-            contentSource: portal.contentDirectory
+            contentSource: portal.contentDirectory,
+            staticSource: portal.staticDirectory
           });
         }
       );
@@ -1095,7 +1096,8 @@ describe('PortalServeAction', () => {
           return ok({
             projectDirectory: directory,
             viteBinary: new FilePath(directory, new FileName('vite.js')),
-            contentSource: portal.contentDirectory
+            contentSource: portal.contentDirectory,
+            staticSource: portal.staticDirectory
           });
         }
       );

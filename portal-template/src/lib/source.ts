@@ -1,13 +1,11 @@
 import { defineDocs } from 'fumadocs-mdx/macro';
 import { applyMdxPreset } from 'fumadocs-mdx/config';
 import rehypeRaw from 'rehype-raw';
+import { MDX_NODE_TYPES } from './mdx-node-types';
 import { rehypeCodeTitles, rehypeKeepCodeMeta } from './rehype-code-titles';
 import { navigationSchema } from './navigation-schema';
 import { remarkStaticOutputs } from './remark-static-outputs';
 import { rehypeCodeOptions } from './transformer-language';
-
-// What `rehype-raw` must hand on untouched, being MDX's own nodes rather than HTML.
-const MDX_NODE_TYPES = ['mdxFlowExpression', 'mdxJsxFlowElement', 'mdxJsxTextElement', 'mdxTextExpression', 'mdxjsEsm'];
 
 // The CLI copies the source's pages here. Relative, because the macro embeds the literal in the
 // browser bundle, and an absolute one would publish the build machine's directories.

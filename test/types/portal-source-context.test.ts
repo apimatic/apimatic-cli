@@ -2722,18 +2722,36 @@ describe('PortalSourceContext', () => {
     it('are refused by name when a page includes one the build cannot', async () => {
       write('content/_snippets/yaml.mdx', '---\ntitle: [\n---\n\nText.\n');
       write('content/_snippets/open.mdx', '---\nowner: docs\n---\n\nText {oops\n');
-      write('content/_snippets/break.md', 'Line one\n\nLine<br>two\n');
       // Reached through another snippet, in the middle of a sentence and with spaces around the path.
-      write('content/_snippets/all.mdx', 'All: <include> ./open.mdx </include>, <include>break.md</include>.\n');
+      write('content/_snippets/all.mdx', 'All: <include> ./open.mdx </include>.\n');
       write('content/guides/setup.mdx', page('Setup') + including('../_snippets/all.mdx', '../_snippets/yaml.mdx'));
 
       const problem = contentProblem((await resolve())._unsafeUnwrapErr());
 
       const errors = problem.kind === 'invalidSnippets' ? [...problem.errors].sort() : [];
-      expect(errors).to.have.lengthOf(3);
-      expect(errors[0]).to.contain("content/_snippets/break.md has HTML on line 3, which a page can't include");
-      expect(errors[1]).to.match(/^content\/_snippets\/open\.mdx is not valid MDX: 5:\d+: Unexpected end of file/);
-      expect(errors[2]).to.contain('content/_snippets/yaml.mdx: its front matter is not valid YAML.');
+      expect(errors).to.have.lengthOf(2);
+      expect(errors[0]).to.match(/^content\/_snippets\/open\.mdx is not valid MDX: 5:\d+: Unexpected end of file/);
+      expect(errors[1]).to.contain('content/_snippets/yaml.mdx: its front matter is not valid YAML.');
+    });
+
+    // The page that includes a `.md` one shows its HTML as it shows its own.
+    it('may hold HTML in a .md one, and are told what a page leaves out of it once a page includes it', async () => {
+      write('content/_snippets/break.md', 'Line one\n\nLine<br>two\n\n<script>start();</script>\n');
+      write('content/_snippets/draft.md', '<script>start();</script>\n');
+      // Reached through another snippet.
+      write('content/_snippets/all.mdx', 'All: <include>break.md</include>.\n');
+      write('content/guide.mdx', page('Guide') + including('_snippets/all.mdx'));
+
+      const { pageHtml } = (await resolve())._unsafeUnwrap().contentNotices;
+
+      expect(pageHtml).to.deep.equal([
+        {
+          kind: 'script',
+          line: 5,
+          loadsFile: false,
+          file: new FilePath(new DirectoryPath(root).join('content', '_snippets'), new FileName('break.md'))
+        }
+      ]);
     });
 
     // The build may never read what is wrong with one: it takes a section alone, or shows the file as code.
@@ -3258,6 +3276,29 @@ describe('PortalSourceContext', () => {
       write('content/nav.json', JSON.stringify({ title: 'Docs', tabs: ['apimatic:api'], pages: ['index'] }));
 
       expect((await notices()).unseenHomeTitle).to.be.undefined;
+    });
+  });
+
+  describe('the HTML of a Markdown page', () => {
+    beforeEach(() => {
+      writeConfig({ site: { name: 'Calc' } });
+      write('spec/api.json', OPENAPI);
+    });
+
+    // The build passes without the tag, so the source is accepted and the author is told.
+    it('accepts a page holding a tag the build leaves out, and says where it is', async () => {
+      write('content/index.md', `${page('Welcome')}\n<script src="/js/widget.js"></script>\n`);
+
+      const source = (await resolve())._unsafeUnwrap();
+
+      expect(source.contentNotices.pageHtml).to.deep.equal([
+        {
+          kind: 'script',
+          line: 5,
+          loadsFile: true,
+          file: new FilePath(new DirectoryPath(root).join('content'), new FileName('index.md'))
+        }
+      ]);
     });
   });
 

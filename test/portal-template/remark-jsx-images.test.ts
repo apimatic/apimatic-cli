@@ -69,7 +69,7 @@ describe('the <img> tags of the .mdx content pages', () => {
     );
   });
 
-  // The step runs on every page of the author's; in a `.md` page a tag is raw HTML, which the build leaves out.
+  // The step runs on every page of the author's; in a `.md` page a tag is raw HTML, shown with its address as written.
   it("leaves a .md page's <img> as written", () => {
     const markdown = remark();
     const tree = markdown.parse('<img src="./flow.png">\n');

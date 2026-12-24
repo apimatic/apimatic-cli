@@ -78,6 +78,9 @@ export class GenerateAction {
       this.prompts.buildFailed(build.error.log, logPath);
       return ActionResult.failed();
     }
+    if (build.value.unrenderedPages.length > 0) {
+      this.prompts.pagesNotRendered(build.value.unrenderedPages, build.value.renderErrors);
+    }
 
     const saved = await this.prompts.savePortal(portalContext.save(build.value.output, zipPortal));
     if (saved.isErr()) {

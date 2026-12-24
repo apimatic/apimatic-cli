@@ -4,6 +4,7 @@ import { tanstackStart } from '@tanstack/react-start/plugin/vite';
 import { defineConfig, searchForWorkspaceRoot } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
 import { fumadocsMdx } from 'fumadocs-mdx/vite';
+import rehypeRaw from 'rehype-raw';
 import { brokenPages } from './broken-pages.ts';
 import { dependencyDirectories } from './dependency-directories.ts';
 import { downloads } from './downloads.ts';
@@ -11,8 +12,12 @@ import { generatedPagesReload } from './generated-pages-reload.ts';
 import { readBuildPaths, readPortalIdentity } from './portal-config.ts';
 import { prerenderPages } from './prerender-pages.ts';
 import { remarkJsxImages } from './remark-jsx-images.ts';
+import { remarkJsxStyles } from './remark-jsx-styles.ts';
 import { sharedJsonMagic } from './shared-json-magic.ts';
 import { specReload } from './spec-reload.ts';
+import { MDX_NODE_TYPES } from './src/lib/mdx-node-types.ts';
+import { rehypeKeepCodeMeta } from './src/lib/rehype-code-titles.ts';
+import { rehypePageHtml } from './src/lib/rehype-page-html.ts';
 import { remarkImageReferences } from './src/lib/remark-image-references.ts';
 import { remarkStaticOutputs } from './src/lib/remark-static-outputs.ts';
 import { rehypeCodeOptions } from './src/lib/transformer-language.ts';
@@ -47,6 +52,15 @@ export default defineConfig(async ({ command, isPreview }) => {
               remarkStaticOutputs,
               remarkImageReferences,
               [remarkJsxImages, { publicDir }],
+              remarkJsxStyles,
+              ...plugins
+            ],
+            // Shows the HTML of a Markdown page, which MDX drops. Ahead of the preset's own: `rehypeCode` reads
+            // the meta the first keeps through `rehype-raw`, where a fence's title is.
+            rehypePlugins: (plugins) => [
+              rehypeKeepCodeMeta,
+              [rehypeRaw, { passThrough: MDX_NODE_TYPES }],
+              rehypePageHtml,
               ...plugins
             ],
             rehypeCodeOptions

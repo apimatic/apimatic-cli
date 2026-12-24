@@ -73,7 +73,9 @@ describe('GenerateAction', () => {
     prompts.overwritePortal.resolves(true);
 
     authorize = sinon.stub(PortalAuthorizationService.prototype, 'authorize').resolves(ok(undefined));
-    build = sinon.stub(PortalBuildService.prototype, 'build').resolves(ok({ output: builtSite, pageCount: 3 }));
+    build = sinon
+      .stub(PortalBuildService.prototype, 'build')
+      .resolves(ok({ output: builtSite, pageCount: 3, unrenderedPages: [], renderErrors: [] }));
   });
 
   afterEach(() => {
@@ -242,6 +244,7 @@ describe('GenerateAction', () => {
     expect(inPortal('404.html')).to.be.true;
     expect(prompts.portalGenerated.calledOnceWith(portalDirectory)).to.be.true;
     expect(prompts.nextSteps.calledOnceWith(portalDirectory, false)).to.be.true;
+    expect(prompts.pagesNotRendered.called).to.be.false;
   });
 
   it('writes an archive instead when asked', async () => {
@@ -307,6 +310,19 @@ describe('GenerateAction', () => {
     expect(fs.readFileSync(logPath, 'utf8')).to.equal('error: boom');
     expect(prompts.buildFailed.calledOnce).to.be.true;
     expect(prompts.buildFailed.firstCall.args[0]).to.equal('error: boom');
+  });
+
+  // A page that needs the browser throws on the server and is whole for a reader, so the build is not refused for it.
+  it('writes the portal all the same when the build could not render a page, and says which', async () => {
+    const builtSite = new DirectoryPath(root).join('site');
+    const thrown = ['ReferenceError: window is not defined'];
+    build.resolves(ok({ output: builtSite, pageCount: 3, unrenderedPages: ['/guides/host'], renderErrors: thrown }));
+
+    const result = await execute();
+
+    expect(result.isSuccess()).to.be.true;
+    expect(inPortal('index.html')).to.be.true;
+    expect(prompts.pagesNotRendered.calledOnceWith(['/guides/host'], thrown)).to.be.true;
   });
 
   it('warns about static files that replace generated ones, and builds anyway', async () => {

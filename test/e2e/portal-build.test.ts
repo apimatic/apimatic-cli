@@ -132,6 +132,8 @@ async function buildFixture(
     throw new Error(`${build.error.message}\n${build.error.log.split('\n').slice(-20).join('\n')}`);
   }
   expect(build.value.pageCount).to.be.greaterThan(1);
+  // Such a build passes, so a page of a fixture that stopped rendering would otherwise go unseen.
+  expect(build.value.unrenderedPages, 'every page of the fixture rendered').to.deep.equal([]);
 
   const output = new DirectoryPath(root).join('portal');
   (await new PortalContext(output).save(build.value.output, false))._unsafeUnwrap();
@@ -660,6 +662,50 @@ const pagesAsking = (output: DirectoryPath) =>
     expect(read('guides/intro/index.html')).to.not.contain('<figcaption');
   });
 
+  // Dropped until now without a word: an .mdx page kept its tags, and a Markdown page lost them.
+  it('shows the HTML written in a Markdown page, with its attributes', () => {
+    const page = read('guides/html/index.html');
+
+    expect(page).to.match(/<details[^>]*data-track="faq_opened"[^>]*data-track-section="billing"/);
+    expect(page).to.contain('<summary>Is HTML shown?</summary>');
+    expect(page).to.contain('<span data-track="term_seen">labelled span</span>');
+    expect(page).to.contain('Markdown above the HTML.');
+  });
+
+  // `rehype-raw` drops a fence's meta, which is where its author's title is.
+  it("keeps the title of a Markdown page's code block", () => {
+    expect(read('guides/html/index.html')).to.match(/<figcaption[^>]*>install\.sh<\/figcaption>/);
+  });
+
+  // A script would run on a first load and never after a page change, and the title would stand in for the page's own.
+  it('leaves a script and a title written in a Markdown page out of the page', () => {
+    const page = read('guides/html/index.html');
+
+    expect(page).to.not.contain('fromThePage');
+    expect(page).to.not.contain('A pasted title');
+    expect(page).to.match(/<title>HTML in a page[^<]*<\/title>/);
+  });
+
+  // React refuses a handler's text for a listener, and the page would not render at all.
+  it('leaves an inline handler out of a Markdown page, and keeps its element', () => {
+    const page = read('guides/html/index.html');
+
+    expect(page).to.contain('<button type="button" data-track="cta_clicked">Start</button>');
+    expect(page).to.not.contain('onclick');
+  });
+
+  // MDX stops the build over such a style, where the page built before its HTML was shown.
+  it('leaves a style that is not CSS out of a Markdown page, and keeps its element', () => {
+    expect(read('guides/html/index.html')).to.contain('<p>A style that is not CSS.</p>');
+  });
+
+  // Given the text, React threw when the page rendered, and the build passed all the same (apimatic-io#2395).
+  it('applies a style written as text on a tag of an .mdx page', () => {
+    expect(read('authentication/index.html')).to.contain(
+      '<div style="margin:8px 0;-webkit-line-clamp:2">Styled as HTML writes it.</div>'
+    );
+  });
+
   // The template registers them, so an author's page names them without importing them. Only what
   // the server renders is here: an inactive tab, a closed folder or accordion is drawn in the browser.
   it("renders Fumadocs' components on an author's page", () => {
@@ -708,6 +754,13 @@ const pagesAsking = (output: DirectoryPath) =>
     }
     expect(sidebarOf(portal.output())).to.not.match(/snippets|api-key-note|draft-note/i);
     expect(pages().filter((page) => /api-key-note|draft-note/.test(page))).to.deep.equal([]);
+  });
+
+  it('shows the HTML of a .md snippet on the .mdx page that includes it', () => {
+    const page = read('guides/components/index.html');
+
+    expect(page).to.contain('<details data-track="faq_opened">');
+    expect(page).to.contain('Its <strong>Markdown</strong> is read too.');
   });
 
   it('links an external card as written, at the root of its host', () => {
@@ -1281,6 +1334,11 @@ const pagesAsking = (output: DirectoryPath) =>
     ]);
   });
 
+  // An HTML link is the portal's own link, as a Markdown one is, so the router gives it the path.
+  it('links an HTML link in a Markdown page under the path', () => {
+    expect(read('authentication/index.html')).to.contain('<a href="/api/figures">figures</a>');
+  });
+
   // Bundled, so it carries the base; a linked `/images/diagram.png` would be fetched from the host's
   // root. The image is over Vite's 4 KiB inline limit, or it would be a data: URI and prove nothing.
   it('bundles a Markdown image, under the path', () => {
@@ -1497,5 +1555,50 @@ const INVENTORY_STATUS = 'api/inventory/health/getInventoryStatus';
   it("shows each API's own SDK call on an operation only it declares", () => {
     expect(read(`${LIST_ORDERS}/index.html`)).to.contain('client.orders.listOrders()');
     expect(read(`${LIST_STOCK}/index.html`)).to.contain('client.stock.listStock()');
+  });
+});
+
+/**
+ * A page that throws while the server renders it, as one naming a component that does not exist does. React
+ * writes it without its content and the build passes, so a reader would get an error screen (apimatic-io#2395).
+ */
+(enabled ? describe : describe.skip)('portal build, of a page that does not render (end to end)', function () {
+  this.timeout(10 * 60 * 1000);
+
+  let root: string | undefined;
+
+  after(() => {
+    if (root !== undefined) fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  // Neither stops the build: a browser renders the second whole, and shows an error in place of the first.
+  it('passes, naming each such page and saying what each threw', async () => {
+    root = canonical(fs.mkdtempSync(path.join(os.tmpdir(), 'portal-e2e-')));
+    const fixture = new DirectoryPath(root).join('src');
+    fs.cpSync(path.join(process.cwd(), 'test/resources/portal-inputs/without-sdks/src'), fixture.toString(), {
+      recursive: true
+    });
+    fs.writeFileSync(
+      path.join(fixture.toString(), 'content', 'broken.mdx'),
+      '---\ntitle: Broken\n---\n\n<Calout>A misspelt component.</Calout>\n'
+    );
+    fs.writeFileSync(
+      path.join(fixture.toString(), 'content', 'host.mdx'),
+      '---\ntitle: Host\n---\n\nServed from {window.location.host}.\n'
+    );
+    const source = (await new PortalSourceContext(fixture).resolve({ analytics: true }))._unsafeUnwrap();
+    const project = new DirectoryPath(root).join('build');
+    fs.mkdirSync(project.toString(), { recursive: true });
+    const prepared = (
+      await new PortalProjectService().prepare(project, source, PortalArtifacts.none())
+    )._unsafeUnwrap();
+
+    const built = (await new PortalBuildService().build(prepared))._unsafeUnwrap();
+
+    expect(built.unrenderedPages).to.deep.equal(['/broken', '/host']);
+    expect(built.renderErrors).to.have.members([
+      'Error: Expected component `Calout` to be defined: you likely forgot to import, pass, or provide it.',
+      'ReferenceError: window is not defined'
+    ]);
   });
 });
