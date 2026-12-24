@@ -4,6 +4,7 @@ import { tanstackStart } from '@tanstack/react-start/plugin/vite';
 import { defineConfig, searchForWorkspaceRoot } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
 import { fumadocsMdx } from 'fumadocs-mdx/vite';
+import { brokenPages } from './broken-pages.ts';
 import { dependencyDirectories } from './dependency-directories.ts';
 import { downloads } from './downloads.ts';
 import { generatedPagesReload } from './generated-pages-reload.ts';
@@ -13,6 +14,7 @@ import { remarkJsxImages } from './remark-jsx-images.ts';
 import { sharedJsonMagic } from './shared-json-magic.ts';
 import { specReload } from './spec-reload.ts';
 import { remarkImageReferences } from './src/lib/remark-image-references.ts';
+import { remarkStaticOutputs } from './src/lib/remark-static-outputs.ts';
 import { rehypeCodeOptions } from './src/lib/transformer-language.ts';
 import { staticFunctionsBase } from './static-functions-base.ts';
 import { staticImages } from './static-images.ts';
@@ -30,6 +32,7 @@ export default defineConfig(async ({ command, isPreview }) => {
     publicDir,
     plugins: [
       sharedJsonMagic(portalProjectDirectory),
+      brokenPages(),
       generatedPagesReload(),
       downloads(paths.downloadsDir),
       staticFunctionsBase(),
@@ -39,8 +42,13 @@ export default defineConfig(async ({ command, isPreview }) => {
         globalOptions: {
           mdxOptions: {
             remarkImageOptions: { publicDir: publicDir || undefined, external: false },
-            // A function, so it runs ahead of the preset's own plugins, `remarkImage` among them.
-            remarkPlugins: (plugins) => [remarkImageReferences, [remarkJsxImages, { publicDir }], ...plugins],
+            // A function, so they run ahead of the preset's own plugins, `remarkImage` among them.
+            remarkPlugins: (plugins) => [
+              remarkStaticOutputs,
+              remarkImageReferences,
+              [remarkJsxImages, { publicDir }],
+              ...plugins
+            ],
             rehypeCodeOptions
           }
         }

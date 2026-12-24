@@ -1,6 +1,6 @@
 import type { Document } from 'fumadocs-openapi';
 import { isJsonObject } from './json';
-import { OPERATION_METHODS } from './openapi-methods';
+import { OPERATION_METHODS, UNDOCUMENTED_METHODS } from './openapi-methods';
 
 type Json = Record<string, unknown>;
 
@@ -22,6 +22,26 @@ export function withoutInternalOperations(document: Document): Document {
   if (webhooks !== root.webhooks) shown.webhooks = webhooks;
   withoutEmptiedTags(root, shown);
   return shown as unknown as Document;
+}
+
+/** Leaves out the methods the portal has no pages for, which Fumadocs would write, and each tag they alone used. */
+export function withoutUndocumentedMethods(document: Document): Document {
+  const root = document as unknown as Json;
+  const shown: Json = { ...root };
+  for (const field of ['paths', 'webhooks']) {
+    const items = root[field];
+    if (isJsonObject(items)) {
+      shown[field] = Object.fromEntries(Object.entries(items).map(([key, item]) => [key, documentedMethods(item)]));
+    }
+  }
+  withoutEmptiedTags(root, shown);
+  return shown as unknown as Document;
+}
+
+function documentedMethods(item: unknown): unknown {
+  return isJsonObject(item)
+    ? Object.fromEntries(Object.entries(item).filter(([field]) => !UNDOCUMENTED_METHODS.includes(field)))
+    : item;
 }
 
 /** The map as given when nothing in it is hidden, else a copy without what is. */

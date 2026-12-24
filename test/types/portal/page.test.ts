@@ -71,6 +71,15 @@ describe('parsePage', () => {
       expect((await title('---\ntitle: true\nicon: 1\n---\n'))._unsafeUnwrapErr()).to.have.lengthOf(2);
     });
 
+    it('reports a missing title along with the other fields', async () => {
+      const errors = (await title('---\nicon: 1\n---\n'))._unsafeUnwrapErr();
+
+      expect(errors).to.have.members([
+        "content/page.md has no 'title' in its front matter.",
+        "content/page.md: 'icon' must be text."
+      ]);
+    });
+
     // The field fumadocs-openapi writes, which no page of the user's should carry.
     it('passes on the schema’s own words for a field it has none of its own for', async () => {
       expect((await title('---\ntitle: Learn\n_openapi: 3\n---\n'))._unsafeUnwrapErr()).to.deep.equal([
@@ -78,11 +87,9 @@ describe('parsePage', () => {
       ]);
     });
 
-    // The build validates each page against Fumadocs' schema; beyond it, the CLI refuses only a blank title.
+    // The build validates each page against Fumadocs' schema; beyond it, the CLI refuses only a missing or blank title.
     describe('the build’s page schema', () => {
       for (const markdown of [
-        '# No front matter',
-        '---\ndescription: More\n---\n',
         '---\ntitle:\n---\n',
         '---\ntitle: 404\n---\n',
         '---\ntitle: [a]\n---\n',

@@ -6,13 +6,15 @@ on:
 
   # A branch of the test suite can be named when a CLI change moves what the
   # suite checks, so the two can be run together before either lands. A push
-  # to dev always runs the suite's main.
+  # to dev runs the same default branch: set it, and the `tests-ref` fallback in
+  # each job, back to main once saeedjamshaid/playground-response-locator
+  # has merged there.
   workflow_dispatch:
     inputs:
       tests_ref:
         description: Branch, tag or SHA of apimatic/v4-test-automation to run
         required: false
-        default: main
+        default: saeedjamshaid/playground-response-locator
         type: string
 
 concurrency:
@@ -161,7 +163,7 @@ jobs:
       - id: setup
         uses: ./cli/.github/actions/portal-tests-setup
         with:
-          tests-ref: ${{ inputs.tests_ref || 'main' }}
+          tests-ref: ${{ inputs.tests_ref || 'saeedjamshaid/playground-response-locator' }}
           cli-cache-key: ${{ needs.build-cli.outputs.cache-key }}
           auth-key: ${{ secrets.APIMATIC_AUTH_KEY }}
           dev-base-url: ${{ secrets.DEV_APIMATIC_BASE_URL }}
@@ -226,7 +228,7 @@ jobs:
 
       - uses: ./cli/.github/actions/portal-tests-setup
         with:
-          tests-ref: ${{ inputs.tests_ref || 'main' }}
+          tests-ref: ${{ inputs.tests_ref || 'saeedjamshaid/playground-response-locator' }}
           cli-cache-key: ${{ needs.build-cli.outputs.cache-key }}
           auth-key: ${{ secrets.APIMATIC_AUTH_KEY }}
           dev-base-url: ${{ secrets.DEV_APIMATIC_BASE_URL }}
@@ -302,7 +304,7 @@ jobs:
 
       - uses: ./cli/.github/actions/portal-tests-setup
         with:
-          tests-ref: ${{ inputs.tests_ref || 'main' }}
+          tests-ref: ${{ inputs.tests_ref || 'saeedjamshaid/playground-response-locator' }}
           cli-cache-key: ${{ needs.build-cli.outputs.cache-key }}
           auth-key: ${{ secrets.APIMATIC_AUTH_KEY }}
           dev-base-url: ${{ secrets.DEV_APIMATIC_BASE_URL }}
@@ -355,7 +357,7 @@ jobs:
 
       - uses: ./cli/.github/actions/portal-tests-setup
         with:
-          tests-ref: ${{ inputs.tests_ref || 'main' }}
+          tests-ref: ${{ inputs.tests_ref || 'saeedjamshaid/playground-response-locator' }}
           cli-cache-key: ${{ needs.build-cli.outputs.cache-key }}
           auth-key: ${{ secrets.APIMATIC_AUTH_KEY }}
           dev-base-url: ${{ secrets.DEV_APIMATIC_BASE_URL }}

@@ -136,6 +136,27 @@ const enabled = process.env.APIMATIC_E2E === '1';
     });
   });
 
+  // Saved half-written, as a page often is, while a reader's search or a page action asks for its contents.
+  it('keeps running when a page that does not compile is asked for, and serves it once it does', async () => {
+    const page = path.join(checkout.project.toString(), 'content', 'guides', 'components.mdx');
+    const written = fs.readFileSync(page, 'utf8');
+    const statusOf = async (address: string) =>
+      (await globalThis.fetch(`${checkout.server.url.toString()}${address}`)).status;
+
+    fs.writeFileSync(page, '---\ntitle: Components\n---\n\n<Callout>\n\nnever closed\n');
+    try {
+      expect(await servesMarkdownOnceIt(checkout.server, '/guides/components.md', false)).to.be.false;
+      expect(await statusOf('/api/search.json')).to.equal(500);
+      // The process ends a moment after it answers.
+      await sleep(1000);
+      expect(await servesMarkdown(checkout.server, '/index.md')).to.be.true;
+    } finally {
+      fs.writeFileSync(page, written);
+    }
+
+    expect(await servesMarkdownOnceIt(checkout.server, '/guides/components.md', true)).to.be.true;
+  });
+
   // The dev server names a module by its real path, which its allow list has to name too (apimatic-io#2287).
   it('serves a static file by its real path when its folder is reached through a link', async () => {
     const image = fs

@@ -1,5 +1,5 @@
 import { PathUtils } from 'fumadocs-core/source';
-import type { ContentStorage, PageTreeTransformer } from 'fumadocs-core/source';
+import type { ContentStorage, LoaderPlugin, PageTreeTransformer } from 'fumadocs-core/source';
 import type { Folder, Node } from 'fumadocs-core/page-tree';
 import { apiBaseDir, containsUrl, docsRoute } from './shared';
 
@@ -33,6 +33,9 @@ export const GENERATED_SECTIONS = [
 ] as const;
 
 const NAVIGATION_FILE_STEM = 'nav';
+
+/** The page a folder below the content root opens on. */
+const FOLDER_INDEXES = ['/index.mdx', '/index.md'];
 
 const API_REFERENCE_TITLE = 'API Reference';
 
@@ -72,12 +75,6 @@ export const OPENAPI_SOURCE = 'openapi';
 export function navigationTransformer<S extends ContentStorage>(): PageTreeTransformer<S> {
   return {
     folder(node, folderPath) {
-      // A directory holding a `nav.json` and no page still gets a folder node, because the
-      // metadata file is in storage. The CLI treats such a directory as no folder, so the
-      // parent's file cannot name it; showing it empty would contradict that refusal. A
-      // folder whose only page is its index is not empty: the folder itself links to it.
-      node.children = node.children.filter((child) => !isEmptyFolder(child));
-
       // A directory with no order keeps Fumadocs' own, the root included.
       const settings = readSettings(this, folderPath);
       if (settings?.pages !== undefined) {
@@ -93,6 +90,26 @@ export function navigationTransformer<S extends ContentStorage>(): PageTreeTrans
       return node;
     }
   };
+}
+
+/** Without a metadata file, which `nav.json` isn't to Fumadocs, a folder with only an index page becomes a page. */
+export function keepIndexFolders(): LoaderPlugin {
+  return {
+    name: 'apimatic:keep-index-folders',
+    transformStorage({ storage }) {
+      for (const path of storage.getFiles().flatMap((file) => folderMetaOf(file) ?? [])) {
+        if (storage.read(path) === undefined) {
+          storage.write(path, { format: 'meta', type: undefined, path, data: {} });
+        }
+      }
+    }
+  };
+}
+
+/** The metadata file beside a folder's index page, or undefined for any other file. */
+function folderMetaOf(file: string): string | undefined {
+  const index = FOLDER_INDEXES.find((name) => file.endsWith(name));
+  return index === undefined ? undefined : `${file.slice(0, -index.length)}/meta.json`;
 }
 
 /** A tab per entry of the root `nav.json`'s `tabs`, in its order; everything else is Home. */
@@ -316,10 +333,6 @@ function matching(context: NavigationContext, children: Node[], folderPath: stri
 
 function isApiReference(child: Node): child is Folder {
   return child.type === 'folder' && child.$ref?.folder === apiBaseDir;
-}
-
-function isEmptyFolder(child: Node): boolean {
-  return child.type === 'folder' && child.children.length === 0 && child.index === undefined;
 }
 
 /**
