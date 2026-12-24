@@ -19,6 +19,8 @@ export interface Adapter {
 
 type Vendor = Exclude<keyof PortalAnalytics, 'googleConsentMode' | 'keepQueryParams' | 'events'>;
 const GOOGLE = 'https://www.googletagmanager.com';
+/** The most GA4 keeps of one value. Of a longer one it says only that it "isn't logged". */
+const GA4_VALUE_LIMIT = 100;
 
 /** The window's own, or one made here: Google reads only Arguments objects from the data layer, never arrays. */
 function gtagFor(dataLayer: unknown[]): Gtag {
@@ -31,6 +33,16 @@ function gtagFor(dataLayer: unknown[]): Gtag {
         };
   window.gtag = gtag;
   return gtag;
+}
+
+/** The start of `text` in whole characters, so half of an emoji is never sent. */
+function startOf(text: string, limit: number): string {
+  let kept = '';
+  for (const character of text) {
+    if (kept.length + character.length > limit) break;
+    kept += character;
+  }
+  return kept;
 }
 
 /** Ahead of every vendor's setup: Google reads a reader's answer from what is queued before its first event. */
@@ -72,7 +84,12 @@ export const adapters: { [V in Vendor]: (settings: PortalAnalytics) => Adapter |
         if (typeof window.gtag !== 'function') return;
         // GA4's own events, such as a scroll, read this instead of the address, which may hold more.
         if (name === 'docs_page_view') window.gtag('set', { page_location: params.page_location });
-        window.gtag('event', name.replace(/^docs_/, ''), params);
+        // A comment is the one value a reader types at length. Google Tag Manager reads all of it from the data layer.
+        const sent =
+          name === 'docs_page_feedback_details'
+            ? { ...params, comment: startOf(String(params.comment), GA4_VALUE_LIMIT) }
+            : params;
+        window.gtag('event', name.replace(/^docs_/, ''), sent);
       }
     };
   }

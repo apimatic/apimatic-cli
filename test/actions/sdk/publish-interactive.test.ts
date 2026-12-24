@@ -88,7 +88,9 @@ describe('SdkPublishInteractiveAction — the tests project', () => {
     sinon.stub(SdkPublishPrompts.prototype, 'publishSdk').callsFake((fn) => fn);
     sinon.stub(SdkPublishPrompts.prototype, 'publishingRunningNotice');
     sinon.stub(SdkPublishPrompts.prototype, 'publishingLogsMessage');
-    sinon.stub(SdkPublishPrompts.prototype, 'pollPublishingStatus').resolves('succeeded');
+    sinon
+      .stub(SdkPublishPrompts.prototype, 'pollPublishingStatus')
+      .resolves({ status: 'succeeded', approvalUrl: null });
   });
 
   afterEach(() => {

@@ -4,6 +4,7 @@ import path from 'path';
 import { createRequire } from 'node:module';
 import { execa } from 'execa';
 import { expect } from 'chai';
+import { parse } from 'parse5';
 import { PortalBuildService } from '../../src/infrastructure/portal-build-service';
 import { PortalProjectService } from '../../src/infrastructure/portal-project-service';
 import { PortalSourceContext } from '../../src/types/portal-source-context';
@@ -12,8 +13,10 @@ import { DirectoryPath } from '../../src/types/file/directoryPath';
 import { FilePath } from '../../src/types/file/filePath';
 import { CodeSampleCatalog, CodeSampleCatalogs } from '../../src/types/portal/code-samples';
 import { PortalArtifacts } from '../../src/types/portal/portal-artifacts';
+import { PortalBuildOptions } from '../../src/types/portal/portal-source';
 import { Language } from '../../src/types/sdk/generate';
 import { canonical } from '../../src/infrastructure/tmp-extensions';
+import { apimaticLinks, attribute, childElements, elementsIn, feedbackAnswers, textOf } from '../helpers/html-tree';
 
 // A real Vite build takes tens of seconds and needs every runtime dependency installed,
 // so it stays out of the default run. CI switches it on for the platform matrix.
@@ -66,8 +69,16 @@ function deliveredInto(
   );
 }
 
-/** Resolves, prepares, builds and saves a fixture as `portal generate` does, with `settings` added to its `portal` block. */
-async function buildFixture(name: string, delivered: Delivered = {}, settings?: object): Promise<BuiltPortal> {
+/**
+ * Resolves, prepares, builds and saves a fixture as `portal generate` does, with `settings` added to its `portal`
+ * block. `options` is what the command's flags say, `--no-analytics` among them.
+ */
+async function buildFixture(
+  name: string,
+  delivered: Delivered = {},
+  settings?: object,
+  options: PortalBuildOptions = { analytics: true }
+): Promise<BuiltPortal> {
   let fixture = new DirectoryPath(process.cwd()).join('test/resources/portal-inputs').join(name).join('src');
   const root = canonical(fs.mkdtempSync(path.join(os.tmpdir(), 'portal-e2e-')));
 
@@ -81,7 +92,7 @@ async function buildFixture(name: string, delivered: Delivered = {}, settings?: 
     fixture = copy;
   }
 
-  const source = (await new PortalSourceContext(fixture).resolve({ analytics: true }))._unsafeUnwrap();
+  const source = (await new PortalSourceContext(fixture).resolve(options))._unsafeUnwrap();
 
   const project = new DirectoryPath(root).join('build');
   fs.mkdirSync(project.toString(), { recursive: true });
@@ -110,7 +121,7 @@ function removeBuilt(built: BuiltPortal | undefined): void {
  * One fixture built before a describe block's cases and removed after them, read through the
  * accessors, which resolve the build lazily since the hooks run after the block is declared.
  */
-function portalBuilt(name: string, delivered: Delivered = {}, settings?: object) {
+function portalBuilt(name: string, delivered: Delivered = {}, settings?: object, options?: PortalBuildOptions) {
   let built: BuiltPortal | undefined;
   const have = (): BuiltPortal => {
     if (built === undefined) throw new Error(`${name} is not built`);
@@ -118,7 +129,7 @@ function portalBuilt(name: string, delivered: Delivered = {}, settings?: object)
   };
 
   before(async () => {
-    built = await buildFixture(name, delivered, settings);
+    built = await buildFixture(name, delivered, settings, options);
   });
 
   after(() => removeBuilt(built));
@@ -202,6 +213,19 @@ const stylesheetOf = (output: DirectoryPath) => {
     .join('\n');
 };
 
+/** Every prerendered page, relative to the output. */
+const pagesOf = (output: DirectoryPath) =>
+  fs
+    .readdirSync(output.toString(), { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.html'))
+    .map((entry) => path.relative(output.toString(), path.join(entry.parentPath, entry.name)));
+
+/** The prerendered pages that show the feedback question, by its two answers. */
+const pagesAsking = (output: DirectoryPath) =>
+  pagesOf(output).filter(
+    (page) => feedbackAnswers(parse(fs.readFileSync(path.join(output.toString(), page), 'utf8'))).length > 0
+  );
+
 (enabled ? describe : describe.skip)('portal build (end to end)', function () {
   this.timeout(10 * 60 * 1000);
 
@@ -209,10 +233,13 @@ const stylesheetOf = (output: DirectoryPath) => {
     'default',
     { codeSampleCatalogs: CODE_SAMPLES },
     {
-      analytics: {
-        googleTagManager: { containerId: 'GTM-E2ETEST' },
-        googleAnalytics: { measurementId: 'G-E2ETEST' },
-        googleConsentMode: { default: 'denied' }
+      insights: {
+        analytics: {
+          googleTagManager: { containerId: 'GTM-E2ETEST' },
+          googleAnalytics: { measurementId: 'G-E2ETEST' },
+          googleConsentMode: { default: 'denied' }
+        },
+        feedback: { question: 'Did this page help?', maxLength: 255 }
       },
       seo: { googleSiteVerification: 'e2e-verification' },
       scripts: [
@@ -288,12 +315,7 @@ const stylesheetOf = (output: DirectoryPath) => {
     expect(read('index.html')).to.contain('<link rel="canonical" href="https://docs.test/"');
   });
 
-  /** Every prerendered page, relative to the output. */
-  const pages = () =>
-    fs
-      .readdirSync(portal.output().toString(), { recursive: true, withFileTypes: true })
-      .filter((entry) => entry.isFile() && entry.name.endsWith('.html'))
-      .map((entry) => path.relative(portal.output().toString(), path.join(entry.parentPath, entry.name)));
+  const pages = () => pagesOf(portal.output());
 
   it('tells the browser both vendor IDs in a script, and names the tag host in no prerendered page', () => {
     const scripts = scriptsOf(portal.output());
@@ -343,6 +365,65 @@ const stylesheetOf = (output: DirectoryPath) => {
       // React marks a part it streams in later with a pending comment and a template the part replaces.
       expect(read(page), page).not.to.contain('<!--$?--><template id="B:');
     }
+  });
+
+  // The shell, and the not-found page copied from it, prerender no page to end; the 404 page has a test of its own.
+  it('ends every prerendered page with the APIMatic logo, and leaves it off the sign-in callback', () => {
+    const callback = path.join('oauth', 'callback', 'index.html');
+    const prerendered = pages().filter((page) => !['_shell.html', '404.html', callback].includes(page));
+    /** One badge, in the last element of the page's article, after its content and the previous and next cards. */
+    const endsWithBadge = (page: string) => {
+      const document = parse(read(page));
+      const links = apimaticLinks(document);
+      const article = elementsIn(document).find((element) => attribute(element, 'id') === 'nd-page');
+      const last = article === undefined ? undefined : childElements(article).at(-1);
+      return links.length === 1 && last !== undefined && elementsIn(last).includes(links[0]);
+    };
+
+    expect(prerendered).to.include(
+      path.join('api', 'apimatic-calculator', 'simple-calculator', 'Calculate', 'index.html')
+    );
+    expect(prerendered.filter((page) => !endsWithBadge(page))).to.deep.equal([]);
+    expect(apimaticLinks(parse(read(callback)))).to.deep.equal([]);
+  });
+
+  // A reader answers after the content, and the cards under it lead away from the page.
+  it("asks the portal's own question under every page's content, above the previous and next cards and the logo", () => {
+    const callback = path.join('oauth', 'callback', 'index.html');
+    const without = ['_shell.html', '404.html', callback];
+    const prerendered = pages().filter((page) => !without.includes(page));
+    /** The last four parts of the page's article: its content, the question with neither answer chosen, the cards, the logo. */
+    const asksAfterContent = (page: string) => {
+      const document = parse(read(page));
+      const article = elementsIn(document).find((element) => attribute(element, 'id') === 'nd-page');
+      const [content, question, , badge] = article === undefined ? [] : childElements(article).slice(-4);
+      const answers = feedbackAnswers(document);
+      return (
+        badge !== undefined &&
+        (attribute(content, 'class') ?? '').split(' ').includes('prose') &&
+        // The reasons, the comment box and the thanks come with an answer, so no prerendered page holds them.
+        textOf(question) === 'Did this page help?YesNo' &&
+        answers.length === 2 &&
+        answers.every((answer) => elementsIn(question).includes(answer)) &&
+        answers.every((answer) => attribute(answer, 'aria-pressed') === 'false') &&
+        answers.every((answer) => attribute(answer, 'disabled') === null) &&
+        apimaticLinks(badge).length === 1
+      );
+    };
+
+    expect(prerendered).to.include(
+      path.join('api', 'apimatic-calculator', 'simple-calculator', 'Calculate', 'index.html')
+    );
+    expect(prerendered.filter((page) => !asksAfterContent(page))).to.deep.equal([]);
+    expect(pagesAsking(portal.output()).filter((page) => without.includes(page))).to.deep.equal([]);
+  });
+
+  it('tells the browser the question and the comment limit in a script', () => {
+    expect(
+      scriptsOf(portal.output()).some(
+        ({ text }) => text.includes('Did this page help?') && text.includes('maxLength:255')
+      )
+    ).to.be.true;
   });
 
   it('prerenders the operation page’s playground header inside the element session replays skip', () => {
@@ -679,7 +760,7 @@ const stylesheetOf = (output: DirectoryPath) => {
 
 /**
  * No `languages` block, so the server is never asked; its `nav.json` still names the SDKs, as scaffolds do. Its logo
- * and favicon are addresses, which the build never fetches.
+ * and favicon are addresses, which the build never fetches. It sets a vendor and turns the feedback question off.
  */
 (enabled ? describe : describe.skip)('portal build, without SDKs (end to end)', function () {
   this.timeout(10 * 60 * 1000);
@@ -687,10 +768,30 @@ const stylesheetOf = (output: DirectoryPath) => {
   const portal = portalBuilt(
     'without-sdks',
     {},
-    { brand: { logo: 'https://cdn.e2e.test/logo.svg', favicon: 'https://cdn.e2e.test/favicon.ico?v=3' } }
+    {
+      brand: {
+        logo: 'https://cdn.e2e.test/logo.svg',
+        favicon: 'https://cdn.e2e.test/favicon.ico?v=3',
+        whiteLabel: true
+      },
+      insights: { analytics: { googleTagManager: { containerId: 'GTM-E2ETEST' } }, feedback: false }
+    }
   );
   const { read, exists } = portal;
   const OPERATION = 'api/apimatic-calculator/simple-calculator/Calculate/index.html';
+
+  it('asks no feedback question on any page, though a vendor is set, when the config turns it off', () => {
+    expect(pagesOf(portal.output())).to.include(path.normalize(OPERATION));
+    expect(scriptsOf(portal.output()).some(({ text }) => text.includes('GTM-E2ETEST'))).to.be.true;
+    expect(pagesAsking(portal.output())).to.deep.equal([]);
+  });
+
+  it('white-labels every page: none shows the APIMatic logo', () => {
+    const pages = pagesOf(portal.output());
+
+    expect(pages).to.include(path.normalize(OPERATION));
+    expect(pages.filter((page) => apimaticLinks(parse(read(page))).length > 0)).to.deep.equal([]);
+  });
 
   // One address for both modes; the favicon is typed by its address's path, past the query.
   it('names the logo and the favicon by their addresses, as written', () => {
@@ -761,6 +862,12 @@ const stylesheetOf = (output: DirectoryPath) => {
   it('does not tell the browser to start the Google tags as denied when the config sets no consent mode', () => {
     expect(startsGoogleTagsDenied(portal.output())).to.be.false;
     expect(scriptsOf(portal.output()).some(({ text }) => text.includes('googleConsentMode:null'))).to.be.true;
+  });
+
+  // An answer is reported to Google Tag Manager and Google Analytics, and this portal sets neither.
+  it('asks no feedback question on any page of a portal that sets no vendor', () => {
+    expect(pagesOf(portal.output())).to.have.length.greaterThan(3);
+    expect(pagesAsking(portal.output())).to.deep.equal([]);
   });
 
   // The minifier may merge the two modes' rules when they match, as they do for a primary
@@ -944,13 +1051,40 @@ const stylesheetOf = (output: DirectoryPath) => {
  * in Home with `pages`, and names no tab. Home is then the only tab, so the header shows no tab
  * bar, and each section is a folder in Home's sidebar served where it always is. Built from the
  * default fixture's specification with a `plugin` block, so every section the CLI generates is
- * placed.
+ * placed. It is the one build made with `--no-analytics`, from a config that sets both vendors
+ * and words a feedback question.
  */
 (enabled ? describe : describe.skip)('portal build, every section in Home (end to end)', function () {
   this.timeout(10 * 60 * 1000);
 
-  const portal = portalBuilt('sections-in-home', { plugin: true });
+  const portal = portalBuilt(
+    'sections-in-home',
+    { plugin: true },
+    {
+      insights: {
+        analytics: {
+          googleTagManager: { containerId: 'GTM-E2ETEST' },
+          googleAnalytics: { measurementId: 'G-E2ETEST' }
+        },
+        feedback: { question: 'Did this page help?' }
+      }
+    },
+    { analytics: false }
+  );
   const { read, exists } = portal;
+
+  it('tells the browser neither vendor ID and asks no feedback question in a build made with --no-analytics', () => {
+    const scripts = scriptsOf(portal.output());
+
+    expect(pagesOf(portal.output())).to.have.length.greaterThan(3);
+    expect(pagesAsking(portal.output())).to.deep.equal([]);
+    for (const told of ['GTM-E2ETEST', 'G-E2ETEST', 'Did this page help?']) {
+      expect(
+        scripts.filter(({ text }) => text.includes(told)).map(({ name }) => name),
+        told
+      ).to.deep.equal([]);
+    }
+  });
 
   interface TreeNode {
     $id?: string;

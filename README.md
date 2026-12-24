@@ -250,7 +250,7 @@ EXAMPLES
   $ apimatic autocomplete --refresh-cache
 ```
 
-_See code: [@oclif/plugin-autocomplete](https://github.com/oclif/plugin-autocomplete/blob/v3.2.47/src/commands/autocomplete/index.ts)_
+_See code: [@oclif/plugin-autocomplete](https://github.com/oclif/plugin-autocomplete/blob/v4.0.6/src/commands/autocomplete/index.ts)_
 
 ## `apimatic help [COMMAND]`
 
@@ -270,7 +270,7 @@ DESCRIPTION
   Display help for apimatic.
 ```
 
-_See code: [@oclif/plugin-help](https://github.com/oclif/plugin-help/blob/6.2.46/src/commands/help.ts)_
+_See code: [@oclif/plugin-help](https://github.com/oclif/plugin-help/blob/7.0.12/src/commands/help.ts)_
 
 ## `apimatic mock serve`
 
@@ -393,8 +393,9 @@ FLAGS
   -i, --input=<value>        [default: ./] path to the parent directory containing the 'src' directory, which includes
                              API specifications and configuration files.
   -k, --auth-key=<value>     override current authentication state with an authentication key.
-      --no-analytics         leave out the tags set in 'portal.analytics' and each script in 'portal.scripts' whose
-                             category is 'analytics' or 'marketing', and send no events to the scripts that stay.
+      --no-analytics         leave out the tags set in 'portal.insights.analytics', the feedback question on each page,
+                             and each script in 'portal.scripts' whose category is 'analytics' or 'marketing', and send
+                             no events to the scripts that stay.
       --zip                  write the generated portal as a .zip archive.
 
 DESCRIPTION
@@ -436,8 +437,9 @@ FLAGS
   -k, --auth-key=<value>  override current authentication state with an authentication key.
   -o, --open              open the portal in the default browser.
   -p, --port=23513        [default: 23513] port to serve the portal on.
-      --no-analytics      leave out the tags set in 'portal.analytics' and each script in 'portal.scripts' whose
-                          category is 'analytics' or 'marketing', and send no events to the scripts that stay.
+      --no-analytics      leave out the tags set in 'portal.insights.analytics', the feedback question on each page, and
+                          each script in 'portal.scripts' whose category is 'analytics' or 'marketing', and send no
+                          events to the scripts that stay.
 
 DESCRIPTION
   Preview your API Documentation Portal with live reload.

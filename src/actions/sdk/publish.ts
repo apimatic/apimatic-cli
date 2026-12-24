@@ -138,14 +138,20 @@ export class SdkPublishAction {
       )
     );
 
-    switch (publishingOutcome) {
+    if (publishingOutcome.approvalUrl) {
+      this.prompts.approvalNeeded(publishingOutcome.approvalUrl);
+    }
+
+    switch (publishingOutcome.status) {
       case 'succeeded':
         await new RecordPublishedSdkAction().execute(project, language, publishingProfile, publishType, semVersion);
         return ActionResult.success();
       case 'cancelled':
         return ActionResult.cancelled();
-      default:
+      case 'failed':
         return ActionResult.failed();
+      default:
+        throw publishingOutcome.status satisfies never;
     }
   };
 }

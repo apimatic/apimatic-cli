@@ -106,7 +106,7 @@ describe('SdkPublishAction', () => {
     sinon.stub(SdkGeneratePrompts.prototype, 'shareHook');
   };
 
-  const stubPublishing = (outcome: PublishingOutcome = 'succeeded') => {
+  const stubPublishing = (outcome: PublishingOutcome = { status: 'succeeded', approvalUrl: null }) => {
     sinon.stub(SdkPublishPrompts.prototype, 'publishSdk').callsFake((fn) => fn);
     sinon.stub(SdkPublishPrompts.prototype, 'publishingRunningNotice');
     sinon.stub(SdkPublishPrompts.prototype, 'publishingLogsMessage');
@@ -147,9 +147,35 @@ describe('SdkPublishAction', () => {
     expect(JSON.parse(fs.readFileSync(recordedConfig(), 'utf8')).languages).to.have.property(Language.PYTHON);
   });
 
+  it('says where to approve a package npm staged, and records the SDK all the same', async () => {
+    const approvalUrl = 'https://www.npmjs.com/package/acme-sdk?activeTab=versions';
+    quietGeneration();
+    stubPublishing({ status: 'succeeded', approvalUrl });
+    const approvalNeeded = sinon.stub(SdkPublishPrompts.prototype, 'approvalNeeded');
+    uploads([]);
+
+    expect((await execute(false, { language: Language.TYPESCRIPT })).isSuccess()).to.be.true;
+
+    expect(approvalNeeded.calledOnceWithExactly(approvalUrl)).to.be.true;
+    expect(JSON.parse(fs.readFileSync(recordedConfig(), 'utf8')).languages).to.have.property(Language.TYPESCRIPT);
+  });
+
+  it('still says where to approve a staged package when the publishing failed, recording nothing', async () => {
+    const approvalUrl = 'https://www.npmjs.com/package/acme-sdk?activeTab=versions';
+    quietGeneration();
+    stubPublishing({ status: 'failed', approvalUrl });
+    const approvalNeeded = sinon.stub(SdkPublishPrompts.prototype, 'approvalNeeded');
+    uploads([]);
+
+    expect((await execute(false, { language: Language.TYPESCRIPT })).isFailed()).to.be.true;
+
+    expect(approvalNeeded.calledOnceWithExactly(approvalUrl)).to.be.true;
+    expect(fs.existsSync(recordedConfig())).to.be.false;
+  });
+
   it('records nothing when the publishing does not succeed', async () => {
     quietGeneration();
-    stubPublishing('failed');
+    stubPublishing({ status: 'failed', approvalUrl: null });
     uploads([]);
 
     expect((await execute()).isFailed()).to.be.true;
