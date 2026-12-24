@@ -16,12 +16,17 @@ const MDX_NODE_TYPES = ['mdxFlowExpression', 'mdxJsxFlowElement', 'mdxJsxTextEle
 // the filesystem. The loader that reads the OpenAPI documents lives in `source.server.ts`.
 export const docs = defineDocs({
   dir: 'content',
-  docs: { async: true, postprocess: { includeProcessedMarkdown: true } },
+  docs: {
+    // A name starting with `_` is kept for `<include>`: `isSnippet` in the CLI's portal-navigation.ts.
+    files: ['**/*.{md,mdx}', '!**/_*', '!**/_*/**'],
+    async: true,
+    postprocess: { includeProcessedMarkdown: true }
+  },
   // Restricted to our own file, replacing the default of every .json and .yaml in the
   // content directory. Without it a leftover `meta.json` is loaded as a folder's metadata
   // and applied before the transformer runs -- and since a metadata file hides whatever it
   // does not name, the transformer could not put those pages back. The schema keeps `tabs`.
-  meta: { files: ['**/nav.json'], schema: navigationSchema }
+  meta: { files: ['**/nav.json', '!**/_*/**'], schema: navigationSchema }
 });
 
 // The pages the CLI writes into this project, resolved against the Vite root like `content`.

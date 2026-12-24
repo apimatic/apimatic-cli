@@ -11,6 +11,7 @@ describe('PortalNavigation', () => {
     childNames: ['index', 'authentication', 'guides'],
     folderNames: ['guides'],
     emptyFolders: [],
+    snippetNames: [],
     homePageFolders: [],
     ...overrides
   });
@@ -66,6 +67,25 @@ describe('PortalNavigation', () => {
       expect(errorsFor(['drafts'], { emptyFolders: ['drafts'] })).to.deep.equal([
         "content/nav.json: 'drafts' is a folder with no page in it or below it, so it is not in the sidebar. " +
           'Add a page to it, or remove the entry.'
+      ]);
+    });
+
+    it('says a name starting with _ is there to include, and is not in the sidebar', () => {
+      const sentence =
+        "content/nav.json: '_snippets' starts with '_', so pages can include it but it is not in the sidebar. " +
+        "Remove the entry, or take the '_' off both the entry and the file or folder.";
+
+      const beside = { snippetNames: ['_snippets'] };
+
+      expect(errorsFor(['_snippets'], beside)).to.deep.equal([sentence]);
+      expect(
+        PortalNavigation.validate('{ "tabs": ["_snippets"] }', contextFor(beside))._unsafeUnwrapErr()
+      ).to.deep.equal([sentence]);
+    });
+
+    it('says a name starting with _ is not there when it is not', () => {
+      expect(errorsFor(['_guides'])).to.deep.equal([
+        "content/nav.json: '_guides' is not a page or folder in this directory."
       ]);
     });
 

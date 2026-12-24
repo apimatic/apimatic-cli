@@ -695,6 +695,21 @@ const pagesAsking = (output: DirectoryPath) =>
     expect(read('guides/components.md')).to.contain('title={<>JSX <em>title</em></>}');
   });
 
+  it('shows a snippet on the page that includes it, and gives it no page of its own', () => {
+    const text = 'Snippet about the API key.';
+
+    expect(read('guides/components/index.html')).to.contain(text);
+    expect(read('guides/components.md')).to.contain(text);
+    expect(read('llms-full.txt').split(text)).to.have.lengthOf(2);
+    expect(read('api/search.json')).to.contain(text);
+    // Its file name is in none of the lists either, nor in the sidebar.
+    for (const list of ['llms.txt', 'llms-full.txt', 'sitemap.xml', 'api/search.json']) {
+      expect(read(list), list).to.not.match(/api-key-note|draft-note/i);
+    }
+    expect(sidebarOf(portal.output())).to.not.match(/snippets|api-key-note|draft-note/i);
+    expect(pages().filter((page) => /api-key-note|draft-note/.test(page))).to.deep.equal([]);
+  });
+
   it('links an external card as written, at the root of its host', () => {
     expect(cardLink(read('guides/components/index.html'), 'Agent-Friendly Docs')).to.equal('/llms.txt');
   });

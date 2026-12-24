@@ -1,17 +1,18 @@
 import { getSlugs } from 'fumadocs-core/source/plugins/slugs';
 import { err, ok, Result } from 'neverthrow';
-import { Directory } from '../file/directory.js';
+import { Directory, DirectoryItem } from '../file/directory.js';
 import { DirectoryPath } from '../file/directoryPath.js';
 import { FileName } from '../file/fileName.js';
 import { FilePath } from '../file/filePath.js';
 import { ContentNotices } from './content-notices.js';
 import { GENERATED_SECTIONS, GeneratedPages } from './generated-pages.js';
-import { ParsedPage } from './page.js';
+import { ParsedPage, ParsedSnippet } from './page.js';
 import {
   API_REFERENCE_NAME,
   GROUP_FOLDER,
   INDEX_NAME,
   isSameTabEntry,
+  isSnippet,
   NAVIGATION_FILE_NAME,
   NavigationContext,
   NavigationSettings,
@@ -46,6 +47,12 @@ export const OAUTH_CALLBACK: ReservedAddress = {
 /** Extensions the docs collection compiles, and so the ones an entry can address. */
 const PAGE_EXTENSIONS = ['.md', '.mdx'];
 
+/** A file that a text takes in with an `<include>` or an `import`. */
+const TAKEN_FILE = /(?:<include\b[^>]*>|\bfrom\s+["'])([^<"'#]+)/g;
+
+/** Without regard to case, which not every file system tells apart. */
+const comparable = (file: FilePath): string => file.toString().toLowerCase();
+
 /** Passed over by Vite's `import.meta.glob`, which the build reads the content through. */
 export const isSkippedByGlob = (name: string) => name.startsWith('.') || name === 'node_modules';
 
@@ -65,32 +72,40 @@ export interface ContentFile {
   contents: string | undefined;
 }
 
-/** A page of the tree as read and parsed; `parsed` is undefined exactly where `contents` is. */
-export interface ReadPage extends ContentFile {
-  parsed: ParsedPage | undefined;
+/** A file of the tree as read and parsed; `parsed` is undefined exactly where `contents` is. */
+export interface ParsedFile<T> extends ContentFile {
+  parsed: T | undefined;
+}
+
+export type ReadPage = ParsedFile<ParsedPage>;
+
+export interface ReadSnippet extends ParsedFile<ParsedSnippet> {
+  /** Whether a page includes the whole of it, itself or through another snippet. */
+  isIncluded: boolean;
 }
 
 /** What `check` is handed, since the tree reads nothing: its files as read, and the images looked for on disk and not found. */
 export interface ContentRead {
   pages: ReadPage[];
+  snippets: ReadSnippet[];
   navigationFiles: ContentFile[];
   missingImages: MissingLoadedFile[];
 }
 
-/** A page or `nav.json` a build would accept, as the checks read it. */
+/** A page, snippet or `nav.json`, as the checks read it. */
 export interface CheckedFile {
   file: FilePath;
   contents: string;
 }
 
-/** A tree a build would accept: what the user should hear of it, and its files as checked. */
+/** A tree a build would accept: what the user should hear of it, and its files as read. */
 export interface AcceptedContent {
   notices: ContentNotices;
   files: CheckedFile[];
 }
 
-/** A page in the content tree, with its path from the content directory split into segments. */
-interface ContentPage {
+/** A file in the content tree, with its path from the content directory split into segments. */
+interface ContentPath {
   file: FilePath;
   segments: string[];
 }
@@ -131,25 +146,63 @@ interface NavigationScan {
  * nothing itself: `pages` and `navigationFiles` name what `check` needs to be handed.
  */
 export class ContentTree {
+  private readonly contentPages: ContentPath[];
+  private readonly snippetFiles: FilePath[];
+  private readonly navigationPaths: FilePath[];
+
   constructor(
     private readonly tree: Directory,
     /** What each file is named relative to, in the messages. */
     private readonly sourceDirectory: DirectoryPath
-  ) {}
+  ) {
+    const files = tree
+      .getAllFiles()
+      .map((file): ContentPath => ({ file, segments: file.relativeTo(tree.directoryPath).split('/') }))
+      .filter(({ segments }) => !segments.some(isSkippedByGlob));
+    const read = files.filter(({ segments }) => !segments.some(isSnippet));
+    this.contentPages = read.filter(({ file }) => pageName(file.name()) !== undefined);
+    this.navigationPaths = read.map(({ file }) => file).filter((file) => file.name().isEqual(NAVIGATION_FILE));
+    this.snippetFiles = files
+      .filter(({ file, segments }) => segments.some(isSnippet) && pageName(file.name()) !== undefined)
+      .map(({ file }) => file);
+  }
 
   /** The pages the build compiles. */
   public pages(): FilePath[] {
-    return this.contentPages().map(({ file }) => file);
+    return this.contentPages.map(({ file }) => file);
+  }
+
+  /** The Markdown a page can include and that is no page itself. */
+  public snippets(): FilePath[] {
+    return this.snippetFiles;
   }
 
   /** The `nav.json` files the build reads, which its glob matches by code point. */
   public navigationFiles(): FilePath[] {
-    return this.tree.getAllFiles().filter((file) => file.name().isEqual(NAVIGATION_FILE) && !this.isSkipped(file));
+    return this.navigationPaths;
+  }
+
+  /** `snippets` with whether each is included whole, by one of `pages` or by a snippet that is. */
+  public static withInclusion(pages: ReadPage[], snippets: Omit<ReadSnippet, 'isIncluded'>[]): ReadSnippet[] {
+    const byPath = new Map(snippets.map((snippet) => [snippet.file.toString(), snippet]));
+    const included = new Set<string>();
+    const follow = (file: FilePath, includes: string[]) => {
+      for (const path of includes) {
+        const target = FilePath.resolve(file.directory(), path).toString();
+        const snippet = byPath.get(target);
+        if (snippet !== undefined && !included.has(target)) {
+          included.add(target);
+          follow(snippet.file, snippet.parsed?.body.map(({ includes }) => includes).unwrapOr([]) ?? []);
+        }
+      }
+    };
+    pages.forEach(({ file, parsed }) => follow(file, parsed?.includes ?? []));
+    return snippets.map((snippet) => ({ ...snippet, isIncluded: included.has(snippet.file.toString()) }));
   }
 
   /** Whether the build would read `file` as part of `content/`: below it, and not passed over. */
   public holds(file: FilePath): boolean {
-    return this.tree.directoryPath.contains(file.directory()) && !this.isSkipped(file);
+    return this.tree.directoryPath.contains(file.directory()) && !isSkippedWithin(file, this.tree.directoryPath);
   }
 
   /** Every problem a build would refuse the tree for, or what it would warn of, from what it is handed. */
@@ -158,14 +211,17 @@ export class ContentTree {
     specs: PortalSpec[],
     generatedPages: GeneratedPages
   ): Result<ContentNotices, ContentProblem[]> {
-    const pages = this.contentPages();
-    const addressProblems = ContentTree.addressProblems(pages);
+    const addressProblems = ContentTree.addressProblems(this.contentPages);
 
     // The build fails as a whole over one page whose front matter it refuses, or one image it cannot import.
     const { titled, errors: frontMatterErrors } = this.titledPages(read.pages);
+    const snippetErrors = ContentTree.snippetErrors(read.snippets, this.sourceDirectory);
     const problems: ContentProblem[] = [];
     if (frontMatterErrors.length > 0) {
       problems.push({ kind: 'invalidFrontMatter', errors: frontMatterErrors });
+    }
+    if (snippetErrors.length > 0) {
+      problems.push({ kind: 'invalidSnippets', errors: snippetErrors });
     }
     if (read.missingImages.length > 0) {
       problems.push({ kind: 'missingImages', images: read.missingImages });
@@ -190,7 +246,11 @@ export class ContentTree {
     const rootNavigation = navigation.root.navigation;
     const unplaced = ContentTree.unplaced(rootNavigation?.settings, generatedPages);
     return ok({
-      hiddenPages: ContentTree.hiddenPages(pages, specs),
+      hiddenPages: ContentTree.hiddenPages(this.contentPages, specs),
+      unpublishedPages: ContentTree.unpublishedPages(read, this.sourceDirectory),
+      unreadIncludes: read.pages.flatMap(({ file, parsed }) =>
+        parsed?.unreadInclude === undefined ? [] : [{ file, line: parsed.unreadInclude }]
+      ),
       ignoredNavigationFiles: navigation.ignoredFiles,
       sharedTabNames: sharedTabNames(tabs),
       // Said once rather than silently; `"tabs": []` says the same on purpose.
@@ -204,15 +264,29 @@ export class ContentTree {
     });
   }
 
-  private contentPages(): ContentPage[] {
-    return this.tree
-      .getAllFiles()
-      .filter((file) => pageName(file.name()) !== undefined && !this.isSkipped(file))
-      .map((file) => ({ file, segments: file.relativeTo(this.tree.directoryPath).split('/') }));
+  /** What keeps the snippets that pages include from being included, or any from being copied for the build. */
+  private static snippetErrors(snippets: ReadSnippet[], sourceDirectory: DirectoryPath): string[] {
+    return snippets.flatMap(({ file, parsed, isIncluded }) => {
+      if (parsed === undefined) {
+        return [`${file.relativeTo(sourceDirectory)} could not be read.`];
+      }
+      return isIncluded && parsed.body.isErr() ? [parsed.body.error] : [];
+    });
   }
 
-  private isSkipped(file: FilePath): boolean {
-    return isSkippedWithin(file, this.tree.directoryPath);
+  /** Snippets with a title that no file takes in, by what is written, as a page being edited may not parse. */
+  private static unpublishedPages({ pages, snippets }: ContentRead, sourceDirectory: DirectoryPath): FilePath[] {
+    const taken = new Set(
+      [...pages, ...snippets].flatMap(({ file, contents = '' }) =>
+        [...contents.matchAll(TAKEN_FILE)].flatMap(([, path]) =>
+          // With `cwd` the path starts from the source directory.
+          [file.directory(), sourceDirectory].map((from) => comparable(FilePath.resolve(from, path.trim())))
+        )
+      )
+    );
+    return snippets
+      .filter(({ file, parsed }) => parsed?.hasTitle && !taken.has(comparable(file)))
+      .map(({ file }) => file);
   }
 
   /** Every page the build accepts with its title, and what it would refuse in the front matter of the rest. */
@@ -298,7 +372,7 @@ export class ContentTree {
    * address is not judged by one, and one at an address kept for the generated pages is not
    * said to share it as well.
    */
-  private static addressProblems(pages: ContentPage[]): ContentProblem[] {
+  private static addressProblems(pages: ContentPath[]): ContentProblem[] {
     const problems: ContentProblem[] = [];
 
     // Fumadocs throws on one: a `(group)` name is left out of every address, so it has none.
@@ -330,7 +404,7 @@ export class ContentTree {
    * source computes it, rather than by the directories as written: a page in a `(group)` folder
    * is served as if the folder were not there, and a folder's index page at the folder's own address.
    */
-  private static reservedAddressPages(pages: ContentPage[]): ReservedAddressPage[] {
+  private static reservedAddressPages(pages: ContentPath[]): ReservedAddressPage[] {
     return pages.flatMap(({ file, segments }) => {
       const { slugs, address } = servedAt(segments);
       if (address === OAUTH_CALLBACK.address) return [{ file, address, keptFor: OAUTH_CALLBACK }];
@@ -342,7 +416,7 @@ export class ContentTree {
   }
 
   /** Addresses more than one page would be served at, each with its pages in the order walked. */
-  private static sharedAddresses(pages: ContentPage[]): SharedAddress[] {
+  private static sharedAddresses(pages: ContentPath[]): SharedAddress[] {
     return shared(pages.map(({ file, segments }) => ({ key: servedAt(segments).address, file })));
   }
 
@@ -359,7 +433,7 @@ export class ContentTree {
    * folders sit, and the CLI cannot tell a tag folder from one the user made without reading
    * the specification's tags, so it stays quiet rather than warn about a page that is shown.
    */
-  private static hiddenPages(pages: ContentPage[], specs: PortalSpec[]): FilePath[] {
+  private static hiddenPages(pages: ContentPath[], specs: PortalSpec[]): FilePath[] {
     const slugs = new Set(specs.map((spec) => spec.slug));
     return pages
       .filter(({ segments }) => {
@@ -385,12 +459,17 @@ function pageName(fileName: FileName): string | undefined {
     : undefined;
 }
 
+const itemName = (item: DirectoryItem): string =>
+  item instanceof Directory ? item.directoryPath.leafName() : item.fileName.toString();
+
 /** A directory's entries as the walk reads them, in the order the directory lists them. */
 interface DirectoryListing {
   entries: ({ page: string; file: FilePath } | { folder: Directory })[];
   navigationFile: FilePath | undefined;
   /** A `nav.json` in another case, which the build's glob, matching by code point, never reads. */
   ignoredFiles: FilePath[];
+  /** The folders and Markdown files kept for `<include>`, as an entry would name them. */
+  snippetNames: string[];
 }
 
 /** A subfolder of the directory being walked, walked already. */
@@ -452,6 +531,7 @@ class NavigationWalk {
       // The reference is not among them: `api` is ruled on by name, at the root and in `tabs` alike.
       folderNames,
       emptyFolders: folders.filter(({ scan, isApiChild }) => !scan.holdsPage && !isApiChild).map(({ name }) => name),
+      snippetNames: listing.snippetNames,
       // At the content root, the address such a folder serves is the home page's.
       homePageFolders: isContentRoot ? servingThisAddress : []
     });
@@ -525,13 +605,20 @@ class NavigationWalk {
   }
 
   private static listing(directory: Directory): DirectoryListing {
-    const listing: DirectoryListing = { entries: [], navigationFile: undefined, ignoredFiles: [] };
-    for (const item of directory.items) {
+    const items = directory.items.filter((item) => !isSkippedByGlob(itemName(item)));
+    const snippets = items.filter((item) => isSnippet(itemName(item)));
+    const listing: DirectoryListing = {
+      entries: [],
+      navigationFile: undefined,
+      ignoredFiles: [],
+      snippetNames: snippets.flatMap((item) =>
+        item instanceof Directory ? itemName(item) : pageName(item.fileName) ?? []
+      )
+    };
+    for (const item of items.filter((item) => !snippets.includes(item))) {
       if (item instanceof Directory) {
-        if (!isSkippedByGlob(item.directoryPath.leafName())) {
-          listing.entries.push({ folder: item });
-        }
-      } else if (!isSkippedByGlob(item.fileName.toString())) {
+        listing.entries.push({ folder: item });
+      } else {
         const file = new FilePath(directory.directoryPath, item.fileName);
         const page = pageName(item.fileName);
         if (item.fileName.isEqual(NAVIGATION_FILE)) {

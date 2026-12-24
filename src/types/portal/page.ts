@@ -22,10 +22,26 @@ export interface PageImage {
   path: string;
 }
 
-/** A page as the build parses it: its front matter held to the build's schema, and the images the build imports. */
-export interface ParsedPage {
-  frontMatter: Result<PageFrontMatter, string[]>;
+/** What the build takes in for a body. */
+interface BodyFiles {
   images: PageImage[];
+  /** The path of each file its `<include>`s bring in whole, from its own folder. */
+  includes: string[];
+}
+
+/** A page as the build parses it, its front matter held to the build's schema. */
+export interface ParsedPage extends BodyFiles {
+  frontMatter: Result<PageFrontMatter, string[]>;
+  /** The line of the first `<include>` in a `.md` page. Only MDX reads one, so its path is shown as text. */
+  unreadInclude: number | undefined;
+}
+
+/** A snippet as the build parses it into each page that includes it, holding its front matter to no schema. */
+export interface ParsedSnippet {
+  /** Which only a page needs. */
+  hasTitle: boolean;
+  /** Fails with why no page can include it, since the build would name the page rather than the snippet. */
+  body: Result<BodyFiles, string>;
 }
 
 type SchemaIssue = NonNullable<ReturnType<typeof pageSchema.safeParse>['error']>['issues'][number];
@@ -34,6 +50,7 @@ const EXPECTED: Partial<Record<string, string>> = { string: 'text', boolean: 'tr
 
 interface MarkdownNode {
   type: string;
+  value?: string;
   url?: string;
   identifier?: string;
   name?: string | null;
@@ -47,19 +64,49 @@ const NOT_A_FILE = /^(?:[a-z][a-z\d+.-]*:|\/\/)/i;
 
 /** Parsed once, as the build parses it, `.mdx` as MDX; a body that does not parse is the build's to report. */
 export async function parsePage(contents: string, fileName: FileName, label: string): Promise<ParsedPage> {
-  let parsed: { matter: string; data: unknown };
+  const parsed = parsedFrontMatter(contents, label);
+  if (parsed.isErr()) {
+    return { frontMatter: err([parsed.error]), images: [], includes: [], unreadInclude: undefined };
+  }
+  const body = await parsedBody(contents, parsed.value.matter, fileName, label);
+  return {
+    frontMatter: await checkedFrontMatter(parsed.value, label),
+    ...body.map(filesIn).unwrapOr({ images: [], includes: [] }),
+    unreadInclude: body.map((tree) => firstIn(tree, unreadIncludeAt)).unwrapOr(undefined)
+  };
+}
+
+export async function parseSnippet(contents: string, fileName: FileName, label: string): Promise<ParsedSnippet> {
+  const parsed = parsedFrontMatter(contents, label);
+  if (parsed.isErr()) {
+    return { hasTitle: false, body: err(parsed.error) };
+  }
+  const { matter, data } = parsed.value;
+  const tree = await parsedBody(contents, matter, fileName, label);
+  return {
+    hasTitle: isJsonObject(data) && data.title !== undefined,
+    body: tree.andThen((body) => includableFiles(body, label))
+  };
+}
+
+function includableFiles(body: MarkdownNode, label: string): Result<BodyFiles, string> {
+  // Only a `.md` file has any, as MDX reads tags as components.
+  const line = firstIn(body, (node) => (node.type === 'html' ? lineOf(node) : undefined));
+  return line === undefined
+    ? ok(filesIn(body))
+    : err(
+        `${label} has HTML on line ${line}, which a page can't include from a .md file. Rename the file to ` +
+          `.mdx, close empty tags as in <br />, and write comments as {/* … */}.`
+      );
+}
+
+function parsedFrontMatter(contents: string, label: string): Result<{ matter: string; data: unknown }, string> {
   try {
-    parsed = frontmatter(contents);
+    return ok(frontmatter(contents));
   } catch (error) {
     const reason = errorMessage(error).split('\n')[0];
-    return { frontMatter: err([`${label}: its front matter is not valid YAML. ${reason}`]), images: [] };
+    return err(`${label}: its front matter is not valid YAML. ${reason}`);
   }
-  // Blanked rather than cut, so every line keeps its number.
-  const body = '\n'.repeat(parsed.matter.split('\n').length - 1) + contents.slice(parsed.matter.length);
-  return {
-    frontMatter: await checkedFrontMatter(parsed, label),
-    images: await imagesIn(body, fileName.hasExactExtension('.mdx'))
-  };
 }
 
 /** Held to the build's own schema, which fails the whole build over one page. */
@@ -111,17 +158,67 @@ function titleError(title: unknown, label: string): string {
   return `${label}: 'title' must be text. Put it in quotes if it looks like a number or true or false.`;
 }
 
-async function imagesIn(body: string, isMdx: boolean): Promise<PageImage[]> {
+async function parsedBody(
+  contents: string,
+  matter: string,
+  fileName: FileName,
+  label: string
+): Promise<Result<MarkdownNode, string>> {
+  // Blanked rather than cut, so every line keeps its number.
+  const body = '\n'.repeat(matter.split('\n').length - 1) + contents.slice(matter.length);
   // On first use, as the schema is: most commands never read a page.
   const { remark } = await import('remark');
-  const processor = isMdx ? remark().use((await import('remark-mdx')).default) : remark();
-  let tree: MarkdownNode;
+  const processor = fileName.hasExactExtension('.mdx') ? remark().use((await import('remark-mdx')).default) : remark();
   try {
-    tree = processor.parse(body) as MarkdownNode;
-  } catch {
-    return [];
+    return ok(processor.parse(body) as MarkdownNode);
+  } catch (error) {
+    // Its message starts with the line and the column.
+    return err(`${label} is not valid MDX: ${String(error).split('\n')[0]}`);
   }
+}
 
+function unreadIncludeAt(node: MarkdownNode): number | undefined {
+  const { type, value = '' } = node;
+  // A comment shows nothing.
+  if (type !== 'html' || value.startsWith('<!--')) {
+    return undefined;
+  }
+  // The tag may stand further down in a block of HTML.
+  const before = /^(.*?)<include\b/s.exec(value)?.[1];
+  return before === undefined ? undefined : lineOf(node) + before.split('\n').length - 1;
+}
+
+/** The first answer `find` has for a node, in the order of the text. */
+function firstIn<T>(node: MarkdownNode, find: (node: MarkdownNode) => T | undefined): T | undefined {
+  const found = find(node);
+  if (found !== undefined) {
+    return found;
+  }
+  for (const child of node.children ?? []) {
+    const below = firstIn(child, find);
+    if (below !== undefined) return below;
+  }
+  return undefined;
+}
+
+const lineOf = (node: MarkdownNode): number => node.position?.start.line ?? 0;
+
+const filesIn = (tree: MarkdownNode): BodyFiles => ({ images: imagesIn(tree), includes: includesIn(tree) });
+
+function includesIn(node: MarkdownNode): string[] {
+  if (node.name !== 'include') {
+    return (node.children ?? []).flatMap(includesIn);
+  }
+  // With `lang` the file is shown as code, and with `cwd` the path starts elsewhere. A `#` names a part of the file:
+  // it is left on the path, which then matches no file.
+  const isLeftOut = node.attributes?.some(({ name }) => name === 'cwd' || name === 'lang');
+  const path = textOf(node).trim();
+  return isLeftOut || path.length === 0 ? [] : [path];
+}
+
+const textOf = (node: MarkdownNode): string => node.value ?? (node.children ?? []).map(textOf).join('');
+
+function imagesIn(tree: MarkdownNode): PageImage[] {
   // The template writes `![a][ref]` as `![a](url)` before the build imports it (remark-image-references.ts).
   const definitions = new Map<string, string>();
   const define = (node: MarkdownNode) => {
@@ -138,7 +235,7 @@ async function imagesIn(body: string, isMdx: boolean): Promise<PageImage[]> {
     const url = addressOf(node, definitions);
     const image = url !== undefined ? located(url) : null;
     if (image !== null) {
-      images.push({ ...image, line: node.position?.start.line ?? 0 });
+      images.push({ ...image, line: lineOf(node) });
     }
     node.children?.forEach(visit);
   };

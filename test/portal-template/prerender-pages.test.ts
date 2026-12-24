@@ -79,6 +79,20 @@ describe('prerenderPages', () => {
     expect(urls.filter((url) => /drafts|node_modules|\._/.test(url))).to.deep.equal([]);
   });
 
+  // The docs collection leaves these out (`source.ts`), for a page to include.
+  it('lists nothing for a file or a folder whose name starts with _', async () => {
+    write('index.md');
+    write('_draft.md');
+    write('_snippets/deep/note.mdx');
+    write('guides/_local.mdx');
+    write('guides/set_up.md');
+
+    const urls = await urlsFor();
+
+    expect(urls).to.include('/guides/set_up');
+    expect(urls.filter((url) => /draft|note|local/.test(url))).to.deep.equal([]);
+  });
+
   it('gives a colliding index file the URL the content source moves it to', async () => {
     write('guides.md');
     write('guides/index.md');

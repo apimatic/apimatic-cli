@@ -530,6 +530,7 @@ describe('navigationTransformer', () => {
         childNames: ['index', 'authentication'],
         folderNames: [],
         emptyFolders: [],
+        snippetNames: [],
         homePageFolders: []
       }).isOk();
 
