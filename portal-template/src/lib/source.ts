@@ -3,7 +3,7 @@ import { applyMdxPreset } from 'fumadocs-mdx/config';
 import rehypeRaw from 'rehype-raw';
 import { rehypeCodeTitles, rehypeKeepCodeMeta } from './rehype-code-titles';
 import { navigationSchema } from './navigation-schema';
-import { remarkStructureOptions } from './remark-structure-options';
+import { remarkStaticOutputs } from './remark-static-outputs';
 import { rehypeCodeOptions } from './transformer-language';
 
 // What `rehype-raw` must hand on untouched, being MDX's own nodes rather than HTML.
@@ -16,11 +16,7 @@ const MDX_NODE_TYPES = ['mdxFlowExpression', 'mdxJsxFlowElement', 'mdxJsxTextEle
 // the filesystem. The loader that reads the OpenAPI documents lives in `source.server.ts`.
 export const docs = defineDocs({
   dir: 'content',
-  docs: {
-    async: true,
-    // The default renders the page, and drops an attribute that holds JSX from its Markdown.
-    postprocess: { includeProcessedMarkdown: { output: 'string' } }
-  },
+  docs: { async: true, postprocess: { includeProcessedMarkdown: true } },
   // Restricted to our own file, replacing the default of every .json and .yaml in the
   // content directory. Without it a leftover `meta.json` is loaded as a folder's metadata
   // and applied before the transformer runs -- and since a metadata file hides whatever it
@@ -39,7 +35,7 @@ export const generated = defineDocs({
     mdxOptions: applyMdxPreset({
       // A remote image is never fetched for its size, which would make the build depend on its host.
       remarkImageOptions: { external: false },
-      remarkStructureOptions,
+      remarkPlugins: (plugins) => [remarkStaticOutputs, ...plugins],
       // The SDK pages' design heads a block with its title alone, without Fumadocs' language icon.
       rehypeCodeOptions: { ...rehypeCodeOptions, icon: false },
       // The SDK docs' HTML fails the build unrendered; not sanitized, as it comes from the owner's own spec.

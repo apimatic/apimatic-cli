@@ -332,6 +332,15 @@ const pagesAsking = (output: DirectoryPath) =>
     expect(index, "an author's page").to.not.match(/<(Accordion|Tab|Step)/);
   });
 
+  // An expression in the text may need the reader's browser, so none is run for these.
+  it('takes the search text, heading links and Markdown of a page from its source', () => {
+    const [heading, text] = ['Expression {1 + 1}', 'An expression body, {2 + 2}.'];
+
+    expect(read('api/search.json')).to.contain(heading).and.contain(text).and.contain('#expression-1--1');
+    expect(read('guides/components.md')).to.contain(`## ${heading} [#expression-1--1]`).and.contain(text);
+    expect(read('guides/components/index.html')).to.contain('id="expression-1--1"');
+  });
+
   it('writes a sitemap and robots file naming the configured address', () => {
     expect(read('sitemap.xml')).to.contain('https://docs.test/api/apimatic-calculator/simple-calculator/Calculate');
     expect(read('robots.txt')).to.contain('Sitemap: https://docs.test/sitemap.xml');

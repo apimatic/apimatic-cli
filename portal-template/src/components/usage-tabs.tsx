@@ -3,8 +3,8 @@ import { CodeBlockTab, CodeBlockTabs, CodeBlockTabsList, CodeBlockTabsTrigger } 
 import { useComponents } from 'fumadocs-openapi';
 import { useCodeUsage } from 'fumadocs-openapi/operation';
 import { createCodeUsageGeneratorRegistry } from 'fumadocs-openapi/requests/generators';
-import { curl } from 'fumadocs-openapi/requests/generators/curl';
 import { CodeSample } from '@/lib/code-samples';
+import { curlSample } from '@/lib/curl-sample';
 import { REPLAY_MARKERS } from '@/lib/replay-markers';
 import { SHRINKS_WITH_COLUMN, useExampleSelection } from './example-layout';
 
@@ -19,7 +19,7 @@ const CURL_USAGE_ID = 'portal-curl';
 
 // Without a registry of its own, Fumadocs registers and bundles every request generator it has.
 export const codeUsages = createCodeUsageGeneratorRegistry();
-codeUsages.add(CURL_USAGE_ID, curl);
+codeUsages.add(CURL_USAGE_ID, curlSample);
 
 // A sample that shrinks with its tab, and scrolls inside it.
 const SHRINKING_BLOCK = { className: SHRINKS_WITH_COLUMN, viewportProps: { className: 'min-h-0' } };
@@ -31,7 +31,7 @@ export function renderUsageTabs(): ReactNode {
 
 function UsageTabs() {
   const tabs: UsageTab[] = [
-    { id: 'curl', label: curl.label ?? curl.lang, body: <CurlCode /> },
+    { id: 'curl', label: curlSample.label ?? curlSample.lang, body: <CurlCode /> },
     ...CodeSample.listIn(useExampleSelection().operation).map((sample) => ({
       id: sample.lang,
       label: sample.label,
@@ -74,7 +74,7 @@ function CurlCode() {
   const code = useCodeUsage(CURL_USAGE_ID);
   return code === undefined ? null : (
     <div {...REPLAY_MARKERS} className={`${REPLAY_MARKERS.className} ${SHRINKS_WITH_COLUMN}`}>
-      <CodeBlock lang={curl.lang} code={code} codeblock={SHRINKING_BLOCK} />
+      <CodeBlock lang={curlSample.lang} code={code} codeblock={SHRINKING_BLOCK} />
     </div>
   );
 }

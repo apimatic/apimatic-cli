@@ -24,7 +24,7 @@ export function withoutInternalOperations(document: Document): Document {
   return shown as unknown as Document;
 }
 
-/** Leaves out the operations of the methods the portal has no pages for, as Fumadocs would write them one each. */
+/** Leaves out the methods the portal has no pages for, which Fumadocs would write, and each tag they alone used. */
 export function withoutUndocumentedMethods(document: Document): Document {
   const root = document as unknown as Json;
   const shown: Json = { ...root };
@@ -34,6 +34,7 @@ export function withoutUndocumentedMethods(document: Document): Document {
       shown[field] = Object.fromEntries(Object.entries(items).map(([key, item]) => [key, documentedMethods(item)]));
     }
   }
+  withoutEmptiedTags(root, shown);
   return shown as unknown as Document;
 }
 

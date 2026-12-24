@@ -667,6 +667,29 @@ describe('openApiSection', () => {
     ]);
   });
 
+  // Every page's payload carries the tags, so the name of a section kept from readers would reach them.
+  it('leaves out of each payload a tag whose operations are all internal or have no page', async () => {
+    const tagged = (tag: string, internal = false) => ({ tags: [tag], responses: ok, 'x-internal': internal });
+    writeSpec(
+      {
+        '/pets': { get: { operationId: 'list', ...tagged('pets') } },
+        '/flush': { options: tagged('Internal options', true) },
+        '/admin': { get: { operationId: 'admin', ...tagged('Admin', true) }, options: tagged('Admin') }
+      },
+      {
+        tags: [{ name: 'pets' }, { name: 'Internal options', description: 'Not for readers.' }, { name: 'Admin' }],
+        'x-tagGroups': [{ name: 'Hidden', tags: ['Internal options', 'Admin'] }]
+      }
+    );
+    const page = (await section()).files.find((file) => file.path.endsWith('list.mdx'));
+    const { bundled } = (
+      page?.data as { getOpenAPIPageProps: () => { payload: { bundled: Record<string, unknown> } } }
+    ).getOpenAPIPageProps().payload;
+
+    expect(bundled.tags).to.deep.equal([{ name: 'pets' }]);
+    expect(bundled['x-tagGroups']).to.deep.equal([]);
+  });
+
   // A folder has one meta, and an operation it left out would be missing from the sidebar.
   it('lists every operation of the tags that share a folder', async () => {
     const paths = {
