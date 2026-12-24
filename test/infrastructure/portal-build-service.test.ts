@@ -83,17 +83,17 @@ describe('PortalBuildService', () => {
     expect((await new PortalBuildService().build(built))._unsafeUnwrap().pageCount).to.equal(2);
   });
 
-  // The build itself passes, and a reader of such a page gets an error screen in place of the portal.
-  it('fails a build that left a page without a part of it, naming each such page by its address', async () => {
+  // Not refused: a page that needs the browser throws on the server, and a browser then renders it whole.
+  it('passes a build that left a page without a part of it, naming each such page by its address', async () => {
     const built = writing(
       { 'index.html': UNRENDERED, 'guides/intro/index.html': UNRENDERED, 'guides/setup/index.html': WHOLE },
       'Error: Expected component `Calout` to be defined'
     );
 
-    const failure = (await new PortalBuildService().build(built))._unsafeUnwrapErr();
+    const result = (await new PortalBuildService().build(built))._unsafeUnwrap();
 
-    expect(failure.message).to.equal('The portal build could not render / and /guides/intro.');
-    expect(failure.log).to.contain('Expected component `Calout` to be defined');
+    expect(result.pageCount).to.equal(3);
+    expect(result.unrenderedPages).to.deep.equal(['/', '/guides/intro']);
   });
 
   // The build passes, so its log ends with the pages it wrote: what each page threw is above them, under no heading.
@@ -111,9 +111,9 @@ describe('PortalBuildService', () => {
       ].join('\n')
     );
 
-    const failure = (await new PortalBuildService().build(built))._unsafeUnwrapErr();
+    const result = (await new PortalBuildService().build(built))._unsafeUnwrap();
 
-    expect(failure.renderErrors).to.deep.equal([
+    expect(result.renderErrors).to.deep.equal([
       'Error: Expected component `Calout` to be defined',
       'ReferenceError: missing is not defined'
     ]);
@@ -122,15 +122,25 @@ describe('PortalBuildService', () => {
   it('says of no error what the build printed without a stack trace', async () => {
     const built = writing({ 'index.html': UNRENDERED }, '[prerender] - /index\nDone');
 
-    expect((await new PortalBuildService().build(built))._unsafeUnwrapErr().renderErrors).to.deep.equal([]);
+    expect((await new PortalBuildService().build(built))._unsafeUnwrap().renderErrors).to.deep.equal([]);
   });
 
-  it('names the first five of many such pages, and counts the rest', async () => {
+  it('names such pages in the order of their addresses, whatever order the build wrote them in', async () => {
     const broken = ['g', 'f', 'e', 'd', 'c', 'b', 'a'].map((name) => [`${name}/index.html`, UNRENDERED]);
     const built = writing({ 'index.html': WHOLE, ...Object.fromEntries(broken) });
 
-    const failure = (await new PortalBuildService().build(built))._unsafeUnwrapErr();
+    const result = (await new PortalBuildService().build(built))._unsafeUnwrap();
 
-    expect(failure.message).to.equal('The portal build could not render /a, /b, /c, /d, /e and 2 more.');
+    expect(result.unrenderedPages).to.deep.equal(['/a', '/b', '/c', '/d', '/e', '/f', '/g']);
+  });
+
+  // Such a build may print a stack trace for something that stopped no page.
+  it('names no page and no error for a build whose pages all rendered', async () => {
+    const built = writing({ 'index.html': WHOLE }, 'Warning: something else\n    at build (file:///build/vite.js:1:1)');
+
+    const result = (await new PortalBuildService().build(built))._unsafeUnwrap();
+
+    expect(result.unrenderedPages).to.deep.equal([]);
+    expect(result.renderErrors).to.deep.equal([]);
   });
 });

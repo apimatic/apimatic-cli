@@ -132,6 +132,8 @@ async function buildFixture(
     throw new Error(`${build.error.message}\n${build.error.log.split('\n').slice(-20).join('\n')}`);
   }
   expect(build.value.pageCount).to.be.greaterThan(1);
+  // Such a build passes, so a page of a fixture that stopped rendering would otherwise go unseen.
+  expect(build.value.unrenderedPages, 'every page of the fixture rendered').to.deep.equal([]);
 
   const output = new DirectoryPath(root).join('portal');
   (await new PortalContext(output).save(build.value.output, false))._unsafeUnwrap();
@@ -1564,7 +1566,8 @@ const INVENTORY_STATUS = 'api/inventory/health/getInventoryStatus';
     if (root !== undefined) fs.rmSync(root, { recursive: true, force: true });
   });
 
-  it('fails, naming the page and saying what it threw', async () => {
+  // Neither stops the build: a browser renders the second whole, and shows an error in place of the first.
+  it('passes, naming each such page and saying what each threw', async () => {
     root = canonical(fs.mkdtempSync(path.join(os.tmpdir(), 'portal-e2e-')));
     const fixture = new DirectoryPath(root).join('src');
     fs.cpSync(path.join(process.cwd(), 'test/resources/portal-inputs/without-sdks/src'), fixture.toString(), {
@@ -1574,6 +1577,10 @@ const INVENTORY_STATUS = 'api/inventory/health/getInventoryStatus';
       path.join(fixture.toString(), 'content', 'broken.mdx'),
       '---\ntitle: Broken\n---\n\n<Calout>A misspelt component.</Calout>\n'
     );
+    fs.writeFileSync(
+      path.join(fixture.toString(), 'content', 'host.mdx'),
+      '---\ntitle: Host\n---\n\nServed from {window.location.host}.\n'
+    );
     const source = (await new PortalSourceContext(fixture).resolve({ analytics: true }))._unsafeUnwrap();
     const project = new DirectoryPath(root).join('build');
     fs.mkdirSync(project.toString(), { recursive: true });
@@ -1581,11 +1588,12 @@ const INVENTORY_STATUS = 'api/inventory/health/getInventoryStatus';
       await new PortalProjectService().prepare(project, source, PortalArtifacts.none())
     )._unsafeUnwrap();
 
-    const failure = (await new PortalBuildService().build(prepared))._unsafeUnwrapErr();
+    const built = (await new PortalBuildService().build(prepared))._unsafeUnwrap();
 
-    expect(failure.message).to.equal('The portal build could not render /broken.');
-    expect(failure.renderErrors).to.deep.equal([
-      'Error: Expected component `Calout` to be defined: you likely forgot to import, pass, or provide it.'
+    expect(built.unrenderedPages).to.deep.equal(['/broken', '/host']);
+    expect(built.renderErrors).to.have.members([
+      'Error: Expected component `Calout` to be defined: you likely forgot to import, pass, or provide it.',
+      'ReferenceError: window is not defined'
     ]);
   });
 });

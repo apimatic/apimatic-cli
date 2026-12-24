@@ -5,7 +5,6 @@ import { DirectoryPath } from '../types/file/directoryPath.js';
 import { FileName } from '../types/file/fileName.js';
 import { FilePath } from '../types/file/filePath.js';
 import { SHELL_FILE_NAME } from '../types/portal-context.js';
-import { listedInProse } from '../utils/string-utils.js';
 import { FileService } from './file-service.js';
 import { CONTENT_COPY_DIRECTORY_NAME, PortalProjectPaths, PortalProjectService } from './portal-project-service.js';
 
@@ -14,21 +13,23 @@ const HOME_PAGE = 'index.html';
 // What React writes in place of a part of a page that threw while the server rendered it: the build passes all the same.
 const UNRENDERED_MARKER = '<!--$!-->';
 
-// One broken component stops every page that uses it, so a failure names the first few pages and errors of many.
-const NAMED_PAGES = 5;
-
 export interface PortalBuildFailure {
   message: string;
   /** Combined output of the build, written next to the portal so it can be reported. */
   log: string;
-  /** What the pages that did not render threw. Such a build passes, so its log ends with its pages, not with these. */
-  renderErrors?: string[];
 }
 
 export interface PortalBuildResult {
   /** Directory holding the finished static site. */
   output: DirectoryPath;
   pageCount: number;
+  /**
+   * The pages that threw while the server rendered them, by the address each is served at. Each is written without
+   * its content: a browser renders it again, which a page that only needs the browser passes and a broken one fails.
+   */
+  unrenderedPages: string[];
+  /** What those pages threw, as the build printed it. */
+  renderErrors: string[];
 }
 
 export class PortalBuildService {
@@ -65,12 +66,11 @@ export class PortalBuildService {
     if (pages.count === 0) {
       return err({ message: 'The portal build produced no pages.', log });
     }
-    if (pages.unrendered.length > 0) {
-      const message = `The portal build could not render ${namedPages(pages.unrendered, output)}.`;
-      return err({ message, log, renderErrors: thrownIn(log) });
-    }
 
-    return ok({ output, pageCount: pages.count });
+    const unrenderedPages = addressesOf(pages.unrendered, output);
+    // Read only for such a build: one whose pages all rendered may print a stack trace for something else.
+    const renderErrors = unrenderedPages.length > 0 ? thrownIn(log) : [];
+    return ok({ output, pageCount: pages.count, unrenderedPages, renderErrors });
   }
 
   private async writtenPages(output: DirectoryPath): Promise<{ count: number; unrendered: FilePath[] } | null> {
@@ -93,16 +93,16 @@ export class PortalBuildService {
 }
 
 /** Each page by the address it is served at, `/guides/intro` for `guides/intro/index.html`. */
-function namedPages(pages: FilePath[], output: DirectoryPath): string {
-  const addresses = pages
-    .map((page) => {
-      const file = page.relativeTo(output);
-      return `/${page.name().is(HOME_PAGE) ? file.slice(0, -HOME_PAGE.length - 1) : file}`;
-    })
-    // By code point, as `DirectoryPath.compare` is: the same order on every machine, whatever its locale.
-    .sort((left, right) => (left < right ? -1 : Number(left > right)));
-  const rest = addresses.length - NAMED_PAGES;
-  return listedInProse(rest > 0 ? [...addresses.slice(0, NAMED_PAGES), `${rest} more`] : addresses);
+function addressesOf(pages: FilePath[], output: DirectoryPath): string[] {
+  return (
+    pages
+      .map((page) => {
+        const file = page.relativeTo(output);
+        return `/${page.name().is(HOME_PAGE) ? file.slice(0, -HOME_PAGE.length - 1) : file}`;
+      })
+      // By code point, as `DirectoryPath.compare` is: the same order on every machine, whatever its locale.
+      .sort((left, right) => (left < right ? -1 : Number(left > right)))
+  );
 }
 
 /** Each error the build printed with a stack trace under it, once: the server prints what a page throws that way. */
@@ -112,7 +112,7 @@ function thrownIn(log: string): string[] {
     .map((line) => line.trimEnd());
   const isFrame = (line = '') => line !== line.trimStart() && line.trimStart().startsWith('at ');
   const thrown = lines.filter((line, index) => line !== '' && !isFrame(line) && isFrame(lines[index + 1]));
-  return [...new Set(thrown)].slice(0, NAMED_PAGES);
+  return [...new Set(thrown)];
 }
 
 // The build reads a copy of the pages, in a temporary directory; a reader knows each page by its place in the source.

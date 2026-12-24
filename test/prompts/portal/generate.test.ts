@@ -66,48 +66,54 @@ describe('PortalGeneratePrompts', () => {
     });
   });
 
-  describe('a failed build', () => {
+  describe('the pages a build could not render', () => {
+    let warn: sinon.SinonStub;
     let message: sinon.SinonStub;
 
     beforeEach(() => {
+      warn = sinon.stub(log, 'warn');
       message = sinon.stub(log, 'message');
-      sinon.stub(log, 'error');
     });
 
     afterEach(() => {
       sinon.restore();
     });
 
-    const shown = () => message.getCalls().map((call) => stripVTControlCharacters(String(call.args[0])));
+    const said = (stub: sinon.SinonStub) =>
+      stub.getCalls().map((call) => stripVTControlCharacters(String(call.args[0])));
 
-    // Such a build passes, so its log ends with the pages it wrote, and what a page threw is far above them.
-    it('shows what the pages that did not render threw, in place of the end of the log', () => {
-      new PortalGeneratePrompts().buildFailed(
-        {
-          message: 'The portal build could not render /guides/intro.',
-          log: 'Error: Expected component `Calout` to be defined\n    at page.js:1:1\n[prerender] - /guides/intro',
-          renderErrors: ['Error: Expected component `Calout` to be defined', 'ReferenceError: missing is not defined']
-        },
-        null
-      );
+    it('names the page, what it means for a reader, and what the page threw', () => {
+      new PortalGeneratePrompts().pagesNotRendered(['/guides/host'], ['ReferenceError: window is not defined']);
 
-      expect(shown()).to.deep.equal([
-        'Error: Expected component `Calout` to be defined\nReferenceError: missing is not defined'
+      expect(said(warn)).to.deep.equal([
+        "The build could not render '/guides/host', so the page is published without its content. " +
+          "A reader's browser renders it again, and shows an error in place of the portal if it fails there too."
       ]);
+      expect(said(message)).to.deep.equal(['ReferenceError: window is not defined']);
     });
 
-    it('shows the end of the log for any other failed build, and for one whose pages printed no error', () => {
-      const prompts = new PortalGeneratePrompts();
-      prompts.buildFailed(
-        { message: 'The portal build failed.', log: 'error during build:\nCould not parse expression' },
-        null
-      );
-      prompts.buildFailed(
-        { message: 'The portal build could not render /.', log: '[prerender] - /index', renderErrors: [] },
-        null
-      );
+    // One broken component stops every page that uses it.
+    it('names the first five of many pages and errors, and counts the other pages', () => {
+      const pages = ['/a', '/b', '/c', '/d', '/e', '/f', '/g'];
+      const errors = ['Error: 1', 'Error: 2', 'Error: 3', 'Error: 4', 'Error: 5', 'Error: 6'];
 
-      expect(shown()).to.deep.equal(['Could not parse expression', '[prerender] - /index']);
+      new PortalGeneratePrompts().pagesNotRendered(pages, errors);
+
+      expect(said(warn)).to.deep.equal([
+        "The build could not render '/a', '/b', '/c', '/d', '/e' and 2 more, so these pages are published without " +
+          "their content. A reader's browser renders each again, and shows an error in place of the portal if one " +
+          'fails there too.'
+      ]);
+      expect(said(message)).to.deep.equal(['Error: 1\nError: 2\nError: 3\nError: 4\nError: 5']);
+    });
+
+    it('says nothing of a build whose pages all rendered, and prints no errors where the build printed none', () => {
+      const prompts = new PortalGeneratePrompts();
+      prompts.pagesNotRendered([], []);
+      prompts.pagesNotRendered(['/'], []);
+
+      expect(said(warn)).to.have.lengthOf(1);
+      expect(said(message)).to.deep.equal([]);
     });
   });
 });

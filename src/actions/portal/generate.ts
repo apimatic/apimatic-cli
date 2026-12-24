@@ -75,9 +75,10 @@ export class GenerateAction {
     if (build.isErr()) {
       // Written before the temp directory is removed, so the log outlives the build.
       const logPath = await portalContext.saveBuildLog(build.error.log);
-      this.prompts.buildFailed(build.error, logPath);
+      this.prompts.buildFailed(build.error.log, logPath);
       return ActionResult.failed();
     }
+    this.prompts.pagesNotRendered(build.value.unrenderedPages, build.value.renderErrors);
 
     const saved = await this.prompts.savePortal(portalContext.save(build.value.output, zipPortal));
     if (saved.isErr()) {
