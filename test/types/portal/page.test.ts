@@ -2,7 +2,7 @@ import { expect } from 'chai';
 import { frontmatter } from 'fumadocs-core/content/md/frontmatter';
 import { pageSchema } from 'fumadocs-core/source/schema';
 import { FileName } from '../../../src/types/file/fileName';
-import { parsePage } from '../../../src/types/portal/page';
+import { parsePage, parseSnippet } from '../../../src/types/portal/page';
 
 describe('parsePage', () => {
   const page = (markdown: string, name = 'page.md') => parsePage(markdown, new FileName(name), `content/${name}`);
@@ -276,5 +276,25 @@ describe('parsePage', () => {
     it('finds nothing in a page whose front matter is not YAML', async () => {
       expect(await notices('---\ntitle: [unclosed\n---\n<script>go()</script>\n')).to.deep.equal([]);
     });
+  });
+});
+
+describe('parseSnippet', () => {
+  const snippet = (markdown: string, name = '_note.md') =>
+    parseSnippet(markdown, new FileName(name), `content/${name}`);
+
+  // The page that includes it shows the HTML, as it shows its own.
+  it('takes a .md snippet that holds HTML, and says what a page leaves out of it', async () => {
+    const parsed = await snippet('Line<br>two\n\n<script>start();</script>\n\n![Key](/images/key.png)\n');
+
+    expect(parsed.body._unsafeUnwrap().images.map(({ url }) => url)).to.deep.equal(['/images/key.png']);
+    expect(parsed.htmlNotices).to.deep.equal([{ kind: 'script', line: 3, loadsFile: false }]);
+  });
+
+  it('says nothing of the HTML of one that is not valid MDX', async () => {
+    const parsed = await snippet('Text {oops\n', '_note.mdx');
+
+    expect(parsed.body.isErr()).to.be.true;
+    expect(parsed.htmlNotices).to.deep.equal([]);
   });
 });

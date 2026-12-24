@@ -39,6 +39,6 @@ export interface ContentNotices {
   noTabsListed: NoTabsListed | undefined;
   /** The root `nav.json` that titles Home while Home is the only tab, so no tab bar shows the name. */
   unseenHomeTitle: FilePath | undefined;
-  /** HTML in a Markdown page that the build leaves out of the page, or reads another way than its author meant. */
+  /** HTML in a Markdown page or an included snippet that the build leaves out, or reads another way than meant. */
   pageHtml: PageHtmlFileNotice[];
 }

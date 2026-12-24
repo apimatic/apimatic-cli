@@ -4,7 +4,7 @@ import { Directory, DirectoryItem } from '../file/directory.js';
 import { DirectoryPath } from '../file/directoryPath.js';
 import { FileName } from '../file/fileName.js';
 import { FilePath } from '../file/filePath.js';
-import { ContentNotices } from './content-notices.js';
+import { ContentNotices, PageHtmlFileNotice } from './content-notices.js';
 import { GENERATED_SECTIONS, GeneratedPages } from './generated-pages.js';
 import { ParsedPage, ParsedSnippet } from './page.js';
 import {
@@ -261,10 +261,15 @@ export class ContentTree {
       // Home's name shows only in a tab bar, and one tab draws none.
       unseenHomeTitle:
         rootNavigation?.settings.title !== undefined && tabs.length === 1 ? rootNavigation.file : undefined,
-      pageHtml: read.pages.flatMap(({ file, parsed }) =>
-        (parsed?.htmlNotices ?? []).map((notice) => ({ ...notice, file }))
-      )
+      pageHtml: ContentTree.htmlNotices(read)
     });
+  }
+
+  /** What the pages do not show as written of their own HTML, and of each snippet they include whole. */
+  private static htmlNotices({ pages, snippets }: ContentRead): PageHtmlFileNotice[] {
+    return [...pages, ...snippets.filter(({ isIncluded }) => isIncluded)].flatMap(({ file, parsed }) =>
+      (parsed?.htmlNotices ?? []).map((notice) => ({ ...notice, file }))
+    );
   }
 
   /** What keeps the snippets that pages include from being included, or any from being copied for the build. */

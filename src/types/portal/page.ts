@@ -24,7 +24,7 @@ export interface PageImage {
   path: string;
 }
 
-/** HTML in a `.md` page that the build leaves out of the page, or reads another way than its author meant. */
+/** HTML in a `.md` page or snippet that the build leaves out of the page, or reads another way than meant. */
 export type PageHtmlNotice =
   // `loadsFile` for one with a `src`, a script file already, which `portal.scripts` loads instead.
   | { kind: 'script'; line: number; loadsFile: boolean }
@@ -54,6 +54,8 @@ export interface ParsedSnippet {
   hasTitle: boolean;
   /** Fails with why no page can include it, since the build would name the page rather than the snippet. */
   body: Result<BodyFiles, string>;
+  /** As a page's: the page that includes a `.md` snippet shows its HTML as it shows its own. */
+  htmlNotices: PageHtmlNotice[];
 }
 
 type SchemaIssue = NonNullable<ReturnType<typeof pageSchema.safeParse>['error']>['issues'][number];
@@ -91,33 +93,22 @@ export async function parsePage(contents: string, fileName: FileName, label: str
     frontMatter: await checkedFrontMatter(parsed.value, label),
     ...body.map(filesIn).unwrapOr({ images: [], includes: [] }),
     unreadInclude: body.map((tree) => firstIn(tree, unreadIncludeAt)).unwrapOr(undefined),
-    // An `.mdx` tree holds no `html` node.
-    htmlNotices: body.map((tree) => (tree.children ?? []).flatMap(htmlNoticesIn)).unwrapOr([])
+    htmlNotices: body.map(htmlNoticesOf).unwrapOr([])
   };
 }
 
 export async function parseSnippet(contents: string, fileName: FileName, label: string): Promise<ParsedSnippet> {
   const parsed = parsedFrontMatter(contents, label);
   if (parsed.isErr()) {
-    return { hasTitle: false, body: err(parsed.error) };
+    return { hasTitle: false, body: err(parsed.error), htmlNotices: [] };
   }
   const { matter, data } = parsed.value;
   const tree = await parsedBody(contents, matter, fileName, label);
   return {
     hasTitle: isJsonObject(data) && data.title !== undefined,
-    body: tree.andThen((body) => includableFiles(body, label))
+    body: tree.map(filesIn),
+    htmlNotices: tree.map(htmlNoticesOf).unwrapOr([])
   };
-}
-
-function includableFiles(body: MarkdownNode, label: string): Result<BodyFiles, string> {
-  // Only a `.md` file has any, as MDX reads tags as components.
-  const line = firstIn(body, (node) => (node.type === 'html' ? lineOf(node) : undefined));
-  return line === undefined
-    ? ok(filesIn(body))
-    : err(
-        `${label} has HTML on line ${line}, which a page can't include from a .md file. Rename the file to ` +
-          `.mdx, close empty tags as in <br />, and write comments as {/* … */}.`
-      );
 }
 
 function parsedFrontMatter(contents: string, label: string): Result<{ matter: string; data: unknown }, string> {
@@ -177,6 +168,9 @@ function titleError(title: unknown, label: string): string {
   }
   return `${label}: 'title' must be text. Put it in quotes if it looks like a number or true or false.`;
 }
+
+// None for an `.mdx` tree, which holds no `html` node.
+const htmlNoticesOf = (tree: MarkdownNode): PageHtmlNotice[] => (tree.children ?? []).flatMap(htmlNoticesIn);
 
 /** One block of a page at a time, as an unclosed tag reaches no further in the build either. */
 function htmlNoticesIn(block: MarkdownNode): PageHtmlNotice[] {

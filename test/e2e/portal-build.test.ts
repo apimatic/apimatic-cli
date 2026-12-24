@@ -749,6 +749,13 @@ const pagesAsking = (output: DirectoryPath) =>
     expect(pages().filter((page) => /api-key-note|draft-note/.test(page))).to.deep.equal([]);
   });
 
+  it('shows the HTML of a .md snippet on the .mdx page that includes it', () => {
+    const page = read('guides/components/index.html');
+
+    expect(page).to.contain('<details data-track="faq_opened">');
+    expect(page).to.contain('Its <strong>Markdown</strong> is read too.');
+  });
+
   it('links an external card as written, at the root of its host', () => {
     expect(cardLink(read('guides/components/index.html'), 'Agent-Friendly Docs')).to.equal('/llms.txt');
   });
