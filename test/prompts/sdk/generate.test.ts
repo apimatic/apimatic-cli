@@ -41,23 +41,23 @@ describe('SdkGeneratePrompts.languageNotAvailable', () => {
     expect(messageFor(Language.RUBY)).to.contain("Ruby isn't available yet.");
   });
 
-  it('lists the four that can be generated now', () => {
+  it('lists the five that can be generated now', () => {
     const message = messageFor(Language.RUBY);
 
-    expect(message).to.contain('Available now: C#, TypeScript, Python, Java\n');
+    expect(message).to.contain('Available now: C#, TypeScript, Python, Java, PHP\n');
   });
 
-  // Naming them is the difference between "not yet" and "not ever", and the three that left with
+  // Naming them is the difference between "not yet" and "not ever", and the two that left with
   // v3 and have not returned yet are coming back.
-  it('lists the three that are coming soon', () => {
+  it('lists the two that are coming soon', () => {
     const message = messageFor(Language.GO);
 
-    expect(message).to.contain('Coming soon: Ruby, Go, PHP');
+    expect(message).to.contain('Coming soon: Ruby, Go');
   });
 
   // There is no version to fall back to any more, so nothing may suggest one.
   it('offers no code generator to fall back to', () => {
-    const message = messageFor(Language.PHP);
+    const message = messageFor(Language.GO);
 
     expect(message).to.not.contain('v3');
     expect(message).to.not.contain('codegen-version');
