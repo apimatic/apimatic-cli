@@ -18,7 +18,8 @@ describe('PortalBuildService', () => {
     return {
       projectDirectory: project,
       viteBinary: new FilePath(new DirectoryPath(root), new FileName('fake-vite.js')),
-      contentSource
+      contentSource,
+      staticSource: null as DirectoryPath | null
     };
   };
 
@@ -132,6 +133,40 @@ describe('PortalBuildService', () => {
     const result = (await new PortalBuildService().build(built))._unsafeUnwrap();
 
     expect(result.unrenderedPages).to.deep.equal(['/a', '/b', '/c', '/d', '/e', '/f', '/g']);
+  });
+
+  // The build copies it into the site as it is: a React app exported there holds the same mark.
+  it("takes none of the author's own HTML files in static/ for a page that did not render", async () => {
+    const staticSource = new DirectoryPath(root).join('src', 'static');
+    fs.mkdirSync(path.join(staticSource.toString(), 'app'), { recursive: true });
+    fs.writeFileSync(path.join(staticSource.toString(), 'app', 'index.html'), UNRENDERED);
+    const built = {
+      ...writing({ 'index.html': WHOLE, 'app/index.html': UNRENDERED, 'guides/index.html': UNRENDERED }),
+      staticSource
+    };
+
+    const result = (await new PortalBuildService().build(built))._unsafeUnwrap();
+
+    expect(result.unrenderedPages).to.deep.equal(['/guides']);
+  });
+
+  it('keeps every line of an error whose message has several', async () => {
+    const built = writing(
+      { 'index.html': UNRENDERED },
+      [
+        '[prerender] - /guides/intro',
+        'Error: First line',
+        'Second line',
+        '    at MDXContent (file:///build/dist/server/assets/page.js:1:1)',
+        '[prerender] - /index',
+        'Not under a name',
+        '    at render (file:///build/dist/server/assets/page.js:2:1)'
+      ].join('\n')
+    );
+
+    const result = (await new PortalBuildService().build(built))._unsafeUnwrap();
+
+    expect(result.renderErrors).to.deep.equal(['Error: First line\nSecond line', 'Not under a name']);
   });
 
   // Such a build may print a stack trace for something that stopped no page.

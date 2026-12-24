@@ -107,10 +107,8 @@ describe('PortalGeneratePrompts', () => {
       expect(said(message)).to.deep.equal(['Error: 1\nError: 2\nError: 3\nError: 4\nError: 5']);
     });
 
-    it('says nothing of a build whose pages all rendered, and prints no errors where the build printed none', () => {
-      const prompts = new PortalGeneratePrompts();
-      prompts.pagesNotRendered([], []);
-      prompts.pagesNotRendered(['/'], []);
+    it('prints no errors where the build printed none', () => {
+      new PortalGeneratePrompts().pagesNotRendered(['/'], []);
 
       expect(said(warn)).to.have.lengthOf(1);
       expect(said(message)).to.deep.equal([]);

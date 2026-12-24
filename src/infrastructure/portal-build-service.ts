@@ -59,7 +59,7 @@ export class PortalBuildService {
       return err({ message: 'The portal build produced no home page.', log });
     }
 
-    const pages = await this.writtenPages(output);
+    const pages = await this.writtenPages(output, await staticFiles(this.fileService, project.staticSource));
     if (pages === null) {
       return err({ message: 'The portal build output could not be read.', log });
     }
@@ -73,7 +73,10 @@ export class PortalBuildService {
     return ok({ output, pageCount: pages.count, unrenderedPages, renderErrors });
   }
 
-  private async writtenPages(output: DirectoryPath): Promise<{ count: number; unrendered: FilePath[] } | null> {
+  private async writtenPages(
+    output: DirectoryPath,
+    authorsOwn: Set<string>
+  ): Promise<{ count: number; unrendered: FilePath[] } | null> {
     try {
       const directory = await this.fileService.getDirectory(output);
       const isPage = (file: FilePath) => file.name().hasExtension('.html') && !file.name().is(SHELL_FILE_NAME);
@@ -81,7 +84,9 @@ export class PortalBuildService {
       const unrendered: FilePath[] = [];
       // One at a time, so a portal of thousands of pages is never held in memory at once.
       for (const page of pages) {
-        if ((await this.fileService.getContents(page)).includes(UNRENDERED_MARKER)) {
+        // The author's own file is no page of the portal's: a React app exported into `static/` holds the mark too.
+        const isPortals = !authorsOwn.has(page.relativeTo(output));
+        if (isPortals && (await this.fileService.getContents(page)).includes(UNRENDERED_MARKER)) {
           unrendered.push(page);
         }
       }
@@ -89,6 +94,19 @@ export class PortalBuildService {
     } catch {
       return null;
     }
+  }
+}
+
+/** Each file of the source's `static/` by its place there, which is its place in the site: the build copies them as they are. */
+async function staticFiles(fileService: FileService, staticSource: DirectoryPath | null): Promise<Set<string>> {
+  if (staticSource === null) {
+    return new Set();
+  }
+  try {
+    const files = (await fileService.getDirectory(staticSource)).getAllFiles();
+    return new Set(files.map((file) => file.relativeTo(staticSource)));
+  } catch {
+    return new Set();
   }
 }
 
@@ -111,8 +129,24 @@ function thrownIn(log: string): string[] {
     .split('\n')
     .map((line) => line.trimEnd());
   const isFrame = (line = '') => line !== line.trimStart() && line.trimStart().startsWith('at ');
-  const thrown = lines.filter((line, index) => line !== '' && !isFrame(line) && isFrame(lines[index + 1]));
+  const thrown = lines.flatMap((line, index) => {
+    if (line === '' || isFrame(line) || !isFrame(lines[index + 1])) {
+      return [];
+    }
+    // A message of several lines is taken from the line that names the error, where the lines above lead to one.
+    let first = index;
+    while (first > 0 && !namesError(lines[first]) && lines[first - 1] !== '' && !isFrame(lines[first - 1])) {
+      first -= 1;
+    }
+    return [lines.slice(namesError(lines[first]) ? first : index, index + 1).join('\n')];
+  });
   return [...new Set(thrown)];
+}
+
+/** `Error: …` or `TypeError: …`: the name an error is printed under, ahead of its message. */
+function namesError(line: string): boolean {
+  const name = line.slice(0, Math.max(0, line.indexOf(':')));
+  return name.endsWith('Error') && !name.includes(' ');
 }
 
 // The build reads a copy of the pages, in a temporary directory; a reader knows each page by its place in the source.

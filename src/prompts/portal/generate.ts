@@ -74,9 +74,6 @@ export class PortalGeneratePrompts {
 
   /** Such a build passes: a browser renders each page again, which one that only needs the browser gets through. */
   public pagesNotRendered(pages: string[], errors: string[]) {
-    if (pages.length === 0) {
-      return;
-    }
     const rest = pages.length - NAMED_PAGES;
     const named = pages.slice(0, NAMED_PAGES).map(f.var);
     const names = listedInProse(rest > 0 ? [...named, `${rest} more`] : named);
