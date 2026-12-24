@@ -69,10 +69,11 @@ export class PortalGeneratePrompts {
     );
   }
 
-  public buildFailed(output: string, logPath: FilePath | null) {
-    const tail = logTail(output);
-    if (tail.length > 0) {
-      log.message(tail);
+  public buildFailed(failure: PortalBuildFailure, logPath: FilePath | null) {
+    const thrown = failure.renderErrors ?? [];
+    const shown = thrown.length > 0 ? thrown.join('\n') : logTail(failure.log);
+    if (shown.length > 0) {
+      log.message(shown);
     }
     if (logPath === null) {
       log.error('The full build log could not be written beside the portal.');

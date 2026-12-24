@@ -75,7 +75,7 @@ export class GenerateAction {
     if (build.isErr()) {
       // Written before the temp directory is removed, so the log outlives the build.
       const logPath = await portalContext.saveBuildLog(build.error.log);
-      this.prompts.buildFailed(build.error.log, logPath);
+      this.prompts.buildFailed(build.error, logPath);
       return ActionResult.failed();
     }
 

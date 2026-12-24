@@ -96,6 +96,35 @@ describe('PortalBuildService', () => {
     expect(failure.log).to.contain('Expected component `Calout` to be defined');
   });
 
+  // The build passes, so its log ends with the pages it wrote: what each page threw is above them, under no heading.
+  it('says what the pages threw, each error once, as the build printed it above a stack trace', async () => {
+    const thrown = (error: string) => `${error}\n    at MDXContent (file:///build/dist/server/assets/page.js:1:1)`;
+    const built = writing(
+      { 'index.html': UNRENDERED, 'guides/intro/index.html': UNRENDERED },
+      [
+        'vite v8 building for production...',
+        thrown('Error: Expected component `Calout` to be defined'),
+        '[prerender] - /guides/intro',
+        thrown('Error: Expected component `Calout` to be defined'),
+        thrown('ReferenceError: missing is not defined'),
+        '[prerender] - /index'
+      ].join('\n')
+    );
+
+    const failure = (await new PortalBuildService().build(built))._unsafeUnwrapErr();
+
+    expect(failure.renderErrors).to.deep.equal([
+      'Error: Expected component `Calout` to be defined',
+      'ReferenceError: missing is not defined'
+    ]);
+  });
+
+  it('says of no error what the build printed without a stack trace', async () => {
+    const built = writing({ 'index.html': UNRENDERED }, '[prerender] - /index\nDone');
+
+    expect((await new PortalBuildService().build(built))._unsafeUnwrapErr().renderErrors).to.deep.equal([]);
+  });
+
   it('names the first five of many such pages, and counts the rest', async () => {
     const broken = ['g', 'f', 'e', 'd', 'c', 'b', 'a'].map((name) => [`${name}/index.html`, UNRENDERED]);
     const built = writing({ 'index.html': WHOLE, ...Object.fromEntries(broken) });

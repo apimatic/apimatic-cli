@@ -294,7 +294,8 @@ describe('GenerateAction', () => {
     const result = await execute();
 
     expect(result.isFailed()).to.be.true;
-    expect(prompts.buildFailed.calledOnceWith('error: boom', null)).to.be.true;
+    expect(prompts.buildFailed.calledOnceWith({ message: 'The portal build failed.', log: 'error: boom' }, null)).to.be
+      .true;
   });
 
   it('keeps the build log beside the portal when the build fails', async () => {
@@ -306,7 +307,10 @@ describe('GenerateAction', () => {
     const logPath = path.join(portalDirectory.toString(), 'apimatic-debug', 'build.log');
     expect(fs.readFileSync(logPath, 'utf8')).to.equal('error: boom');
     expect(prompts.buildFailed.calledOnce).to.be.true;
-    expect(prompts.buildFailed.firstCall.args[0]).to.equal('error: boom');
+    expect(prompts.buildFailed.firstCall.args[0]).to.deep.equal({
+      message: 'The portal build failed.',
+      log: 'error: boom'
+    });
   });
 
   it('warns about static files that replace generated ones, and builds anyway', async () => {

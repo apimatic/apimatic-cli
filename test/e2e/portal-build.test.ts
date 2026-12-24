@@ -1551,7 +1551,7 @@ const INVENTORY_STATUS = 'api/inventory/health/getInventoryStatus';
     if (root !== undefined) fs.rmSync(root, { recursive: true, force: true });
   });
 
-  it('fails, naming the page and keeping its error in the log', async () => {
+  it('fails, naming the page and saying what it threw', async () => {
     root = canonical(fs.mkdtempSync(path.join(os.tmpdir(), 'portal-e2e-')));
     const fixture = new DirectoryPath(root).join('src');
     fs.cpSync(path.join(process.cwd(), 'test/resources/portal-inputs/without-sdks/src'), fixture.toString(), {
@@ -1571,6 +1571,8 @@ const INVENTORY_STATUS = 'api/inventory/health/getInventoryStatus';
     const failure = (await new PortalBuildService().build(prepared))._unsafeUnwrapErr();
 
     expect(failure.message).to.equal('The portal build could not render /broken.');
-    expect(failure.log).to.contain('Expected component `Calout` to be defined');
+    expect(failure.renderErrors).to.deep.equal([
+      'Error: Expected component `Calout` to be defined: you likely forgot to import, pass, or provide it.'
+    ]);
   });
 });

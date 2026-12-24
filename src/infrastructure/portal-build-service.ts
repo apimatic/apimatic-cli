@@ -1,3 +1,4 @@
+import { stripVTControlCharacters } from 'node:util';
 import { execa } from 'execa';
 import { err, ok, Result } from 'neverthrow';
 import { DirectoryPath } from '../types/file/directoryPath.js';
@@ -13,13 +14,15 @@ const HOME_PAGE = 'index.html';
 // What React writes in place of a part of a page that threw while the server rendered it: the build passes all the same.
 const UNRENDERED_MARKER = '<!--$!-->';
 
-// One broken component stops every page that uses it, so a message names the first few and counts the rest.
+// One broken component stops every page that uses it, so a failure names the first few pages and errors of many.
 const NAMED_PAGES = 5;
 
 export interface PortalBuildFailure {
   message: string;
   /** Combined output of the build, written next to the portal so it can be reported. */
   log: string;
+  /** What the pages that did not render threw. Such a build passes, so its log ends with its pages, not with these. */
+  renderErrors?: string[];
 }
 
 export interface PortalBuildResult {
@@ -63,7 +66,8 @@ export class PortalBuildService {
       return err({ message: 'The portal build produced no pages.', log });
     }
     if (pages.unrendered.length > 0) {
-      return err({ message: `The portal build could not render ${namedPages(pages.unrendered, output)}.`, log });
+      const message = `The portal build could not render ${namedPages(pages.unrendered, output)}.`;
+      return err({ message, log, renderErrors: thrownIn(log) });
     }
 
     return ok({ output, pageCount: pages.count });
@@ -99,6 +103,16 @@ function namedPages(pages: FilePath[], output: DirectoryPath): string {
     .sort((left, right) => (left < right ? -1 : Number(left > right)));
   const rest = addresses.length - NAMED_PAGES;
   return listedInProse(rest > 0 ? [...addresses.slice(0, NAMED_PAGES), `${rest} more`] : addresses);
+}
+
+/** Each error the build printed with a stack trace under it, once: the server prints what a page throws that way. */
+function thrownIn(log: string): string[] {
+  const lines = stripVTControlCharacters(log)
+    .split('\n')
+    .map((line) => line.trimEnd());
+  const isFrame = (line = '') => line !== line.trimStart() && line.trimStart().startsWith('at ');
+  const thrown = lines.filter((line, index) => line !== '' && !isFrame(line) && isFrame(lines[index + 1]));
+  return [...new Set(thrown)].slice(0, NAMED_PAGES);
 }
 
 // The build reads a copy of the pages, in a temporary directory; a reader knows each page by its place in the source.
