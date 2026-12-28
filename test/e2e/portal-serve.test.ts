@@ -100,6 +100,14 @@ const enabled = process.env.APIMATIC_E2E === '1';
     return served;
   };
 
+  /** Brings the preview's copy of `content/` in line, as `portal serve` does on each save. */
+  const applyContent = async (source: DirectoryPath, project: DirectoryPath) => {
+    const context = new PortalSourceContext(source);
+    const { specs, generatedPages } = (await context.resolve({ analytics: true }))._unsafeUnwrap();
+    const { files } = (await context.resolveContent(specs, generatedPages))._unsafeUnwrap();
+    (await new PortalProjectService().applyContent(project, source.join('content'), files))._unsafeUnwrap();
+  };
+
   // A missing file answers 200 too, with the fallback page, so the type says what came back.
   it('serves a dependency file asked for before its importer (apimatic-io#2287)', async () => {
     const installed = fs.realpathSync(
@@ -172,20 +180,15 @@ const enabled = process.env.APIMATIC_E2E === '1';
 
   it('shows an edited snippet on the page that includes it', async () => {
     const { source, project, server } = linked;
-    const content = source.join('content');
-    const snippet = path.join(content.toString(), '_snippets', 'api-key-note.mdx');
+    const snippet = path.join(source.join('content').toString(), '_snippets', 'api-key-note.mdx');
     const written = fs.readFileSync(snippet, 'utf8');
     const includingPage = async () =>
       await (await globalThis.fetch(`${server.url.toString()}/guides/components.md`)).text();
     expect(await includingPage()).to.contain('Snippet about the API key.');
 
-    // As `portal serve` does on each save.
     const save = async (text: string) => {
       fs.writeFileSync(snippet, text);
-      const context = new PortalSourceContext(source);
-      const { specs, generatedPages } = (await context.resolve({ analytics: true }))._unsafeUnwrap();
-      const { files } = (await context.resolveContent(specs, generatedPages))._unsafeUnwrap();
-      (await new PortalProjectService().applyContent(project, content, files))._unsafeUnwrap();
+      await applyContent(source, project);
     };
 
     try {
@@ -198,6 +201,45 @@ const enabled = process.env.APIMATIC_E2E === '1';
       expect(await includingPage()).to.contain('Edited snippet.');
     } finally {
       await save(written);
+    }
+  });
+
+  it('shows a page added, renamed or deleted while it runs, serving the rest (apimatic-io#2399)', async () => {
+    const { source, project, server } = linked;
+    const guides = source.join('content').join('guides').toString();
+    const navigation = path.join(guides, 'nav.json');
+    const written = fs.readFileSync(navigation, 'utf8');
+    const sidebarNames = async (title: string) =>
+      (await (await globalThis.fetch(`${server.url.toString()}/guides/intro`)).text()).includes(title);
+
+    const save = async (edit: () => void, pages: string[]) => {
+      edit();
+      fs.writeFileSync(navigation, JSON.stringify({ ...JSON.parse(written), pages }));
+      await applyContent(source, project);
+    };
+    const added = path.join(guides, 'recipe.md');
+    const renamed = path.join(guides, 'cookbook.md');
+
+    try {
+      await save(() => fs.writeFileSync(added, '---\ntitle: Batch recipes\n---\n\nText.\n'), ['intro', 'recipe']);
+      expect(await servesMarkdownOnceIt(server, '/guides/recipe.md', true), 'the page added').to.be.true;
+      expect(await sidebarNames('Batch recipes'), 'the sidebar once it is added').to.be.true;
+
+      await save(() => fs.renameSync(added, renamed), ['intro', 'cookbook']);
+      expect(await servesMarkdownOnceIt(server, '/guides/cookbook.md', true), 'the page renamed').to.be.true;
+      expect(await servesMarkdown(server, '/guides/recipe.md'), 'its old address').to.be.false;
+      expect(await servesMarkdown(server, '/authentication.md'), 'another page once it is renamed').to.be.true;
+
+      await save(() => fs.rmSync(renamed), ['intro']);
+      expect(await servesMarkdownOnceIt(server, '/guides/cookbook.md', false), 'the page deleted').to.be.false;
+      expect(await servesMarkdownOnceIt(server, '/authentication.md', true), 'another page once it is deleted').to.be
+        .true;
+      expect(await sidebarNames('Batch recipes'), 'the sidebar once it is deleted').to.be.false;
+    } finally {
+      fs.rmSync(added, { force: true });
+      fs.rmSync(renamed, { force: true });
+      fs.writeFileSync(navigation, written);
+      await applyContent(source, project);
     }
   });
 

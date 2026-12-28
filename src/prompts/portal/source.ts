@@ -67,6 +67,7 @@ export const sharedLines = <Key>(claims: Shared<Key>[], sourceDirectory: Directo
 const CASE_HINT = 'file names are case-sensitive.';
 const CASE_SENTENCE = 'File names are case-sensitive.';
 
+export const CONTENT_FROM_ROOT = `${SOURCE_DIRECTORY_NAME}/${CONTENT_DIRECTORY_NAME}`;
 export const STATIC_FROM_ROOT = `${SOURCE_DIRECTORY_NAME}/${STATIC_DIRECTORY_NAME}`;
 
 /** Each hint once, set apart under all the messages it covers, then the docs page to read when there is one. */

@@ -266,7 +266,7 @@ export class PortalProjectService {
     const copy = projectDirectory.join(CONTENT_COPY_DIRECTORY_NAME);
     await this.fileService.createDirectoryIfNotExists(copy);
     if (source.contentDirectory !== null) {
-      // Before the dev server starts: it lists the pages once, and one missing then stays missing.
+      // Before the build starts, which lists the pages once.
       await this.syncContent(source.contentDirectory, copy, []);
     }
     return copy;
@@ -351,6 +351,12 @@ export class PortalProjectService {
 
   private async syncContent(from: DirectoryPath, to: DirectoryPath, checked: CheckedFile[]): Promise<void> {
     const files = await this.contentFiles(from);
+    // Deleted first: where the file system ignores case, a page renamed only in its capitals is still the old file.
+    for (const copied of await this.contentFiles(to)) {
+      if (!files.some((file) => file.rebased(from, to).isEqual(copied))) {
+        await this.fileService.deleteFile(copied);
+      }
+    }
     for (const file of files) {
       const target = file.rebased(from, to);
       const read = checked.find((each) => each.file.isEqual(file));
@@ -358,11 +364,6 @@ export class PortalProjectService {
         await this.fileService.copyIfChanged(file, target);
       } else {
         await this.fileService.replaceContentsIfChanged(target, read.contents);
-      }
-    }
-    for (const copied of await this.contentFiles(to)) {
-      if (!files.some((file) => file.rebased(from, to).isEqual(copied))) {
-        await this.fileService.deleteFile(copied);
       }
     }
   }

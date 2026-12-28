@@ -30,21 +30,35 @@ describe('generatedPagesReload', () => {
     }
   });
 
+  // Renamed, a page is one removed and one added (apimatic-io#2399).
+  it('does the same for the user’s pages under content/, and for the nav.json beside them', () => {
+    for (const event of ['add', 'unlink']) {
+      for (const name of ['setup.md', 'setup.mdx', 'nav.json']) {
+        const file = path.join(root, 'content', 'guides', name);
+        expect(changesAfter(event, file), `${event} ${name}`).to.deep.equal([sourceModule]);
+      }
+    }
+  });
+
   it('does the same for a whole folder removed, as the context plugin’s is with its block', () => {
-    expect(changesAfter('unlinkDir', path.join(root, 'generated', 'context-plugin'))).to.deep.equal([sourceModule]);
+    for (const folder of [path.join('generated', 'context-plugin'), path.join('content', 'guides')]) {
+      expect(changesAfter('unlinkDir', path.join(root, folder)), folder).to.deep.equal([sourceModule]);
+    }
   });
 
-  // An edit to a generated file already reloads; Vite's own handling covers it.
-  it('leaves an edit to a generated file to Vite', () => {
-    expect(changesAfter('change', path.join(root, 'generated', 'sdks', 'go.mdx'))).to.deep.equal([
-      path.join(root, 'generated', 'sdks', 'go.mdx')
-    ]);
+  // An edit to a page already reloads; Vite's own handling covers it.
+  it('leaves an edit to a page to Vite', () => {
+    for (const page of [path.join(root, 'generated', 'sdks', 'go.mdx'), path.join(root, 'content', 'index.md')]) {
+      expect(changesAfter('change', page), page).to.deep.equal([page]);
+    }
   });
 
-  it('ignores files added anywhere else, including beside the directory under a similar name', () => {
+  it('ignores files added anywhere else, including beside a directory under a similar name', () => {
     for (const file of [
       path.join(root, 'src', 'routes', 'new.tsx'),
       path.join(root, 'generated-backup', 'sdks.mdx'),
+      path.join(root, 'content-backup', 'index.md'),
+      path.join(root, 'content', 'logo.png'),
       path.join(path.dirname(root), 'generated', 'sdks.mdx')
     ]) {
       expect(changesAfter('add', file), file).to.be.empty;

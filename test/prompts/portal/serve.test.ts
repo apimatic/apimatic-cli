@@ -42,7 +42,7 @@ describe('PortalServePrompts', () => {
         'The portal is running at http://127.0.0.1:3000',
         [
           'Changes show here as you save.',
-          "Restart after adding or removing a page, creating 'src/static', or changing the path in 'portal.site.url'.",
+          "Restart after creating or removing 'src/content', creating 'src/static', or changing the path in 'portal.site.url'.",
           'Press CTRL+C to stop.'
         ].join('\n')
       ]);

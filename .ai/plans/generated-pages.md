@@ -312,6 +312,9 @@ directory inside it, Oxide scans nothing under that rule outside a git repositor
 
 ### Adding and removing pages under `portal serve`
 
+*(Amended 2026-12-28: the plugin watches `<root>/content/`, the copy of the user's
+pages, as well: apimatic-io#2399.)*
+
 fumadocs-mdx's macro expands each collection into a glob of imports. Under
 `vite dev` an edit to a file the glob found reloads the server's modules, but
 the glob itself is not expanded again when a file is added or removed, so an
