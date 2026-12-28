@@ -8,14 +8,10 @@ export const MCP_FILE_NAME = 'mcp.json';
 export const MCP_TRANSPORTS = ['http', 'sse', 'ws'] as const;
 export type McpTransport = (typeof MCP_TRANSPORTS)[number];
 
-export const MCP_KINDS = ['docs', 'api', 'other'] as const;
-export type McpKind = (typeof MCP_KINDS)[number];
-
 export interface McpServer {
   name: string;
   type: McpTransport;
   url: string;
-  kind: readonly McpKind[];
   description: string;
 }
 
@@ -28,8 +24,6 @@ export interface McpFinding {
 const NOT_A_JSON_OBJECT = 'is not a JSON object';
 
 const TRANSPORTS_IN_PROSE = listedInProse(MCP_TRANSPORTS, 'or');
-
-const KINDS_IN_PROSE = listedInProse(MCP_KINDS, 'or');
 
 /** Said where a field other tools do not have is missing, so a file that works elsewhere does not read as misjudged. */
 const WHY_ASKED = 'APIMatic uses it to tell agents when to use the server';
@@ -80,33 +74,11 @@ function holdsLiteralCredential(url: unknown): boolean {
 
 const isTransport = (value: unknown): value is McpTransport => MCP_TRANSPORTS.includes(value as McpTransport);
 
-const isKind = (value: unknown): value is McpKind => MCP_KINDS.includes(value as McpKind);
-
 function typeProblem(type: unknown): string | undefined {
   if (type === undefined) {
     return `is missing (${TRANSPORTS_IN_PROSE})`;
   }
   return isTransport(type) ? undefined : `is ${JSON.stringify(type)}, which is not one of ${TRANSPORTS_IN_PROSE}`;
-}
-
-function kindsOf(kind: unknown): unknown[] {
-  if (typeof kind === 'string') {
-    return [kind];
-  }
-  return Array.isArray(kind) ? kind : [];
-}
-
-function kindProblem(kind: unknown): string | undefined {
-  const kinds = kindsOf(kind);
-  if (kinds.length === 0) {
-    return `is missing (${KINDS_IN_PROSE}); ${WHY_ASKED}`;
-  }
-  const unknown = kinds.find((value) => !isKind(value));
-  if (unknown !== undefined) {
-    return `has an unknown value ${JSON.stringify(unknown)} (${KINDS_IN_PROSE})`;
-  }
-  const repeated = kinds.find((value, index) => kinds.indexOf(value) !== index);
-  return repeated === undefined ? undefined : `repeats ${JSON.stringify(repeated)}`;
 }
 
 function serverFindings(name: string, server: unknown): McpFinding[] {
@@ -120,7 +92,6 @@ function serverFindings(name: string, server: unknown): McpFinding[] {
   const problems: [string, string | undefined][] = [
     ['type', typeProblem(server.type)],
     ['url', McpServersFile.urlProblem(server.url, server.type)],
-    ['kind', kindProblem(server.kind)],
     ['description', McpServersFile.descriptionProblem(server.description, WHY_ASKED)]
   ];
   for (const [key, problem] of problems) {
@@ -190,6 +161,10 @@ export class McpServersFile {
 
   public count(): number {
     return Object.keys(this.servers).length;
+  }
+
+  public names(): string[] {
+    return Object.keys(this.servers);
   }
 
   /** A warning and no finding: the file is published with the plugin, yet a value may be literal by design. */

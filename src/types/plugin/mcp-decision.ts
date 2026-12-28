@@ -12,26 +12,16 @@ export type McpDecision =
   | { kind: 'missing'; path: FilePath }
   | { kind: 'invalid'; path: FilePath; findings: readonly McpFinding[] }
   | { kind: 'asks' }
-  | { kind: 'ships'; file: McpServersFile }
+  | { kind: 'ships'; path: FilePath; file: McpServersFile }
   | { kind: 'ignored'; path: FilePath }
-  | { kind: 'leftOut' }
   | { kind: 'none' };
 
-export interface McpRunFacts {
-  interactive: boolean;
-  selfHosted: boolean;
-}
-
-/** A self-hosted engine reads no resources, so the file is not checked for it, and nothing is asked. */
-export function decideMcp(recorded: McpSwitch, found: McpRead, { interactive, selfHosted }: McpRunFacts): McpDecision {
-  if (selfHosted) {
-    return recorded === 'on' ? { kind: 'leftOut' } : { kind: 'none' };
-  }
+export function decideMcp(recorded: McpSwitch, found: McpRead, interactive: boolean): McpDecision {
   if (recorded === 'on') {
     return found.match<McpDecision>({
       missing: (path) => ({ kind: 'missing', path }),
       invalid: (path, findings) => ({ kind: 'invalid', path, findings }),
-      valid: (_path, file) => ({ kind: 'ships', file })
+      valid: (path, file) => ({ kind: 'ships', path, file })
     });
   }
   if (recorded === 'unasked' && interactive) {

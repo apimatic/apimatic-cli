@@ -681,7 +681,7 @@ describe('PluginGenerateAction', () => {
     const METADATA = { pluginId: 'acme-payments', pluginName: 'Acme Payments', pluginVersion: '0.1.0' };
     const SERVERS = {
       mcpServers: {
-        'acme-docs': { type: 'http', url: 'https://docs.acme.com/mcp', kind: ['docs'], description: 'Guides.' }
+        'acme-docs': { type: 'http', url: 'https://docs.acme.com/mcp', description: 'Guides.' }
       }
     };
     const UPLOADED_MCP = 'plugin-resources/mcp/mcp.json';
@@ -716,7 +716,7 @@ describe('PluginGenerateAction', () => {
     describe('with the switch on', () => {
       beforeEach(() => withSwitch(true));
 
-      it('uploads the file and says how many servers the plugin includes, asking nothing', async () => {
+      it('uploads the file and says which servers the plugin includes, and from where, asking nothing', async () => {
         generated();
         serviceWritesMcp();
         await placeMcp();
@@ -724,7 +724,9 @@ describe('PluginGenerateAction', () => {
         expect((await execute()).isSuccess()).to.be.true;
 
         expect(JSON.parse(uploaded[UPLOADED_MCP])).to.deep.equal(SERVERS);
-        expect(mcpServersIncluded.calledOnceWithExactly(1)).to.be.true;
+        expect(mcpServersIncluded.calledOnce).to.be.true;
+        expect(mcpServersIncluded.firstCall.args[0].toString()).to.equal(mcpPath());
+        expect(mcpServersIncluded.firstCall.args[1]).to.deep.equal(['acme-docs']);
         expect(confirmMcp.called).to.be.false;
         expect(mcpNotInPlugin.called).to.be.false;
         expect(configurationRecorded.called).to.be.false;
@@ -767,7 +769,7 @@ describe('PluginGenerateAction', () => {
         expect(generatePlugin.called).to.be.false;
       });
 
-      it('warns when the service is too old to write the servers into the plugin', async () => {
+      it('warns when the engine is too old to write the servers into the plugin', async () => {
         generated();
         await placeMcp();
 
@@ -786,40 +788,46 @@ describe('PluginGenerateAction', () => {
         expect(mcpServersIncluded.calledOnce).to.be.true;
       });
 
-      describe('on a self-hosted engine, which reads no resources', () => {
-        let mcpNotInSelfHostedPlugin: sinon.SinonStub;
+      // That engine builds the plugin from the same upload, so it is sent the same file and held to the same checks.
+      describe('on a self-hosted engine, which is treated as the service is', () => {
+        beforeEach(() => engineUrl.set('http://engine.internal:8080'));
 
-        beforeEach(() => {
-          engineUrl.set('http://engine.internal:8080');
-          mcpNotInSelfHostedPlugin = sinon.stub(PluginGeneratePrompts.prototype, 'mcpNotInSelfHostedPlugin');
-        });
-
-        it('says the servers are left out, and never that they are included', async () => {
+        it('uploads the file, and says the servers are included when the engine wrote them', async () => {
           generated();
+          serviceWritesMcp();
           const server = { ...SERVERS.mcpServers['acme-docs'], headers: { Authorization: 'Bearer abc123' } };
           await placeMcp({ mcpServers: { 'acme-docs': server } });
 
           expect((await execute()).isSuccess()).to.be.true;
 
-          expect(mcpNotInSelfHostedPlugin.calledOnce).to.be.true;
-          expect(mcpServersIncluded.called).to.be.false;
+          expect(uploaded).to.have.property(UPLOADED_MCP);
+          expect(mcpServersIncluded.calledOnce).to.be.true;
           expect(mcpNotInPlugin.called).to.be.false;
-          expect(literalSecrets.lastCall.args[0]).to.deep.equal([]);
-          expect(uploaded).to.not.have.property(UPLOADED_MCP);
+          expect(literalSecrets.lastCall.args[0]).to.deep.equal(['mcpServers.acme-docs.headers.Authorization']);
         });
 
-        it('generates without a file, or with one it could not use', async () => {
-          const mcpFileMissing = sinon.stub(PluginGeneratePrompts.prototype, 'mcpFileMissing');
-          const mcpFileInvalid = sinon.stub(PluginGeneratePrompts.prototype, 'mcpFileInvalid');
+        it('warns, and never says they are included, when the engine is too old to write them', async () => {
           generated();
+          await placeMcp();
 
           expect((await execute()).isSuccess()).to.be.true;
-          await placeMcp('{ not json');
-          expect((await execute(true)).isSuccess()).to.be.true;
 
-          expect(mcpFileMissing.called).to.be.false;
-          expect(mcpFileInvalid.called).to.be.false;
-          expect(mcpNotInSelfHostedPlugin.calledTwice).to.be.true;
+          expect(mcpNotInPlugin.calledOnce).to.be.true;
+          expect(mcpServersIncluded.called).to.be.false;
+        });
+
+        it('stops when the file is not there, or cannot be used', async () => {
+          const mcpFileMissing = sinon.stub(PluginGeneratePrompts.prototype, 'mcpFileMissing');
+          const mcpFileInvalid = sinon.stub(PluginGeneratePrompts.prototype, 'mcpFileInvalid');
+          const generatePlugin = generated();
+
+          expect((await execute()).isFailed()).to.be.true;
+          await placeMcp('{ not json');
+          expect((await execute(true)).isFailed()).to.be.true;
+
+          expect(mcpFileMissing.calledOnce).to.be.true;
+          expect(mcpFileInvalid.calledOnce).to.be.true;
+          expect(generatePlugin.called).to.be.false;
         });
       });
 
@@ -933,17 +941,15 @@ describe('PluginGenerateAction', () => {
         expect(configurationRecorded.calledOnceWithExactly(METADATA, 1)).to.be.true;
       });
 
-      it('asks nothing on a self-hosted engine, which adds no servers, and records no answer', async () => {
+      it('asks on a self-hosted engine as it does anywhere else, and records the answer', async () => {
         engineUrl.set('http://engine.internal:8080');
         generated();
         await placeMcp();
 
         expect((await execute()).isSuccess()).to.be.true;
 
-        expect(confirmMcp.called).to.be.false;
-        expect(mcpIgnored.called).to.be.false;
-        expect(uploaded).to.not.have.property(UPLOADED_MCP);
-        expect(writtenConfig()).to.deep.equal({ plugin: METADATA, languages: LANGUAGES });
+        expect(confirmMcp.calledOnce).to.be.true;
+        expect(writtenConfig().plugin.resources).to.deep.equal({ mcp: { enabled: false } });
       });
 
       it('confirms what was recorded, without them when the answer was no', async () => {

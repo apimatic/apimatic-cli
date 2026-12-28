@@ -55,10 +55,11 @@ describe('PluginGeneratePrompts', () => {
       return printed.called ? stripVTControlCharacters(String(printed.firstCall.args[0])) : undefined;
     };
 
-    it('says which switch a missing file is wanted by, and both ways out', () => {
+    it('says what is wrong with a missing file, then each way out and how to take it', () => {
       expect(said('error', (prompts) => prompts.mcpFileMissing(mcpFile))).to.equal(
-        `'apimatic.json' turns MCP servers on, but 'mcp.json' was not found at '${mcpFile}'. ` +
-          `Add the file, or set 'plugin.resources.mcp.enabled' to false.`
+        `MCP servers are turned on in 'apimatic.json', but 'mcp.json' was not found at '${mcpFile}'. ` +
+          `To include your MCP servers, add the file there. ` +
+          `To leave them out, set 'plugin.resources.mcp.enabled' to false in 'apimatic.json'.`
       );
     });
 
@@ -68,13 +69,13 @@ describe('PluginGeneratePrompts', () => {
           field: 'mcpServers.acme-docs.url',
           problem: 'must start with https://, or with an environment variable such as ${MCP_URL}'
         },
-        { field: 'mcpServers.acme-docs.kind', problem: 'repeats "api"' }
+        { field: 'mcpServers.acme-docs.description', problem: 'must be one line' }
       ];
 
       expect(said('error', (prompts) => prompts.mcpFileInvalid(mcpFile, findings))).to.equal(
         `'mcp.json' at '${mcpFile}' cannot be used:\n` +
           `'mcpServers.acme-docs.url' must start with https://, or with an environment variable such as \${MCP_URL}.\n` +
-          `'mcpServers.acme-docs.kind' repeats "api".`
+          `'mcpServers.acme-docs.description' must be one line.`
       );
     });
 
@@ -85,25 +86,35 @@ describe('PluginGeneratePrompts', () => {
       );
     });
 
-    it('counts the servers the plugin includes', () => {
-      expect(said('info', (prompts) => prompts.mcpServersIncluded(1))).to.equal(
-        "The plugin includes 1 MCP server from 'mcp.json'."
+    // The file name alone does not say which 'mcp.json' was read, so the whole path is given.
+    it('names the servers the plugin includes, one or many, and the file they came from', () => {
+      expect(said('info', (prompts) => prompts.mcpServersIncluded(mcpFile, ['acme-docs']))).to.equal(
+        `The plugin includes the MCP server 'acme-docs' from '${mcpFile}'.`
       );
       sinon.restore();
-      expect(said('info', (prompts) => prompts.mcpServersIncluded(3))).to.equal(
-        "The plugin includes 3 MCP servers from 'mcp.json'."
-      );
+      expect(
+        said('info', (prompts) => prompts.mcpServersIncluded(mcpFile, ['acme-docs', 'acme-api', 'acme-live']))
+      ).to.equal(`The plugin includes the MCP servers 'acme-docs', 'acme-api' and 'acme-live' from '${mcpFile}'.`);
     });
 
-    it('names each header that holds a literal value, and says nothing when none does', () => {
+    it('says in plain words what a written-out secret means, and names each setting that holds one', () => {
       expect(
         said('warn', (prompts) => prompts.literalSecrets(['mcpServers.acme-docs.headers.Authorization']))
       ).to.equal(
-        `These settings hold a literal value, which is published with the plugin. ` +
-          `Use an environment variable such as '\${API_KEY}' to keep a secret out of it:\n'mcpServers.acme-docs.headers.Authorization'`
+        `Your 'mcp.json' has what looks like a password or key written in plain text. ` +
+          `Anyone who gets the plugin can read it. ` +
+          `Replace each value below with an environment variable, such as '\${API_KEY}':\n` +
+          `'mcpServers.acme-docs.headers.Authorization'`
       );
       sinon.restore();
       expect(said('warn', (prompts) => prompts.literalSecrets([]))).to.be.undefined;
+    });
+
+    it('says which engine left the servers out, and what a self-hosted user does about it', () => {
+      expect(said('warn', (prompts) => prompts.mcpNotInPlugin())).to.equal(
+        'Your MCP servers were not added to the plugin. The APIMatic engine that generated it does not support ' +
+          'MCP servers yet. If you run a self-hosted engine, upgrade it.'
+      );
     });
   });
 

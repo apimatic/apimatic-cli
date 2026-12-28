@@ -20,10 +20,14 @@ describe('PluginRecordMcpPrompts', () => {
     sinon.restore();
   });
 
-  it('counts the servers it found, one or many', () => {
-    expect(said('info', (prompts) => prompts.serversFound(1))).to.equal("Found 1 server in 'mcp.json'.");
+  it('counts the servers it found, one or many, and says in which file', () => {
+    expect(said('info', (prompts) => prompts.serversFound(mcpFile, 1))).to.equal(
+      `Found 1 MCP server in '${mcpFile}'.`
+    );
     sinon.restore();
-    expect(said('info', (prompts) => prompts.serversFound(2))).to.equal("Found 2 servers in 'mcp.json'.");
+    expect(said('info', (prompts) => prompts.serversFound(mcpFile, 2))).to.equal(
+      `Found 2 MCP servers in '${mcpFile}'.`
+    );
   });
 
   it('lists what is wrong with a file under where the file is', () => {

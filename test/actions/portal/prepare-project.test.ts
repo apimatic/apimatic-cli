@@ -85,7 +85,7 @@ describe('PreparePortalProjectAction', () => {
     describe('with a plugin that ships MCP servers', () => {
       const SERVERS = {
         mcpServers: {
-          'acme-docs': { type: 'http', url: 'https://docs.acme.com/mcp', kind: ['docs'], description: 'Guides.' }
+          'acme-docs': { type: 'http', url: 'https://docs.acme.com/mcp', description: 'Guides.' }
         }
       };
       const engineUrl = withoutEnvironment('APIMATIC_ENGINE_URL');
@@ -124,7 +124,11 @@ describe('PreparePortalProjectAction', () => {
         placeMcp(JSON.stringify(SERVERS));
 
         expect(await uploadedBy(directory)).to.include('plugin-resources/mcp/mcp.json');
-        expect(shared.prompts.mcpServersFound.calledOnceWithExactly(1)).to.be.true;
+        expect(shared.prompts.mcpServersFound.calledOnce).to.be.true;
+        expect(shared.prompts.mcpServersFound.firstCall.args[0].toString()).to.equal(
+          path.join(root, 'src', 'plugin-resources', 'mcp', 'mcp.json')
+        );
+        expect(shared.prompts.mcpServersFound.firstCall.args[1]).to.equal(1);
         expect(shared.prompts.literalSecrets.calledOnceWithExactly([])).to.be.true;
       });
 
@@ -141,16 +145,24 @@ describe('PreparePortalProjectAction', () => {
         ]);
       });
 
-      it('checks and uploads nothing for a self-hosted engine, which reads no resources, and says so', async () => {
+      // That engine builds the plugin from the same upload, so it is sent the same file and held to the same checks.
+      it('checks and uploads for a self-hosted engine as it does for the service', async () => {
+        engineUrl.set('http://engine.internal:8080');
+        const directory = project({ resources: { mcp: { enabled: true } } });
+        placeMcp(JSON.stringify(SERVERS));
+
+        expect(await uploadedBy(directory)).to.include('plugin-resources/mcp/mcp.json');
+        expect(shared.prompts.mcpServersFound.calledOnce).to.be.true;
+      });
+
+      it('stops before the upload for a self-hosted engine too, when the file is not there', async () => {
         engineUrl.set('http://engine.internal:8080');
         const directory = project({ resources: { mcp: { enabled: true } } });
 
         const uploaded = await uploadedBy(directory);
 
-        expect(uploaded.filter((entry) => entry.startsWith('plugin-resources/'))).to.be.empty;
-        expect(shared.prompts.mcpFileMissing.called).to.be.false;
-        expect(shared.prompts.mcpServersFound.called).to.be.false;
-        expect(shared.prompts.mcpNotInSelfHostedPlugin.calledOnce).to.be.true;
+        expect(uploaded).to.be.empty;
+        expect(shared.prompts.mcpFileMissing.calledOnce).to.be.true;
       });
 
       it('leaves them out when the switch is off', async () => {

@@ -63,8 +63,7 @@ export class PluginGenerateAction {
 
     const recorded = configState.state === 'missing' ? PluginConfig.empty : configState;
     const found = await project.pluginResources().readMcp();
-    const selfHosted = envInfo.engineUrl().isSelfHosted();
-    const standing = decideMcp(recorded.mcp(), found, { interactive: terminal.isInteractive(), selfHosted });
+    const standing = decideMcp(recorded.mcp(), found, terminal.isInteractive());
     if (standing.kind === 'missing') {
       this.prompts.mcpFileMissing(standing.path);
       return ActionResult.failed();
@@ -122,7 +121,7 @@ export class PluginGenerateAction {
 
     // Asked before the config is written, so a declined run leaves no language claimed in it.
     const couldPublishInstead =
-      !selfHosted &&
+      !envInfo.engineUrl().isSelfHosted() &&
       selection.some((language) => !config.publishedLanguages().includes(language)) &&
       (
         await this.prompts.checkPublishingProfiles(
@@ -164,15 +163,12 @@ export class PluginGenerateAction {
       return ActionResult.failed();
     }
 
-    if (decision.kind === 'leftOut') {
-      this.prompts.mcpNotInSelfHostedPlugin();
-    }
-    // Said once the plugin is here to look in: a service older than the servers leaves them out.
+    // Said once the plugin is here to look in: an engine older than the servers leaves them out.
     if (mcp !== undefined) {
       if (!(await pluginContext.hasMcpConfig())) {
         this.prompts.mcpNotInPlugin();
       } else if (decision.kind === 'ships') {
-        this.prompts.mcpServersIncluded(mcp.count());
+        this.prompts.mcpServersIncluded(decision.path, mcp.names());
       }
     }
     this.prompts.installPluginLocally(pluginDirectory);

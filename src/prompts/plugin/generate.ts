@@ -6,8 +6,8 @@ import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { FilePath } from '../../types/file/filePath.js';
 import { format as f } from '../format.js';
 import { noteWrapped, notZippedForUpload, withSpinner } from '../prompt.js';
-import { plural } from '../../utils/string-utils.js';
-import { literalSecretsWarning, MCP_SWITCH, mcpFindingSentences } from './mcp.js';
+import { listedInProse, plural } from '../../utils/string-utils.js';
+import { literalSecretsWarning, MCP_SWITCH, mcpFileMissingError, mcpFindingSentences } from './mcp.js';
 import { APIMATIC_CONFIG_FILE_NAME } from '../../types/apimatic-config/document.js';
 import { PluginConfig } from '../../types/plugin-config-context.js';
 import { PluginGenerationProblem } from '../../types/plugin/generation-problem.js';
@@ -121,10 +121,7 @@ export class PluginGeneratePrompts {
   }
 
   public mcpFileMissing(path: FilePath) {
-    const message =
-      `${f.var(APIMATIC_CONFIG_FILE_NAME)} turns MCP servers on, but ${f.var(MCP_FILE_NAME)} was not found at ` +
-      `${f.path(path)}. Add the file, or set ${f.var(MCP_SWITCH)} to false.`;
-    log.error(message);
+    log.error(mcpFileMissingError(path));
   }
 
   public mcpFileInvalid(path: FilePath, findings: readonly McpFinding[]) {
@@ -140,13 +137,15 @@ export class PluginGeneratePrompts {
     log.info(message);
   }
 
-  public mcpServersIncluded(count: number) {
-    log.info(`The plugin includes ${plural(count, 'MCP server')} from ${f.var(MCP_FILE_NAME)}.`);
+  public mcpServersIncluded(path: FilePath, names: readonly string[]) {
+    const servers = names.length === 1 ? 'MCP server' : 'MCP servers';
+    const named = listedInProse(names.map((name) => f.var(name)));
+    log.info(`The plugin includes the ${servers} ${named} from ${f.path(path)}.`);
   }
 
   public literalSecrets(fields: readonly string[]) {
     if (fields.length > 0) {
-      log.warn(literalSecretsWarning(fields, 'the plugin'));
+      log.warn(literalSecretsWarning(fields));
     }
   }
 
@@ -160,12 +159,11 @@ export class PluginGeneratePrompts {
     noteWrapped(message, 'Plugin Configuration');
   }
 
-  public mcpNotInSelfHostedPlugin() {
-    log.warn('The generated plugin does not include your MCP servers. A self-hosted engine does not add them.');
-  }
-
   public mcpNotInPlugin() {
-    log.warn('The generated plugin does not include your MCP servers. The service does not support them yet.');
+    const message =
+      'Your MCP servers were not added to the plugin. The APIMatic engine that generated it does not support ' +
+      'MCP servers yet. If you run a self-hosted engine, upgrade it.';
+    log.warn(message);
   }
 
   public recordedLanguagesIncluded(languages: readonly Language[]) {

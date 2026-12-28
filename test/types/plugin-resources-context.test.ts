@@ -13,7 +13,7 @@ describe('PluginResourcesContext', () => {
 
   const SERVERS = {
     mcpServers: {
-      'acme-docs': { type: 'http', url: 'https://docs.acme.com/mcp', kind: ['docs'], description: 'Guides.' }
+      'acme-docs': { type: 'http', url: 'https://docs.acme.com/mcp', description: 'Guides.' }
     }
   };
 

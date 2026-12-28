@@ -1,4 +1,6 @@
 import { McpChoice, PluginRecordMcpPrompts } from '../../prompts/plugin/record-mcp.js';
+import { FilePath } from '../../types/file/filePath.js';
+import { PluginResourcesContext } from '../../types/plugin-resources-context.js';
 import { McpAnswer } from '../../types/plugin/mcp-decision.js';
 import { McpServer, McpServersFile } from '../../types/plugin/mcp-servers-file.js';
 import { ProjectContext } from '../../types/project-context.js';
@@ -36,8 +38,8 @@ export class PluginRecordMcpAction {
       // Read after the yes, and after each wait: the file may have been added or mended since the run began.
       const read = await resources.readMcp();
       turn = await read.match<Promise<Turn>>({
-        valid: (_path, file) => {
-          this.prompts.serversFound(file.count());
+        valid: (path, file) => {
+          this.prompts.serversFound(path, file.count());
           return Promise.resolve<Turn>({ kind: 'added', file });
         },
         invalid: async (path, findings) => {
@@ -47,7 +49,8 @@ export class PluginRecordMcpAction {
         missing: async (path) => {
           if (placing) {
             this.prompts.fileNotFound(path);
-            return turnFor(await this.prompts.selectNext());
+            const next = await this.prompts.selectNextWithoutFile();
+            return next === 'create' ? this.createHere(resources, path) : turnFor(next);
           }
 
           const route = await this.prompts.selectRoute();
@@ -60,39 +63,7 @@ export class PluginRecordMcpAction {
             return turnFor(await this.prompts.selectWhenPlaced());
           }
 
-          const servers: McpServer[] = [];
-          let another: boolean | undefined = true;
-          while (another) {
-            const server = await this.prompts.inputServer(servers.map(({ name }) => name));
-            if (server === undefined) {
-              return CANCELLED;
-            }
-            servers.push(server);
-            if (servers.length === 1) {
-              this.prompts.moreSettingsNote();
-            }
-            another = await this.prompts.addAnother();
-          }
-          if (another === undefined) {
-            return CANCELLED;
-          }
-
-          const created = McpServersFile.from(servers);
-          const written = await resources.writeMcpIfAbsent(created);
-          if (written.isErr()) {
-            switch (written.error) {
-              case 'exists':
-                this.prompts.fileAppeared(path);
-                return FAILED;
-              case 'unwritable':
-                this.prompts.fileNotWritten(path);
-                return FAILED;
-              default:
-                throw written.error satisfies never;
-            }
-          }
-          this.prompts.serversWritten(written.value, created.count());
-          return { kind: 'added', file: created };
+          return this.createHere(resources, path);
         }
       });
     }
@@ -124,5 +95,41 @@ export class PluginRecordMcpAction {
     }
 
     return ActionResult.success(turn);
+  };
+
+  private readonly createHere = async (resources: PluginResourcesContext, path: FilePath): Promise<Turn> => {
+    const servers: McpServer[] = [];
+    let another: boolean | undefined = true;
+    while (another) {
+      const server = await this.prompts.inputServer(servers.map(({ name }) => name));
+      if (server === undefined) {
+        return CANCELLED;
+      }
+      servers.push(server);
+      if (servers.length === 1) {
+        this.prompts.moreSettingsNote();
+      }
+      another = await this.prompts.addAnother();
+    }
+    if (another === undefined) {
+      return CANCELLED;
+    }
+
+    const created = McpServersFile.from(servers);
+    const written = await resources.writeMcpIfAbsent(created);
+    if (written.isErr()) {
+      switch (written.error) {
+        case 'exists':
+          this.prompts.fileAppeared(path);
+          return FAILED;
+        case 'unwritable':
+          this.prompts.fileNotWritten(path);
+          return FAILED;
+        default:
+          throw written.error satisfies never;
+      }
+    }
+    this.prompts.serversWritten(written.value, created.count());
+    return { kind: 'added', file: created };
   };
 }

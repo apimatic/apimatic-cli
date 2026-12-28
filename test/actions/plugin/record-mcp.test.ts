@@ -23,14 +23,13 @@ describe('PluginRecordMcpAction', () => {
     name: 'acme-docs',
     type: 'http',
     url: 'https://docs.acme.com/mcp',
-    kind: ['docs'],
     description: 'Search the Acme guides.'
   };
-  const API: McpServer = { ...DOCS, name: 'acme-api', kind: ['api'], url: 'https://api.acme.com/mcp' };
+  const API: McpServer = { ...DOCS, name: 'acme-api', url: 'https://api.acme.com/mcp' };
 
   const VALID = {
     mcpServers: {
-      'acme-docs': { type: 'http', url: 'https://docs.acme.com/mcp', kind: 'docs', description: 'Guides.' }
+      'acme-docs': { type: 'http', url: 'https://docs.acme.com/mcp', description: 'Guides.' }
     }
   };
 
@@ -45,6 +44,11 @@ describe('PluginRecordMcpAction', () => {
   const execute = async () => new PluginRecordMcpAction().execute(project());
   const untouchedConfig = () => expect(fsExtra.readJsonSync(configPath()).plugin).to.deep.equal(PLUGIN);
   const serversAdded = (answer: McpAnswer) => (answer.kind === 'added' ? answer.file.count() : undefined);
+  const foundOnce = (count: number) => {
+    expect(prompts.serversFound.calledOnce).to.be.true;
+    expect(prompts.serversFound.firstCall.args[0].toString()).to.equal(mcpPath());
+    expect(prompts.serversFound.firstCall.args[1]).to.equal(count);
+  };
 
   beforeEach(async () => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'record-mcp-'));
@@ -91,7 +95,7 @@ describe('PluginRecordMcpAction', () => {
       const result = await execute();
 
       expect(serversAdded(result.getValue())).to.equal(1);
-      expect(prompts.serversFound.calledOnceWithExactly(1)).to.be.true;
+      foundOnce(1);
       expect(prompts.selectRoute.called).to.be.false;
       expect(writtenResources()).to.deep.equal({ mcp: { enabled: true } });
     });
@@ -168,14 +172,14 @@ describe('PluginRecordMcpAction', () => {
       const result = await execute();
 
       expect(prompts.placeYourFile.firstCall.args[0].toString()).to.equal(mcpPath());
-      expect(prompts.serversFound.calledOnceWithExactly(1)).to.be.true;
+      foundOnce(1);
       expect(serversAdded(result.getValue())).to.equal(1);
       expect(writtenResources()).to.deep.equal({ mcp: { enabled: true } });
     });
 
     it('says so when the file is still not there, without asking how to add the servers again', async () => {
       prompts.selectWhenPlaced.resolves('again');
-      prompts.selectNext.resolves('without');
+      prompts.selectNextWithoutFile.resolves('without');
 
       await execute();
 
@@ -183,6 +187,35 @@ describe('PluginRecordMcpAction', () => {
       expect(prompts.selectRoute.calledOnce).to.be.true;
       expect(prompts.placeYourFile.calledOnce).to.be.true;
       untouchedConfig();
+    });
+
+    it('is looked for again when the user says it is there now', async () => {
+      prompts.selectWhenPlaced.resolves('again');
+      prompts.selectNextWithoutFile.callsFake(async () => {
+        await placeFile(VALID);
+        return 'again';
+      });
+
+      const result = await execute();
+
+      expect(serversAdded(result.getValue())).to.equal(1);
+      expect(writtenResources()).to.deep.equal({ mcp: { enabled: true } });
+    });
+
+    // A user who has no file after all is not left with giving up as the only way on.
+    it('can be dropped for entering the servers here, while the file is still not there', async () => {
+      prompts.selectWhenPlaced.resolves('again');
+      prompts.selectNextWithoutFile.resolves('create');
+      prompts.inputServer.resolves(DOCS);
+      prompts.addAnother.resolves(false);
+
+      const result = await execute();
+
+      expect(serversAdded(result.getValue())).to.equal(1);
+      expect(prompts.selectRoute.calledOnce).to.be.true;
+      expect(prompts.serversWritten.firstCall.args[0].toString()).to.equal(mcpPath());
+      expect(fsExtra.readJsonSync(mcpPath()).mcpServers).to.have.keys(['acme-docs']);
+      expect(writtenResources()).to.deep.equal({ mcp: { enabled: true } });
     });
 
     it('can be given up on before the file is looked for', async () => {
@@ -209,13 +242,8 @@ describe('PluginRecordMcpAction', () => {
       expect(serversAdded(result.getValue())).to.equal(2);
       expect(fsExtra.readJsonSync(mcpPath())).to.deep.equal({
         mcpServers: {
-          'acme-docs': {
-            type: 'http',
-            url: 'https://docs.acme.com/mcp',
-            kind: ['docs'],
-            description: DOCS.description
-          },
-          'acme-api': { type: 'http', url: 'https://api.acme.com/mcp', kind: ['api'], description: DOCS.description }
+          'acme-docs': { type: 'http', url: 'https://docs.acme.com/mcp', description: DOCS.description },
+          'acme-api': { type: 'http', url: 'https://api.acme.com/mcp', description: DOCS.description }
         }
       });
       expect(prompts.serversWritten.firstCall.args[0].toString()).to.equal(mcpPath());
@@ -319,9 +347,20 @@ describe('PluginRecordMcpAction', () => {
     it('at "what next" writes nothing', async () => {
       prompts.selectRoute.resolves('own');
       prompts.selectWhenPlaced.resolves('again');
-      prompts.selectNext.resolves(undefined);
+      prompts.selectNextWithoutFile.resolves(undefined);
 
       await cancelled();
+    });
+
+    it('at "what next" for a file that cannot be used leaves it as it is', async () => {
+      await placeFile('{ not json');
+      prompts.selectNext.resolves(undefined);
+
+      const result = await execute();
+
+      expect(result.isCancelled()).to.be.true;
+      expect(fsExtra.readFileSync(mcpPath(), 'utf-8')).to.equal('{ not json');
+      untouchedConfig();
     });
 
     it('part-way through a server discards the ones already entered', async () => {

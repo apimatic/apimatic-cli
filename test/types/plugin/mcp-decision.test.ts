@@ -9,20 +9,19 @@ import { McpServersFile } from '../../../src/types/plugin/mcp-servers-file.js';
 describe('decideMcp', () => {
   const path = new FilePath(new DirectoryPath('acme', 'src', 'plugin-resources', 'mcp'), new FileName('mcp.json'));
   const file = McpServersFile.from([
-    { name: 'acme-docs', type: 'http', url: 'https://docs.acme.com/mcp', kind: ['docs'], description: 'Guides.' }
+    { name: 'acme-docs', type: 'http', url: 'https://docs.acme.com/mcp', description: 'Guides.' }
   ]);
   const findings = [{ field: null, problem: 'is not valid JSON' }];
   const missing = McpRead.missing(path);
   const invalid = McpRead.invalid(path, findings);
   const valid = McpRead.valid(path, file);
-  const inTerminal = { interactive: true, selfHosted: false };
-  const inPipeline = { interactive: false, selfHosted: false };
-  const selfHosted = { interactive: true, selfHosted: true };
+  const inTerminal = true;
+  const inPipeline = false;
 
   describe('with the switch on', () => {
     it('ships a file it can use, with or without a terminal', () => {
-      expect(decideMcp('on', valid, inTerminal)).to.deep.equal({ kind: 'ships', file });
-      expect(decideMcp('on', valid, inPipeline)).to.deep.equal({ kind: 'ships', file });
+      expect(decideMcp('on', valid, inTerminal)).to.deep.equal({ kind: 'ships', path, file });
+      expect(decideMcp('on', valid, inPipeline)).to.deep.equal({ kind: 'ships', path, file });
     });
 
     it('has no file to ship when it is not there', () => {
@@ -31,13 +30,6 @@ describe('decideMcp', () => {
 
     it('carries what is wrong with a file it cannot use', () => {
       expect(decideMcp('on', invalid, inPipeline)).to.deep.equal({ kind: 'invalid', path, findings });
-    });
-
-    // That engine reads no resources: a file it would never open is not a reason to stop the run.
-    it('leaves the servers out on a self-hosted engine, whatever the file', () => {
-      expect(decideMcp('on', valid, selfHosted)).to.deep.equal({ kind: 'leftOut' });
-      expect(decideMcp('on', missing, selfHosted)).to.deep.equal({ kind: 'leftOut' });
-      expect(decideMcp('on', invalid, selfHosted)).to.deep.equal({ kind: 'leftOut' });
     });
   });
 
@@ -55,10 +47,6 @@ describe('decideMcp', () => {
     it('has nothing to say without a file', () => {
       expect(decideMcp('unasked', missing, inPipeline)).to.deep.equal({ kind: 'none' });
     });
-
-    it('is not asked on a self-hosted engine, and is told nothing of a file', () => {
-      expect(decideMcp('unasked', valid, selfHosted)).to.deep.equal({ kind: 'none' });
-    });
   });
 
   describe('with the switch off', () => {
@@ -66,15 +54,14 @@ describe('decideMcp', () => {
       expect(decideMcp('off', valid, inTerminal)).to.deep.equal({ kind: 'ignored', path });
     });
 
-    it('has nothing to say without a file, or on a self-hosted engine', () => {
+    it('has nothing to say without a file', () => {
       expect(decideMcp('off', missing, inTerminal)).to.deep.equal({ kind: 'none' });
-      expect(decideMcp('off', valid, selfHosted)).to.deep.equal({ kind: 'none' });
     });
   });
 
   describe('shippedBy', () => {
     it('is the file of a switch that is on, or of a yes', () => {
-      expect(shippedBy({ kind: 'ships', file })).to.equal(file);
+      expect(shippedBy({ kind: 'ships', path, file })).to.equal(file);
       expect(shippedBy({ kind: 'added', file })).to.equal(file);
     });
 
@@ -82,7 +69,6 @@ describe('decideMcp', () => {
       expect(shippedBy({ kind: 'declined' })).to.be.undefined;
       expect(shippedBy({ kind: 'deferred' })).to.be.undefined;
       expect(shippedBy({ kind: 'ignored', path })).to.be.undefined;
-      expect(shippedBy({ kind: 'leftOut' })).to.be.undefined;
       expect(shippedBy({ kind: 'none' })).to.be.undefined;
     });
   });
@@ -95,7 +81,7 @@ describe('decideMcp', () => {
 
     it('is nothing where the run wrote no answer', () => {
       expect(recordedBy({ kind: 'deferred' })).to.be.undefined;
-      expect(recordedBy({ kind: 'ships', file })).to.be.undefined;
+      expect(recordedBy({ kind: 'ships', path, file })).to.be.undefined;
       expect(recordedBy({ kind: 'none' })).to.be.undefined;
     });
   });

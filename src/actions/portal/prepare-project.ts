@@ -1,4 +1,3 @@
-import { envInfo } from '../../infrastructure/env-info.js';
 import { PortalProjectPaths, PortalProjectService } from '../../infrastructure/portal-project-service.js';
 import { PortalArtifactsService } from '../../infrastructure/services/portal-artifacts-service.js';
 import { PortalAuthorizationService } from '../../infrastructure/services/portal-authorization-service.js';
@@ -85,12 +84,7 @@ export class PreparePortalProjectAction {
     }
 
     // The service refuses a bundled plugin's MCP switch without a file it can use, after the upload.
-    // A self-hosted engine reads no resources, so nothing is checked or uploaded for it.
-    const bundlesMcp = needsArtifacts && source.value.generatedPages.shipsMcp();
-    const shipsMcp = bundlesMcp && !envInfo.engineUrl().isSelfHosted();
-    if (bundlesMcp && !shipsMcp) {
-      this.prompts.mcpNotInSelfHostedPlugin();
-    }
+    const shipsMcp = needsArtifacts && source.value.generatedPages.shipsMcp();
     if (shipsMcp) {
       const servers = (await project.pluginResources().readMcp()).match<McpServersFile | undefined>({
         missing: (path) => {
@@ -101,12 +95,14 @@ export class PreparePortalProjectAction {
           this.prompts.mcpFileInvalid(path, findings);
           return undefined;
         },
-        valid: (_path, file) => file
+        valid: (path, file) => {
+          this.prompts.mcpServersFound(path, file.count());
+          return file;
+        }
       });
       if (servers === undefined) {
         return ActionResult.failed();
       }
-      this.prompts.mcpServersFound(servers.count());
       this.prompts.literalSecrets(servers.literalSecrets());
     }
 

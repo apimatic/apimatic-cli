@@ -5,7 +5,6 @@ describe('McpServersFile', () => {
   const DOCS = {
     type: 'http',
     url: 'https://docs.acme.com/mcp',
-    kind: ['docs'],
     description: 'Search the Acme guides.'
   };
 
@@ -36,8 +35,11 @@ describe('McpServersFile', () => {
       });
     });
 
-    it('counts the servers of a file it accepts', () => {
-      expect(parsed({ mcpServers: { 'acme-docs': DOCS, 'acme-api': { ...DOCS, kind: 'api' } } }).count()).to.equal(2);
+    it('counts and names the servers of a file it accepts, in the order written', () => {
+      const file = parsed({ mcpServers: { 'acme-docs': DOCS, 'acme-api': DOCS } });
+
+      expect(file.count()).to.equal(2);
+      expect(file.names()).to.deep.equal(['acme-docs', 'acme-api']);
     });
 
     it('names a server that is not an object', () => {
@@ -165,35 +167,11 @@ describe('McpServersFile', () => {
   });
 
   describe('kind', () => {
-    it('reads a bare string as a list of one', () => {
-      expect(McpServersFile.parse(JSON.stringify({ mcpServers: { 'acme-docs': { ...DOCS, kind: 'docs' } } })).isOk()).to
-        .be.true;
-    });
-
-    it('accepts several kinds', () => {
-      expect(parsed({ mcpServers: { 'acme-docs': { ...DOCS, kind: ['docs', 'api', 'other'] } } }).count()).to.equal(1);
-    });
-
-    it('names a value it does not know, and the ones it does', () => {
-      expect(problemOf({ ...DOCS, kind: ['docs', 'reference'] })).to.deep.equal({
-        field: 'mcpServers.acme-docs.kind',
-        problem: 'has an unknown value "reference" (docs, api or other)'
-      });
-    });
-
-    it('refuses a repeat', () => {
-      expect(problemOf({ ...DOCS, kind: ['api', 'api'] }).problem).to.equal('repeats "api"');
-    });
-
-    // Other tools do not have the field, so a file that works elsewhere is told what it is for.
-    [undefined, [], 7].forEach((kind) => {
-      it(`says what the field is for when it is ${JSON.stringify(kind)}`, () => {
-        const finding = problemOf({ ...DOCS, kind });
-
-        expect(finding.field).to.equal('mcpServers.acme-docs.kind');
-        expect(finding.problem).to.equal(
-          'is missing (docs, api or other); APIMatic uses it to tell agents when to use the server'
-        );
+    // The field is no longer one the service reads, so it is neither asked for nor checked.
+    [undefined, 'docs', ['api', 'api'], 7].forEach((kind) => {
+      it(`has no rule: ${JSON.stringify(kind)} passes`, () => {
+        expect(McpServersFile.parse(JSON.stringify({ mcpServers: { 'acme-docs': { ...DOCS, kind } } })).isOk()).to.be
+          .true;
       });
     });
   });
@@ -233,7 +211,6 @@ describe('McpServersFile', () => {
       'mcpServers.acme_docs',
       'mcpServers.acme_docs.url',
       'mcpServers.acme-api.type',
-      'mcpServers.acme-api.kind',
       'mcpServers.acme-api.description'
     ]);
   });
@@ -261,8 +238,8 @@ describe('McpServersFile', () => {
 
   describe('from', () => {
     const SERVERS: McpServer[] = [
-      { name: 'acme-docs', type: 'http', url: 'https://docs.acme.com/mcp', kind: ['docs'], description: 'Guides.' },
-      { name: 'acme-live', type: 'ws', url: 'wss://live.acme.com/mcp', kind: ['api', 'other'], description: 'Live.' }
+      { name: 'acme-docs', type: 'http', url: 'https://docs.acme.com/mcp', description: 'Guides.' },
+      { name: 'acme-live', type: 'ws', url: 'wss://live.acme.com/mcp', description: 'Live.' }
     ];
 
     it('writes the servers under their names, in the order given, as a file it reads back', () => {
@@ -270,8 +247,8 @@ describe('McpServersFile', () => {
 
       expect(JSON.parse(text)).to.deep.equal({
         mcpServers: {
-          'acme-docs': { type: 'http', url: 'https://docs.acme.com/mcp', kind: ['docs'], description: 'Guides.' },
-          'acme-live': { type: 'ws', url: 'wss://live.acme.com/mcp', kind: ['api', 'other'], description: 'Live.' }
+          'acme-docs': { type: 'http', url: 'https://docs.acme.com/mcp', description: 'Guides.' },
+          'acme-live': { type: 'ws', url: 'wss://live.acme.com/mcp', description: 'Live.' }
         }
       });
       expect(text.endsWith('}\n')).to.be.true;

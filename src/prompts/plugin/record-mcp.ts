@@ -1,12 +1,10 @@
-import { confirm, isCancel, log, multiselect, select, text } from '@clack/prompts';
+import { confirm, isCancel, log, select, text } from '@clack/prompts';
 import { APIMATIC_CONFIG_FILE_NAME } from '../../types/apimatic-config/document.js';
 import { FilePath } from '../../types/file/filePath.js';
 import {
   MCP_FILE_NAME,
-  MCP_KINDS,
   MCP_TRANSPORTS,
   McpFinding,
-  McpKind,
   McpServer,
   McpServersFile,
   McpTransport
@@ -20,20 +18,24 @@ export type McpRoute = 'own' | 'create';
 
 export type McpChoice = 'again' | 'without';
 
+export type McpChoiceWithoutFile = McpChoice | 'create';
+
 const WITHOUT_MCP = 'Continue without MCP';
+
+const CREATE_HERE = 'Create one here';
 
 export class PluginRecordMcpPrompts {
   public async confirmMcp(): Promise<boolean | undefined> {
     const add = await confirm({
-      message: 'Add MCP servers? (your MCP servers, shipped with the plugin)',
+      message: 'Add your own MCP servers? (include your existing MCP servers in your context plugin)',
       initialValue: false
     });
 
     return isCancel(add) ? undefined : add;
   }
 
-  public serversFound(count: number) {
-    log.info(`Found ${plural(count, 'server')} in ${f.var(MCP_FILE_NAME)}.`);
+  public serversFound(path: FilePath, count: number) {
+    log.info(`Found ${plural(count, 'MCP server')} in ${f.path(path)}.`);
   }
 
   public fileInvalid(path: FilePath, findings: readonly McpFinding[]) {
@@ -57,12 +59,25 @@ export class PluginRecordMcpPrompts {
     return isCancel(next) ? undefined : next;
   }
 
+  public async selectNextWithoutFile(): Promise<McpChoiceWithoutFile | undefined> {
+    const next = await select<McpChoiceWithoutFile>({
+      message: 'What next?',
+      options: [
+        { value: 'again', label: 'Try again' },
+        { value: 'create', label: CREATE_HERE },
+        { value: 'without', label: WITHOUT_MCP }
+      ]
+    });
+
+    return isCancel(next) ? undefined : next;
+  }
+
   public async selectRoute(): Promise<McpRoute | undefined> {
     const route = await select<McpRoute>({
-      message: 'How do you want to add your MCP servers?',
+      message: `Do you have an existing ${MCP_FILE_NAME}?`,
       options: [
-        { value: 'own', label: `Use my own ${MCP_FILE_NAME}` },
-        { value: 'create', label: 'Create one here' }
+        { value: 'own', label: 'Yes' },
+        { value: 'create', label: CREATE_HERE }
       ]
     });
 
@@ -119,15 +134,8 @@ export class PluginRecordMcpPrompts {
     });
     if (isCancel(url)) return undefined;
 
-    const kind = await multiselect<McpKind>({
-      message: 'What can agents do with this server? (kind)',
-      options: MCP_KINDS.map((value) => ({ value, label: value })),
-      required: true
-    });
-    if (isCancel(kind)) return undefined;
-
     const description = await text({
-      message: 'When should agents use this server? (description, one sentence)',
+      message: 'Describe this server in one sentence. Agents read this to decide when to use it.',
       validate: (value) => {
         if (!value) return 'A description is required.';
         const problem = McpServersFile.descriptionProblem(value);
@@ -136,7 +144,7 @@ export class PluginRecordMcpPrompts {
     });
     if (isCancel(description)) return undefined;
 
-    return { name, type, url: url.trim(), kind, description: description.trim() };
+    return { name, type, url: url.trim(), description: description.trim() };
   }
 
   public moreSettingsNote() {
