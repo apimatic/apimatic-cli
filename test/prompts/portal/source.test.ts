@@ -665,6 +665,24 @@ describe('reportSourceProblem', () => {
     );
   });
 
+  it('lists each file with characters in its path that fail the build, and says a title can have them', () => {
+    const content = source.join('content');
+    reportContent({
+      kind: 'unbuildablePaths',
+      paths: [
+        { file: new FilePath(content.join('guides'), new FileName('C# tips.md')), characters: ['#'] },
+        { file: new FilePath(content.join('100%'), new FileName('a^b.md')), characters: ['%', '^'] }
+      ]
+    });
+
+    expect(printed().split('\n')).to.deep.equal([
+      "The portal can't be built with these characters in the path of a file:",
+      "  • 'content/guides/C# tips.md': '#'",
+      "  • 'content/100%/a^b.md': '%' and '^'",
+      "Rename the file or folder without them. A page's title can still have them, in quotes."
+    ]);
+  });
+
   describe('pages at the same address', () => {
     const content = source.join('content');
     const page = (directory: DirectoryPath, name: string) => new FilePath(directory, new FileName(name));

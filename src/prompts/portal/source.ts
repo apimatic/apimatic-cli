@@ -14,6 +14,7 @@ import {
   ReservedAddressPage,
   SharedAddress,
   SpecConversion,
+  UnbuildablePath,
   UnreadableSpecReason
 } from '../../types/portal/portal-source.js';
 import { Shared } from '../../types/portal/shared.js';
@@ -420,6 +421,10 @@ function reportContentProblem(problem: ContentProblem, sourceDirectory: Director
       );
       return;
     }
+    case 'unbuildablePaths': {
+      reportUnbuildablePaths(problem.paths, sourceDirectory);
+      return;
+    }
     case 'reservedAddresses': {
       reportReservedAddresses(problem.pages, sourceDirectory);
       return;
@@ -459,6 +464,16 @@ function reportMissingImages(images: MissingLoadedFile[], sourceDirectory: Direc
   const staticFolder = f.var(STATIC_FROM_ROOT);
   const readFrom = `a path starting with ${f.var('/')} is read from ${staticFolder}, any other from the page's folder.`;
   reportHints([images.some(({ missing }) => missing !== null) ? `${readFrom} ${CASE_SENTENCE}` : readFrom]);
+}
+
+function reportUnbuildablePaths(paths: UnbuildablePath[], sourceDirectory: DirectoryPath): void {
+  const lines = paths.map(
+    ({ file, characters }) =>
+      `  • ${relative(file, sourceDirectory)}: ${listedInProse(characters.map((character) => f.var(character)))}`
+  );
+  log.error("The portal can't be built with these characters in the path of a file:");
+  log.message(lines.join('\n'));
+  log.message("Rename the file or folder without them. A page's title can still have them, in quotes.");
 }
 
 function reportReservedAddresses(pages: ReservedAddressPage[], sourceDirectory: DirectoryPath): void {

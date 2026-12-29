@@ -25,7 +25,8 @@ import {
   PortalSpec,
   ReservedAddress,
   ReservedAddressPage,
-  SharedAddress
+  SharedAddress,
+  UnbuildablePath
 } from './portal-source.js';
 import { PortalTab, sharedTabNames, TabOwner, untitledTabName } from './portal-tabs.js';
 import { shared } from './shared.js';
@@ -46,6 +47,12 @@ export const OAUTH_CALLBACK: ReservedAddress = {
 
 /** Extensions the docs collection compiles, and so the ones an entry can address. */
 const PAGE_EXTENSIONS = ['.md', '.mdx'];
+
+/** The build reads the path of a file it imports only up to one of these. */
+const CUT_FROM_IMPORTS = ['#', '?'];
+
+/** The build fails to fetch a page with one of these in its address. */
+const UNFETCHABLE_IN_ADDRESS = ['%', '^'];
 
 /** A file that a text takes in with an `<include>` or an `import`. */
 const TAKEN_FILE = /(?:<include\b[^>]*>|\bfrom\s+["'])([^<"'#]+)/g;
@@ -148,7 +155,7 @@ interface NavigationScan {
 export class ContentTree {
   private readonly contentPages: ContentPath[];
   private readonly snippetFiles: FilePath[];
-  private readonly navigationPaths: FilePath[];
+  private readonly navigationPaths: ContentPath[];
 
   constructor(
     private readonly tree: Directory,
@@ -161,7 +168,7 @@ export class ContentTree {
       .filter(({ segments }) => !segments.some(isSkippedByGlob));
     const read = files.filter(({ segments }) => !segments.some(isSnippet));
     this.contentPages = read.filter(({ file }) => pageName(file.name()) !== undefined);
-    this.navigationPaths = read.map(({ file }) => file).filter((file) => file.name().isEqual(NAVIGATION_FILE));
+    this.navigationPaths = read.filter(({ file }) => file.name().isEqual(NAVIGATION_FILE));
     this.snippetFiles = files
       .filter(({ file, segments }) => segments.some(isSnippet) && pageName(file.name()) !== undefined)
       .map(({ file }) => file);
@@ -179,7 +186,7 @@ export class ContentTree {
 
   /** The `nav.json` files the build reads, which its glob matches by code point. */
   public navigationFiles(): FilePath[] {
-    return this.navigationPaths;
+    return this.navigationPaths.map(({ file }) => file);
   }
 
   /** `snippets` with whether each is included whole, by one of `pages` or by a snippet that is. */
@@ -211,7 +218,7 @@ export class ContentTree {
     specs: PortalSpec[],
     generatedPages: GeneratedPages
   ): Result<ContentNotices, ContentProblem[]> {
-    const addressProblems = ContentTree.addressProblems(this.contentPages);
+    const addressProblems = ContentTree.addressProblems(this.contentPages, this.navigationPaths);
 
     // The build fails as a whole over one page whose front matter it refuses, or one image it cannot import.
     const { titled, errors: frontMatterErrors } = this.titledPages(read.pages);
@@ -368,11 +375,11 @@ export class ContentTree {
   }
 
   /**
-   * Pages the build cannot serve where they are, each refused for one reason: a page with no
-   * address is not judged by one, and one at an address kept for the generated pages is not
+   * Files the build cannot read or serve where they are, each refused for one reason: a page with
+   * no address is not judged by one, and one at an address kept for the generated pages is not
    * said to share it as well.
    */
-  private static addressProblems(pages: ContentPath[]): ContentProblem[] {
+  private static addressProblems(pages: ContentPath[], navigationFiles: ContentPath[]): ContentProblem[] {
     const problems: ContentProblem[] = [];
 
     // Fumadocs throws on one: a `(group)` name is left out of every address, so it has none.
@@ -382,20 +389,40 @@ export class ContentTree {
     }
     const addressed = pages.filter((page) => !groupNamed.includes(page));
 
+    const unbuildable = ContentTree.unbuildablePaths(addressed, navigationFiles);
+    if (unbuildable.length > 0) {
+      problems.push({ kind: 'unbuildablePaths', paths: unbuildable });
+    }
+    const buildable = addressed.filter(({ file }) => !unbuildable.some((path) => path.file.isEqual(file)));
+
     // In the build, the user's page and the generated one would compete for the address.
-    const reserved = ContentTree.reservedAddressPages(addressed);
+    const reserved = ContentTree.reservedAddressPages(buildable);
     if (reserved.length > 0) {
       problems.push({ kind: 'reservedAddresses', pages: reserved });
     }
 
     // The build fails on two pages at one address, or moves an index page to `<folder>/index`.
     const sharing = ContentTree.sharedAddresses(
-      addressed.filter(({ file }) => !reserved.some((page) => page.file.isEqual(file)))
+      buildable.filter(({ file }) => !reserved.some((page) => page.file.isEqual(file)))
     );
     if (sharing.length > 0) {
       problems.push({ kind: 'sharedAddresses', addresses: sharing });
     }
     return problems;
+  }
+
+  /** Judged by the names as written, since an address holds a `%` for every character it encodes. */
+  private static unbuildablePaths(pages: ContentPath[], navigationFiles: ContentPath[]): UnbuildablePath[] {
+    const heldIn = (names: string[], characters: string[]) =>
+      characters.filter((character) => names.some((name) => name.includes(character)));
+    const inAddress = (segments: string[]) => segments.filter((segment) => !GROUP_FOLDER.test(segment));
+    return [
+      ...pages.map(({ file, segments }) => ({
+        file,
+        characters: [...heldIn(segments, CUT_FROM_IMPORTS), ...heldIn(inAddress(segments), UNFETCHABLE_IN_ADDRESS)]
+      })),
+      ...navigationFiles.map(({ file, segments }) => ({ file, characters: heldIn(segments, CUT_FROM_IMPORTS) }))
+    ].filter(({ characters }) => characters.length > 0);
   }
 
   /**

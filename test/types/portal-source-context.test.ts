@@ -2316,6 +2316,83 @@ describe('PortalSourceContext', () => {
       expect(contentProblem((await resolve())._unsafeUnwrapErr()).kind).to.equal('groupNamedPages');
     });
 
+    /** Each refused file with the characters it is refused for. */
+    const unbuildable = (refused: PortalSourceProblem): string[] =>
+      contentProblems(refused)
+        .flatMap((problem) => (problem.kind === 'unbuildablePaths' ? problem.paths : []))
+        .map(({ file, characters }) => `${file.relativeTo(new DirectoryPath(root))} ${characters.join(' ')}`)
+        .sort();
+
+    it('refuses every page with a #, % or ^ in the name of its file or folder', async () => {
+      write('content/guides/C# tips.md', page('C# tips'));
+      write('content/C#/setup.mdx', page('Setup'));
+      write('content/guides/100% done.md', page('100% done'));
+      write('content/guides/a%20b.md', page('Escaped'));
+      write('content/a^b/index.md', page('Caret'));
+      write('content/100%/C#^2 #1.md', page('All of them'));
+
+      expect(unbuildable((await resolve())._unsafeUnwrapErr())).to.deep.equal([
+        'content/100%/C#^2 #1.md # % ^',
+        'content/C#/setup.mdx #',
+        'content/a^b/index.md ^',
+        'content/guides/100% done.md %',
+        'content/guides/C# tips.md #',
+        'content/guides/a%20b.md %'
+      ]);
+    });
+
+    // The build imports a file by its whole path, and leaves a (group) folder out of the address only.
+    it('refuses a # in a (group) folder, and in the path of a nav.json', async () => {
+      write('content/(C#)/setup.md', page('Setup'));
+      write('content/F#/nav.json', '{}');
+
+      expect(unbuildable((await resolve())._unsafeUnwrapErr())).to.deep.equal([
+        'content/(C#)/setup.md #',
+        'content/F#/nav.json #'
+      ]);
+    });
+
+    it('refuses a ? wherever it refuses a #', async function () {
+      // Windows has no file of such a name.
+      if (process.platform === 'win32') this.skip();
+      write('content/guides/what?.md', page('What?'));
+      write('content/(why?)/setup.md', page('Setup'));
+      write('content/how?/nav.json', '{}');
+
+      expect(unbuildable((await resolve())._unsafeUnwrapErr())).to.deep.equal([
+        'content/(why?)/setup.md ?',
+        'content/guides/what?.md ?',
+        'content/how?/nav.json ?'
+      ]);
+    });
+
+    it('accepts a % or ^ that is in no address: in a (group) folder, or in the path of a nav.json', async () => {
+      write('content/(100% done)/setup.md', page('Setup'));
+      write('content/(a^b)/intro.md', page('Intro'));
+      write('content/50% ^/nav.json', '{}');
+
+      expect((await resolve()).isOk()).to.be.true;
+    });
+
+    it('accepts the other characters an address encodes, and any in a snippet', async () => {
+      write('content/guides/a{b} `c [d] & e + f é.md', page('Others'));
+      write('content/guides/_C# 100%.md', 'Shared text.');
+
+      expect((await resolve()).isOk()).to.be.true;
+    });
+
+    it('refuses a page for its characters alone, and one named like a (group) folder for that alone', async () => {
+      write('content/sdks/C#.md', page('Reserved too'));
+      write('content/a^b.md', page('Shared too'));
+      write('content/a^b.mdx', page('Shared again'));
+      write('content/(F#).md', page('Group named'));
+
+      const refused = (await resolve())._unsafeUnwrapErr();
+
+      expect(contentProblems(refused).map(({ kind }) => kind)).to.deep.equal(['groupNamedPages', 'unbuildablePaths']);
+      expect(unbuildable(refused)).to.deep.equal(['content/a^b.md ^', 'content/a^b.mdx ^', 'content/sdks/C#.md #']);
+    });
+
     // Vite's glob, which the build reads the content through, never loads them.
     it('leaves out dot files, dot folders and node_modules, whatever they hold', async () => {
       write('content/._index.md', 'binary AppleDouble data');
@@ -2488,12 +2565,14 @@ describe('PortalSourceContext', () => {
 
     it('reports every kind of page at the wrong address together, with the front matter', async () => {
       write('content/(intro).md', page('Intro'));
+      write('content/C#.md', page('C#'));
       write('content/sdks.md', page('Mine'));
       write('content/faq.md', page('FAQ'));
       write('content/faq.mdx', '# FAQ again');
 
       expect(await kinds()).to.deep.equal([
         'groupNamedPages',
+        'unbuildablePaths',
         'reservedAddresses',
         'sharedAddresses',
         'invalidFrontMatter'

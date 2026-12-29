@@ -143,10 +143,17 @@ export interface MissingLoadedFile {
   missing: FilePath | null;
 }
 
+/** A page or `nav.json` with characters in its path that fail the build. */
+export interface UnbuildablePath {
+  file: FilePath;
+  characters: string[];
+}
+
 /** Why `content/` cannot be built; each variant maps to its own message. */
 export type ContentProblem =
   | { kind: 'unreadableContent' }
   | { kind: 'groupNamedPages'; pages: FilePath[] }
+  | { kind: 'unbuildablePaths'; paths: UnbuildablePath[] }
   | { kind: 'reservedAddresses'; pages: ReservedAddressPage[] }
   | { kind: 'sharedAddresses'; addresses: SharedAddress[] }
   | { kind: 'invalidFrontMatter'; errors: string[] }
