@@ -115,7 +115,7 @@ export class PreparePortalProjectAction {
     return await withDirPath(async (artifactsDirectory) => {
       let artifacts = PortalArtifacts.none();
       if (needsArtifacts) {
-        const build = await project.buildZip(artifactsDirectory, shipsMcp);
+        const build = await project.portalBuildZip(artifactsDirectory, shipsMcp);
         if (build.isErr()) {
           this.prompts.sourceNotZipped(build.error, sourceDirectory);
           return ActionResult.failed();
@@ -144,6 +144,10 @@ export class PreparePortalProjectAction {
       if (missing !== null) {
         this.prompts.artifactsIncomplete(missing);
         return ActionResult.failed();
+      }
+      // Said once the plugin is here to look in: an engine older than the servers leaves them out.
+      if (shipsMcp && !artifacts.pluginHoldsMcpServers) {
+        this.prompts.mcpNotInPlugin();
       }
 
       return await withDirPath(async (tempDirectory) => {

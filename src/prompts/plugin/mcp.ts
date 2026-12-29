@@ -5,6 +5,12 @@ import { format as f } from '../format.js';
 
 export const MCP_SWITCH = 'plugin.resources.mcp.enabled';
 
+export const MCP_NOT_IN_PLUGIN =
+  `The generated plugin does not include your MCP servers. ` +
+  `The APIMatic engine that generated it does not support MCP servers yet. ` +
+  `If you run a self-hosted engine, update it to the latest version and run this command again. ` +
+  `Your ${f.var(MCP_FILE_NAME)} and settings were not changed.`;
+
 export function mcpFindingSentences(findings: readonly McpFinding[]): string[] {
   return findings.map(({ field, problem }) =>
     field === null ? `${f.var(MCP_FILE_NAME)} ${problem}.` : `${f.var(field)} ${problem}.`

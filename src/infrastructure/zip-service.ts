@@ -28,6 +28,15 @@ export class ZipService {
     }
   }
 
+  /** False for a file that is no archive, as for one without the entry: either way the entry is not there. */
+  public async holdsEntry(sourceFile: FilePath, entryName: string): Promise<boolean> {
+    try {
+      return new AdmZip(sourceFile.toString()).getEntry(entryName) !== null;
+    } catch {
+      return false;
+    }
+  }
+
   public async unArchive(sourceFile: FilePath, destinationDirectory: DirectoryPath): Promise<Result<void, string>> {
     try {
       extract(sourceFile, destinationDirectory);

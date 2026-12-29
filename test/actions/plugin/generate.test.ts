@@ -688,6 +688,7 @@ describe('PluginGenerateAction', () => {
 
     let mcpIgnored: sinon.SinonStub;
     let mcpServersIncluded: sinon.SinonStub;
+    let mcpNotInPlugin: sinon.SinonStub;
     let literalSecrets: sinon.SinonStub;
 
     const mcpPath = () => path.join(sourceDirectory, 'plugin-resources', 'mcp', 'mcp.json');
@@ -697,9 +698,18 @@ describe('PluginGenerateAction', () => {
       writeConfig({ plugin: { ...METADATA, resources: { mcp: { enabled } } }, languages: LANGUAGES });
     const neverAsked = () => writeConfig({ plugin: METADATA, languages: LANGUAGES });
 
+    // A service that knows of MCP servers writes them into the plugin; the default archive is one that does not.
+    const serviceWritesMcp = () => {
+      const archive = new AdmZip();
+      archive.addFile('README.md', Buffer.from('# plugin'));
+      archive.addFile('.mcp.json', Buffer.from('{}'));
+      pluginArchive = archive.toBuffer();
+    };
+
     beforeEach(() => {
       mcpIgnored = sinon.stub(PluginGeneratePrompts.prototype, 'mcpIgnored');
       mcpServersIncluded = sinon.stub(PluginGeneratePrompts.prototype, 'mcpServersIncluded');
+      mcpNotInPlugin = sinon.stub(PluginGeneratePrompts.prototype, 'mcpNotInPlugin');
       literalSecrets = sinon.stub(PluginGeneratePrompts.prototype, 'literalSecrets');
     });
 
@@ -708,6 +718,7 @@ describe('PluginGenerateAction', () => {
 
       it('uploads the file and says which servers the plugin includes, and from where, asking nothing', async () => {
         generated();
+        serviceWritesMcp();
         await placeMcp();
 
         expect((await execute()).isSuccess()).to.be.true;
@@ -717,6 +728,7 @@ describe('PluginGenerateAction', () => {
         expect(mcpServersIncluded.firstCall.args[0].toString()).to.equal(mcpPath());
         expect(mcpServersIncluded.firstCall.args[1]).to.deep.equal(['acme-docs']);
         expect(confirmMcp.called).to.be.false;
+        expect(mcpNotInPlugin.called).to.be.false;
         expect(configurationRecorded.called).to.be.false;
       });
 
@@ -757,8 +769,18 @@ describe('PluginGenerateAction', () => {
         expect(generatePlugin.called).to.be.false;
       });
 
-      it('says the servers are included only once the plugin is generated', async () => {
+      it('warns when the engine is too old to write the servers into the plugin', async () => {
+        generated();
+        await placeMcp();
+
+        expect((await execute()).isSuccess()).to.be.true;
+        expect(mcpNotInPlugin.calledOnce).to.be.true;
+        expect(mcpServersIncluded.called).to.be.false;
+      });
+
+      it('says the servers are included only once the plugin is generated with them', async () => {
         const generatePlugin = generated();
+        serviceWritesMcp();
         await placeMcp();
         mcpServersIncluded.callsFake(() => expect(generatePlugin.called).to.be.true);
 
@@ -770,8 +792,9 @@ describe('PluginGenerateAction', () => {
       describe('on a self-hosted engine, which is treated as the service is', () => {
         beforeEach(() => engineUrl.set('http://engine.internal:8080'));
 
-        it('uploads the file, and says the servers are included', async () => {
+        it('uploads the file, and says the servers are included when the engine wrote them', async () => {
           generated();
+          serviceWritesMcp();
           const server = { ...SERVERS.mcpServers['acme-docs'], headers: { Authorization: 'Bearer abc123' } };
           await placeMcp({ mcpServers: { 'acme-docs': server } });
 
@@ -779,7 +802,18 @@ describe('PluginGenerateAction', () => {
 
           expect(uploaded).to.have.property(UPLOADED_MCP);
           expect(mcpServersIncluded.calledOnce).to.be.true;
+          expect(mcpNotInPlugin.called).to.be.false;
           expect(literalSecrets.lastCall.args[0]).to.deep.equal(['mcpServers.acme-docs.headers.Authorization']);
+        });
+
+        it('warns, and never says they are included, when the engine is too old to write them', async () => {
+          generated();
+          await placeMcp();
+
+          expect((await execute()).isSuccess()).to.be.true;
+
+          expect(mcpNotInPlugin.calledOnce).to.be.true;
+          expect(mcpServersIncluded.called).to.be.false;
         });
 
         it('stops when the file is not there, or cannot be used', async () => {
@@ -799,6 +833,7 @@ describe('PluginGenerateAction', () => {
 
       it('points out a credential written out in a header, and generates all the same', async () => {
         generated();
+        serviceWritesMcp();
         const server = { ...SERVERS.mcpServers['acme-docs'], headers: { Authorization: 'Bearer abc123' } };
         await placeMcp({ mcpServers: { 'acme-docs': server } });
 
@@ -819,6 +854,7 @@ describe('PluginGenerateAction', () => {
         expect(mcpIgnored.firstCall.args[0].toString()).to.equal(mcpPath());
         expect(uploaded).to.not.have.property(UPLOADED_MCP);
         expect(confirmMcp.called).to.be.false;
+        expect(mcpNotInPlugin.called).to.be.false;
       });
 
       it('says so for a file it could not have used either', async () => {
@@ -881,6 +917,7 @@ describe('PluginGenerateAction', () => {
 
       it('uploads a file the user said yes to on the same run', async () => {
         generated();
+        serviceWritesMcp();
         confirmMcp.resolves(true);
         sinon.stub(PluginRecordMcpPrompts.prototype, 'serversFound');
         await placeMcp();
@@ -894,6 +931,7 @@ describe('PluginGenerateAction', () => {
 
       it('confirms what was recorded, with the servers when the answer was yes', async () => {
         generated();
+        serviceWritesMcp();
         confirmMcp.resolves(true);
         sinon.stub(PluginRecordMcpPrompts.prototype, 'serversFound');
         await placeMcp();

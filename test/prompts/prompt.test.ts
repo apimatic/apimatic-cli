@@ -1,5 +1,40 @@
 import { expect } from 'chai';
-import { logTail } from '../../src/prompts/prompt';
+import { stripVTControlCharacters } from 'node:util';
+import pc from 'picocolors';
+import { explained, logTail, wrapped } from '../../src/prompts/prompt';
+
+describe('wrapped', () => {
+  it('leaves a line that fits as it is', () => {
+    expect(wrapped('Add another server?', 76)).to.deep.equal(['Add another server?']);
+  });
+
+  it('breaks between words, and never past the width', () => {
+    expect(wrapped('one two three four', 9)).to.deep.equal(['one two', 'three', 'four']);
+    expect(wrapped('one two three', 7)).to.deep.equal(['one two', 'three']);
+  });
+
+  it('keeps a word longer than the width whole, on a line of its own', () => {
+    expect(wrapped('a https://example.com/mcp b', 5)).to.deep.equal(['a', 'https://example.com/mcp', 'b']);
+  });
+
+  it('counts what is seen, not the colour codes around it', () => {
+    expect(wrapped(`one ${pc.magenta('two')} three`, 7)).to.deep.equal([`one ${pc.magenta('two')}`, 'three']);
+  });
+});
+
+describe('explained', () => {
+  it('keeps every line of a question and its explanations inside the gutter of the terminal', () => {
+    const columns = process.stdout.columns || 80;
+    const question = 'Do you have an existing MCP server you would like to include in your plugin today, or not?';
+    const explanation = 'Bundling your own MCP server with a Context Plugin gives AI assistants more to work with.';
+
+    const lines = stripVTControlCharacters(explained(question, explanation, explanation)).split('\n');
+
+    expect(lines.length).to.be.greaterThan(1);
+    expect(lines.slice(1).every((line) => line.startsWith('│  '))).to.be.true;
+    expect(lines.every((line) => line.length <= columns)).to.be.true;
+  });
+});
 
 describe('logTail', () => {
   const failure = [

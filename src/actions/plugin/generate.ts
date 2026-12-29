@@ -163,9 +163,13 @@ export class PluginGenerateAction {
       return ActionResult.failed();
     }
 
-    // Said after the plugin is generated, so a run that fails never says it.
-    if (decision.kind === 'ships') {
-      this.prompts.mcpServersIncluded(decision.path, decision.file.names());
+    // Said once the plugin is here to look in: an engine older than the servers leaves them out.
+    if (mcp !== undefined) {
+      if (!(await pluginContext.hasMcpConfig())) {
+        this.prompts.mcpNotInPlugin();
+      } else if (decision.kind === 'ships') {
+        this.prompts.mcpServersIncluded(decision.path, mcp.names());
+      }
     }
     this.prompts.installPluginLocally(pluginDirectory);
     if (couldPublishInstead) {

@@ -7,7 +7,13 @@ import { FilePath } from '../../types/file/filePath.js';
 import { format as f } from '../format.js';
 import { noteWrapped, notZippedForUpload, withSpinner } from '../prompt.js';
 import { listedInProse, plural } from '../../utils/string-utils.js';
-import { literalSecretsWarning, MCP_SWITCH, mcpFileMissingError, mcpFindingSentences } from './mcp.js';
+import {
+  literalSecretsWarning,
+  MCP_NOT_IN_PLUGIN,
+  MCP_SWITCH,
+  mcpFileMissingError,
+  mcpFindingSentences
+} from './mcp.js';
 import { APIMATIC_CONFIG_FILE_NAME } from '../../types/apimatic-config/document.js';
 import { PluginConfig } from '../../types/plugin-config-context.js';
 import { PluginGenerationProblem } from '../../types/plugin/generation-problem.js';
@@ -161,6 +167,10 @@ export class PluginGeneratePrompts {
       mcpLine(mcp) +
       `\nConfiguration saved to: ${f.var(APIMATIC_CONFIG_FILE_NAME)}`;
     noteWrapped(message, 'Plugin Configuration');
+  }
+
+  public mcpNotInPlugin() {
+    log.warn(MCP_NOT_IN_PLUGIN);
   }
 
   public recordedLanguagesIncluded(languages: readonly Language[]) {

@@ -174,6 +174,27 @@ describe('PreparePortalProjectAction', () => {
         expect(uploaded.filter((entry) => entry.startsWith('plugin-resources/'))).to.be.empty;
       });
 
+      // The portal has only the archive to go by, so it says so when the servers it sent are not in it.
+      it('warns when the plugin comes back without the servers, as from an engine too old to add them', async () => {
+        const directory = project({ resources: { mcp: { enabled: true } } });
+        placeMcp(JSON.stringify(SERVERS));
+
+        await execute(true, directory);
+
+        expect(shared.prompts.mcpNotInPlugin.calledOnce).to.be.true;
+      });
+
+      it('says nothing more when the plugin comes back with the servers, or when none were sent', async () => {
+        shared.artifacts.resolves(ok(completeArtifacts(undefined, { pluginHoldsMcpServers: true })));
+        const directory = project({ resources: { mcp: { enabled: true } } });
+        placeMcp(JSON.stringify(SERVERS));
+
+        await execute(true, directory);
+        await execute(true, project({ resources: { mcp: { enabled: false } } }));
+
+        expect(shared.prompts.mcpNotInPlugin.called).to.be.false;
+      });
+
       it('stops before the upload when the switch is on and the file is not there', async () => {
         const result = await execute(true, project({ resources: { mcp: { enabled: true } } }));
 
@@ -296,7 +317,7 @@ describe('PreparePortalProjectAction', () => {
       });
 
       it('uploads nothing, since the server builds nothing for it, and prepares the project with no artifacts', async () => {
-        const buildZip = sinon.spy(ProjectContext.prototype, 'buildZip');
+        const buildZip = sinon.spy(ProjectContext.prototype, 'portalBuildZip');
 
         const result = await execute(true, project());
 

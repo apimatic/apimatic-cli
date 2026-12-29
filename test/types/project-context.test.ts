@@ -112,7 +112,7 @@ describe('ProjectContext', () => {
       const settings = new DirectoryPath(inProject('settings'));
       write('settings/package.json', '{}');
 
-      const zip = (await project().buildZip(temp, false, settings))._unsafeUnwrap();
+      const zip = (await project().buildZip(temp, settings))._unsafeUnwrap();
 
       const entries = new AdmZip(zip.toString()).getEntries().map((entry) => entry.entryName);
       expect(entries).to.have.members(['spec/openapi.json', 'content/index.md', 'package-settings/package.json']);
@@ -129,13 +129,15 @@ describe('ProjectContext', () => {
 
       // The SDK and mock builds have no use for it, and it may hold a credential.
       it('is left out of the zip for the generators', async () => {
-        const zip = (await project().buildZip(new DirectoryPath(inProject('temp')), false))._unsafeUnwrap();
+        const zip = (await project().buildZip(new DirectoryPath(inProject('temp'))))._unsafeUnwrap();
 
         expect(entriesOf(zip)).to.have.members(['spec/openapi.json']);
       });
 
       const portalEntries = async (withResources: boolean) =>
-        entriesOf((await project().buildZip(new DirectoryPath(inProject('temp')), withResources))._unsafeUnwrap());
+        entriesOf(
+          (await project().portalBuildZip(new DirectoryPath(inProject('temp')), withResources))._unsafeUnwrap()
+        );
 
       // The service builds the portal's plugin from this upload, and refuses the switch without the file.
       it('goes into the zip for a portal whose plugin ships it', async () => {
@@ -167,7 +169,7 @@ describe('ProjectContext', () => {
         process.platform === 'win32' ? 'junction' : 'dir'
       );
 
-      const problem = (await project().buildZip(new DirectoryPath(inProject('temp')), false))._unsafeUnwrapErr();
+      const problem = (await project().buildZip(new DirectoryPath(inProject('temp'))))._unsafeUnwrapErr();
 
       expect(problem.kind).to.equal('zipFailed');
       expect(problem.reason).to.contain('ENOENT');

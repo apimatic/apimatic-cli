@@ -12,6 +12,7 @@ import {
 import { PLUGIN_MCP_DOCS_URL } from '../../types/plugin/plugin-config.js';
 import { plural } from '../../utils/string-utils.js';
 import { format as f } from '../format.js';
+import { explained } from '../prompt.js';
 import { mcpFindingSentences } from './mcp.js';
 
 export type McpRoute = 'own' | 'create';
@@ -26,17 +27,13 @@ const CREATE_FOR_ME = 'Ask me for the details and create the file for me';
 
 const NO_CREATE_FOR_ME = 'No, ask me for the details and create the file for me';
 
-// A question is followed by what a user new to MCP needs to answer it.
-const explained = (question: string, ...lines: string[]) =>
-  question + lines.map((line) => f.continuation(f.hint(line))).join('');
-
 export class PluginRecordMcpPrompts {
   public async confirmMcp(): Promise<boolean | undefined> {
     const add = await confirm({
       message: explained(
         `Do you have an existing MCP server you'd like to include in your plugin?`,
-        'Bundling your own MCP server with a Context Plugin gives AI assistants additional capabilities,',
-        'like making live calls to your API or searching your documentation site.',
+        'Bundling your own MCP server with a Context Plugin gives AI assistants additional capabilities, ' +
+          'like making live calls to your API or searching your documentation site.',
         `This step doesn't create an MCP server for you, it only adds servers you already have in the Context Plugin.`
       ),
       initialValue: false
@@ -155,7 +152,7 @@ export class PluginRecordMcpPrompts {
         'Name what it has access to, such as your API or your docs, the tools it offers, and the tasks it is for.',
         'AI assistants read this description to decide when to call the server.'
       ),
-      placeholder: 'Searches the Acme API docs. Use it for questions about endpoints, parameters and errors.',
+      placeholder: 'Searches the Acme API docs. Use it for endpoint and error questions.',
       validate: (value) => {
         if (!value) return 'A description is required.';
         const problem = McpServersFile.descriptionProblem(value);
@@ -173,7 +170,9 @@ export class PluginRecordMcpPrompts {
 
   public async addAnother(configured: string): Promise<boolean | undefined> {
     const another = await confirm({
-      message: `MCP server ${f.var(configured)} has been configured. Do you want to add another MCP server?`,
+      message: explained(
+        `MCP server ${f.var(configured)} has been configured. Do you want to add another MCP server?`
+      ),
       initialValue: false
     });
 

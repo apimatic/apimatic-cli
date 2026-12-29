@@ -126,6 +126,15 @@ describe('PluginGeneratePrompts', () => {
       expect(printed).to.contain("Configuration saved to: 'apimatic.json'");
       expect(printed).to.not.contain('Plugin ID');
     });
+
+    it('says which engine left the servers out, and what a self-hosted user does about it', () => {
+      expect(said('warn', (prompts) => prompts.mcpNotInPlugin())).to.equal(
+        `The generated plugin does not include your MCP servers. ` +
+          `The APIMatic engine that generated it does not support MCP servers yet. ` +
+          `If you run a self-hosted engine, update it to the latest version and run this command again. ` +
+          `Your 'mcp.json' and settings were not changed.`
+      );
+    });
   });
 
   describe('pluginNotGenerated', () => {
