@@ -110,6 +110,17 @@ describe('PluginGeneratePrompts', () => {
       expect(said('warn', (prompts) => prompts.literalSecrets([]))).to.be.undefined;
     });
 
+    it('confirms the MCP answer alone when the identity is not complete', () => {
+      const note = sinon.stub(process.stdout, 'write');
+      new PluginGeneratePrompts().configurationRecorded(undefined, 'off');
+      const printed = stripVTControlCharacters(note.getCalls().map((call) => String(call.args[0])).join(''));
+      note.restore();
+
+      expect(printed).to.contain("MCP: 'off' (set 'plugin.resources.mcp.enabled' to true to add servers)");
+      expect(printed).to.contain("Configuration saved to: 'apimatic.json'");
+      expect(printed).to.not.contain('Plugin ID');
+    });
+
     it('says which engine left the servers out, and what a self-hosted user does about it', () => {
       expect(said('warn', (prompts) => prompts.mcpNotInPlugin())).to.equal(
         'Your MCP servers were not added to the plugin. The APIMatic engine that generated it does not support ' +

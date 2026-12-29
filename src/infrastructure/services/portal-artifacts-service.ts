@@ -5,6 +5,7 @@ import { CommandMetadata } from '../../types/common/command-metadata.js';
 import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { FileName } from '../../types/file/fileName.js';
 import { FilePath } from '../../types/file/filePath.js';
+import { MCP_CONFIG_FILE_NAME } from '../../types/plugin-context.js';
 import { CodeSampleCatalog, CodeSampleCatalogs } from '../../types/portal/code-samples.js';
 import { PortalArtifactsGenerationStatus, PortalArtifactsStatusResponse } from '../../types/portal/generation-status.js';
 import { PortalArtifacts } from '../../types/portal/portal-artifacts.js';
@@ -185,13 +186,15 @@ export class PortalArtifactsService {
     }
 
     const plugin = new FilePath(contents, new FileName(ARTIFACTS_ZIP.plugin));
+    const pluginDelivered = await this.fileService.fileExists(plugin);
 
     return ok(
       new PortalArtifacts(
         codeSampleCatalogs.value,
         await this.readSdks(contents.join(ARTIFACTS_ZIP.sdkDirectory)),
         sdkDocs.value,
-        (await this.fileService.fileExists(plugin)) ? plugin : undefined
+        pluginDelivered ? plugin : undefined,
+        pluginDelivered && (await this.zipService.holdsEntry(plugin, MCP_CONFIG_FILE_NAME))
       )
     );
   }

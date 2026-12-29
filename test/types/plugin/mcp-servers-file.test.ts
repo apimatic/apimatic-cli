@@ -273,6 +273,10 @@ describe('McpServersFile', () => {
       expect(withHeaders({ Authorization: 'Bearer ${ACME_TOKEN}' }).literalSecrets()).to.deep.equal([]);
     });
 
+    it('passes a credential header that holds nothing', () => {
+      expect(withHeaders({ Authorization: '' }).literalSecrets()).to.deep.equal([]);
+    });
+
     it('passes a header that names no credential', () => {
       expect(withHeaders({ 'X-Team': 'docs', Accept: 'application/json' }).literalSecrets()).to.deep.equal([]);
     });

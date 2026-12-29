@@ -50,6 +50,13 @@ describe('PreparePortalProjectPrompts', () => {
       );
     });
 
+    it('says which engine left the servers out of the plugin, and what a self-hosted user does about it', () => {
+      expect(said('warn', (prompts) => prompts.mcpNotInPlugin())).to.equal(
+        'Your MCP servers were not added to the plugin. The APIMatic engine that generated it does not support ' +
+          'MCP servers yet. If you run a self-hosted engine, upgrade it.'
+      );
+    });
+
     it('warns of a written-out secret in the words the plugin command uses', () => {
       expect(said('warn', (prompts) => prompts.literalSecrets(['mcpServers.acme-docs.url']))).to.equal(
         `Your 'mcp.json' has what looks like a password or key written in plain text. ` +

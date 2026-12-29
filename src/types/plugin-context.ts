@@ -9,7 +9,7 @@ import { PluginContents } from './plugin/plugin-contents.js';
 
 const GIT_DIRECTORY_NAME = '.git';
 
-const MCP_CONFIG_FILE_NAME = '.mcp.json';
+export const MCP_CONFIG_FILE_NAME = '.mcp.json';
 
 export class PluginContext {
   private readonly fileService = new FileService();

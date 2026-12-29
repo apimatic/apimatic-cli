@@ -106,7 +106,7 @@ export class PluginGenerateAction {
     this.prompts.literalSecrets(mcp?.literalSecrets() ?? []);
 
     const mcpRecorded = recordedBy(decision);
-    if (metadata !== undefined && (mcpRecorded !== undefined || !recorded.hasMetadata())) {
+    if (mcpRecorded !== undefined || (metadata !== undefined && !recorded.hasMetadata())) {
       this.prompts.configurationRecorded(metadata, mcpRecorded);
     }
 

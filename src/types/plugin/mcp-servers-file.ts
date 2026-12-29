@@ -172,7 +172,7 @@ export class McpServersFile {
     return Object.entries(this.servers).flatMap(([name, server]) => {
       const headers = isJsonObject(server.headers) ? server.headers : {};
       const inHeaders = Object.entries(headers)
-        .filter(([header, value]) => namesCredential(header) && typeof value === 'string' && !holdsVariable(value))
+        .filter(([header, value]) => namesCredential(header) && typeof value === 'string' && isLiteral(value))
         .map(([header]) => `mcpServers.${name}.headers.${header}`);
       return holdsLiteralCredential(server.url) ? [`mcpServers.${name}.url`, ...inHeaders] : inHeaders;
     });

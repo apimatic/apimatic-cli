@@ -941,6 +941,17 @@ describe('PluginGenerateAction', () => {
         expect(configurationRecorded.calledOnceWithExactly(METADATA, 1)).to.be.true;
       });
 
+      // The note is the one place the answer is confirmed, so it is shown whatever the identity lacks.
+      it('confirms the answer for a project whose identity has no version', async () => {
+        const unversioned = { pluginId: METADATA.pluginId, pluginName: METADATA.pluginName };
+        await writeConfig({ plugin: unversioned, languages: LANGUAGES });
+        generated();
+
+        await execute();
+
+        expect(configurationRecorded.calledOnceWithExactly(undefined, 'off')).to.be.true;
+      });
+
       it('asks on a self-hosted engine as it does anywhere else, and records the answer', async () => {
         engineUrl.set('http://engine.internal:8080');
         generated();

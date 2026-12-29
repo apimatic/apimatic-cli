@@ -16,7 +16,9 @@ export class PortalArtifacts {
     public readonly sdks: ReadonlyMap<string, FilePath>,
     /** Each language's getting-started Markdown, keyed as `sdks` is. */
     public readonly sdkDocs: ReadonlyMap<string, string>,
-    public readonly plugin: FilePath | undefined
+    public readonly plugin: FilePath | undefined,
+    /** Whether the plugin's archive carries the `.mcp.json` a build's MCP servers are written to. */
+    public readonly pluginHoldsMcpServers: boolean = false
   ) {}
 
   /** A run that was never made: a portal declaring no languages and no plugin has nothing to ask for. */

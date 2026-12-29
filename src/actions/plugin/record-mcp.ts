@@ -20,6 +20,46 @@ const turnFor = (choice: McpChoice | undefined): Turn => {
   return choice === 'again' ? AGAIN : { kind: 'deferred' };
 };
 
+async function createHere(
+  prompts: PluginRecordMcpPrompts,
+  resources: PluginResourcesContext,
+  path: FilePath
+): Promise<Turn> {
+  const servers: McpServer[] = [];
+  let another: boolean | undefined = true;
+  while (another) {
+    const server = await prompts.inputServer(servers.map(({ name }) => name));
+    if (server === undefined) {
+      return CANCELLED;
+    }
+    servers.push(server);
+    if (servers.length === 1) {
+      prompts.moreSettingsNote();
+    }
+    another = await prompts.addAnother();
+  }
+  if (another === undefined) {
+    return CANCELLED;
+  }
+
+  const created = McpServersFile.from(servers);
+  const written = await resources.writeMcpIfAbsent(created);
+  if (written.isErr()) {
+    switch (written.error) {
+      case 'exists':
+        prompts.fileAppeared(path);
+        return FAILED;
+      case 'unwritable':
+        prompts.fileNotWritten(path);
+        return FAILED;
+      default:
+        throw new Error(written.error satisfies never);
+    }
+  }
+  prompts.serversWritten(written.value, created.count());
+  return { kind: 'added', file: created };
+}
+
 /** The file is written before the switch: a switch without a file would fail every run after it. */
 export class PluginRecordMcpAction {
   private readonly prompts: PluginRecordMcpPrompts = new PluginRecordMcpPrompts();
@@ -50,7 +90,7 @@ export class PluginRecordMcpAction {
           if (placing) {
             this.prompts.fileNotFound(path);
             const next = await this.prompts.selectNextWithoutFile();
-            return next === 'create' ? this.createHere(resources, path) : turnFor(next);
+            return next === 'create' ? createHere(this.prompts, resources, path) : turnFor(next);
           }
 
           const route = await this.prompts.selectRoute();
@@ -63,7 +103,7 @@ export class PluginRecordMcpAction {
             return turnFor(await this.prompts.selectWhenPlaced());
           }
 
-          return this.createHere(resources, path);
+          return createHere(this.prompts, resources, path);
         }
       });
     }
@@ -90,46 +130,10 @@ export class PluginRecordMcpAction {
           this.prompts.pluginConfigNotWritten();
           return ActionResult.failed();
         default:
-          throw recorded.error satisfies never;
+          throw new Error(recorded.error satisfies never);
       }
     }
 
     return ActionResult.success(turn);
-  };
-
-  private readonly createHere = async (resources: PluginResourcesContext, path: FilePath): Promise<Turn> => {
-    const servers: McpServer[] = [];
-    let another: boolean | undefined = true;
-    while (another) {
-      const server = await this.prompts.inputServer(servers.map(({ name }) => name));
-      if (server === undefined) {
-        return CANCELLED;
-      }
-      servers.push(server);
-      if (servers.length === 1) {
-        this.prompts.moreSettingsNote();
-      }
-      another = await this.prompts.addAnother();
-    }
-    if (another === undefined) {
-      return CANCELLED;
-    }
-
-    const created = McpServersFile.from(servers);
-    const written = await resources.writeMcpIfAbsent(created);
-    if (written.isErr()) {
-      switch (written.error) {
-        case 'exists':
-          this.prompts.fileAppeared(path);
-          return FAILED;
-        case 'unwritable':
-          this.prompts.fileNotWritten(path);
-          return FAILED;
-        default:
-          throw written.error satisfies never;
-      }
-    }
-    this.prompts.serversWritten(written.value, created.count());
-    return { kind: 'added', file: created };
   };
 }

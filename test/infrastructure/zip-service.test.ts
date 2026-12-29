@@ -103,6 +103,22 @@ describe('ZipService', () => {
     });
   });
 
+  describe('holdsEntry', () => {
+    it('is true for an entry the archive holds, and false for one it does not', async () => {
+      write('.mcp.json', '{}');
+      (await new ZipService().archive(source, archive))._unsafeUnwrap();
+
+      expect(await new ZipService().holdsEntry(archive, '.mcp.json')).to.be.true;
+      expect(await new ZipService().holdsEntry(archive, 'README.md')).to.be.false;
+    });
+
+    it('is false, rather than throwing, for a file that is not an archive', async () => {
+      fs.writeFileSync(archive.toString(), 'not a zip');
+
+      expect(await new ZipService().holdsEntry(archive, '.mcp.json')).to.be.false;
+    });
+  });
+
   describe('unArchive', () => {
     it('expands what archive packed', async () => {
       write('openapi.json', '{}');

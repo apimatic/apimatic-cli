@@ -7,7 +7,13 @@ import { FilePath } from '../../types/file/filePath.js';
 import { format as f } from '../format.js';
 import { noteWrapped, notZippedForUpload, withSpinner } from '../prompt.js';
 import { listedInProse, plural } from '../../utils/string-utils.js';
-import { literalSecretsWarning, MCP_SWITCH, mcpFileMissingError, mcpFindingSentences } from './mcp.js';
+import {
+  literalSecretsWarning,
+  MCP_NOT_IN_PLUGIN,
+  MCP_SWITCH,
+  mcpFileMissingError,
+  mcpFindingSentences
+} from './mcp.js';
 import { APIMATIC_CONFIG_FILE_NAME } from '../../types/apimatic-config/document.js';
 import { PluginConfig } from '../../types/plugin-config-context.js';
 import { PluginGenerationProblem } from '../../types/plugin/generation-problem.js';
@@ -149,21 +155,22 @@ export class PluginGeneratePrompts {
     }
   }
 
-  public configurationRecorded(metadata: PluginMetadata, mcp: number | 'off' | undefined) {
+  public configurationRecorded(metadata: PluginMetadata | undefined, mcp: number | 'off' | undefined) {
+    const identity =
+      metadata === undefined
+        ? ''
+        : `Plugin ID: ${f.var(metadata.pluginId)}\n` +
+          `Plugin Name: ${f.var(metadata.pluginName)}\n` +
+          `Version: ${f.var(metadata.pluginVersion)}\n`;
     const message =
-      `Plugin ID: ${f.var(metadata.pluginId)}\n` +
-      `Plugin Name: ${f.var(metadata.pluginName)}\n` +
-      `Version: ${f.var(metadata.pluginVersion)}\n` +
+      identity +
       mcpLine(mcp) +
       `\nConfiguration saved to: ${f.var(APIMATIC_CONFIG_FILE_NAME)}`;
     noteWrapped(message, 'Plugin Configuration');
   }
 
   public mcpNotInPlugin() {
-    const message =
-      'Your MCP servers were not added to the plugin. The APIMatic engine that generated it does not support ' +
-      'MCP servers yet. If you run a self-hosted engine, upgrade it.';
-    log.warn(message);
+    log.warn(MCP_NOT_IN_PLUGIN);
   }
 
   public recordedLanguagesIncluded(languages: readonly Language[]) {
