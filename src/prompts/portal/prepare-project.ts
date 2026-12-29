@@ -15,12 +15,7 @@ import { PortalArtifacts } from '../../types/portal/portal-artifacts.js';
 import { HtmlFileNotice, PortalSourceProblem } from '../../types/portal/portal-source.js';
 import { plural } from '../../utils/string-utils.js';
 import { format as f } from '../format.js';
-import {
-  literalSecretsWarning,
-  MCP_NOT_IN_PLUGIN,
-  mcpFileMissingError,
-  mcpFindingSentences
-} from '../plugin/mcp.js';
+import { literalSecretsWarning, mcpFileMissingError, mcpFindingSentences } from '../plugin/mcp.js';
 import { notZippedForUpload } from '../prompt.js';
 import { describeMissingArtifacts, generateArtifacts } from './artifacts.js';
 import { reportAuthorizationFailure } from './authorization.js';
@@ -80,10 +75,6 @@ export class PreparePortalProjectPrompts {
 
   public mcpServersFound(path: FilePath, count: number) {
     log.info(`Found ${plural(count, 'MCP server')} in ${f.path(path)} for the context plugin.`);
-  }
-
-  public mcpNotInPlugin() {
-    log.warn(MCP_NOT_IN_PLUGIN);
   }
 
   public literalSecrets(fields: readonly string[]) {

@@ -25,15 +25,14 @@ export interface PreparePortalProjectStubs {
  */
 export function completeArtifacts(
   languages: readonly string[] = PORTAL_LANGUAGES,
-  { plugin = true, codeSampleCatalogs = new CodeSampleCatalogs([]), pluginHoldsMcpServers = false } = {}
+  { plugin = true, codeSampleCatalogs = new CodeSampleCatalogs([]) } = {}
 ): PortalArtifacts {
   const delivered = new DirectoryPath('artifacts');
   return new PortalArtifacts(
     codeSampleCatalogs,
     new Map(languages.map((language) => [language, new FilePath(delivered, new FileName(`${language}.zip`))])),
     new Map(languages.map((language) => [language, `## Installation\n\nInstall the ${language} SDK.\n`])),
-    plugin ? new FilePath(delivered, new FileName('plugin.zip')) : undefined,
-    pluginHoldsMcpServers
+    plugin ? new FilePath(delivered, new FileName('plugin.zip')) : undefined
   );
 }
 

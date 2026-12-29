@@ -91,11 +91,12 @@ export class PluginRecordMcpPrompts {
     log.info(message);
   }
 
-  public async selectWhenPlaced(): Promise<McpChoice | undefined> {
-    const placed = await select<McpChoice>({
+  public async selectWhenPlaced(): Promise<McpChoiceWithoutFile | undefined> {
+    const placed = await select<McpChoiceWithoutFile>({
       message: `Is your ${MCP_FILE_NAME} in place?`,
       options: [
         { value: 'again', label: `I've added the file` },
+        { value: 'create', label: CREATE_HERE },
         { value: 'without', label: WITHOUT_MCP }
       ]
     });

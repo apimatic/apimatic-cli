@@ -4,7 +4,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { AddressInfo } from 'node:net';
 import { Buffer } from 'node:buffer';
-import AdmZip from 'adm-zip';
 import { expect } from 'chai';
 import { PortalArtifactsService } from '../../../src/infrastructure/services/portal-artifacts-service';
 import { ServiceError, ServiceErrorCode } from '../../../src/infrastructure/service-error';
@@ -43,7 +42,7 @@ describe('PortalArtifactsService', () => {
   const statusBody = (body: unknown) => (res: http.ServerResponse) => json(res, 200, body);
 
   /** Lays a artifactsZip out on disk exactly as the endpoint does, then zips it. */
-  const artifactsZipOf = async (entries: Record<string, string | Buffer>): Promise<Buffer> => {
+  const artifactsZipOf = async (entries: Record<string, string>): Promise<Buffer> => {
     const staging = path.join(workDir, `artifacts-${Math.random().toString(36).slice(2)}`);
     for (const [entry, contents] of Object.entries(entries)) {
       const file = path.join(staging, entry);
@@ -156,19 +155,6 @@ describe('PortalArtifactsService', () => {
 
       expect([...artifacts.sdks.keys()].sort()).to.deep.equal(['csharp', 'typescript']);
       expect(fs.readFileSync(artifacts.sdks.get('csharp')!.toString(), 'utf8')).to.equal('PK csharp-sdk');
-    });
-
-    it('says the plugin holds no MCP servers when its archive has no .mcp.json, or cannot be read', async () => {
-      expect((await generate())._unsafeUnwrap().pluginHoldsMcpServers).to.be.false;
-    });
-
-    it('says the plugin holds the MCP servers when its archive has .mcp.json at its root', async () => {
-      const plugin = new AdmZip();
-      plugin.addFile('README.md', Buffer.from('# plugin'));
-      plugin.addFile('.mcp.json', Buffer.from('{}'));
-      artifactsZip = await artifactsZipOf({ 'plugin.zip': plugin.toBuffer() });
-
-      expect((await generate())._unsafeUnwrap().pluginHoldsMcpServers).to.be.true;
     });
 
     it('hands back the plugin archive', async () => {

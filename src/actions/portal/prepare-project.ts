@@ -145,10 +145,6 @@ export class PreparePortalProjectAction {
         this.prompts.artifactsIncomplete(missing);
         return ActionResult.failed();
       }
-      // Said once the plugin is here to look in: an engine older than the servers leaves them out.
-      if (shipsMcp && !artifacts.pluginHoldsMcpServers) {
-        this.prompts.mcpNotInPlugin();
-      }
 
       return await withDirPath(async (tempDirectory) => {
         const portalProject = await this.projectService.prepare(tempDirectory, source.value, artifacts);

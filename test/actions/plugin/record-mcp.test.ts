@@ -218,6 +218,19 @@ describe('PluginRecordMcpAction', () => {
       expect(writtenResources()).to.deep.equal({ mcp: { enabled: true } });
     });
 
+    it('can be dropped for entering the servers here, before the file is looked for', async () => {
+      prompts.selectWhenPlaced.resolves('create');
+      prompts.inputServer.resolves(DOCS);
+      prompts.addAnother.resolves(false);
+
+      const result = await execute();
+
+      expect(serversAdded(result.getValue())).to.equal(1);
+      expect(prompts.fileNotFound.called).to.be.false;
+      expect(fsExtra.readJsonSync(mcpPath()).mcpServers).to.have.keys(['acme-docs']);
+      expect(writtenResources()).to.deep.equal({ mcp: { enabled: true } });
+    });
+
     it('can be given up on before the file is looked for', async () => {
       prompts.selectWhenPlaced.resolves('without');
 

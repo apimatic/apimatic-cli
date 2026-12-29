@@ -1,4 +1,4 @@
-import { McpChoice, PluginRecordMcpPrompts } from '../../prompts/plugin/record-mcp.js';
+import { McpChoice, McpChoiceWithoutFile, PluginRecordMcpPrompts } from '../../prompts/plugin/record-mcp.js';
 import { FilePath } from '../../types/file/filePath.js';
 import { PluginResourcesContext } from '../../types/plugin-resources-context.js';
 import { McpAnswer } from '../../types/plugin/mcp-decision.js';
@@ -87,10 +87,12 @@ export class PluginRecordMcpAction {
           return turnFor(await this.prompts.selectNext());
         },
         missing: async (path) => {
+          // A user who has no file after all can enter the servers here at either wait.
+          const orCreateHere = (choice: McpChoiceWithoutFile | undefined) =>
+            choice === 'create' ? createHere(this.prompts, resources, path) : turnFor(choice);
           if (placing) {
             this.prompts.fileNotFound(path);
-            const next = await this.prompts.selectNextWithoutFile();
-            return next === 'create' ? createHere(this.prompts, resources, path) : turnFor(next);
+            return orCreateHere(await this.prompts.selectNextWithoutFile());
           }
 
           const route = await this.prompts.selectRoute();
@@ -100,7 +102,7 @@ export class PluginRecordMcpAction {
           if (route === 'own') {
             placing = true;
             this.prompts.placeYourFile(path);
-            return turnFor(await this.prompts.selectWhenPlaced());
+            return orCreateHere(await this.prompts.selectWhenPlaced());
           }
 
           return createHere(this.prompts, resources, path);
