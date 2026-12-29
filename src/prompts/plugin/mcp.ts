@@ -21,9 +21,17 @@ export function mcpFileMissingError(path: FilePath): string {
 }
 
 export function literalSecretsWarning(fields: readonly string[]): string {
-  const message =
+  const found =
     `Your ${f.var(MCP_FILE_NAME)} has what looks like a password or key written in plain text. ` +
-    `Anyone who gets the plugin can read it. ` +
-    `Replace each value below with an environment variable, such as ${f.var('${API_KEY}')}:`;
-  return [message, ...fields.map((field) => f.var(field))].join('\n');
+    `Anyone who gets the plugin can read it.`;
+  // The variable is read where the plugin is installed, so the guidance is for the author's users too.
+  const guidance =
+    `Use an environment variable instead: a named value that is kept on a computer and not in the file. ` +
+    `Write its name in the file, such as ${f.var('${API_KEY}')}, where the password or key was. ` +
+    `Each person who installs the plugin sets ${f.var('API_KEY')} to their own key on their computer, ` +
+    `and their AI assistant fills it in when it connects. ` +
+    `To set one, define it in the terminal or in the system's environment settings before starting the AI assistant. ` +
+    `Tell your users which variables to set.`;
+  const replace = 'Replace each value below:';
+  return [found, guidance, replace, ...fields.map((field) => f.var(field))].join('\n');
 }

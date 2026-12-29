@@ -22,12 +22,23 @@ export type McpChoiceWithoutFile = McpChoice | 'create';
 
 const WITHOUT_MCP = 'Continue without MCP';
 
-const CREATE_HERE = 'Create one here';
+const CREATE_FOR_ME = 'Ask me for the details and create the file for me';
+
+const NO_CREATE_FOR_ME = 'No, ask me for the details and create the file for me';
+
+// A question is followed by what a user new to MCP needs to answer it.
+const explained = (question: string, ...lines: string[]) =>
+  question + lines.map((line) => f.continuation(f.hint(line))).join('');
 
 export class PluginRecordMcpPrompts {
   public async confirmMcp(): Promise<boolean | undefined> {
     const add = await confirm({
-      message: 'Add your own MCP servers? (include your existing MCP servers in your context plugin)',
+      message: explained(
+        `Do you have an existing MCP server you'd like to include in your plugin?`,
+        'Bundling your own MCP server with a Context Plugin gives AI assistants additional capabilities,',
+        'like making live calls to your API or searching your documentation site.',
+        `This step doesn't create an MCP server for you, it only adds servers you already have in the Context Plugin.`
+      ),
       initialValue: false
     });
 
@@ -64,7 +75,7 @@ export class PluginRecordMcpPrompts {
       message: 'What next?',
       options: [
         { value: 'again', label: 'Try again' },
-        { value: 'create', label: CREATE_HERE },
+        { value: 'create', label: CREATE_FOR_ME },
         { value: 'without', label: WITHOUT_MCP }
       ]
     });
@@ -74,10 +85,13 @@ export class PluginRecordMcpPrompts {
 
   public async selectRoute(): Promise<McpRoute | undefined> {
     const route = await select<McpRoute>({
-      message: `Do you have an existing ${MCP_FILE_NAME}?`,
+      message: explained(
+        `Do you have an ${MCP_FILE_NAME} file with your MCP server details?`,
+        'This is the file that tools like Cursor and Claude Code use to connect to MCP servers.'
+      ),
       options: [
-        { value: 'own', label: 'Yes' },
-        { value: 'create', label: CREATE_HERE }
+        { value: 'own', label: `Yes, use my ${MCP_FILE_NAME} file` },
+        { value: 'create', label: NO_CREATE_FOR_ME }
       ]
     });
 
@@ -96,7 +110,7 @@ export class PluginRecordMcpPrompts {
       message: `Is your ${MCP_FILE_NAME} in place?`,
       options: [
         { value: 'again', label: `I've added the file` },
-        { value: 'create', label: CREATE_HERE },
+        { value: 'create', label: NO_CREATE_FOR_ME },
         { value: 'without', label: WITHOUT_MCP }
       ]
     });
@@ -136,7 +150,12 @@ export class PluginRecordMcpPrompts {
     if (isCancel(url)) return undefined;
 
     const description = await text({
-      message: 'Describe this server in one sentence. Agents read this to decide when to use it.',
+      message: explained(
+        'In one line, describe what this server can do and when an AI assistant should use it.',
+        'Name what it has access to, such as your API or your docs, the tools it offers, and the tasks it is for.',
+        'AI assistants read this description to decide when to call the server.'
+      ),
+      placeholder: 'Searches the Acme API docs. Use it for questions about endpoints, parameters and errors.',
       validate: (value) => {
         if (!value) return 'A description is required.';
         const problem = McpServersFile.descriptionProblem(value);
@@ -152,8 +171,11 @@ export class PluginRecordMcpPrompts {
     log.info(`For more settings, edit ${f.var(MCP_FILE_NAME)} afterwards: ${f.link(PLUGIN_MCP_DOCS_URL)}`);
   }
 
-  public async addAnother(): Promise<boolean | undefined> {
-    const another = await confirm({ message: 'Add another server?', initialValue: false });
+  public async addAnother(configured: string): Promise<boolean | undefined> {
+    const another = await confirm({
+      message: `MCP server ${f.var(configured)} has been configured. Do you want to add another MCP server?`,
+      initialValue: false
+    });
 
     return isCancel(another) ? undefined : another;
   }

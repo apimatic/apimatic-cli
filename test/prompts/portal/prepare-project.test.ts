@@ -53,8 +53,14 @@ describe('PreparePortalProjectPrompts', () => {
     it('warns of a written-out secret in the words the plugin command uses', () => {
       expect(said('warn', (prompts) => prompts.literalSecrets(['mcpServers.acme-docs.url']))).to.equal(
         `Your 'mcp.json' has what looks like a password or key written in plain text. ` +
-          `Anyone who gets the plugin can read it. ` +
-          `Replace each value below with an environment variable, such as '\${API_KEY}':\n` +
+          `Anyone who gets the plugin can read it.\n` +
+          `Use an environment variable instead: a named value that is kept on a computer and not in the file. ` +
+          `Write its name in the file, such as '\${API_KEY}', where the password or key was. ` +
+          `Each person who installs the plugin sets 'API_KEY' to their own key on their computer, ` +
+          `and their AI assistant fills it in when it connects. ` +
+          `To set one, define it in the terminal or in the system's environment settings before starting the AI assistant. ` +
+          `Tell your users which variables to set.\n` +
+          `Replace each value below:\n` +
           `'mcpServers.acme-docs.url'`
       );
     });

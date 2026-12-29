@@ -33,10 +33,7 @@ async function createHere(
       return CANCELLED;
     }
     servers.push(server);
-    if (servers.length === 1) {
-      prompts.moreSettingsNote();
-    }
-    another = await prompts.addAnother();
+    another = await prompts.addAnother(server.name);
   }
   if (another === undefined) {
     return CANCELLED;
@@ -57,6 +54,7 @@ async function createHere(
     }
   }
   prompts.serversWritten(written.value, created.count());
+  prompts.moreSettingsNote();
   return { kind: 'added', file: created };
 }
 

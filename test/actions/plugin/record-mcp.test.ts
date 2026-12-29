@@ -274,14 +274,24 @@ describe('PluginRecordMcpAction', () => {
       expect(prompts.inputServer.secondCall.args[0]).to.deep.equal(['acme-docs']);
     });
 
-    it('points at the other settings once, before the first "add another"', async () => {
+    it('names the server just entered when it offers another', async () => {
+      prompts.inputServer.onFirstCall().resolves(DOCS).onSecondCall().resolves(API);
+      prompts.addAnother.onFirstCall().resolves(true).onSecondCall().resolves(false);
+
+      await execute();
+
+      expect(prompts.addAnother.firstCall.args[0]).to.equal('acme-docs');
+      expect(prompts.addAnother.secondCall.args[0]).to.equal('acme-api');
+    });
+
+    it('points at the other settings once, after it says the servers were written', async () => {
       prompts.inputServer.onFirstCall().resolves(DOCS).onSecondCall().resolves(API);
       prompts.addAnother.onFirstCall().resolves(true).onSecondCall().resolves(false);
 
       await execute();
 
       expect(prompts.moreSettingsNote.calledOnce).to.be.true;
-      expect(prompts.moreSettingsNote.calledBefore(prompts.addAnother)).to.be.true;
+      expect(prompts.moreSettingsNote.calledAfter(prompts.serversWritten)).to.be.true;
     });
 
     // The file goes first: a file without a switch is found by the next run, the reverse fails every run.
