@@ -118,19 +118,17 @@ export class ProjectContext {
     return zipped.mapErr(({ reason }): SpecZipProblem => ({ kind: 'zipFailed', specDirectory, reason }));
   }
 
+  /** The service builds a portal's plugin from its upload, so that one carries the resources the plugin ships. */
   public async buildZip(
     tempDirectory: DirectoryPath,
+    withResources: boolean,
     packageSettingsDirectory?: DirectoryPath
   ): Promise<Result<FilePath, FileProblem>> {
-    return await this.zippedBuild(tempDirectory, false, packageSettingsDirectory);
-  }
-
-  /** The service builds a portal's plugin from this upload, so it carries the resources that plugin ships. */
-  public async portalBuildZip(
-    tempDirectory: DirectoryPath,
-    withResources: boolean
-  ): Promise<Result<FilePath, FileProblem>> {
-    return await this.zippedBuild(tempDirectory, withResources);
+    const staged = await this.stagedBuild(tempDirectory, withResources, packageSettingsDirectory);
+    if (staged.isErr()) {
+      return err(staged.error);
+    }
+    return await new TempContext(tempDirectory).zip(staged.value);
   }
 
   /** The user's resources are uploaded only when the plugin ships them, so a file it ignores stays here. */
@@ -193,18 +191,6 @@ export class ProjectContext {
       return err('unwritable');
     }
     return ok(undefined);
-  }
-
-  private async zippedBuild(
-    tempDirectory: DirectoryPath,
-    withResources: boolean,
-    packageSettingsDirectory?: DirectoryPath
-  ): Promise<Result<FilePath, FileProblem>> {
-    const staged = await this.stagedBuild(tempDirectory, withResources, packageSettingsDirectory);
-    if (staged.isErr()) {
-      return err(staged.error);
-    }
-    return await new TempContext(tempDirectory).zip(staged.value);
   }
 
   // A copy that fails is reported as a zip that fails: either way, the build could not be packed.

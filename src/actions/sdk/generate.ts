@@ -153,7 +153,7 @@ export class GenerateAction {
 
     return await withDirPath(async (tempDirectory) => {
       const tempContext = new TempContext(tempDirectory);
-      const build = await project.buildZip(tempDirectory, packageSettingsDirectory);
+      const build = await project.buildZip(tempDirectory, false, packageSettingsDirectory);
       if (build.isErr()) {
         this.prompts.srcDirNotZipped(sourceDirectory, build.error);
         return ActionResult.failed();

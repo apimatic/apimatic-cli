@@ -62,7 +62,7 @@ export class MockGenerateAction {
 
     return await withDirPath(async (tempDirectory) => {
       const tempContext = new TempContext(tempDirectory);
-      const build = await project.buildZip(tempDirectory);
+      const build = await project.buildZip(tempDirectory, false);
       if (build.isErr()) {
         this.prompts.sourceNotZipped(sourceDirectory, build.error);
         return ActionResult.failed();
