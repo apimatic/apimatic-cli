@@ -376,10 +376,8 @@ function unknownLanguages(classes: string, read: BlockRead): string[] {
 
 const wordsOf = (text: string): string[] =>
   text
-    .split('\n')
-    .join(' ')
-    .split('\t')
-    .join(' ')
+    .replaceAll('\n', ' ')
+    .replaceAll('\t', ' ')
     .split(' ')
     .filter((word) => word !== '');
 

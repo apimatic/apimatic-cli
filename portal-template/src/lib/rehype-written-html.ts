@@ -75,16 +75,14 @@ function languageEdits(element: DefaultTreeAdapterTypes.Element, parent: Default
   if (kept.length === names.length) {
     return [];
   }
-  const text = kept.length > 0 ? `class="${kept.join(' ').split('"').join('&quot;')}"` : '';
+  const text = kept.length > 0 ? `class="${kept.join(' ').replaceAll('"', '&quot;')}"` : '';
   return [{ start: written.startOffset, end: written.endOffset, text }];
 }
 
 const wordsOf = (text: string): string[] =>
   text
-    .split('\n')
-    .join(' ')
-    .split('\t')
-    .join(' ')
+    .replaceAll('\n', ' ')
+    .replaceAll('\t', ' ')
     .split(' ')
     .filter((word) => word !== '');
 
