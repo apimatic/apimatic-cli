@@ -132,6 +132,39 @@ describe('parsePage', () => {
       ]);
     });
 
+    it('names each image with a % in the path of its file, however it is written', async () => {
+      const named = async (markdown: string, name?: string) =>
+        (await page(markdown, name)).percentImages.map(({ address, line, isInPath }) => [line, address, isInPath]);
+
+      expect(
+        await named('![a](./50%25.png)\n\n![b](<./50%.png>)\n\n![c](/50%25/c.png)\n\n![d][e]\n\n[e]: ./100%.png\n')
+      ).to.deep.equal([
+        [1, './50%25.png', true],
+        [3, './50%.png', true],
+        [5, '/50%25/c.png', true],
+        [7, './100%.png', true]
+      ]);
+      expect(await named('<img src="./50%.png" />\n', 'page.mdx')).to.deep.equal([[1, './50%.png', true]]);
+      expect(await named('![a](./a%20b.png)\n\n![b](./a.png?width=50%25)\n')).to.deep.equal([]);
+    });
+
+    // `remarkImage` decodes every Markdown address but a `data:` one, and an `<img>` not at all.
+    it('names each other address the build fails to decode, remote ones too', async () => {
+      const undecodable = async (markdown: string, name?: string) =>
+        (await page(markdown, name)).percentImages.map(({ address, line, isInPath }) => [line, address, isInPath]);
+
+      expect(
+        await undecodable(
+          '![a](https://example.com/50%.png)\n\n![b](https://example.com/50%25.png)\n\n' +
+            '![c](data:image/svg+xml,50%)\n\n![d](./a.png?width=50%)\n'
+        )
+      ).to.deep.equal([
+        [1, 'https://example.com/50%.png', false],
+        [7, './a.png?width=50%', false]
+      ]);
+      expect(await undecodable('<img src="https://example.com/50%.png" />\n', 'page.mdx')).to.deep.equal([]);
+    });
+
     it('counts the lines of the front matter it leaves out', async () => {
       expect((await images('---\ntitle: Home\n---\n\n![a](/a.png)\n')).map(({ line }) => line)).to.deep.equal([5]);
     });

@@ -22,12 +22,31 @@ export interface PageImage {
   path: string;
 }
 
-/** What the build takes in for a body. */
-interface BodyFiles {
-  images: PageImage[];
-  /** The path of each file its `<include>`s bring in whole, from its own folder. */
-  includes: string[];
+/** An image with a `%` that the build or the preview can't read. */
+export interface PercentImage {
+  address: string;
+  line: number;
+  /** Whether the `%` is in the path of its file, rather than an escape the address gets wrong. */
+  isInPath: boolean;
 }
+
+/** An `<include>`, with its path as written: a `#` in it starts the name of a section, or is part of the file's. */
+export interface PageInclude {
+  path: string;
+  /** Where the path starts: beside the file that holds the tag, or with `cwd` at the source directory. */
+  from: 'file' | 'source';
+  /** With `lang` the file is shown as code, whatever it is. */
+  isCode: boolean;
+}
+
+/** What the build takes in for a body. */
+export interface BodyFiles {
+  images: PageImage[];
+  percentImages: PercentImage[];
+  includes: PageInclude[];
+}
+
+const NO_FILES: BodyFiles = { images: [], percentImages: [], includes: [] };
 
 /** A page as the build parses it, its front matter held to the build's schema. */
 export interface ParsedPage extends BodyFiles {
@@ -66,12 +85,12 @@ const NOT_A_FILE = /^(?:[a-z][a-z\d+.-]*:|\/\/)/i;
 export async function parsePage(contents: string, fileName: FileName, label: string): Promise<ParsedPage> {
   const parsed = parsedFrontMatter(contents, label);
   if (parsed.isErr()) {
-    return { frontMatter: err([parsed.error]), images: [], includes: [], unreadInclude: undefined };
+    return { frontMatter: err([parsed.error]), ...NO_FILES, unreadInclude: undefined };
   }
   const body = await parsedBody(contents, parsed.value.matter, fileName, label);
   return {
     frontMatter: await checkedFrontMatter(parsed.value, label),
-    ...body.map(filesIn).unwrapOr({ images: [], includes: [] }),
+    ...body.map(filesIn).unwrapOr(NO_FILES),
     unreadInclude: body.map((tree) => firstIn(tree, unreadIncludeAt)).unwrapOr(undefined)
   };
 }
@@ -203,22 +222,36 @@ function firstIn<T>(node: MarkdownNode, find: (node: MarkdownNode) => T | undefi
 
 const lineOf = (node: MarkdownNode): number => node.position?.start.line ?? 0;
 
-const filesIn = (tree: MarkdownNode): BodyFiles => ({ images: imagesIn(tree), includes: includesIn(tree) });
+function filesIn(tree: MarkdownNode): BodyFiles {
+  const written = writtenImages(tree);
+  return {
+    images: written.flatMap(({ address, line }) => {
+      const image = located(address);
+      return image === null ? [] : [{ ...image, line }];
+    }),
+    percentImages: written.flatMap(({ address, line, isTag }) => {
+      const isInPath = located(address)?.path.includes('%') === true;
+      // `remarkImage` decodes each address but a `data:` one, remote ones too. An `<img>` is not its to read.
+      const isUndecodable = !isTag && !address.startsWith('data:') && decoded(address) === undefined;
+      return isInPath || isUndecodable ? [{ address, line, isInPath }] : [];
+    }),
+    includes: includesIn(tree)
+  };
+}
 
-function includesIn(node: MarkdownNode): string[] {
+function includesIn(node: MarkdownNode): PageInclude[] {
   if (node.name !== 'include') {
     return (node.children ?? []).flatMap(includesIn);
   }
-  // With `lang` the file is shown as code, and with `cwd` the path starts elsewhere. A `#` names a part of the file:
-  // it is left on the path, which then matches no file.
-  const isLeftOut = node.attributes?.some(({ name }) => name === 'cwd' || name === 'lang');
+  const has = (attribute: string) => node.attributes?.some(({ name }) => name === attribute) === true;
   const path = textOf(node).trim();
-  return isLeftOut || path.length === 0 ? [] : [path];
+  return path.length === 0 ? [] : [{ path, from: has('cwd') ? 'source' : 'file', isCode: has('lang') }];
 }
 
 const textOf = (node: MarkdownNode): string => node.value ?? (node.children ?? []).map(textOf).join('');
 
-function imagesIn(tree: MarkdownNode): PageImage[] {
+/** Every image with an address, a tag's `src` among them, in the order of the text. */
+function writtenImages(tree: MarkdownNode): { address: string; line: number; isTag: boolean }[] {
   // The template writes `![a][ref]` as `![a](url)` before the build imports it (remark-image-references.ts).
   const definitions = new Map<string, string>();
   const define = (node: MarkdownNode) => {
@@ -230,12 +263,11 @@ function imagesIn(tree: MarkdownNode): PageImage[] {
   };
   define(tree);
 
-  const images: PageImage[] = [];
+  const images: { address: string; line: number; isTag: boolean }[] = [];
   const visit = (node: MarkdownNode) => {
-    const url = addressOf(node, definitions);
-    const image = url !== undefined ? located(url) : null;
-    if (image !== null) {
-      images.push({ ...image, line: lineOf(node) });
+    const address = addressOf(node, definitions);
+    if (address !== undefined) {
+      images.push({ address, line: lineOf(node), isTag: node.name === 'img' });
     }
     node.children?.forEach(visit);
   };
@@ -266,16 +298,15 @@ function located(url: string): Omit<PageImage, 'line'> | null {
   if (address.length === 0 || address.endsWith('/') || NOT_A_FILE.test(address)) {
     return null;
   }
-  const decoded = decodedAddress(address);
-  return decoded.startsWith('/')
-    ? { url, from: 'static', path: decoded.replace(/^\/+/, '') }
-    : { url, from: 'page', path: decoded };
+  const path = decoded(address) ?? address;
+  return path.startsWith('/') ? { url, from: 'static', path: path.replace(/^\/+/, '') } : { url, from: 'page', path };
 }
 
-function decodedAddress(address: string): string {
+/** Undefined for an address with a `%` that starts no valid escape. */
+function decoded(address: string): string | undefined {
   try {
     return decodeURI(address);
   } catch {
-    return address;
+    return undefined;
   }
 }

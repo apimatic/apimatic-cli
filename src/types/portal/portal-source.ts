@@ -8,6 +8,7 @@ import { ContentNotices } from './content-notices.js';
 import { HtmlNotice, HtmlProblem } from './custom-html.js';
 import { GeneratedPages } from './generated-pages.js';
 import { ParseFailure } from './openapi-document.js';
+import { PercentImage } from './page.js';
 import { PortalConfig } from './portal-config.js';
 import { Shared } from './shared.js';
 import { UnresolvableReference } from './spec-bundle.js';
@@ -143,22 +144,32 @@ export interface MissingLoadedFile {
   missing: FilePath | null;
 }
 
-/** A page or `nav.json` with characters in its path that fail the build. */
-export interface UnbuildablePath {
-  file: FilePath;
+/** A file or folder below `content/` whose name fails the build or the preview. */
+export interface UnbuildableName {
+  path: FilePath;
+  isFolder: boolean;
+  /** What fails in the name; a `$` only fails at its start. */
   characters: string[];
+  /** Whether it is a page or a folder of pages, which the sidebar can still show under this name. */
+  isShown: boolean;
+}
+
+/** A page or snippet's image with a `%` that the build or the preview can't read. */
+export interface PagePercentImage extends PercentImage {
+  file: FilePath;
 }
 
 /** Why `content/` cannot be built; each variant maps to its own message. */
 export type ContentProblem =
   | { kind: 'unreadableContent' }
   | { kind: 'groupNamedPages'; pages: FilePath[] }
-  | { kind: 'unbuildablePaths'; paths: UnbuildablePath[] }
+  | { kind: 'unbuildableNames'; names: UnbuildableName[] }
   | { kind: 'reservedAddresses'; pages: ReservedAddressPage[] }
   | { kind: 'sharedAddresses'; addresses: SharedAddress[] }
   | { kind: 'invalidFrontMatter'; errors: string[] }
   | { kind: 'invalidSnippets'; errors: string[] }
   | { kind: 'invalidNavigation'; errors: string[] }
+  | { kind: 'percentImages'; images: PagePercentImage[] }
   | { kind: 'missingImages'; images: MissingLoadedFile[] };
 
 /** How `api transform` would turn the first document in a directory into one the portal reads. */

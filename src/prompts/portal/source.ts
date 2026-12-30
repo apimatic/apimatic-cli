@@ -10,11 +10,12 @@ import {
   HtmlFileNotice,
   HtmlFileProblem,
   MissingLoadedFile,
+  PagePercentImage,
   PortalSourceProblem,
   ReservedAddressPage,
   SharedAddress,
   SpecConversion,
-  UnbuildablePath,
+  UnbuildableName,
   UnreadableSpecReason
 } from '../../types/portal/portal-source.js';
 import { Shared } from '../../types/portal/shared.js';
@@ -35,6 +36,8 @@ import { format as f } from '../format.js';
 import { HEADER_AND_FOOTER_ERRORS_URL } from './links.js';
 
 const TITLE_EXAMPLE = ['---', 'title: Getting started', '---'].join('\n');
+
+const QUOTED_TITLE_EXAMPLE = ['---', 'title: "C# tips"', '---'].join('\n');
 
 const ROOT_NAVIGATION_FILE = `${CONTENT_DIRECTORY_NAME}/${NAVIGATION_FILE_NAME}`;
 
@@ -421,8 +424,8 @@ function reportContentProblem(problem: ContentProblem, sourceDirectory: Director
       );
       return;
     }
-    case 'unbuildablePaths': {
-      reportUnbuildablePaths(problem.paths, sourceDirectory);
+    case 'unbuildableNames': {
+      reportUnbuildableNames(problem.names, sourceDirectory);
       return;
     }
     case 'reservedAddresses': {
@@ -449,6 +452,10 @@ function reportContentProblem(problem: ContentProblem, sourceDirectory: Director
       log.message(problem.errors.map((error) => `  • ${error}`).join('\n'));
       return;
     }
+    case 'percentImages': {
+      reportPercentImages(problem.images, sourceDirectory);
+      return;
+    }
     case 'missingImages': {
       reportMissingImages(problem.images, sourceDirectory);
       return;
@@ -466,14 +473,54 @@ function reportMissingImages(images: MissingLoadedFile[], sourceDirectory: Direc
   reportHints([images.some(({ missing }) => missing !== null) ? `${readFrom} ${CASE_SENTENCE}` : readFrom]);
 }
 
-function reportUnbuildablePaths(paths: UnbuildablePath[], sourceDirectory: DirectoryPath): void {
-  const lines = paths.map(
-    ({ file, characters }) =>
-      `  • ${relative(file, sourceDirectory)}: ${listedInProse(characters.map((character) => f.var(character)))}`
+function reportPercentImages(images: PagePercentImage[], sourceDirectory: DirectoryPath): void {
+  for (const [page, ofPage] of byFile(images)) {
+    const lines = ofPage.map(
+      ({ line, address, isInPath }) =>
+        `line ${line}: ${f.var(address)} ${isInPath ? 'is a file with' : 'has'} a ${f.var('%')} ` +
+        `${isInPath ? 'in its path' : "the build can't read"}.`
+    );
+    log.error(underFile(page, lines, sourceDirectory));
+  }
+  reportHints(
+    images.map(({ isInPath }) =>
+      isInPath
+        ? `rename the image or its folder without the ${f.var('%')}, and change the address to match.`
+        : `write a ${f.var('%')} in an address as ${f.var('%25')}.`
+    )
   );
-  log.error("The portal can't be built with these characters in the path of a file:");
+}
+
+function reportUnbuildableNames(names: UnbuildableName[], sourceDirectory: DirectoryPath): void {
+  const [first, ...others] = names;
+  const one = others.length === 0;
+  const inName = (character: string) => (character === '$' ? `${f.var(character)} at the start` : f.var(character));
+  const lines = names.map(
+    ({ path, characters }) => `  • ${relative(path, sourceDirectory)}: ${listedInProse(characters.map(inName))}`
+  );
+  const oneCharacter = one && first.characters.length === 1;
+  log.error(
+    `${one ? 'A name' : 'Names'} in ${f.path(sourceDirectory)} ${one ? 'has' : 'have'} ${
+      oneCharacter ? 'a character' : 'characters'
+    } ` + `the portal can't be built with:`
+  );
   log.message(lines.join('\n'));
-  log.message("Rename the file or folder without them. A page's title can still have them, in quotes.");
+
+  const kind = first.isFolder ? 'folder' : 'file';
+  const renamed = one ? `the ${kind}` : 'each file or folder';
+  const users = `a ${f.var(NAVIGATION_FILE_NAME)}, an ${f.var('<include>')} or a link`;
+  const hints = [`Rename ${renamed}, and change its name wherever ${users} uses it.`];
+  if (names.some((name) => name.isShown && !name.isFolder)) {
+    hints.push(`A page's title can still have ${oneCharacter ? 'it' : 'them'}, in quotes:\n${QUOTED_TITLE_EXAMPLE}`);
+  }
+  if (names.some((name) => name.isShown && name.isFolder)) {
+    hints.push(
+      `To keep a folder's name in the sidebar, set it as ${f.var('title')} in the folder's ${f.var(
+        NAVIGATION_FILE_NAME
+      )}.`
+    );
+  }
+  log.message(hints.join('\n'));
 }
 
 function reportReservedAddresses(pages: ReservedAddressPage[], sourceDirectory: DirectoryPath): void {

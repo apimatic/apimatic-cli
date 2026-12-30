@@ -26,7 +26,7 @@ const enabled = process.env.APIMATIC_E2E === '1';
   const servers: PortalDevServer[] = [];
 
   /** A preview of `source`, its project in the temp directory, which on a CI runner is another drive than the checkout. */
-  const startPreview = async (source: DirectoryPath) => {
+  const startPreview = async (source: DirectoryPath, addedOnceChecked: Record<string, string> = {}) => {
     const root = canonical(fs.mkdtempSync(path.join(os.tmpdir(), 'portal-serve-e2e-')));
     roots.push(root);
 
@@ -45,6 +45,12 @@ const enabled = process.env.APIMATIC_E2E === '1';
     const project = new DirectoryPath(root).join('build');
     fs.mkdirSync(project.toString(), { recursive: true });
     const prepared = (await new PortalProjectService().prepare(project, resolved, artifacts))._unsafeUnwrap();
+
+    for (const [name, contents] of Object.entries(addedOnceChecked)) {
+      const file = path.join(project.toString(), 'content', name);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, contents);
+    }
 
     const started = await new PortalDevServerService().start(prepared, await getPort());
     if (started.isErr()) {
@@ -218,6 +224,43 @@ const enabled = process.env.APIMATIC_E2E === '1';
     }
 
     expect(await servesMarkdownOnceIt(server, reference, true), 'the reference once fixed').to.be.true;
+  });
+
+  // One import that fails leaves every page blank, though the server answers 200 for each. The CLI refuses a `%` for it.
+  it('loads each file of content/ in the browser, but for those with a % in the path', async () => {
+    const page = '---\ntitle: Page\n---\n\nText.\n';
+    const image = '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9" />';
+    const { server } = await startPreview(fixture, {
+      '(100% done)/a.md': page,
+      '50%/nav.json': '{}',
+      'percent.md': `${page}\n![a](./50%25.svg)\n`,
+      '50%.svg': image,
+      '(^ $x)/b.md': page,
+      "sym/a!b&c'd+e,f;g=h@i[j]{k}`l~m (n.md": page,
+      '$/c$d.md': page,
+      'plain.md': `${page}\n![a](./a%20b^$.svg)\n`,
+      'a b^$.svg': image
+    });
+    const load = async (specifier: string) => {
+      const response = await globalThis.fetch(new URL(specifier, server.url.toString()));
+      return { specifier, isLoaded: response.ok, text: await response.text() };
+    };
+    const importsIn = (text: string) => [
+      ...new Set([...text.matchAll(/"(\/content\/[^"]+)"/g)].map(([, found]) => found))
+    ];
+
+    const files = await Promise.all(importsIn((await load('/src/lib/source.ts')).text).map(load));
+    const images = await Promise.all(files.flatMap(({ text }) => importsIn(text)).map(load));
+    const loaded = [...files, ...images];
+    const names = (isLoaded: boolean) =>
+      new Set(loaded.filter((file) => file.isLoaded === isLoaded).map(({ specifier }) => specifier.split('?')[0]));
+
+    expect([...names(false)], 'one that loads now is one the CLI can accept').to.have.members([
+      '/content/(100% done)/a.md',
+      '/content/50%/nav.json',
+      '/content/50%.svg'
+    ]);
+    expect([...names(true)]).to.include.members(['/content/(^ $x)/b.md', '/content/$/c$d.md', '/content/a b^$.svg']);
   });
 
   // A `$ref` below an `$id` is resolved against the `$id`, so the check leaves it to the bundler, which fails on it.

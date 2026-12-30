@@ -665,21 +665,79 @@ describe('reportSourceProblem', () => {
     );
   });
 
-  it('lists each file with characters in its path that fail the build, and says a title can have them', () => {
-    const content = source.join('content');
+  describe('names the build cannot take', () => {
+    const name = (relative: string, characters: string[], isShown = true) => ({
+      path: FilePath.resolve(source, relative.replace(/\/$/, '')),
+      isFolder: relative.endsWith('/'),
+      characters,
+      isShown
+    });
+    const lines = (...names: ReturnType<typeof name>[]) => {
+      reportContent({ kind: 'unbuildableNames', names });
+      return printed().split('\n');
+    };
+    const quotedTitle = ['---', 'title: "C# tips"', '---'];
+    const used = "and change its name wherever a 'nav.json', an '<include>' or a link uses it.";
+    const renameEach = `Rename each file or folder, ${used}`;
+    const keepFolderName = "To keep a folder's name in the sidebar, set it as 'title' in the folder's 'nav.json'.";
+
+    it('lists each file and folder to rename, and how each keeps its name in the sidebar', () => {
+      expect(
+        lines(name('content/C#/', ['#']), name('content/100%^.md', ['%', '^']), name('content/$id.md', ['$']))
+      ).to.deep.equal([
+        `Names in '${source}' have characters the portal can't be built with:`,
+        "  • 'content/C#': '#'",
+        "  • 'content/100%^.md': '%' and '^'",
+        "  • 'content/$id.md': '$' at the start",
+        renameEach,
+        "A page's title can still have them, in quotes:",
+        ...quotedTitle,
+        keepFolderName
+      ]);
+    });
+
+    it('words one file with one character as one', () => {
+      expect(lines(name('content/C# tips.md', ['#']))).to.deep.equal([
+        `A name in '${source}' has a character the portal can't be built with:`,
+        "  • 'content/C# tips.md': '#'",
+        `Rename the file, ${used}`,
+        "A page's title can still have it, in quotes:",
+        ...quotedTitle
+      ]);
+    });
+
+    it('says nothing of a title for a page when only a folder is to be renamed', () => {
+      expect(lines(name('content/C#^/', ['#', '^']))).to.deep.equal([
+        `A name in '${source}' has characters the portal can't be built with:`,
+        "  • 'content/C#^': '#' and '^'",
+        `Rename the folder, ${used}`,
+        keepFolderName
+      ]);
+    });
+
+    it('says nothing of the sidebar for what it does not show', () => {
+      expect(lines(name('content/_C#.md', ['#'], false), name('content/F#/', ['#'], false)).slice(3)).to.deep.equal([
+        renameEach
+      ]);
+    });
+  });
+
+  it('lists each image with a % under its page, and what to do about each kind', () => {
+    const file = new FilePath(source.join('content'), new FileName('index.md'));
     reportContent({
-      kind: 'unbuildablePaths',
-      paths: [
-        { file: new FilePath(content.join('guides'), new FileName('C# tips.md')), characters: ['#'] },
-        { file: new FilePath(content.join('100%'), new FileName('a^b.md')), characters: ['%', '^'] }
+      kind: 'percentImages',
+      images: [
+        { file, line: 4, address: './50%25.png', isInPath: true },
+        { file, line: 6, address: 'https://example.com/50%.png', isInPath: false }
       ]
     });
 
     expect(printed().split('\n')).to.deep.equal([
-      "The portal can't be built with these characters in the path of a file:",
-      "  • 'content/guides/C# tips.md': '#'",
-      "  • 'content/100%/a^b.md': '%' and '^'",
-      "Rename the file or folder without them. A page's title can still have them, in quotes."
+      "'content/index.md'",
+      "  line 4: './50%25.png' is a file with a '%' in its path.",
+      "  line 6: 'https://example.com/50%.png' has a '%' the build can't read.",
+      "Hint: rename the image or its folder without the '%', and change the address to match.",
+      "Hint: write a '%' in an address as '%25'."
     ]);
   });
 
