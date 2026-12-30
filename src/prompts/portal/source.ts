@@ -510,11 +510,19 @@ function pageHtmlSentence(notice: PageHtmlFileNotice): string {
       return `${f.var('<' + notice.tag + '>')} is not supported.`;
     case 'eventAttribute':
       return `${f.var(notice.attribute)} is not supported. ${SCRIPT_FIX}`;
-    case 'invalidStyle':
-      return `${f.var(`style="${notice.style}"`)} is not valid CSS, so the page leaves it out.`;
+    case 'invalidStyle': {
+      const written = f.var('style="' + notice.style + '"');
+      return `${written} is not valid CSS, so the page leaves it out.`;
+    }
     case 'notClosed': {
       const rest = notice.takes === 'page' ? 'the rest of the page' : 'the rest of its paragraph';
       return `${f.var('<' + notice.tag + '>')} is not closed, so ${rest} is read as part of it.`;
+    }
+    case 'notATag':
+      return `${f.var(notice.text)} is not a tag, so the page shows it as text.`;
+    case 'unknownLanguage': {
+      const written = f.var('language-' + notice.language);
+      return `${written} is not a language the portal highlights, so the block is shown as plain text.`;
     }
   }
 }
@@ -530,6 +538,8 @@ function pageHtmlHint(notice: PageHtmlFileNotice): string | null {
     case 'script':
     case 'eventAttribute':
     case 'invalidStyle':
+    case 'notATag':
+    case 'unknownLanguage':
       return null;
   }
 }

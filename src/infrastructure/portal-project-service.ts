@@ -38,6 +38,7 @@ export const LINKED_DEPENDENCIES = [
   'fumadocs-openapi',
   'fumadocs-ui',
   'lucide-react',
+  'parse5',
   'react',
   'react-dom',
   'rehype-raw',

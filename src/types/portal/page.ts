@@ -34,7 +34,11 @@ export type PageHtmlNotice =
   // Not CSS, which stops the build when MDX reads it, so the build leaves the attribute out.
   | { kind: 'invalidStyle'; line: number; style: string }
   // `takes` is how far the tag reaches: the rest of its own block, or every block after it as well.
-  | { kind: 'notClosed'; line: number; tag: string; takes: 'paragraph' | 'page' };
+  | { kind: 'notClosed'; line: number; tag: string; takes: 'paragraph' | 'page' }
+  // Text in angle brackets that names no tag React takes, which the build writes as the text it is.
+  | { kind: 'notATag'; line: number; text: string }
+  // The language of a pasted code block that the build has no grammar for: the block is shown as plain text.
+  | { kind: 'unknownLanguage'; line: number; language: string };
 
 /** What the build takes in for a body. */
 interface BodyFiles {
@@ -109,6 +113,12 @@ const BLOCK_ELEMENTS: Partial<Record<string, string>> = { paragraph: 'p', headin
 // Marks the block after the one being read, to see which of its tags that block ends up inside.
 const NEXT_BLOCK = 'data-next-block';
 
+// React takes a tag's name of these alone, and throws for any other when the page renders.
+const TAG_NAME_CHARACTERS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:_.-';
+
+// The class a code block names its language by, as the build's highlighter reads it.
+const LANGUAGE_CLASS = 'language-';
+
 /** Parsed once, as the build parses it, `.mdx` as MDX; a body that does not parse is the build's to report. */
 export async function parsePage(contents: string, fileName: FileName, label: string): Promise<ParsedPage> {
   const parsed = parsedFrontMatter(contents, label);
@@ -120,7 +130,7 @@ export async function parsePage(contents: string, fileName: FileName, label: str
     frontMatter: await checkedFrontMatter(parsed.value, label),
     ...body.map(filesIn).unwrapOr({ images: [], includes: [] }),
     unreadInclude: body.map((tree) => firstIn(tree, unreadIncludeAt)).unwrapOr(undefined),
-    htmlNotices: body.map(htmlNoticesOf).unwrapOr([])
+    htmlNotices: body.isOk() ? await htmlNoticesOf(body.value) : []
   };
 }
 
@@ -134,7 +144,7 @@ export async function parseSnippet(contents: string, fileName: FileName, label: 
   return {
     hasTitle: isJsonObject(data) && data.title !== undefined,
     body: tree.map(filesIn),
-    htmlNotices: tree.map(htmlNoticesOf).unwrapOr([])
+    htmlNotices: tree.isOk() ? await htmlNoticesOf(tree.value) : []
   };
 }
 
@@ -196,11 +206,51 @@ function titleError(title: unknown, label: string): string {
   return `${label}: 'title' must be text. Put it in quotes if it looks like a number or true or false.`;
 }
 
-// None for an `.mdx` tree, which holds no `html` node.
-const htmlNoticesOf = (tree: MarkdownNode): PageHtmlNotice[] => (tree.children ?? []).flatMap(htmlNoticesIn);
+/** The HTML of one block as written: its tags alone, each on its own line of the page. */
+interface WrittenHtml {
+  text: string;
+  firstLine: number;
+  /** The kind of block it stands in, as Markdown names it: `html` for a flow of HTML. */
+  blockType: string;
+}
 
-/** One block of a page at a time, read as the build reads it: a tag left open in it may take in the blocks after it. */
-function htmlNoticesIn(block: MarkdownNode): PageHtmlNotice[] {
+/** A block's HTML as parsed, with what saying something of its elements takes. */
+interface BlockRead {
+  /** What was parsed, up to the end of the block's own HTML. */
+  source: string;
+  /** Where the block's own HTML starts in `source`, after the element the block is written as. */
+  from: number;
+  /** A flow of HTML may close its tag in a later block; a sentence cannot, so it is read with the block after it. */
+  isSentence: boolean;
+  /** Where each tag starts that the block after this one ended up inside. */
+  openPastBlock: Set<number>;
+  lineAt(within: number | undefined): number;
+  isHighlighted(language: string): boolean;
+}
+
+/** An element of a block's own HTML, with what its place there says of it. */
+interface WrittenElement {
+  element: DefaultTreeAdapterTypes.Element;
+  /** The tag it stands directly in, where it stands in one. */
+  parentTag: string | undefined;
+  inSvg: boolean;
+}
+
+/** None for an `.mdx` tree, which holds no `html` node. */
+async function htmlNoticesOf(tree: MarkdownNode): Promise<PageHtmlNotice[]> {
+  const blocks = (tree.children ?? []).flatMap(htmlWrittenIn);
+  const namesLanguage = blocks.some(({ text }) => text.includes(LANGUAGE_CLASS));
+  const isHighlighted = namesLanguage ? await highlightedLanguages() : () => true;
+  return blocks.flatMap((block) => noticesIn(block, isHighlighted));
+}
+
+/** Whether the build has a grammar for a language. Read on first use: the list is Shiki's, and few pages name one in HTML. */
+async function highlightedLanguages(): Promise<(language: string) => boolean> {
+  const [{ bundledLanguages }, { isSpecialLang }] = await Promise.all([import('shiki/langs'), import('shiki/core')]);
+  return (language) => isSpecialLang(language) || language in bundledLanguages;
+}
+
+function htmlWrittenIn(block: MarkdownNode): WrittenHtml[] {
   const tags = [block, ...descendantsOf(block)].filter(({ type }) => type === 'html');
   if (tags.length === 0) {
     return [];
@@ -208,60 +258,130 @@ function htmlNoticesIn(block: MarkdownNode): PageHtmlNotice[] {
   // Only the line breaks between its tags are kept: each tag keeps its line, and an `<svg>` still holds the next ones.
   const firstLine = tags[0].position?.start.line ?? 1;
   let line = firstLine;
-  let written = '';
+  let text = '';
   for (const tag of tags) {
-    written += '\n'.repeat(Math.max(0, (tag.position?.start.line ?? line) - line)) + (tag.value ?? '');
+    text += '\n'.repeat(Math.max(0, (tag.position?.start.line ?? line) - line)) + (tag.value ?? '');
     line = tag.position?.end.line ?? line;
   }
-  const lineAt = (within: number | undefined) => firstLine + (within ?? 1) - 1;
+  return [{ text, firstLine, blockType: block.type }];
+}
 
-  // A flow of HTML may close its tag in a later block; a sentence cannot, so it is read with the block after it.
-  const isSentence = block.type !== 'html';
-  const element = BLOCK_ELEMENTS[block.type] ?? 'div';
+/** One block of a page at a time, read as the build reads it: a tag left open in it may take in the blocks after it. */
+function noticesIn(
+  { text, firstLine, blockType }: WrittenHtml,
+  isHighlighted: (language: string) => boolean
+): PageHtmlNotice[] {
+  const isSentence = blockType !== 'html';
+  const element = BLOCK_ELEMENTS[blockType] ?? 'div';
   // On one line with the block, so every tag keeps its line; the space is what the build writes between two blocks.
   const [before, after] = isSentence ? [`<${element}>`, `</${element}> <p ${NEXT_BLOCK}></p>`] : ['', ''];
-  const fragment = parseFragment(before + written + after, { sourceCodeLocationInfo: true });
-  const aroundNext = new Set(isSentence ? openAround(fragment, NEXT_BLOCK) : []);
-
-  const notices: PageHtmlNotice[] = [];
-  // By where its tag starts: the parser opens a tag again in the next block as a second element of the same place.
-  const read = new Set<number>();
-  const visit = (parent: DefaultTreeAdapterTypes.ParentNode, inSvg: boolean): void => {
-    for (const child of elementsOf(parent)) {
-      const { tagName, attrs, sourceCodeLocation: location } = child;
-      const start = startOf(child);
-      const isOfBlock = start >= before.length && start < before.length + written.length;
-      if (!isOfBlock || read.has(start)) {
-        visit(child, inSvg);
-        continue;
-      }
-      read.add(start);
-      const staysInPlace = (inSvg && tagName === 'title') || attrs.some(({ name }) => name === 'itemprop');
-      if (tagName === 'script') {
-        const loadsFile = attrs.some(({ name }) => name === 'src');
-        notices.push({ kind: 'script', line: lineAt(location?.startLine), loadsFile });
-      } else if (tagName === 'base' || (HEAD_TAGS.has(tagName) && !staysInPlace)) {
-        notices.push({ kind: 'headTag', line: lineAt(location?.startLine), tag: tagName });
-      } else {
-        const takes = aroundNext.has(start) ? 'page' : 'paragraph';
-        const isSlip = takes === 'page' || !END_TAG_OPTIONAL.has(tagName);
-        if (isSentence && isSlip && isLeftOpen(child, before + written, inSvg)) {
-          notices.push({ kind: 'notClosed', line: lineAt(location?.startLine), tag: tagName, takes });
-        }
-        for (const { name, value } of attrs) {
-          if (isEventAttribute(name)) {
-            notices.push({ kind: 'eventAttribute', line: lineAt(location?.attrs?.[name]?.startLine), attribute: name });
-          } else if (name === 'style' && !isCss(value)) {
-            notices.push({ kind: 'invalidStyle', line: lineAt(location?.attrs?.[name]?.startLine), style: value });
-          }
-        }
-        visit(child, inSvg || tagName === 'svg');
-      }
-    }
+  const source = before + text;
+  const fragment = parseFragment(source + after, { sourceCodeLocationInfo: true });
+  const read: BlockRead = {
+    source,
+    from: before.length,
+    isSentence,
+    openPastBlock: new Set(isSentence ? openAround(fragment, NEXT_BLOCK) : []),
+    lineAt: (within) => firstLine + (within ?? 1) - 1,
+    isHighlighted
   };
-  visit(fragment, false);
-  return notices;
+  return writtenElements(fragment, read).flatMap((found) => elementNotices(found, read));
 }
+
+/** The block's own elements as written, each once: the parser opens a tag again in the next block as a second element. */
+function writtenElements(
+  parent: DefaultTreeAdapterTypes.ParentNode,
+  read: BlockRead,
+  inSvg = false,
+  seen = new Set<number>()
+): WrittenElement[] {
+  return elementsOf(parent).flatMap((element) => {
+    const start = startOf(element);
+    const isOwn = start >= read.from && start < read.source.length && !seen.has(start);
+    seen.add(start);
+    const own = isOwn ? [{ element, parentTag: 'tagName' in parent ? parent.tagName : undefined, inSvg }] : [];
+    // What a script or a head tag holds is left out with it.
+    const isPassedOver = isOwn && isLeftOut(element, inSvg);
+    const inside = isPassedOver ? [] : writtenElements(element, read, inSvg || element.tagName === 'svg', seen);
+    return [...own, ...inside];
+  });
+}
+
+/** A script and a `<base>`, and a head tag unless React leaves it in place: an SVG's `<title>`, or one with `itemprop`. */
+function isLeftOut({ tagName, attrs }: DefaultTreeAdapterTypes.Element, inSvg: boolean): boolean {
+  if (tagName === 'script' || tagName === 'base') {
+    return true;
+  }
+  const staysInPlace = (inSvg && tagName === 'title') || attrs.some(({ name }) => name === 'itemprop');
+  return HEAD_TAGS.has(tagName) && !staysInPlace;
+}
+
+function elementNotices({ element, parentTag, inSvg }: WrittenElement, read: BlockRead): PageHtmlNotice[] {
+  const { tagName, attrs, sourceCodeLocation: location } = element;
+  const line = read.lineAt(location?.startLine);
+  if (!isTagName(tagName)) {
+    const written = read.source.slice(location?.startTag?.startOffset, location?.startTag?.endOffset);
+    return [{ kind: 'notATag', line, text: written }];
+  }
+  if (tagName === 'script') {
+    return [{ kind: 'script', line, loadsFile: attrs.some(({ name }) => name === 'src') }];
+  }
+  if (isLeftOut(element, inSvg)) {
+    return [{ kind: 'headTag', line, tag: tagName }];
+  }
+  return [...openNotices(element, inSvg, read), ...attributeNotices(element, parentTag, read)];
+}
+
+const isTagName = (name: string): boolean => [...name].every((character) => TAG_NAME_CHARACTERS.includes(character));
+
+function openNotices(element: DefaultTreeAdapterTypes.Element, inSvg: boolean, read: BlockRead): PageHtmlNotice[] {
+  const takes = read.openPastBlock.has(startOf(element)) ? 'page' : 'paragraph';
+  const isSlip = takes === 'page' || !END_TAG_OPTIONAL.has(element.tagName);
+  if (!read.isSentence || !isSlip || !isLeftOpen(element, read.source, inSvg)) {
+    return [];
+  }
+  const line = read.lineAt(element.sourceCodeLocation?.startLine);
+  return [{ kind: 'notClosed', line, tag: element.tagName, takes }];
+}
+
+function attributeNotices(
+  element: DefaultTreeAdapterTypes.Element,
+  parentTag: string | undefined,
+  read: BlockRead
+): PageHtmlNotice[] {
+  // The highlighter reads the language of a `<code>` that a `<pre>` holds, and of no other.
+  const isCodeBlock = element.tagName === 'code' && parentTag === 'pre';
+  return element.attrs.flatMap(({ name, value }): PageHtmlNotice[] => {
+    const line = read.lineAt(element.sourceCodeLocation?.attrs?.[name]?.startLine);
+    if (isEventAttribute(name)) {
+      return [{ kind: 'eventAttribute', line, attribute: name }];
+    }
+    if (name === 'style' && !isCss(value)) {
+      return [{ kind: 'invalidStyle', line, style: value }];
+    }
+    if (name === 'class' && isCodeBlock) {
+      return unknownLanguages(value, read).map((language) => ({ kind: 'unknownLanguage', line, language }));
+    }
+    return [];
+  });
+}
+
+/** The languages a code block's classes name that the build would stop over, having no grammar for them. */
+function unknownLanguages(classes: string, read: BlockRead): string[] {
+  return wordsOf(classes)
+    .filter((name) => name.startsWith(LANGUAGE_CLASS))
+    .map((name) => name.slice(LANGUAGE_CLASS.length))
+    .filter((language) => !read.isHighlighted(language));
+}
+
+const wordsOf = (text: string): string[] =>
+  text
+    .split('\n')
+    .join(' ')
+    .split('\t')
+    .join(' ')
+    .split(' ')
+    .filter((word) => word !== '');
 
 const elementsOf = (parent: DefaultTreeAdapterTypes.ParentNode): DefaultTreeAdapterTypes.Element[] =>
   parent.childNodes.filter((node) => defaultTreeAdapter.isElementNode(node));

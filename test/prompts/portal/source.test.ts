@@ -877,6 +877,22 @@ describe('reportPageHtmlNotices', () => {
     ]);
   });
 
+  it('says text that is no tag is shown as text, and which language of a code block is not highlighted', () => {
+    reportPageHtmlNotices(
+      [
+        { kind: 'notATag', line: 4, text: '<String, Item>', file: guide },
+        { kind: 'unknownLanguage', line: 9, language: 'curl', file: guide }
+      ],
+      source
+    );
+
+    expect(printed()).to.deep.equal([
+      "'content/guides/intro.md'",
+      "  line 4: '<String, Item>' is not a tag, so the page shows it as text.",
+      "  line 9: 'language-curl' is not a language the portal highlights, so the block is shown as plain text."
+    ]);
+  });
+
   it('says nothing without a notice', () => {
     reportPageHtmlNotices([], source);
 

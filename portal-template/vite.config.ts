@@ -18,6 +18,7 @@ import { specReload } from './spec-reload.ts';
 import { MDX_NODE_TYPES } from './src/lib/mdx-node-types.ts';
 import { rehypeKeepCodeMeta } from './src/lib/rehype-code-titles.ts';
 import { rehypePageHtml } from './src/lib/rehype-page-html.ts';
+import { rehypeWrittenHtml } from './src/lib/rehype-written-html.ts';
 import { remarkImageReferences } from './src/lib/remark-image-references.ts';
 import { remarkStaticOutputs } from './src/lib/remark-static-outputs.ts';
 import { rehypeCodeOptions } from './src/lib/transformer-language.ts';
@@ -59,6 +60,7 @@ export default defineConfig(async ({ command, isPreview }) => {
             // the meta the first keeps through `rehype-raw`, where a fence's title is.
             rehypePlugins: (plugins) => [
               rehypeKeepCodeMeta,
+              rehypeWrittenHtml,
               [rehypeRaw, { passThrough: MDX_NODE_TYPES }],
               rehypePageHtml,
               ...plugins

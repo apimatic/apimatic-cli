@@ -699,6 +699,16 @@ const pagesAsking = (output: DirectoryPath) =>
     expect(read('guides/html/index.html')).to.contain('<p>A style that is not CSS.</p>');
   });
 
+  // React refuses such a name for a tag, and the page was written without its content.
+  it('shows text in angle brackets that is no tag as text, in a Markdown page', () => {
+    expect(read('guides/html/index.html')).to.contain('<p>Write to Jane &lt;jane@example.com&gt;.</p>');
+  });
+
+  // The highlighter stopped the build over the language, where the page built before its HTML was shown.
+  it('shows a pasted code block in a language the portal does not highlight as plain text', () => {
+    expect(read('guides/html/index.html')).to.contain('curl https://api.example.com/v1/items');
+  });
+
   // Given the text, React threw when the page rendered, and the build passed all the same (apimatic-io#2395).
   it('applies a style written as text on a tag of an .mdx page', () => {
     expect(read('authentication/index.html')).to.contain(

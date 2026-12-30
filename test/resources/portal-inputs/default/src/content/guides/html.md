@@ -22,3 +22,7 @@ npm install calc
 <button type="button" onclick="start()" data-track="cta_clicked">Start</button>
 
 <p style="color">A style that is not CSS.</p>
+
+<p>Write to Jane <jane@example.com>.</p>
+
+<pre><code class="language-curl">curl https://api.example.com/v1/items</code></pre>

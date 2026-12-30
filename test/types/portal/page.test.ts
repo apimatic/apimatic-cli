@@ -304,6 +304,30 @@ describe('parsePage', () => {
       ]);
     });
 
+    // React refuses such a name for a tag, so the template writes the text back as text.
+    it('says text in angle brackets that is no tag is shown as text, as it is written', async () => {
+      const markdown =
+        '<p>Contact Jane <jane@example.com>.</p>\n\n<table><tr>\n<td>Map<String, Item></td>\n</tr></table>\n\n' +
+        '<p>Word wrote <o:p>one</o:p> and <my_tag>two</my_tag>.</p>\n';
+
+      expect(await notices(markdown)).to.deep.equal([
+        { kind: 'notATag', line: 1, text: '<jane@example.com>' },
+        { kind: 'notATag', line: 4, text: '<String, Item>' }
+      ]);
+    });
+
+    // The highlighter stops the build over one, so the template takes its name off the block.
+    it('says which language of a pasted code block the portal does not highlight', async () => {
+      const markdown =
+        '<pre><code class="language-curl">curl x</code></pre>\n\n<pre><code class="language-bash">ls</code></pre>\n\n' +
+        '<pre>\n<code\n  class="sample language-zzz language-text">x</code></pre>\n\n<p class="language-curl">Text.</p>\n';
+
+      expect(await notices(markdown)).to.deep.equal([
+        { kind: 'unknownLanguage', line: 1, language: 'curl' },
+        { kind: 'unknownLanguage', line: 7, language: 'zzz' }
+      ]);
+    });
+
     it('says a script named in a sentence is left out', async () => {
       expect(await notices('Add a <script> tag to your page.\n')).to.deep.equal([
         { kind: 'script', line: 1, loadsFile: false }
