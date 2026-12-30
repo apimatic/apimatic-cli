@@ -9,10 +9,10 @@ import {
   McpServersFile,
   McpTransport
 } from '../../types/plugin/mcp-servers-file.js';
-import { PLUGIN_MCP_DOCS_URL } from '../../types/plugin/plugin-config.js';
 import { plural } from '../../utils/string-utils.js';
 import { format as f } from '../format.js';
 import { explained } from '../prompt.js';
+import { PLUGIN_MCP_DOCS_URL } from './links.js';
 import { mcpFindingSentences } from './mcp.js';
 
 export type McpRoute = 'own' | 'create';

@@ -6,8 +6,6 @@ export const DEFAULT_PLUGIN_LICENSE = 'MIT';
 /** Also the rule the metadata prompt validates against, so a plugin ID is legal as a repository name. */
 export const PLUGIN_ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
-export const PLUGIN_MCP_DOCS_URL = 'https://docs.apimatic.io/v4/';
-
 export interface PluginAuthor {
   name: string;
   email?: string;
