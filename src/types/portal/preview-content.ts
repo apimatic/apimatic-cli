@@ -43,13 +43,19 @@ export class PreviewContent {
       sharedTabNames: whenAnyNew(current.sharedTabNames, previous.sharedTabNames, isSameSharedName),
       noTabsListed: whenNew(current.noTabsListed, previous.noTabsListed, isSameNoTabs),
       unseenHomeTitle: whenNew(current.unseenHomeTitle, previous.unseenHomeTitle, isSameFile),
-      pageHtml: whenAnyNew(current.pageHtml, previous.pageHtml, isSamePageHtml)
+      pageHtml: whenAnyMore(current.pageHtml, previous.pageHtml, isSamePageHtml)
     };
   }
 }
 
 function whenAnyNew<T>(current: T[], previous: T[], isSame: (left: T, right: T) => boolean): T[] {
   return current.some((item) => !previous.some((earlier) => isSame(item, earlier))) ? current : [];
+}
+
+/** `current` when it holds more of an item than `previous` did, for items a save can add a second of with the same words. */
+function whenAnyMore<T>(current: T[], previous: T[], isSame: (left: T, right: T) => boolean): T[] {
+  const countIn = (items: T[], item: T) => items.filter((other) => isSame(item, other)).length;
+  return current.some((item) => countIn(current, item) > countIn(previous, item)) ? current : [];
 }
 
 function whenNew<T>(

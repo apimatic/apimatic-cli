@@ -150,6 +150,17 @@ describe('PreviewContent', () => {
     expect(noticesAfter(moved, before).pageHtml).to.deep.equal([]);
   });
 
+  // Its line is not compared, so a second one is told from the first by their number.
+  it('gives the page HTML again for a save that adds a second notice of the same words', () => {
+    const guide = new FilePath(folder('guides'), new FileName('intro.md'));
+    const placeholder = { kind: 'notClosed', line: 5, tag: 'id', takes: 'paragraph', file: guide } as const;
+    const before = notices({ pageHtml: [placeholder] });
+    const after = notices({ pageHtml: [placeholder, { ...placeholder, line: 9 }] });
+
+    expect(noticesAfter(after, before).pageHtml).to.deep.equal(after.pageHtml);
+    expect(noticesAfter(before, after).pageHtml).to.deep.equal([]);
+  });
+
   it('gives a name shared by another tab than before', () => {
     const sdks: PortalTab = { owner: { kind: 'generated', section: SDK_SECTION }, name: 'Guides', namedBy: null };
     const plugin: PortalTab = { owner: { kind: 'generated', section: PLUGIN_SECTION }, name: 'Guides', namedBy: null };
