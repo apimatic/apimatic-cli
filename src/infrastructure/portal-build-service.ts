@@ -59,7 +59,8 @@ export class PortalBuildService {
       return err({ message: 'The portal build produced no home page.', log });
     }
 
-    const pages = await this.writtenPages(output, await staticFiles(this.fileService, project.staticSource));
+    const authorsOwn = await staticFiles(this.fileService, project.staticSource);
+    const pages = await writtenPages(this.fileService, output, authorsOwn);
     if (pages === null) {
       return err({ message: 'The portal build output could not be read.', log });
     }
@@ -72,28 +73,30 @@ export class PortalBuildService {
     const renderErrors = unrenderedPages.length > 0 ? thrownIn(log) : [];
     return ok({ output, pageCount: pages.count, unrenderedPages, renderErrors });
   }
+}
 
-  private async writtenPages(
-    output: DirectoryPath,
-    authorsOwn: Set<string>
-  ): Promise<{ count: number; unrendered: FilePath[] } | null> {
-    try {
-      const directory = await this.fileService.getDirectory(output);
-      const isPage = (file: FilePath) => file.name().hasExtension('.html') && !file.name().is(SHELL_FILE_NAME);
-      const pages = directory.getAllFiles().filter(isPage);
-      const unrendered: FilePath[] = [];
-      // One at a time, so a portal of thousands of pages is never held in memory at once.
-      for (const page of pages) {
-        // The author's own file is no page of the portal's: a React app exported into `static/` holds the mark too.
-        const isPortals = !authorsOwn.has(page.relativeTo(output));
-        if (isPortals && (await this.fileService.getContents(page)).includes(UNRENDERED_MARKER)) {
-          unrendered.push(page);
-        }
+/** How many pages the build wrote, and which of them hold the mark of a part that did not render; null where the site cannot be read. */
+async function writtenPages(
+  fileService: FileService,
+  output: DirectoryPath,
+  authorsOwn: Set<string>
+): Promise<{ count: number; unrendered: FilePath[] } | null> {
+  try {
+    const directory = await fileService.getDirectory(output);
+    const isPage = (file: FilePath) => file.name().hasExtension('.html') && !file.name().is(SHELL_FILE_NAME);
+    const pages = directory.getAllFiles().filter(isPage);
+    const unrendered: FilePath[] = [];
+    // One at a time, so a portal of thousands of pages is never held in memory at once.
+    for (const page of pages) {
+      // The author's own file is no page of the portal's: a React app exported into `static/` holds the mark too.
+      const isPortals = !authorsOwn.has(page.relativeTo(output));
+      if (isPortals && (await fileService.getContents(page)).includes(UNRENDERED_MARKER)) {
+        unrendered.push(page);
       }
-      return { count: pages.length, unrendered };
-    } catch {
-      return null;
     }
+    return { count: pages.length, unrendered };
+  } catch {
+    return null;
   }
 }
 
