@@ -1541,7 +1541,6 @@ const INVENTORY_STATUS = 'api/inventory/health/getInventoryStatus';
   const cases: [name: string, files: Record<string, string>, reason: string][] = [
     ['a # in a name', { 'C# tips.md': PAGE }, 'Could not resolve'],
     ['a % in a name', { '100% done.md': PAGE }, 'URI malformed'],
-    ['a ^ in a name', { 'a^b.md': PAGE }, 'Temporary Redirect'],
     ['a $ at the start of a name', { '$id.md': PAGE }, 'Failed to fetch /$id'],
     [
       'a # in the name of an included file',
@@ -1554,6 +1553,10 @@ const INVENTORY_STATUS = 'api/inventory/health/getInventoryStatus';
       'URI malformed'
     ]
   ];
+  // Node 22 leaves a `^` in an address as it is, and the portal builds; Node 24 encodes it.
+  if (new URL('http://localhost/^').pathname !== '/^') {
+    cases.push(['a ^ in a name', { 'a^b.md': PAGE }, 'Temporary Redirect']);
+  }
   if (process.platform !== 'win32') {
     cases.push(
       ['a ? in a name', { 'what?.md': PAGE }, 'Could not resolve'],
