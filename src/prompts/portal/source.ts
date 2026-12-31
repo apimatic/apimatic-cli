@@ -5,6 +5,7 @@ import { listedInProse } from '../../utils/string-utils.js';
 import { ContentNotices, NoTabsListed, UnreadInclude } from '../../types/portal/content-notices.js';
 import { SCRIPTS_SETTING } from '../../types/portal/portal-config.js';
 import { API_REFERENCE_TOKEN, NAVIGATION_FILE_NAME, TabEntry } from '../../types/portal/portal-navigation.js';
+import { PortalFailure } from '../../types/portal/page.js';
 import {
   ContentProblem,
   HtmlFileNotice,
@@ -37,7 +38,7 @@ import { HEADER_AND_FOOTER_ERRORS_URL } from './links.js';
 
 const TITLE_EXAMPLE = ['---', 'title: Getting started', '---'].join('\n');
 
-const QUOTED_TITLE_EXAMPLE = ['---', 'title: "C# tips"', '---'].join('\n');
+const PREVIEW_COMMAND = f.cmdAlt('apimatic', 'portal', 'serve');
 
 const ROOT_NAVIGATION_FILE = `${CONTENT_DIRECTORY_NAME}/${NAVIGATION_FILE_NAME}`;
 
@@ -425,7 +426,7 @@ function reportContentProblem(problem: ContentProblem, sourceDirectory: Director
       return;
     }
     case 'unbuildableNames': {
-      reportUnbuildableNames(problem.names, sourceDirectory);
+      reportRefusedNames(problem.names, sourceDirectory);
       return;
     }
     case 'reservedAddresses': {
@@ -453,7 +454,7 @@ function reportContentProblem(problem: ContentProblem, sourceDirectory: Director
       return;
     }
     case 'percentImages': {
-      reportPercentImages(problem.images, sourceDirectory);
+      reportPercentImages(problem.images, sourceDirectory, log.error);
       return;
     }
     case 'missingImages': {
@@ -473,47 +474,67 @@ function reportMissingImages(images: MissingLoadedFile[], sourceDirectory: Direc
   reportHints([images.some(({ missing }) => missing !== null) ? `${readFrom} ${CASE_SENTENCE}` : readFrom]);
 }
 
-function reportPercentImages(images: PagePercentImage[], sourceDirectory: DirectoryPath): void {
+function reportPercentImages(
+  images: PagePercentImage[],
+  sourceDirectory: DirectoryPath,
+  report: (message: string) => void
+): void {
+  const reasonFor = ({ isInPath, failsIn }: PagePercentImage): string => {
+    if (!isInPath) return `has a ${f.var('%')} the build can't read.`;
+    const inPath = `is a file with a ${f.var('%')} in its path`;
+    return failsIn === 'build' ? `${inPath}.` : `${inPath}, which ${PREVIEW_COMMAND} can't show.`;
+  };
   for (const [page, ofPage] of byFile(images)) {
-    const lines = ofPage.map(
-      ({ line, address, isInPath }) =>
-        `line ${line}: ${f.var(address)} ${isInPath ? 'is a file with' : 'has'} a ${f.var('%')} ` +
-        `${isInPath ? 'in its path' : "the build can't read"}.`
-    );
-    log.error(underFile(page, lines, sourceDirectory));
+    const lines = ofPage.map((image) => `line ${image.line}: ${f.var(image.address)} ${reasonFor(image)}`);
+    report(underFile(page, lines, sourceDirectory));
   }
-  reportHints(
-    images.map(({ isInPath }) =>
-      isInPath
-        ? `rename the image or its folder without the ${f.var('%')}, and change the address to match.`
-        : `write a ${f.var('%')} in an address as ${f.var('%25')}.`
-    )
-  );
+  const escape =
+    `write a ${f.var('%')} that starts no escape as ${f.var('%25')}. ` +
+    `The build reads only UTF-8 escapes, such as ${f.var('%C3%A9')} for ${f.var('é')}.`;
+  const rename = `rename the image or its folder without the ${f.var('%')}, and change the address to match.`;
+  reportHints(images.map(({ isInPath }) => (isInPath ? rename : escape)));
 }
 
-function reportUnbuildableNames(names: UnbuildableName[], sourceDirectory: DirectoryPath): void {
+function reportRefusedNames(names: UnbuildableName[], sourceDirectory: DirectoryPath): void {
+  const fails = (where: PortalFailure) => names.some(({ failsIn }) => failsIn === where);
+  const verbs = [...(fails('build') ? ['built'] : []), ...(fails('preview') ? ['previewed'] : [])];
+  reportNames(names, `the portal can't be ${verbs.join(' or ')} with`, sourceDirectory, log.error);
+}
+
+/** Says of `names` that each has characters `failure`, then what to do about them. */
+function reportNames(
+  names: UnbuildableName[],
+  failure: string,
+  sourceDirectory: DirectoryPath,
+  report: (message: string) => void
+): void {
+  if (names.length === 0) {
+    return;
+  }
   const [first, ...others] = names;
   const one = others.length === 0;
   const inName = (character: string) => (character === '$' ? `${f.var(character)} at the start` : f.var(character));
-  const lines = names.map(
-    ({ path, characters }) => `  • ${relative(path, sourceDirectory)}: ${listedInProse(characters.map(inName))}`
-  );
+  // `DirectoryPath.relativeTo` puts a `./` first, which the files in the list don't have.
+  const named = (path: UnbuildableName['path']) =>
+    relative(FilePath.resolve(sourceDirectory, path.toString()), sourceDirectory);
+  const lines = names.map(({ path, characters }) => `  • ${named(path)}: ${listedInProse(characters.map(inName))}`);
   const oneCharacter = one && first.characters.length === 1;
-  log.error(
-    `${one ? 'A name' : 'Names'} in ${f.path(sourceDirectory)} ${one ? 'has' : 'have'} ${
-      oneCharacter ? 'a character' : 'characters'
-    } ` + `the portal can't be built with:`
+  report(
+    `${one ? 'A name' : 'Names'} in ${f.path(sourceDirectory)} ${one ? 'has' : 'have'} ` +
+      `${oneCharacter ? 'a character' : 'characters'} ${failure}:`
   );
   log.message(lines.join('\n'));
 
-  const kind = first.isFolder ? 'folder' : 'file';
+  const kind = first.path instanceof DirectoryPath ? 'folder' : 'file';
   const renamed = one ? `the ${kind}` : 'each file or folder';
   const users = `a ${f.var(NAVIGATION_FILE_NAME)}, an ${f.var('<include>')} or a link`;
   const hints = [`Rename ${renamed}, and change its name wherever ${users} uses it.`];
-  if (names.some((name) => name.isShown && !name.isFolder)) {
-    hints.push(`A page's title can still have ${oneCharacter ? 'it' : 'them'}, in quotes:\n${QUOTED_TITLE_EXAMPLE}`);
+  const shown = names.filter(({ isShown }) => isShown).map(({ path }) => path);
+  const page = shown.find((path) => path instanceof FilePath);
+  if (page !== undefined) {
+    hints.push(`A page's title can still have ${oneCharacter ? 'it' : 'them'}, in quotes:\n${titleExample(page)}`);
   }
-  if (names.some((name) => name.isShown && name.isFolder)) {
+  if (shown.some((path) => path instanceof DirectoryPath)) {
     hints.push(
       `To keep a folder's name in the sidebar, set it as ${f.var('title')} in the folder's ${f.var(
         NAVIGATION_FILE_NAME
@@ -521,6 +542,20 @@ function reportUnbuildableNames(names: UnbuildableName[], sourceDirectory: Direc
     );
   }
   log.message(hints.join('\n'));
+}
+
+/** In single quotes, where YAML reads a `\` as it is. */
+const titleExample = (page: FilePath): string => {
+  const title = page.name().withoutExtension().toString().replaceAll("'", "''");
+  return ['---', `title: '${title}'`, '---'].join('\n');
+};
+
+function reportFailingNames(names: UnbuildableName[], sourceDirectory: DirectoryPath): void {
+  const failingIn = (where: PortalFailure) => names.filter(({ failsIn }) => failsIn === where);
+  const unpreviewable = `the portal builds with, but ${PREVIEW_COMMAND} can't show`;
+  reportNames(failingIn('preview'), unpreviewable, sourceDirectory, log.warn);
+  const onNewerNode = "the portal can't be built with on Node.js 24 and later";
+  reportNames(failingIn('newerNode'), onNewerNode, sourceDirectory, log.warn);
 }
 
 function reportReservedAddresses(pages: ReservedAddressPage[], sourceDirectory: DirectoryPath): void {
@@ -616,6 +651,8 @@ export function reportContentNotices(notices: ContentNotices, sourceDirectory: D
   reportSharedTabNames(notices.sharedTabNames, sourceDirectory);
   reportNoTabsListed(notices.noTabsListed, sourceDirectory);
   reportUnseenHomeTitle(notices.unseenHomeTitle, sourceDirectory);
+  reportFailingNames(notices.failingNames, sourceDirectory);
+  reportPercentImages(notices.failingImages, sourceDirectory, log.warn);
 }
 
 /** Nothing names these root nodes and no `tabs` says they are no tab, so the choice is put once per build. */

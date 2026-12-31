@@ -22,10 +22,14 @@ export interface PageImage {
   path: string;
 }
 
+/** Where the portal fails: the preview fails wherever the build does, and both may only on a newer Node.js. */
+export type PortalFailure = 'build' | 'preview' | 'newerNode';
+
 /** An image with a `%` that the build or the preview can't read. */
 export interface PercentImage {
   address: string;
   line: number;
+  failsIn: PortalFailure;
   /** Whether the `%` is in the path of its file, rather than an escape the address gets wrong. */
   isInPath: boolean;
 }
@@ -223,27 +227,30 @@ function firstIn<T>(node: MarkdownNode, find: (node: MarkdownNode) => T | undefi
 const lineOf = (node: MarkdownNode): number => node.position?.start.line ?? 0;
 
 function filesIn(tree: MarkdownNode): BodyFiles {
-  const written = writtenImages(tree);
-  return {
-    images: written.flatMap(({ address, line }) => {
-      const image = located(address);
-      return image === null ? [] : [{ ...image, line }];
-    }),
-    percentImages: written.flatMap(({ address, line, isTag }) => {
-      const isInPath = located(address)?.path.includes('%') === true;
-      // `remarkImage` decodes each address but a `data:` one, remote ones too. An `<img>` is not its to read.
-      const isUndecodable = !isTag && !address.startsWith('data:') && decoded(address) === undefined;
-      return isInPath || isUndecodable ? [{ address, line, isInPath }] : [];
-    }),
-    includes: includesIn(tree)
-  };
+  const files: BodyFiles = { images: [], percentImages: [], includes: includesIn(tree) };
+  for (const { address, line, isTag } of writtenImages(tree)) {
+    const image = located(address);
+    if (image !== null) {
+      files.images.push({ ...image, line });
+    }
+    const isInPath = image?.path.includes('%') === true;
+    // `remarkImage` decodes each address but a `data:` one, remote ones too. An `<img>` is not its to read.
+    const isUndecodable = !isTag && !address.startsWith('data:') && decoded(address) === undefined;
+    if (isInPath || isUndecodable) {
+      files.percentImages.push({ address, line, isInPath, failsIn: isUndecodable ? 'build' : 'preview' });
+    }
+  }
+  return files;
 }
 
 function includesIn(node: MarkdownNode): PageInclude[] {
   if (node.name !== 'include') {
     return (node.children ?? []).flatMap(includesIn);
   }
-  const has = (attribute: string) => node.attributes?.some(({ name }) => name === attribute) === true;
+  // `remarkInclude` passes over an attribute given as an expression, such as `cwd={true}`.
+  const has = (attribute: string) =>
+    node.attributes?.some(({ name, value }) => name === attribute && (value == null || typeof value === 'string')) ===
+    true;
   const path = textOf(node).trim();
   return path.length === 0 ? [] : [{ path, from: has('cwd') ? 'source' : 'file', isCode: has('lang') }];
 }
@@ -302,7 +309,7 @@ function located(url: string): Omit<PageImage, 'line'> | null {
   return path.startsWith('/') ? { url, from: 'static', path: path.replace(/^\/+/, '') } : { url, from: 'page', path };
 }
 
-/** Undefined for an address with a `%` that starts no valid escape. */
+/** Undefined for an address with a `%` that starts no escape, or one that is not UTF-8, such as `%E9`. */
 function decoded(address: string): string | undefined {
   try {
     return decodeURI(address);

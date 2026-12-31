@@ -227,7 +227,7 @@ const enabled = process.env.APIMATIC_E2E === '1';
   });
 
   // One import that fails leaves every page blank, though the server answers 200 for each. The CLI refuses a `%` for it.
-  it('loads each file of content/ in the browser, but for those with a % in the path', async () => {
+  it('serves each file of content/ as a page imports it, but for those with a % in the path', async () => {
     const page = '---\ntitle: Page\n---\n\nText.\n';
     const image = '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9" />';
     const { server } = await startPreview(fixture, {
@@ -251,6 +251,8 @@ const enabled = process.env.APIMATIC_E2E === '1';
 
     const files = await Promise.all(importsIn((await load('/src/lib/source.ts')).text).map(load));
     const images = await Promise.all(files.flatMap(({ text }) => importsIn(text)).map(load));
+    expect(files, 'the files the page list imports').to.not.be.empty;
+    expect(images, 'the images the pages import').to.not.be.empty;
     const loaded = [...files, ...images];
     const names = (isLoaded: boolean) =>
       new Set(loaded.filter((file) => file.isLoaded === isLoaded).map(({ specifier }) => specifier.split('?')[0]));

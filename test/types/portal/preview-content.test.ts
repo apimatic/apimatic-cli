@@ -20,7 +20,9 @@ describe('PreviewContent', () => {
     ignoredNavigationFiles: [],
     sharedTabNames: [],
     noTabsListed: undefined,
-    unseenHomeTitle: undefined
+    unseenHomeTitle: undefined,
+    failingNames: [],
+    failingImages: []
   };
   const notices = (overrides: Partial<ContentNotices>): ContentNotices => ({ ...NONE, ...overrides });
 
@@ -61,6 +63,15 @@ describe('PreviewContent', () => {
     });
 
     expect(noticesAfter(again, current)).to.deep.equal(NONE);
+  });
+
+  it('gives a name that a newer Node.js fails on once', () => {
+    const named = (name: string) =>
+      notices({ failingNames: [{ path: page(name), characters: ['^'], isShown: true, failsIn: 'newerNode' }] });
+
+    expect(noticesAfter(named('a^b.md'), NONE)).to.deep.equal(named('a^b.md'));
+    expect(noticesAfter(named('a^b.md'), named('a^b.md'))).to.deep.equal(NONE);
+    expect(noticesAfter(named('c^d.md'), named('a^b.md'))).to.deep.equal(named('c^d.md'));
   });
 
   it('gives an <include> in a .md page once, however its line moves', () => {

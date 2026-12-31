@@ -6,7 +6,7 @@ import { FileName } from '../file/fileName.js';
 import { FilePath } from '../file/filePath.js';
 import { ContentNotices } from './content-notices.js';
 import { GENERATED_SECTIONS, GeneratedPages } from './generated-pages.js';
-import { BodyFiles, PageInclude, ParsedPage, ParsedSnippet } from './page.js';
+import { BodyFiles, PageInclude, ParsedPage, ParsedSnippet, PortalFailure } from './page.js';
 import {
   API_REFERENCE_NAME,
   GROUP_FOLDER,
@@ -22,7 +22,9 @@ import {
 import {
   ContentProblem,
   MissingLoadedFile,
+  PagePercentImage,
   PortalSpec,
+  PortalUse,
   ReservedAddress,
   ReservedAddressPage,
   SharedAddress,
@@ -50,6 +52,9 @@ const PAGE_EXTENSIONS = ['.md', '.mdx'];
 
 /** The build cuts the path of an import at `#` or `?` and takes `\` for `/`; the preview's server refuses one with `%`. */
 const LOST_IN_IMPORTS = ['#', '?', '\\', '%'];
+
+// Only a Node.js that encodes it fails: the router then redirects the address to itself.
+const FAILS_ON_CARET = new URL('http://localhost/^').pathname !== '/^';
 
 /** A file that a text takes in with an `<include>` or an `import`. */
 const TAKEN_FILE = /(?:<include\b[^>]*>|\bfrom\s+["'])([^<"'#]+)/g;
@@ -188,12 +193,16 @@ export class ContentTree {
   }
 
   /** `snippets` with whether each is included whole, by one of `pages` or by a snippet that is. */
-  public static withInclusion(pages: ReadPage[], snippets: Omit<ReadSnippet, 'isIncluded'>[]): ReadSnippet[] {
+  public static withInclusion(
+    pages: ReadPage[],
+    snippets: Omit<ReadSnippet, 'isIncluded'>[],
+    sourceDirectory: DirectoryPath
+  ): ReadSnippet[] {
     const byPath = new Map(snippets.map((snippet) => [snippet.file.toString(), snippet]));
     const included = new Set<string>();
     const follow = (file: FilePath, includes: PageInclude[]) => {
-      for (const { path } of includes.filter(({ from, isCode }) => from === 'file' && !isCode)) {
-        const target = FilePath.resolve(file.directory(), path).toString();
+      for (const include of includes.filter(({ isCode }) => !isCode)) {
+        const target = ContentTree.includedFile(include, file, sourceDirectory).toString();
         const snippet = byPath.get(target);
         if (snippet !== undefined && !included.has(target)) {
           included.add(target);
@@ -205,6 +214,11 @@ export class ContentTree {
     return snippets.map((snippet) => ({ ...snippet, isIncluded: included.has(snippet.file.toString()) }));
   }
 
+  /** The file an `<include>` in `file` names, a `#` in its path taken as part of the name. */
+  private static includedFile({ path, from }: PageInclude, file: FilePath, sourceDirectory: DirectoryPath): FilePath {
+    return FilePath.resolve(from === 'file' ? file.directory() : sourceDirectory, path);
+  }
+
   /** Whether the build would read `file` as part of `content/`: below it, and not passed over. */
   public holds(file: FilePath): boolean {
     return this.tree.directoryPath.contains(file.directory()) && !isSkippedWithin(file, this.tree.directoryPath);
@@ -214,7 +228,8 @@ export class ContentTree {
   public check(
     read: ContentRead,
     specs: PortalSpec[],
-    generatedPages: GeneratedPages
+    generatedPages: GeneratedPages,
+    use: PortalUse
   ): Result<ContentNotices, ContentProblem[]> {
     const addressProblems = ContentTree.addressProblems(this.contentPages);
 
@@ -228,8 +243,10 @@ export class ContentTree {
       this.navigationPaths,
       ContentTree.includedByHash(read, this.allFiles, this.sourceDirectory)
     );
-    if (names.length > 0) {
-      problems.push({ kind: 'unbuildableNames', names });
+    const isRefused = ({ failsIn }: { failsIn: PortalFailure }) => failsIn === 'build' || failsIn === use;
+    const refusedNames = names.filter(isRefused);
+    if (refusedNames.length > 0) {
+      problems.push({ kind: 'unbuildableNames', names: refusedNames });
     }
     if (frontMatterErrors.length > 0) {
       problems.push({ kind: 'invalidFrontMatter', errors: frontMatterErrors });
@@ -237,11 +254,10 @@ export class ContentTree {
     if (snippetErrors.length > 0) {
       problems.push({ kind: 'invalidSnippets', errors: snippetErrors });
     }
-    const percentImages = ContentTree.bodies(read).flatMap(({ file, body }) =>
-      body.percentImages.map((image) => ({ ...image, file }))
-    );
-    if (percentImages.length > 0) {
-      problems.push({ kind: 'percentImages', images: percentImages });
+    const percentImages = ContentTree.percentImages(read);
+    const refusedImages = percentImages.filter(isRefused);
+    if (refusedImages.length > 0) {
+      problems.push({ kind: 'percentImages', images: refusedImages });
     }
     if (read.missingImages.length > 0) {
       problems.push({ kind: 'missingImages', images: read.missingImages });
@@ -280,7 +296,9 @@ export class ContentTree {
           : undefined,
       // Home's name shows only in a tab bar, and one tab draws none.
       unseenHomeTitle:
-        rootNavigation?.settings.title !== undefined && tabs.length === 1 ? rootNavigation.file : undefined
+        rootNavigation?.settings.title !== undefined && tabs.length === 1 ? rootNavigation.file : undefined,
+      failingNames: names,
+      failingImages: percentImages
     });
   }
 
@@ -294,6 +312,16 @@ export class ContentTree {
     ];
   }
 
+  /** Each image with a `%`, but for one not found: `%40` stays an escape in a path, and its file has an `@`. */
+  private static percentImages(read: ContentRead): PagePercentImage[] {
+    const isMissing = ({ file, line, address }: PagePercentImage) =>
+      read.missingImages.some((image) => image.file.isEqual(file) && image.line === line && image.address === address);
+    return ContentTree.bodies(read)
+      .flatMap(({ file, body }) => body.percentImages.map((image) => ({ ...image, file })))
+      .map((image) => (image.isInPath && isMissing(image) ? { ...image, isInPath: false } : image))
+      .filter(({ isInPath, failsIn }) => isInPath || failsIn === 'build');
+  }
+
   /** Each file and folder to rename, judged by the names as written, since an address encodes them. */
   private static unbuildableNames(
     directory: DirectoryPath,
@@ -301,23 +329,29 @@ export class ContentTree {
     navigationFiles: ContentPath[],
     includedByHash: ContentPath[]
   ): UnbuildableName[] {
-    const faulty = (files: ContentPath[], charactersIn: (segments: string[], depth: number) => string[]) =>
-      files.flatMap(({ segments }) =>
-        segments.flatMap((_, depth) => {
+    const faulty = (
+      files: ContentPath[],
+      isShown: boolean,
+      charactersIn: (segments: string[], depth: number) => string[]
+    ): UnbuildableName[] =>
+      files.flatMap(({ file, segments }) =>
+        segments.flatMap((name, depth) => {
           const characters = charactersIn(segments, depth);
           if (characters.length === 0) return [];
-          const path = FilePath.resolve(directory, segments.slice(0, depth + 1).join('/'));
-          return [{ path, isFolder: depth < segments.length - 1, characters }];
+          const isFile = depth === segments.length - 1;
+          const path = isFile ? file : directory.join(...segments.slice(0, depth + 1));
+          const isInAddress = isShown && !GROUP_FOLDER.test(name);
+          return [{ path, characters, isShown, failsIn: failureOf(characters, isInAddress) }];
         })
       );
-    const inPages = faulty(pages, (segments, depth) => [
+    const inPages = faulty(pages, true, (segments, depth) => [
       ...lostIn(segments[depth]),
       ...unfetchableIn(segments, depth)
-    ]).map((name) => ({ ...name, isShown: true }));
+    ]);
     const inOthers = [
-      ...faulty(navigationFiles, (segments, depth) => lostIn(segments[depth])),
-      ...faulty(includedByHash, (segments, depth) => (segments[depth].includes('#') ? ['#'] : []))
-    ].map((name) => ({ ...name, isShown: false }));
+      ...faulty(navigationFiles, false, (segments, depth) => lostIn(segments[depth])),
+      ...faulty(includedByHash, false, (segments, depth) => (segments[depth].includes('#') ? ['#'] : []))
+    ];
 
     // Every file in a folder names it. The first is kept, as a page's path is judged by all that the others' are.
     const names = new Map<string, UnbuildableName>();
@@ -333,15 +367,13 @@ export class ContentTree {
     files: ContentPath[],
     sourceDirectory: DirectoryPath
   ): ContentPath[] {
-    const byPath = new Map(files.map((content) => [content.file.toString(), content]));
-    return ContentTree.bodies(read).flatMap(({ file, body }) =>
+    const named = ContentTree.bodies(read).flatMap(({ file, body }) =>
       body.includes
         .filter(({ path }) => path.includes('#'))
-        .flatMap(({ path, from }) => {
-          const directory = from === 'file' ? file.directory() : sourceDirectory;
-          return byPath.get(FilePath.resolve(directory, path).toString()) ?? [];
-        })
+        .map((include) => comparable(ContentTree.includedFile(include, file, sourceDirectory)))
     );
+    const included = new Set(named);
+    return included.size === 0 ? [] : files.filter(({ file }) => included.has(comparable(file)));
   }
 
   /** What keeps the snippets that pages include from being included, or any from being copied for the build. */
@@ -539,15 +571,23 @@ function pageName(fileName: FileName): string | undefined {
     : undefined;
 }
 
-/** The router redirects `^` to itself and reads `$id` as a parameter; only a lone `$` first in an address can be served. */
+/** The router redirects `^` to itself and reads `$id` as a parameter, but not from a lone `$` first in an address on. */
 function unfetchableIn(segments: string[], depth: number): string[] {
   const name = segments[depth];
   if (GROUP_FOLDER.test(name)) {
     return [];
   }
-  const isFirst = segments.slice(0, depth).every((folder) => GROUP_FOLDER.test(folder));
-  const isLone = name === '$' || pageName(new FileName(name)) === '$';
-  return [...(name.includes('^') ? ['^'] : []), ...(name.startsWith('$') && !(isLone && isFirst) ? ['$'] : [])];
+  const [first, ...below] = segments.filter((segment) => !GROUP_FOLDER.test(segment));
+  const startsAlone = first === '$' || (below.length === 0 && pageName(new FileName(first)) === '$');
+  return [...(name.includes('^') ? ['^'] : []), ...(name.startsWith('$') && !startsAlone ? ['$'] : [])];
+}
+
+/** A `%` outside an address fails only the preview, and a `^` only where Node.js encodes it. */
+function failureOf(characters: string[], isInAddress: boolean): PortalFailure {
+  if (!isInAddress && characters.every((character) => character === '%')) {
+    return 'preview';
+  }
+  return !FAILS_ON_CARET && characters.every((character) => character === '^') ? 'newerNode' : 'build';
 }
 
 const lostIn = (name: string): string[] => LOST_IN_IMPORTS.filter((character) => name.includes(character));

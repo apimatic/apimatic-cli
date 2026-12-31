@@ -205,7 +205,9 @@ describe('PortalServePrompts', () => {
       ignoredNavigationFiles: [],
       sharedTabNames: [],
       noTabsListed: undefined,
-      unseenHomeTitle: undefined
+      unseenHomeTitle: undefined,
+      failingNames: [],
+      failingImages: []
     };
 
     /** What `show` says succeeded, without its colours. */

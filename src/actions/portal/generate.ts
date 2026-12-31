@@ -44,7 +44,7 @@ export class GenerateAction {
 
     const portalContext = new PortalContext(portalDirectory);
     const prepare = new PreparePortalProjectAction(this.configDir, this.commandMetadata, this.authKey);
-    return await prepare.execute(project, build, {
+    return await prepare.execute(project, build, 'build', {
       confirm: () => this.confirmOverwrite(portalContext, portalDirectory, force),
       onPrepared: (portalProject, source) =>
         this.build(portalProject, source.config.siteAddress(), portalContext, portalDirectory, zipPortal)

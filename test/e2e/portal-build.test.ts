@@ -1500,9 +1500,7 @@ const INVENTORY_STATUS = 'api/inventory/health/getInventoryStatus';
   });
 });
 
-// The CLI refuses each of these before the build. One that builds here after an upgrade no longer needs refusing:
-// `LOST_IN_IMPORTS` and `unfetchableIn` in content-tree.ts, `percentImages` in page.ts. A `%` has to load in the preview
-// too, which portal-serve.test.ts asks.
+// Built past the CLI's check, so that an upgrade which makes one work fails its test.
 (enabled ? describe : describe.skip)('what the CLI refuses in content/ (end to end)', function () {
   this.timeout(10 * 60 * 1000);
 
@@ -1541,10 +1539,29 @@ const INVENTORY_STATUS = 'api/inventory/health/getInventoryStatus';
   const cases: [name: string, files: Record<string, string>, reason: string][] = [
     ['a # in a name', { 'C# tips.md': PAGE }, 'Could not resolve'],
     ['a % in a name', { '100% done.md': PAGE }, 'URI malformed'],
+    ['a # in a (group) folder', { '(C#)/a.md': PAGE }, 'Could not resolve'],
+    ['a # in the path of a nav.json', { 'F#/nav.json': '{}' }, 'Could not resolve'],
     ['a $ at the start of a name', { '$id.md': PAGE }, 'Failed to fetch /$id'],
+    ['a page named only $, below a folder', { 'guides/$.md': PAGE }, 'Failed to fetch /guides/$'],
+    ['a folder named only $, below another', { 'guides/$/a.md': PAGE }, 'Failed to fetch /guides/$/a'],
     [
       'a # in the name of an included file',
       { '_C#.md': 'Text.\n', 'a.mdx': `${PAGE}\n<include>./_C#.md</include>\n` },
+      'failed to read'
+    ],
+    [
+      'a # in the name of a file included from src',
+      { '_C#.md': 'Text.\n', 'a.mdx': `${PAGE}\n<include cwd>content/_C#.md</include>\n` },
+      'failed to read'
+    ],
+    [
+      'a # in the path of a file shown as code',
+      { 'C#/a.cs': 'int a;\n', 'a.mdx': `${PAGE}\n<include>./C#/a.cs</include>\n` },
+      'failed to read'
+    ],
+    [
+      'a # in the name of a page shown as code',
+      { '_C#.md': 'Text.\n', 'a.mdx': `${PAGE}\n<include lang="md">./_C#.md</include>\n` },
       'failed to read'
     ],
     [
@@ -1575,12 +1592,28 @@ const INVENTORY_STATUS = 'api/inventory/health/getInventoryStatus';
   it('builds the names nearest to them that the CLI accepts', async () => {
     const files = {
       '$/x.md': PAGE,
+      '$/$id.md': PAGE,
+      '$/a/$b/$.md': PAGE,
       'a$b/c$.md': PAGE,
       '{$id}.md': PAGE,
       '(^ $x)/y.md': PAGE,
       '_100%^.md': 'Text.\n',
       'z.mdx': `${PAGE}\n<include>./_100%^.md</include>\n`,
       ...(process.platform === 'win32' ? {} : { 'a*b.md': PAGE, 'a"b.md': PAGE, 'a<b>|c:d.md': PAGE })
+    };
+
+    expect(await failureWith(files)).to.be.null;
+  });
+
+  // One that fails here after an upgrade has to be refused, as `portal serve` does already.
+  it('builds what the CLI only warns of, as it fails in the preview alone', async () => {
+    const image = '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9" />';
+    const files = {
+      '(100% done)/a.md': PAGE,
+      '50%/nav.json': '{}',
+      '50%.svg': image,
+      'b.md': `${PAGE}\n![a](./50%25.svg)\n`,
+      'c.mdx': `${PAGE}\n<img src="./50%.svg" />\n`
     };
 
     expect(await failureWith(files)).to.be.null;

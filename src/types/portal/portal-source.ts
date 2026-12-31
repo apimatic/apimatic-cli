@@ -8,7 +8,7 @@ import { ContentNotices } from './content-notices.js';
 import { HtmlNotice, HtmlProblem } from './custom-html.js';
 import { GeneratedPages } from './generated-pages.js';
 import { ParseFailure } from './openapi-document.js';
-import { PercentImage } from './page.js';
+import { PercentImage, PortalFailure } from './page.js';
 import { PortalConfig } from './portal-config.js';
 import { Shared } from './shared.js';
 import { UnresolvableReference } from './spec-bundle.js';
@@ -110,6 +110,9 @@ export interface PortalBuildOptions {
   analytics: boolean;
 }
 
+/** What the source is read for: `portal generate` builds the portal, `portal serve` previews it. */
+export type PortalUse = 'build' | 'preview';
+
 /** Why a source directory could not be written; each variant maps to its own message. */
 export type PortalScaffoldProblem =
   | { kind: 'configUnreadable' }
@@ -146,8 +149,8 @@ export interface MissingLoadedFile {
 
 /** A file or folder below `content/` whose name fails the build or the preview. */
 export interface UnbuildableName {
-  path: FilePath;
-  isFolder: boolean;
+  path: FilePath | DirectoryPath;
+  failsIn: PortalFailure;
   /** What fails in the name; a `$` only fails at its start. */
   characters: string[];
   /** Whether it is a page or a folder of pages, which the sidebar can still show under this name. */

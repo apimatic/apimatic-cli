@@ -59,7 +59,7 @@ export class PortalServeAction {
     onServing?: () => void
   ): Promise<ActionResult> => {
     const prepare = new PreparePortalProjectAction(this.configDir, this.commandMetadata, this.authKey);
-    return await prepare.execute(project, build, {
+    return await prepare.execute(project, build, 'preview', {
       onPrepared: async (portalProject, source, artifacts) => {
         const servePort = await this.networkService.getServerPort([port, 3000, 3001, 3002]);
         if (servePort !== port) {
