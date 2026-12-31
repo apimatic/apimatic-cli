@@ -312,8 +312,10 @@ directory inside it, Oxide scans nothing under that rule outside a git repositor
 
 ### Adding and removing pages under `portal serve`
 
-*(Amended 2026-12-28: the plugin watches `<root>/content/`, the copy of the user's
-pages, as well: apimatic-io#2399.)*
+*(Amended 2026-12-30: the plugin, now `collectionPagesReload()` in
+`collection-pages-reload.ts`, watches `<root>/content/`, the copy of the user's
+pages, as well (apimatic-io#2399). The cause below is Vite's on Windows: see
+`.ai/instructions.md`.)*
 
 fumadocs-mdx's macro expands each collection into a glob of imports. Under
 `vite dev` an edit to a file the glob found reloads the server's modules, but
@@ -336,7 +338,8 @@ reached the tree within half a second, with no failed request.
 The user's content directory has the same limitation today and is left alone.
 It lies outside the Vite root, which is all the watcher covers besides the
 files already imported, so a fix there would also have to add the directory to
-the watcher; that is a change of its own.
+the watcher; that is a change of its own. *(Amended 2026-12-30: no longer so. The
+project holds a copy of it, which the plugin watches: apimatic-io#2399.)*
 
 ### Prerender
 
@@ -833,7 +836,8 @@ local build, the same day it was written. Kept so the reasoning is not redone.
    so the decision is honoured with no new code.
 6. **The serve unknown had a likely answer the draft did not give.** The user's
    content directory sits outside the Vite root, which is why adding a page
-   there needs a restart today; the generated directory sits inside it.
+   there needs a restart today *(amended 2026-12-30: no longer, apimatic-io#2399)*;
+   the generated directory sits inside it.
    Recorded as the reason to expect the reload to work, still verified.
 7. **Tests the draft left out**: the prompt for the new problem variant, the
    `resolveConfig` stub in the serve action tests, the `PortalSource` literals

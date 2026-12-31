@@ -577,6 +577,29 @@ describe('PortalProjectService', () => {
       expect(readCopy('guides/Intro.md')).to.equal('# Intro');
     });
 
+    // Left empty, the old folder would keep its name on Windows and macOS, and its pages the old address.
+    it('keeps the pages of a folder renamed only in its capitals, under its new name', async () => {
+      await prepareCopy();
+      fs.renameSync(path.join(content.toString(), 'guides'), path.join(content.toString(), 'Guides'));
+
+      const applied = await service.applyContent(project, content, [
+        { file: pageIn('Guides', 'intro.md'), contents: '# Intro' }
+      ]);
+
+      expect(applied.isOk()).to.be.true;
+      expect(filesIn(copy())).to.deep.equal(['Guides/intro.md', 'index.md', 'logo.png']);
+    });
+
+    it('takes a file in place of a folder of the same name', async () => {
+      await prepareCopy();
+      const guides = path.join(content.toString(), 'guides');
+      fs.rmSync(guides, { recursive: true });
+      fs.writeFileSync(guides, 'a file');
+
+      expect((await service.applyContent(project, content, [])).isOk()).to.be.true;
+      expect(filesIn(copy())).to.deep.equal(['guides', 'index.md', 'logo.png']);
+    });
+
     // The dev server reloads the pages of whatever is written, so an unchanged file is left alone.
     it('writes nothing that did not change', async () => {
       await prepareCopy();

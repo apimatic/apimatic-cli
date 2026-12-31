@@ -89,15 +89,25 @@ const enabled = process.env.APIMATIC_E2E === '1';
     return response.ok && (response.headers.get('content-type') ?? '').startsWith('text/markdown');
   };
 
-  // The preview reloads a saved specification in its own time.
-  const servesMarkdownOnceIt = async (from: PortalDevServer, address: string, expected: boolean): Promise<boolean> => {
+  /** What `read` answers once it is `expected`, or last answered, as the preview reloads a save in its own time. */
+  const onceItIs = async <T>(expected: T, read: () => Promise<T>): Promise<T> => {
     const deadline = Date.now() + 60 * 1000;
-    let served = await servesMarkdown(from, address);
-    while (served !== expected && Date.now() < deadline) {
+    let answer = await read();
+    while (answer !== expected && Date.now() < deadline) {
       await sleep(250);
-      served = await servesMarkdown(from, address);
+      answer = await read();
     }
-    return served;
+    return answer;
+  };
+
+  const servesMarkdownOnceIt = (from: PortalDevServer, address: string, expected: boolean): Promise<boolean> =>
+    onceItIs(expected, () => servesMarkdown(from, address));
+
+  /** Undefined where the page that shows the sidebar fails, which is not a sidebar without the title. */
+  const sidebarNames = async (from: PortalDevServer, title: string): Promise<boolean | undefined> => {
+    const response = await globalThis.fetch(`${from.url.toString()}/guides/intro`);
+    const page = await response.text();
+    return response.ok ? page.includes(title) : undefined;
   };
 
   /** Brings the preview's copy of `content/` in line, as `portal serve` does on each save. */
@@ -209,9 +219,6 @@ const enabled = process.env.APIMATIC_E2E === '1';
     const guides = source.join('content').join('guides').toString();
     const navigation = path.join(guides, 'nav.json');
     const written = fs.readFileSync(navigation, 'utf8');
-    const sidebarNames = async (title: string) =>
-      (await (await globalThis.fetch(`${server.url.toString()}/guides/intro`)).text()).includes(title);
-
     const save = async (edit: () => void, pages: string[]) => {
       edit();
       fs.writeFileSync(navigation, JSON.stringify({ ...JSON.parse(written), pages }));
@@ -223,7 +230,7 @@ const enabled = process.env.APIMATIC_E2E === '1';
     try {
       await save(() => fs.writeFileSync(added, '---\ntitle: Batch recipes\n---\n\nText.\n'), ['intro', 'recipe']);
       expect(await servesMarkdownOnceIt(server, '/guides/recipe.md', true), 'the page added').to.be.true;
-      expect(await sidebarNames('Batch recipes'), 'the sidebar once it is added').to.be.true;
+      expect(await sidebarNames(server, 'Batch recipes'), 'the sidebar once it is added').to.be.true;
 
       await save(() => fs.renameSync(added, renamed), ['intro', 'cookbook']);
       expect(await servesMarkdownOnceIt(server, '/guides/cookbook.md', true), 'the page renamed').to.be.true;
@@ -234,11 +241,96 @@ const enabled = process.env.APIMATIC_E2E === '1';
       expect(await servesMarkdownOnceIt(server, '/guides/cookbook.md', false), 'the page deleted').to.be.false;
       expect(await servesMarkdownOnceIt(server, '/authentication.md', true), 'another page once it is deleted').to.be
         .true;
-      expect(await sidebarNames('Batch recipes'), 'the sidebar once it is deleted').to.be.false;
+      expect(await sidebarNames(server, 'Batch recipes'), 'the sidebar once it is deleted').to.be.false;
     } finally {
       fs.rmSync(added, { force: true });
       fs.rmSync(renamed, { force: true });
       fs.writeFileSync(navigation, written);
+      await applyContent(source, project);
+    }
+  });
+
+  // The copy's old folder has to go first, or on Windows and macOS its pages stay at the old address.
+  it('serves the pages of a folder renamed only in its capitals at the new address', async () => {
+    const { source, project, server } = linked;
+    const content = source.join('content');
+    const [before, after] = [content.join('recipes').toString(), content.join('Recipes').toString()];
+
+    try {
+      fs.mkdirSync(before);
+      fs.writeFileSync(path.join(before, 'batch.md'), '---\ntitle: Batch\n---\n\nText.\n');
+      await applyContent(source, project);
+      expect(await servesMarkdownOnceIt(server, '/recipes/batch.md', true), 'the folder added').to.be.true;
+
+      fs.renameSync(before, after);
+      await applyContent(source, project);
+      expect(await servesMarkdownOnceIt(server, '/Recipes/batch.md', true), 'its new address').to.be.true;
+      expect(await servesMarkdown(server, '/recipes/batch.md'), 'its old address').to.be.false;
+    } finally {
+      fs.rmSync(before, { recursive: true, force: true });
+      fs.rmSync(after, { recursive: true, force: true });
+      await applyContent(source, project);
+    }
+    expect(await servesMarkdownOnceIt(server, '/Recipes/batch.md', false), 'the folder deleted').to.be.false;
+    expect(await servesMarkdownOnceIt(server, '/authentication.md', true), 'another page').to.be.true;
+  });
+
+  // After the first, each save only adds or removes a file, since an edit to one the preview has read reloads it anyway.
+  it('applies a nav.json added or deleted, and drops a page renamed to start with _', async () => {
+    const { source, project, server } = linked;
+    const guides = source.join('content').join('guides').toString();
+    const navigation = path.join(guides, 'nav.json');
+    const written = fs.readFileSync(navigation, 'utf8');
+    const manual = path.join(guides, 'manual');
+    const manualNavigation = path.join(manual, 'nav.json');
+    const handbookNamedOnceIt = (expected: boolean) =>
+      onceItIs<boolean | undefined>(expected, () => sidebarNames(server, 'Field handbook'));
+
+    try {
+      fs.mkdirSync(manual);
+      fs.writeFileSync(path.join(manual, 'setup.md'), '---\ntitle: Set up\n---\n\nText.\n');
+      fs.writeFileSync(path.join(manual, 'usage.md'), '---\ntitle: Usage\n---\n\nText.\n');
+      fs.writeFileSync(navigation, JSON.stringify({ ...JSON.parse(written), pages: ['intro', 'manual'] }));
+      await applyContent(source, project);
+      expect(await servesMarkdownOnceIt(server, '/guides/manual/usage.md', true), 'the folder added').to.be.true;
+
+      fs.writeFileSync(manualNavigation, JSON.stringify({ title: 'Field handbook' }));
+      await applyContent(source, project);
+      expect(await handbookNamedOnceIt(true), 'the title once nav.json is added').to.be.true;
+
+      fs.rmSync(manualNavigation);
+      await applyContent(source, project);
+      expect(await handbookNamedOnceIt(false), 'the title once nav.json is deleted').to.be.false;
+
+      fs.renameSync(path.join(manual, 'usage.md'), path.join(manual, '_usage.md'));
+      await applyContent(source, project);
+      expect(await servesMarkdownOnceIt(server, '/guides/manual/usage.md', false), 'the page renamed').to.be.false;
+      expect(await servesMarkdownOnceIt(server, '/guides/manual/setup.md', true), 'the page beside it').to.be.true;
+    } finally {
+      fs.rmSync(manual, { recursive: true, force: true });
+      fs.writeFileSync(navigation, written);
+      await applyContent(source, project);
+    }
+  });
+
+  it('serves a page once the snippet it includes is added', async () => {
+    const { source, project, server } = linked;
+    const content = source.join('content').toString();
+    const [page, snippet] = [path.join(content, 'late.mdx'), path.join(content, '_late.mdx')];
+
+    try {
+      fs.writeFileSync(page, '---\ntitle: Late\n---\n\n<include>./_late.mdx</include>\n');
+      await applyContent(source, project);
+      // Asked for while the snippet is missing, since it is that failure the server has to let go of.
+      const pageStatus = async () => (await globalThis.fetch(`${server.url.toString()}/late.md`)).status;
+      expect(await pageStatus()).to.equal(500);
+
+      fs.writeFileSync(snippet, 'Added later.\n');
+      await applyContent(source, project);
+      expect(await servesMarkdownOnceIt(server, '/late.md', true)).to.be.true;
+    } finally {
+      fs.rmSync(page, { force: true });
+      fs.rmSync(snippet, { force: true });
       await applyContent(source, project);
     }
   });

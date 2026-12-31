@@ -2,11 +2,11 @@ import { EventEmitter } from 'node:events';
 import path from 'path';
 import { expect } from 'chai';
 import type { ViteDevServer } from 'vite';
-import { generatedPagesReload } from '../../portal-template/generated-pages-reload';
+import { collectionPagesReload } from '../../portal-template/collection-pages-reload';
 
 // Run against a real dev server in the plan's step 1 spike: without the plugin an added page
 // never appeared and a removed one failed every request; with it, each reached the tree.
-describe('generatedPagesReload', () => {
+describe('collectionPagesReload', () => {
   const root = path.resolve('project');
   const sourceModule = path.join(root, 'src', 'lib', 'source.ts');
 
@@ -16,7 +16,7 @@ describe('generatedPagesReload', () => {
     const changes: unknown[] = [];
     watcher.on('change', (changed) => changes.push(changed));
 
-    const plugin = generatedPagesReload();
+    const plugin = collectionPagesReload();
     const configureServer = plugin.configureServer as (server: ViteDevServer) => void;
     configureServer({ config: { root }, watcher } as unknown as ViteDevServer);
 
@@ -31,9 +31,9 @@ describe('generatedPagesReload', () => {
   });
 
   // Renamed, a page is one removed and one added (apimatic-io#2399).
-  it('does the same for the user’s pages under content/, and for the nav.json beside them', () => {
+  it('does the same for the user’s pages under content/, their snippets, and the nav.json beside them', () => {
     for (const event of ['add', 'unlink']) {
-      for (const name of ['setup.md', 'setup.mdx', 'nav.json']) {
+      for (const name of ['setup.md', 'setup.mdx', '_note.mdx', 'nav.json']) {
         const file = path.join(root, 'content', 'guides', name);
         expect(changesAfter(event, file), `${event} ${name}`).to.deep.equal([sourceModule]);
       }
@@ -59,6 +59,7 @@ describe('generatedPagesReload', () => {
       path.join(root, 'generated-backup', 'sdks.mdx'),
       path.join(root, 'content-backup', 'index.md'),
       path.join(root, 'content', 'logo.png'),
+      path.join(root, 'content', 'example.json'),
       path.join(path.dirname(root), 'generated', 'sdks.mdx')
     ]) {
       expect(changesAfter('add', file), file).to.be.empty;
@@ -76,6 +77,6 @@ describe('generatedPagesReload', () => {
   });
 
   it('applies only to the dev server, not the build', () => {
-    expect(generatedPagesReload().apply).to.equal('serve');
+    expect(collectionPagesReload().apply).to.equal('serve');
   });
 });

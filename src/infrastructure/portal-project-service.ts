@@ -350,15 +350,17 @@ export class PortalProjectService {
   }
 
   private async syncContent(from: DirectoryPath, to: DirectoryPath, checked: CheckedFile[]): Promise<void> {
-    const files = await this.contentFiles(from);
-    // Deleted first: where the file system ignores case, a page renamed only in its capitals is still the old file.
+    const files = (await this.contentFiles(from)).map((file) => ({ file, target: file.rebased(from, to) }));
+    const targets = new Set(files.map(({ target }) => target.toString()));
+    // Deleted first, with the folders left empty: where the file system ignores case, a page or folder renamed only in
+    // its capitals is still the old one. If a write then fails, the old page is gone as well until a save succeeds.
     for (const copied of await this.contentFiles(to)) {
-      if (!files.some((file) => file.rebased(from, to).isEqual(copied))) {
+      if (!targets.has(copied.toString())) {
         await this.fileService.deleteFile(copied);
+        await this.fileService.removeEmptyDirectories(copied.directory(), to);
       }
     }
-    for (const file of files) {
-      const target = file.rebased(from, to);
+    for (const { file, target } of files) {
       const read = checked.find((each) => each.file.isEqual(file));
       if (read === undefined) {
         await this.fileService.copyIfChanged(file, target);
