@@ -62,7 +62,7 @@ export default defineConfig(async ({ command, isPreview }) => {
               rehypeKeepCodeMeta,
               rehypeWrittenHtml,
               [rehypeRaw, { passThrough: MDX_NODE_TYPES }],
-              rehypePageHtml,
+              [rehypePageHtml, { base: paths.base }],
               ...plugins
             ],
             rehypeCodeOptions

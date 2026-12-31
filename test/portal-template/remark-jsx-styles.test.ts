@@ -35,6 +35,13 @@ describe('the inline styles of the .mdx content pages', () => {
     );
   });
 
+  // In the browser React sets each property by assignment, which refuses a value with `!important`.
+  it('writes a value without its !important, so the style is the same after a page change', () => {
+    expect(transformed('<p style="color: red !important; margin: 0 ! IMPORTANT">Red</p>\n')).to.equal(
+      '<p style={{"color":"red","margin":"0"}}>Red</p>\n'
+    );
+  });
+
   it('writes a style with nothing in it as an object with nothing in it', () => {
     expect(transformed('<div style="">Plain</div>\n')).to.equal('<div style={{}}>Plain</div>\n');
   });

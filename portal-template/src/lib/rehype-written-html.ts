@@ -52,8 +52,10 @@ function editsIn(parent: DefaultTreeAdapterTypes.ParentNode): Edit[] {
 const contentOf = (template: DefaultTreeAdapterTypes.Element): DefaultTreeAdapterTypes.ParentNode =>
   defaultTreeAdapter.getTemplateContent(template as DefaultTreeAdapterTypes.Template);
 
+/** Not a name with a `.`, which is read next as a tag and its classes, nor one that ends in `:`, as an address starts. */
 function isTagName(name: string): boolean {
-  return [...name].every((character) => TAG_NAME_CHARACTERS.includes(character));
+  const isText = name.includes('.') || name.endsWith(':');
+  return !isText && [...name].every((character) => TAG_NAME_CHARACTERS.includes(character));
 }
 
 /** Its `<` as the text it stands for, so the HTML parser reads no tag there. */

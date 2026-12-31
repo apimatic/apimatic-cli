@@ -43,6 +43,14 @@ describe("the HTML of an author's page as it is written", () => {
     expect(textOf(page)).to.equal('Contact Jane <jane@example.com>, or see Map<String, Item>.');
   });
 
+  // `rehype-raw` would read the first as a tag named `https:`, and the second as a `<com>` with two classes.
+  it('writes an address or a dotted name in angle brackets as text too', () => {
+    const page = shown('<p>See <https://example.com/docs>, or List<com.example.Item>.</p>');
+
+    expect(tags(page)).to.deep.equal(['p']);
+    expect(textOf(page)).to.equal('See <https://example.com/docs>, or List<com.example.Item>.');
+  });
+
   it('keeps a tag whose name React takes, whatever it is', () => {
     const page = '<p>Word wrote <o:p>one</o:p>, and <my_tag>two</my_tag> <x-y>three</x-y> <h7>four</h7>.</p>';
 

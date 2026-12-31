@@ -26,3 +26,11 @@ npm install calc
 <p>Write to Jane <jane@example.com>.</p>
 
 <pre><code class="language-curl">curl https://api.example.com/v1/items</code></pre>
+
+<!-- A note to the next author: see docs/**/*.md for the other pages. -->
+
+<p style="color: green !important">Pasted with <a href="https://example.com" ref="nofollow">a link</a>.</p>
+
+<a name="pasted-anchor"></a>
+
+<pre><code>first line<br>second line</code></pre>

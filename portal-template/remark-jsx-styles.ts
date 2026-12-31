@@ -1,4 +1,4 @@
-import styleToJs from 'style-to-js';
+import { styleObject } from './src/lib/inline-style';
 
 /** An mdast node, as far as a `style` written on a tag of an `.mdx` page goes. */
 interface MarkdownNode {
@@ -46,7 +46,7 @@ function isComponent(name: string): boolean {
 /** Read as an `.md` page's is, by the parser MDX gives a raw tag's `style` to. */
 function readStyle(style: string): { css: Record<string, string> } | { reason: string } {
   try {
-    return { css: styleToJs(style, { reactCompat: true }) };
+    return { css: styleObject(style) };
   } catch (error) {
     return { reason: error instanceof Error && 'reason' in error ? String(error.reason) : String(error) };
   }

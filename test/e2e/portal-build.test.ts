@@ -709,6 +709,31 @@ const pagesAsking = (output: DirectoryPath) =>
     expect(read('guides/html/index.html')).to.contain('curl https://api.example.com/v1/items');
   });
 
+  // MDX writes a comment as one of JavaScript's, and the build stopped where this one's text ends such a comment.
+  it('builds a Markdown page with a comment in it, and leaves the comment out', () => {
+    expect(read('guides/html/index.html')).to.not.contain('A note to the next author');
+  });
+
+  // In the browser React throws on the text of a `ref`, and sets no property whose value has `!important`.
+  it('leaves a ref and an !important out of a Markdown page, and keeps what they are written on', () => {
+    const page = read('guides/html/index.html');
+
+    expect(page).to.contain('<p style="color:green">Pasted with <a href="https://example.com"');
+    expect(page).to.not.contain('nofollow');
+  });
+
+  // The portal's link would give it the address `#`.
+  it('writes an <a> with no href as a <span> with its name, in a Markdown page', () => {
+    expect(read('guides/html/index.html')).to.contain('<span id="pasted-anchor"></span>');
+  });
+
+  // The highlighter reads the text of a code block alone, and a `<br>` has none.
+  it('breaks the lines of a pasted code block at each <br>', () => {
+    expect(read('guides/html/index.html')).to.match(
+      /<span class="line"><span>first line<\/span><\/span>\s*<span class="line"><span>second line<\/span><\/span>/
+    );
+  });
+
   // Given the text, React threw when the page rendered, and the build passed all the same (apimatic-io#2395).
   it('applies a style written as text on a tag of an .mdx page', () => {
     expect(read('authentication/index.html')).to.contain(
@@ -1347,6 +1372,11 @@ const pagesAsking = (output: DirectoryPath) =>
   // An HTML link is the portal's own link, as a Markdown one is, so the router gives it the path.
   it('links an HTML link in a Markdown page under the path', () => {
     expect(read('authentication/index.html')).to.contain('<a href="/api/figures">figures</a>');
+  });
+
+  // Its file is not bundled as a Markdown image's is: the host serves it from the static directory, under the path.
+  it("reads an HTML image's address from the site's root under the path, in a Markdown page", () => {
+    expect(read('authentication/index.html')).to.contain('src="/api/images/diagram.png"');
   });
 
   // Bundled, so it carries the base; a linked `/images/diagram.png` would be fetched from the host's
