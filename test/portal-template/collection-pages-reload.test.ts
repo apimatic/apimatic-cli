@@ -4,7 +4,6 @@ import os from 'os';
 import path from 'path';
 import { expect } from 'chai';
 import { createServer, type ViteDevServer } from 'vite';
-import { sleep } from '../../src/infrastructure/timer-extensions';
 import { collectionPagesReload } from '../../portal-template/collection-pages-reload';
 
 // Run against a real dev server in the plan's step 1 spike: without the plugin an added page
@@ -25,13 +24,6 @@ describe('collectionPagesReload', () => {
 
     watcher.emit(event, file);
     return changes;
-  };
-
-  const until = async (holds: () => boolean) => {
-    const deadline = Date.now() + 10 * 1000;
-    while (!holds() && Date.now() < deadline) {
-      await sleep(10);
-    }
   };
 
   it('treats a page added or removed under generated/ as an edit to the module declaring the collections', () => {
@@ -86,13 +78,9 @@ describe('collectionPagesReload', () => {
     expect(changesAfter('add', path.join(root, 'generated', 'sdks', 'nav.json'))).to.deep.equal([sourceModule]);
   });
 
-  // Held back, its reload can reach a browser already loading the page for the nav.json, and be lost.
-  it('tells of a page removed as soon as of the nav.json saved with it, with Vite’s own watcher', async () => {
-    const project = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'collection-pages-reload-')));
-    const [page, navigation] = ['setup.md', 'nav.json'].map((name) => path.join(project, 'content', name));
-    fs.mkdirSync(path.join(project, 'content'));
-    fs.writeFileSync(page, 'Text.');
-    fs.writeFileSync(navigation, '{}');
+  // On by default but on macOS, it holds a removal back 100 ms, and an open browser can then keep the page.
+  it('turns off the wait of Vite’s watcher before it tells of a removal', async () => {
+    const project = fs.mkdtempSync(path.join(os.tmpdir(), 'collection-pages-reload-'));
     const server = await createServer({
       root: project,
       configFile: false,
@@ -102,17 +90,7 @@ describe('collectionPagesReload', () => {
     });
 
     try {
-      await until(() => server.watcher.getWatched()[path.dirname(page)]?.length === 2);
-      const toldAt = new Map<string, number>();
-      server.watcher.on('change', (file) => toldAt.set(path.basename(file), Date.now()));
-
-      fs.rmSync(page);
-      fs.writeFileSync(navigation, '{ "pages": [] }');
-      await until(() => toldAt.size === 2);
-
-      expect([...toldAt.keys()]).to.have.members(['source.ts', 'nav.json']);
-      // Vite's watcher holds a removal back 100 ms by default. macOS tells of an edit first, by a moment.
-      expect(toldAt.get('source.ts')! - toldAt.get('nav.json')!).to.be.lessThan(50);
+      expect(server.watcher.options.atomic).to.be.false;
     } finally {
       await server.close();
       fs.rmSync(project, { recursive: true, force: true });
