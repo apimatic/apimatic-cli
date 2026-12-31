@@ -86,8 +86,8 @@ describe('collectionPagesReload', () => {
     expect(changesAfter('add', path.join(root, 'generated', 'sdks', 'nav.json'))).to.deep.equal([sourceModule]);
   });
 
-  // A reload sent later can reach a browser already loading the page for the nav.json, and be lost.
-  it('tells of a page removed before the nav.json saved after it, with Vite’s own watcher', async () => {
+  // Held back, its reload can reach a browser already loading the page for the nav.json, and be lost.
+  it('tells of a page removed as soon as of the nav.json saved with it, with Vite’s own watcher', async () => {
     const project = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'collection-pages-reload-')));
     const [page, navigation] = ['setup.md', 'nav.json'].map((name) => path.join(project, 'content', name));
     fs.mkdirSync(path.join(project, 'content'));
@@ -103,15 +103,16 @@ describe('collectionPagesReload', () => {
 
     try {
       await until(() => server.watcher.getWatched()[path.dirname(page)]?.length === 2);
-      const changed: string[] = [];
-      server.watcher.on('change', (file) => changed.push(path.basename(file)));
+      const toldAt = new Map<string, number>();
+      server.watcher.on('change', (file) => toldAt.set(path.basename(file), Date.now()));
 
       fs.rmSync(page);
-      await sleep(20);
       fs.writeFileSync(navigation, '{ "pages": [] }');
-      await until(() => new Set(changed).size === 2);
+      await until(() => toldAt.size === 2);
 
-      expect([...new Set(changed)]).to.deep.equal(['source.ts', 'nav.json']);
+      expect([...toldAt.keys()]).to.have.members(['source.ts', 'nav.json']);
+      // Vite's watcher holds a removal back 100 ms by default. macOS tells of an edit first, by a moment.
+      expect(toldAt.get('source.ts')! - toldAt.get('nav.json')!).to.be.lessThan(50);
     } finally {
       await server.close();
       fs.rmSync(project, { recursive: true, force: true });
