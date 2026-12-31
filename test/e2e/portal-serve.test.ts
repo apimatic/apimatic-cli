@@ -170,7 +170,7 @@ const enabled = process.env.APIMATIC_E2E === '1';
     expect(response.headers.get('content-type')).to.equal('image/png');
   });
 
-  it('shows an edited snippet on the page that includes it', async () => {
+  it('shows an edited snippet, and an image stored beside it, on a page in another folder', async () => {
     const { source, project, server } = linked;
     const content = source.join('content');
     const snippet = path.join(content.toString(), '_snippets', 'api-key-note.mdx');
@@ -188,15 +188,24 @@ const enabled = process.env.APIMATIC_E2E === '1';
       (await new PortalProjectService().applyContent(project, content, files))._unsafeUnwrap();
     };
 
+    const image = path.join(path.dirname(snippet), 'key.png');
     try {
-      await save('Edited snippet.\n');
+      fs.copyFileSync(path.join(source.toString(), 'static', 'images', 'logo.png'), image);
+      await save('Edited snippet.\n\n![Key](./key.png)\n');
 
       const deadline = Date.now() + 60 * 1000;
       while (!(await includingPage()).includes('Edited snippet.') && Date.now() < deadline) {
         await sleep(250);
       }
-      expect(await includingPage()).to.contain('Edited snippet.');
+      const page = await includingPage();
+      expect(page).to.contain('Edited snippet.');
+      const address = /!\[Key\]\(<([^>]+)>\)/.exec(page)?.[1];
+      expect(address, page).to.contain('/_snippets/key.png');
+      const response = await globalThis.fetch(`${server.url.toString()}${address}`);
+      expect(response.status).to.equal(200);
+      expect(response.headers.get('content-type')).to.equal('image/png');
     } finally {
+      fs.rmSync(image, { force: true });
       await save(written);
     }
   });

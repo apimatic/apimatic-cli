@@ -42,6 +42,6 @@ export function remarkImageReferences(this: RemarkProcessor) {
     };
     inline(tree);
   };
-  // Not once they are one page: a label is its own file's, and a page may include a part that leaves the definition out.
+  // Before a file joins a page: a label is its own file's, and a page may include a part that leaves the definition out.
   whenParsed(this, writeInline);
 }
