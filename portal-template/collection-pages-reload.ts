@@ -7,7 +7,7 @@ export const COLLECTION_DIRECTORIES = ['content', 'generated'];
 /** The module that declares the collections, and so holds the glob of their files. */
 const SOURCE_MODULE = 'src/lib/source.ts';
 
-const PAGE_EXTENSIONS = ['.md', '.mdx'];
+const PAGE_EXTENSIONS = new Set(['.md', '.mdx']);
 
 /** Passes a page added or removed on as an edit to the module that globs them: see `.ai/instructions.md`. */
 export function collectionPagesReload(): Plugin {
@@ -37,7 +37,7 @@ export function collectionPagesReload(): Plugin {
 
 // Not the temporary name the CLI writes each file under before renaming it.
 function isPageOrNavigation(file: string): boolean {
-  return path.basename(file) === 'nav.json' || PAGE_EXTENSIONS.includes(path.extname(file));
+  return path.basename(file) === 'nav.json' || PAGE_EXTENSIONS.has(path.extname(file));
 }
 
 // `path.relative` compares case-insensitively on Windows, as the file system there does.
