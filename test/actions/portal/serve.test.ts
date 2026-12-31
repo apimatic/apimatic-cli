@@ -112,6 +112,13 @@ describe('PortalServeAction', () => {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
+  /** Writes a page below a `(group)` folder with a `%` in its name, which builds and leaves the preview blank. */
+  const writeInGroup = (sourceDirectory: DirectoryPath) => {
+    const group = sourceDirectory.join('content', '(100% done)').toString();
+    fs.mkdirSync(group, { recursive: true });
+    fs.writeFileSync(path.join(group, 'usage.md'), '---\ntitle: Usage\n---\n');
+  };
+
   it('stops before anything else when the installation cannot build a portal', async () => {
     shared.runtimeProblem.returns("The portal build dependency 'vite' is missing from this installation.");
 
@@ -146,6 +153,18 @@ describe('PortalServeAction', () => {
     expect(result.isFailed()).to.be.true;
     expect(shared.prompts.sourceProblem.firstCall.args[0].kind).to.equal('missingConfig');
     expect(shared.artifacts.called).to.be.false;
+    expect(start.called).to.be.false;
+  });
+
+  it('does not start with a name that fails only the preview', async () => {
+    const project = new DirectoryPath(root).join('project');
+    fs.cpSync(FIXTURE_SOURCE.toString(), project.join('src').toString(), { recursive: true });
+    writeInGroup(project.join('src'));
+
+    const result = await execute(project);
+
+    expect(result.isFailed()).to.be.true;
+    expect(shared.prompts.sourceProblem.firstCall.args[0].kind).to.equal('invalidContent');
     expect(start.called).to.be.false;
   });
 
@@ -262,6 +281,16 @@ describe('PortalServeAction', () => {
         expect(problems).to.deep.equal([
           { kind: 'invalidNavigation', errors: ['content/guides/nav.json is not valid JSON.'] }
         ]);
+      });
+    });
+
+    it('reports a name saved while serving that fails only the preview', async () => {
+      await whileServing(async (save) => {
+        writeInGroup(source);
+        await save(JSON.stringify({ pages: ['intro'] }));
+
+        const [[problem]] = prompts.contentRejected.firstCall.args;
+        expect(problem.kind).to.equal('unbuildableNames');
       });
     });
 

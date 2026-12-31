@@ -9,6 +9,7 @@ import { PortalGeneratePrompts } from '../../../src/prompts/portal/generate';
 import { PortalAuthorizationService } from '../../../src/infrastructure/services/portal-authorization-service';
 import { PortalBuildService } from '../../../src/infrastructure/portal-build-service';
 import { CodeSampleCatalog, CodeSampleCatalogs } from '../../../src/types/portal/code-samples';
+import { UnbuildableName } from '../../../src/types/portal/portal-source';
 import { Language } from '../../../src/types/sdk/generate';
 import { FileService } from '../../../src/infrastructure/file-service';
 import { ServiceError } from '../../../src/infrastructure/service-error';
@@ -367,6 +368,20 @@ describe('GenerateAction', () => {
       expect(result.isSuccess()).to.be.true;
       expect(shared.prompts.sharedEndpoints.firstCall.args[0]).to.deep.equal([]);
     });
+  });
+
+  it('builds with a name that fails only the preview, and warns of it', async () => {
+    const project = new DirectoryPath(root).join('project');
+    fs.cpSync(FIXTURE.toString(), project.toString(), { recursive: true });
+    const group = project.join('src', 'content', '(100% done)');
+    fs.mkdirSync(group.toString(), { recursive: true });
+    fs.writeFileSync(path.join(group.toString(), 'usage.md'), '---\ntitle: Usage\n---\n');
+
+    const result = await execute(project);
+
+    const [notices] = shared.prompts.contentNotices.firstCall.args;
+    expect(result.isSuccess()).to.be.true;
+    expect(notices.failingNames.map((name: UnbuildableName) => name.path.toString())).to.deep.equal([group.toString()]);
   });
 
   // The fixture's root nav.json makes a tab of `guides`, and no two of its tabs share a name.

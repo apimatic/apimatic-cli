@@ -41,7 +41,14 @@ export class PreviewContent {
       ),
       sharedTabNames: whenAnyNew(current.sharedTabNames, previous.sharedTabNames, isSameSharedName),
       noTabsListed: whenNew(current.noTabsListed, previous.noTabsListed, isSameNoTabs),
-      unseenHomeTitle: whenNew(current.unseenHomeTitle, previous.unseenHomeTitle, isSameFile)
+      unseenHomeTitle: whenNew(current.unseenHomeTitle, previous.unseenHomeTitle, isSameFile),
+      failingNames: whenAnyNew(
+        current.failingNames,
+        previous.failingNames,
+        (left, right) => left.path.toString() === right.path.toString()
+      ),
+      // `portal serve` refuses each, so none gets here.
+      failingImages: []
     };
   }
 }

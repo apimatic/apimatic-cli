@@ -7,7 +7,7 @@ import { CommandMetadata } from '../../types/common/command-metadata.js';
 import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { McpServersFile } from '../../types/plugin/mcp-servers-file.js';
 import { PortalArtifacts } from '../../types/portal/portal-artifacts.js';
-import { PortalBuildOptions, PortalSource } from '../../types/portal/portal-source.js';
+import { PortalBuildOptions, PortalSource, PortalUse } from '../../types/portal/portal-source.js';
 import { ProjectContext } from '../../types/project-context.js';
 import { ActionResult } from '../action-result.js';
 
@@ -38,6 +38,7 @@ export class PreparePortalProjectAction {
   public readonly execute = async (
     project: ProjectContext,
     build: PortalBuildOptions,
+    use: PortalUse,
     { confirm = async () => true, onPrepared }: PreparationSteps
   ): Promise<ActionResult> => {
     const sourceDirectory = project.sourceDirectory();
@@ -65,7 +66,7 @@ export class PreparePortalProjectAction {
     }
 
     // Ahead of the server run, which can take minutes: a mistake or a question should not wait on it.
-    const source = await project.portalSource().resolve(build);
+    const source = await project.portalSource().resolve(build, use);
     if (source.isErr()) {
       this.prompts.sourceProblem(source.error, sourceDirectory);
       return ActionResult.failed();

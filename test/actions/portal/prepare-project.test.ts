@@ -41,6 +41,7 @@ describe('PreparePortalProjectAction', () => {
     const result = await new PreparePortalProjectAction(new DirectoryPath(os.tmpdir()), COMMAND_METADATA).execute(
       ProjectContext.in(share),
       { analytics: true },
+      'build',
       { onPrepared }
     );
 
@@ -59,6 +60,7 @@ describe('PreparePortalProjectAction', () => {
       new PreparePortalProjectAction(new DirectoryPath(os.tmpdir()), COMMAND_METADATA).execute(
         ProjectContext.in(project),
         { analytics },
+        'build',
         { onPrepared }
       );
 
@@ -336,6 +338,7 @@ describe('PreparePortalProjectAction', () => {
         await new PreparePortalProjectAction(new DirectoryPath(os.tmpdir()), COMMAND_METADATA).execute(
           ProjectContext.in(project()),
           { analytics: true },
+          'build',
           { confirm, onPrepared }
         );
 

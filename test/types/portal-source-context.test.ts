@@ -18,7 +18,9 @@ import {
   PortalBuildOptions,
   PortalSettings,
   PortalSource,
-  PortalSourceProblem
+  PortalSourceProblem,
+  PortalUse,
+  UnbuildableName
 } from '../../src/types/portal/portal-source';
 import { PortalTab } from '../../src/types/portal/portal-tabs';
 import { DirectoryPath } from '../../src/types/file/directoryPath';
@@ -52,7 +54,8 @@ describe('PortalSourceContext', () => {
   /** A configuration holding the given portal block and the smallest languages block. */
   const writeConfig = (portal: object) => write('apimatic.json', JSON.stringify({ portal, languages: LANGUAGES }));
 
-  const resolve = () => new PortalSourceContext(new DirectoryPath(root)).resolve({ analytics: true });
+  const resolve = (use?: PortalUse) =>
+    new PortalSourceContext(new DirectoryPath(root)).resolve({ analytics: true }, use);
 
   /** What `portal serve` runs on each save: `apimatic.json` read again, then the files it names. */
   const reload = async (
@@ -2316,6 +2319,221 @@ describe('PortalSourceContext', () => {
       expect(contentProblem((await resolve())._unsafeUnwrapErr()).kind).to.equal('groupNamedPages');
     });
 
+    /** Each of `names`, with what fails in it, and whether the sidebar shows it. */
+    const described = (names: UnbuildableName[]): string[] =>
+      names
+        .map(({ path: name, characters, isShown }) =>
+          [
+            name instanceof DirectoryPath
+              ? `${name.relativeTo(new DirectoryPath(root)).slice(2)}/`
+              : name.relativeTo(new DirectoryPath(root)),
+            ...characters,
+            ...(isShown ? [] : ['not shown'])
+          ].join(' ')
+        )
+        .sort();
+
+    /** Each name that is refused: by a build, or by `portal serve`, which refuses more. */
+    const unbuildable = async (use: PortalUse = 'preview'): Promise<string[]> =>
+      described(
+        contentProblems((await resolve(use))._unsafeUnwrapErr()).flatMap((problem) =>
+          problem.kind === 'unbuildableNames' ? problem.names : []
+        )
+      );
+
+    // A Node.js that leaves a `^` in an address as it is serves the page.
+    const failsOnCaret = new URL('http://localhost/^').pathname !== '/^';
+
+    it('refuses a page with a #, % or ^ in the name of its file or folder', async () => {
+      write('content/guides/C# tips.md', page('C# tips'));
+      write('content/guides/100% done.md', page('100% done'));
+      write('content/guides/a%20b.md', page('Escaped'));
+      write('content/a^b/index.md', page('Caret'));
+      write('content/100%/C#^2 #1.md', page('All of them'));
+
+      expect(await unbuildable()).to.deep.equal([
+        'content/100%/ %',
+        'content/100%/C#^2 #1.md # ^',
+        ...(failsOnCaret ? ['content/a^b/ ^'] : []),
+        'content/guides/100% done.md %',
+        'content/guides/C# tips.md #',
+        'content/guides/a%20b.md %'
+      ]);
+    });
+
+    it('names a folder once, however many files are in it', async () => {
+      write('content/C#/nav.json', '{}');
+      write('content/C#/setup.md', page('Setup'));
+      write('content/C#/deep/usage.mdx', page('Usage'));
+
+      expect(await unbuildable()).to.deep.equal(['content/C#/ #']);
+    });
+
+    it('only warns of a ^ where this Node.js builds the page, and a newer one fails', async function () {
+      if (failsOnCaret) this.skip();
+      write('content/a^b.md', page('Caret'));
+
+      for (const use of ['build', 'preview'] as const) {
+        const { failingNames } = (await resolve(use))._unsafeUnwrap().contentNotices;
+        expect(described(failingNames), use).to.deep.equal(['content/a^b.md ^']);
+      }
+    });
+
+    // Each builds and deploys, and only leaves the preview blank.
+    it('only warns a build of a % outside an address, which portal serve refuses', async () => {
+      write('content/(100% done)/usage.md', page('Usage'));
+      write('content/50%/nav.json', '{}');
+      const names = ['content/(100% done)/ %', 'content/50%/ % not shown'];
+
+      expect(described((await resolve('build'))._unsafeUnwrap().contentNotices.failingNames)).to.deep.equal(names);
+      expect(await unbuildable('preview')).to.deep.equal(names);
+    });
+
+    it('refuses a build a % in an address, and a # wherever it is', async () => {
+      write('content/100%/setup.md', page('Setup'));
+      write('content/(C#)/usage.md', page('Usage'));
+      write('content/(100% done)/more.md', page('More'));
+
+      expect(await unbuildable('build')).to.deep.equal(['content/(C#)/ #', 'content/100%/ %']);
+    });
+
+    // The build imports a file by its whole path, and leaves a (group) folder out of the address only.
+    it('refuses a # or % in a (group) folder, and in the path of a nav.json', async () => {
+      write('content/(C#)/setup.md', page('Setup'));
+      write('content/(100% done)/usage.md', page('Usage'));
+      write('content/F#/nav.json', '{}');
+      write('content/50%/nav.json', '{}');
+
+      expect(await unbuildable()).to.deep.equal([
+        'content/(100% done)/ %',
+        'content/(C#)/ #',
+        'content/50%/ % not shown',
+        'content/F#/ # not shown'
+      ]);
+    });
+
+    it('refuses a ? or a \\ wherever it refuses a #', async function () {
+      // Windows has no file of such a name.
+      if (process.platform === 'win32') this.skip();
+      write('content/guides/what?.md', page('What?'));
+      write('content/guides/a\\b.md', page('Backslash'));
+      write('content/(why?)/setup.md', page('Setup'));
+      write('content/how?/nav.json', '{}');
+
+      expect(await unbuildable()).to.deep.equal([
+        'content/(why?)/ ?',
+        'content/guides/a\\b.md \\',
+        'content/guides/what?.md ?',
+        'content/how?/ ? not shown'
+      ]);
+    });
+
+    it('refuses a name that starts with $, which the router reads as a parameter', async () => {
+      write('content/$id.md', page('Id'));
+      write('content/$filter/x.md', page('Filter'));
+      write('content/(ref)/$ref.md', page('Ref'));
+      write('content/guides/$.md', page('Lone page'));
+      write('content/guides/$/x.md', page('Lone folder'));
+
+      expect(await unbuildable()).to.deep.equal([
+        'content/$filter/ $',
+        'content/$id.md $',
+        'content/(ref)/$ref.md $',
+        'content/guides/$.md $',
+        'content/guides/$/ $'
+      ]);
+    });
+
+    it('accepts a $ further on in a name, in a (group) folder, and alone where the address starts', async () => {
+      write('content/guides/a$b.md', page('Inside'));
+      write('content/guides/a$.md', page('At the end'));
+      write('content/guides/{$id}.md', page('In braces'));
+      write('content/($x)/intro.md', page('Group'));
+      write('content/$/x.md', page('Alone'));
+      write('content/$/$id.md', page('Below it'));
+      write('content/$/a/$b/$.md', page('Further below it'));
+      write('content/$.md', page('Alone, a page'));
+      write('content/(ref)/$/y.md', page('Alone, below a group'));
+      write('content/$f/nav.json', '{}');
+
+      expect((await resolve()).isOk()).to.be.true;
+    });
+
+    it('accepts a ^ that is in no address: in a (group) folder, or in the path of a nav.json', async () => {
+      write('content/(a^b)/intro.md', page('Intro'));
+      write('content/x^/nav.json', '{}');
+
+      expect((await resolve()).isOk()).to.be.true;
+    });
+
+    it('accepts the other characters an address encodes, and any in a snippet no page includes', async () => {
+      write('content/guides/a{b} `c [d] & e + f é.md', page('Others'));
+      write('content/guides/_C# 100%.md', 'Shared text.');
+
+      expect((await resolve()).isOk()).to.be.true;
+    });
+
+    it('refuses a # in the path of an included file, whether whole, from src, as code, or by a snippet', async () => {
+      write('content/_A#.md', 'Whole.\n');
+      write('content/_B#.md', 'From src.\n');
+      write('content/samples/C#/Program.cs', 'int a;\n');
+      write('content/_D#.md', 'From a snippet.\n');
+      write('content/_E#.md', 'As code.\n');
+      write('content/_all.mdx', including('./_D#.md'));
+      write('content/guides/_F#.md', 'From a snippet included from src.\n');
+      write('content/guides/_more.mdx', including('./_F#.md'));
+      write('content/_G#.md', 'In another case.\n');
+      write('content/_H#.md', 'With an attribute the build passes over.\n');
+      write(
+        'content/guide.mdx',
+        page('Guide') +
+          including('./_A#.md', './_all.mdx', 'samples/C#/Program.cs', './_g#.md') +
+          '\n<include cwd>content/guides/_more.mdx</include>\n\n<include cwd={true}>./_H#.md</include>\n' +
+          '\n<include cwd>content/_B#.md</include>\n\n<include lang="md">./_E#.md</include>\n'
+      );
+
+      expect(await unbuildable()).to.deep.equal([
+        'content/_A#.md # not shown',
+        'content/_B#.md # not shown',
+        'content/_D#.md # not shown',
+        'content/_E#.md # not shown',
+        'content/_G#.md # not shown',
+        'content/_H#.md # not shown',
+        'content/guides/_F#.md # not shown',
+        'content/samples/C#/ # not shown'
+      ]);
+    });
+
+    it('accepts an include of a section, even of a file with a # in its name, and the other characters', async () => {
+      write('content/_C#.md', '## One\n\nText.\n');
+      write('content/_100%^.md', 'Text.\n');
+      write('content/guide.mdx', page('Guide') + including('./_C#.md#one', './_100%^.md'));
+
+      expect((await resolve()).isOk()).to.be.true;
+    });
+
+    // One rename would otherwise lead to the next refusal.
+    it('says all there is to say of a page with such a name', async () => {
+      write('content/sdks/C#.md', page('Reserved too'));
+      write('content/a^b.md', page('Shared too'));
+      write('content/a^b.mdx', page('Shared again'));
+      write('content/(F#).md', page('Group named'));
+
+      const problems = contentProblems((await resolve())._unsafeUnwrapErr());
+
+      expect(problems.map(({ kind }) => kind)).to.deep.equal([
+        'groupNamedPages',
+        'reservedAddresses',
+        'sharedAddresses',
+        'unbuildableNames'
+      ]);
+      expect(await unbuildable()).to.deep.equal([
+        'content/(F#).md #',
+        ...(failsOnCaret ? ['content/a^b.md ^', 'content/a^b.mdx ^'] : []),
+        'content/sdks/C#.md #'
+      ]);
+    });
+
     // Vite's glob, which the build reads the content through, never loads them.
     it('leaves out dot files, dot folders and node_modules, whatever they hold', async () => {
       write('content/._index.md', 'binary AppleDouble data');
@@ -2486,8 +2704,16 @@ describe('PortalSourceContext', () => {
       expect(await kinds()).to.deep.equal(['invalidFrontMatter', 'invalidNavigation']);
     });
 
+    it('reports the names the build cannot take together with the nav.json files', async () => {
+      write('content/F#/nav.json', JSON.stringify({ pages: ['gone'] }));
+      write('content/nav.json', JSON.stringify({ pages: ['index', 'missing'] }));
+
+      expect(await kinds()).to.deep.equal(['unbuildableNames', 'invalidNavigation']);
+    });
+
     it('reports every kind of page at the wrong address together, with the front matter', async () => {
       write('content/(intro).md', page('Intro'));
+      write('content/C#.md', page('C#'));
       write('content/sdks.md', page('Mine'));
       write('content/faq.md', page('FAQ'));
       write('content/faq.mdx', '# FAQ again');
@@ -2496,6 +2722,7 @@ describe('PortalSourceContext', () => {
         'groupNamedPages',
         'reservedAddresses',
         'sharedAddresses',
+        'unbuildableNames',
         'invalidFrontMatter'
       ]);
     });
@@ -2693,6 +2920,51 @@ describe('PortalSourceContext', () => {
       const kinds = contentProblems((await resolve())._unsafeUnwrapErr()).map(({ kind }) => kind);
 
       expect(kinds).to.deep.equal(['invalidFrontMatter', 'missingImages']);
+    });
+
+    it('are accepted with a % in a snippet no page includes, which the build never reads', async () => {
+      write('content/_draft.mdx', '![a](./50%.png)\n');
+
+      expect((await resolve()).isOk()).to.be.true;
+    });
+
+    it('are refused for a % in the path, or wrong in the address, in a page or in a snippet it includes', async () => {
+      write('content/50%.png', 'binary');
+      write('static/50%/b.png', 'binary');
+      write('content/index.md', page('Home') + '\n![a](./50%25.png)\n\n![b](/50%25/b.png)\n');
+      write('content/_note.mdx', '![c](https://example.com/50%.png)\n\n![d](https://example.com/50%25.png)\n');
+      write('content/guide.mdx', page('Guide') + including('./_note.mdx'));
+
+      const problem = contentProblem((await resolve('preview'))._unsafeUnwrapErr());
+
+      expect(problem.kind).to.equal('percentImages');
+      expect(
+        problem.kind === 'percentImages' &&
+          problem.images.map(({ file, line, address, isInPath }) => [file.name().toString(), line, address, isInPath])
+      ).to.deep.equal([
+        ['index.md', 5, './50%25.png', true],
+        ['index.md', 7, '/50%25/b.png', true],
+        ['_note.mdx', 1, 'https://example.com/50%.png', false]
+      ]);
+    });
+
+    it('are only warned of for a % in the path when the portal is built, unless the build fails on the address', async () => {
+      write('content/50%.png', 'binary');
+      write('content/index.md', page('Home') + '\n![a](./50%25.png)\n');
+
+      const { failingImages } = (await resolve('build'))._unsafeUnwrap().contentNotices;
+      expect(failingImages.map(({ address }) => address)).to.deep.equal(['./50%25.png']);
+
+      write('content/index.md', page('Home') + '\n![a](./50%.png)\n');
+      expect(contentProblem((await resolve('build'))._unsafeUnwrapErr()).kind).to.equal('percentImages');
+    });
+
+    // `decodeURI` leaves the `%40` as it is, and the file has an `@`: there is none with a `%` to rename.
+    it('are only not found when their address escapes what the build does not decode', async () => {
+      write('content/logo@2x.png', 'binary');
+      write('content/index.md', page('Home') + '\n![a](./logo%402x.png)\n');
+
+      expect(contentProblem((await resolve('preview'))._unsafeUnwrapErr()).kind).to.equal('missingImages');
     });
   });
 

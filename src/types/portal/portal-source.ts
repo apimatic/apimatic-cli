@@ -8,6 +8,7 @@ import { ContentNotices } from './content-notices.js';
 import { HtmlNotice, HtmlProblem } from './custom-html.js';
 import { GeneratedPages } from './generated-pages.js';
 import { ParseFailure } from './openapi-document.js';
+import { PercentImage, PortalFailure } from './page.js';
 import { PortalConfig } from './portal-config.js';
 import { Shared } from './shared.js';
 import { UnresolvableReference } from './spec-bundle.js';
@@ -109,6 +110,9 @@ export interface PortalBuildOptions {
   analytics: boolean;
 }
 
+/** What the source is read for: `portal generate` builds the portal, `portal serve` previews it. */
+export type PortalUse = 'build' | 'preview';
+
 /** Why a source directory could not be written; each variant maps to its own message. */
 export type PortalScaffoldProblem =
   | { kind: 'configUnreadable' }
@@ -143,15 +147,32 @@ export interface MissingLoadedFile {
   missing: FilePath | null;
 }
 
+/** A file or folder below `content/` whose name fails the build or the preview. */
+export interface UnbuildableName {
+  path: FilePath | DirectoryPath;
+  failsIn: PortalFailure;
+  /** What fails in the name; a `$` only fails at its start. */
+  characters: string[];
+  /** Whether it is a page or a folder of pages, which the sidebar can still show under this name. */
+  isShown: boolean;
+}
+
+/** A page or snippet's image with a `%` that the build or the preview can't read. */
+export interface PagePercentImage extends PercentImage {
+  file: FilePath;
+}
+
 /** Why `content/` cannot be built; each variant maps to its own message. */
 export type ContentProblem =
   | { kind: 'unreadableContent' }
   | { kind: 'groupNamedPages'; pages: FilePath[] }
+  | { kind: 'unbuildableNames'; names: UnbuildableName[] }
   | { kind: 'reservedAddresses'; pages: ReservedAddressPage[] }
   | { kind: 'sharedAddresses'; addresses: SharedAddress[] }
   | { kind: 'invalidFrontMatter'; errors: string[] }
   | { kind: 'invalidSnippets'; errors: string[] }
   | { kind: 'invalidNavigation'; errors: string[] }
+  | { kind: 'percentImages'; images: PagePercentImage[] }
   | { kind: 'missingImages'; images: MissingLoadedFile[] };
 
 /** How `api transform` would turn the first document in a directory into one the portal reads. */

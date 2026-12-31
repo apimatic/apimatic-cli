@@ -15,7 +15,7 @@ import {
   reportUnseenHomeTitle
 } from '../../../src/prompts/portal/source.js';
 import { ContentNotices } from '../../../src/types/portal/content-notices.js';
-import { ContentProblem, UnreadableSpecReason } from '../../../src/types/portal/portal-source.js';
+import { ContentProblem, UnbuildableName, UnreadableSpecReason } from '../../../src/types/portal/portal-source.js';
 import { DirectoryPath } from '../../../src/types/file/directoryPath.js';
 import { FileName } from '../../../src/types/file/fileName.js';
 import { FilePath } from '../../../src/types/file/filePath.js';
@@ -665,6 +665,113 @@ describe('reportSourceProblem', () => {
     );
   });
 
+  describe('names the build cannot take', () => {
+    const name = (
+      relative: string,
+      characters: string[],
+      { isShown = true, failsIn = 'build' }: Partial<UnbuildableName> = {}
+    ): UnbuildableName => ({
+      path: relative.endsWith('/') ? source.join(relative) : FilePath.resolve(source, relative),
+      characters,
+      isShown,
+      failsIn
+    });
+    const lines = (...names: UnbuildableName[]) => {
+      reportContent({ kind: 'unbuildableNames', names });
+      return printed().split('\n');
+    };
+    const quoted = (title: string) => ['---', `title: '${title}'`, '---'];
+    const used = "and change its name wherever a 'nav.json', an '<include>' or a link uses it.";
+    const renameEach = `Rename each file or folder, ${used}`;
+    const keepFolderName = "To keep a folder's name in the sidebar, set it as 'title' in the folder's 'nav.json'.";
+
+    it('lists each file and folder to rename, and how each keeps its name in the sidebar', () => {
+      expect(
+        lines(name('content/C#/', ['#']), name('content/100%^.md', ['%', '^']), name('content/$id.md', ['$']))
+      ).to.deep.equal([
+        `Names in '${source}' have characters the portal can't be built with:`,
+        "  • 'content/C#': '#'",
+        "  • 'content/100%^.md': '%' and '^'",
+        "  • 'content/$id.md': '$' at the start",
+        renameEach,
+        "A page's title can still have them, in quotes:",
+        ...quoted('100%^'),
+        keepFolderName
+      ]);
+    });
+
+    it('words one file with one character as one', () => {
+      expect(lines(name('content/C# tips.md', ['#']))).to.deep.equal([
+        `A name in '${source}' has a character the portal can't be built with:`,
+        "  • 'content/C# tips.md': '#'",
+        `Rename the file, ${used}`,
+        "A page's title can still have it, in quotes:",
+        ...quoted('C# tips')
+      ]);
+    });
+
+    // In double quotes, YAML would read the `\b` as an escape.
+    it('shows the title of the page itself, in quotes that YAML reads it as it is in', () => {
+      expect(lines(name('content/$id.md', ['$']))).to.include.members(quoted('$id'));
+      if (process.platform !== 'win32') {
+        expect(lines(name('content/a\\b.md', ['\\']))).to.include.members(quoted('a\\b'));
+      }
+      expect(lines(name("content/what's C#.md", ['#']))).to.include.members(quoted("what''s C#"));
+    });
+
+    it('says of a name that fails only the preview that the portal cannot be previewed with it', () => {
+      expect(lines(name('content/(100% done)/', ['%'], { failsIn: 'preview' }))[0]).to.equal(
+        `A name in '${source}' has a character the portal can't be previewed with:`
+      );
+    });
+
+    it('says of names that fail the build and the preview that the portal can have neither', () => {
+      const inPreview = name('content/(100% done)/', ['%'], { failsIn: 'preview' });
+
+      expect(lines(inPreview, name('content/C#.md', ['#']))[0]).to.equal(
+        `Names in '${source}' have characters the portal can't be built or previewed with:`
+      );
+    });
+
+    it('says nothing of a title for a page when only a folder is to be renamed', () => {
+      expect(lines(name('content/C#^/', ['#', '^']))).to.deep.equal([
+        `A name in '${source}' has characters the portal can't be built with:`,
+        "  • 'content/C#^': '#' and '^'",
+        `Rename the folder, ${used}`,
+        keepFolderName
+      ]);
+    });
+
+    it('says nothing of the sidebar for what it does not show', () => {
+      expect(
+        lines(name('content/_C#.md', ['#'], { isShown: false }), name('content/F#/', ['#'], { isShown: false })).slice(
+          3
+        )
+      ).to.deep.equal([renameEach]);
+    });
+  });
+
+  it('lists each image with a % under its page, and what to do about each kind', () => {
+    const file = new FilePath(source.join('content'), new FileName('index.md'));
+    reportContent({
+      kind: 'percentImages',
+      images: [
+        { file, line: 4, address: './50%25.png', isInPath: true, failsIn: 'preview' },
+        { file, line: 5, address: './50%.png', isInPath: true, failsIn: 'build' },
+        { file, line: 6, address: 'https://example.com/50%.png', isInPath: false, failsIn: 'build' }
+      ]
+    });
+
+    expect(printed().split('\n')).to.deep.equal([
+      "'content/index.md'",
+      "  line 4: './50%25.png' is a file with a '%' in its path, which apimatic portal serve can't show.",
+      "  line 5: './50%.png' is a file with a '%' in its path.",
+      "  line 6: 'https://example.com/50%.png' has a '%' the build can't read.",
+      "Hint: rename the image or its folder without the '%', and change the address to match.",
+      "Hint: write a '%' that starts no escape as '%25'. The build reads only UTF-8 escapes, such as '%C3%A9' for 'é'."
+    ]);
+  });
+
   describe('pages at the same address', () => {
     const content = source.join('content');
     const page = (directory: DirectoryPath, name: string) => new FilePath(directory, new FileName(name));
@@ -846,6 +953,8 @@ describe('reportContentNotices', () => {
           sharedTabNames: [],
           noTabsListed: undefined,
           unseenHomeTitle: undefined,
+          failingNames: [],
+          failingImages: [],
           ...notices
         },
         source
@@ -855,6 +964,25 @@ describe('reportContentNotices', () => {
       warn.restore();
     }
   };
+
+  it('warns of each name and image that fails only in the preview, or only on a newer Node.js', () => {
+    const file = inContent('a^b.md');
+    const image = { file, line: 5, address: './50%25.png', isInPath: true, failsIn: 'preview' as const };
+
+    expect(
+      warningsFor({
+        failingNames: [
+          { path: source.join('content', '(100%)'), characters: ['%'], isShown: true, failsIn: 'preview' },
+          { path: file, characters: ['^'], isShown: true, failsIn: 'newerNode' }
+        ],
+        failingImages: [image]
+      })
+    ).to.deep.equal([
+      `A name in '${source}' has a character the portal builds with, but apimatic portal serve can't show:`,
+      `A name in '${source}' has a character the portal can't be built with on Node.js 24 and later:`,
+      "'content/a^b.md'\n  line 5: './50%25.png' is a file with a '%' in its path, which apimatic portal serve can't show."
+    ]);
+  });
 
   it('names each file that looks like a page and is none, and how to publish it', () => {
     const rule = "A file or folder whose name starts with '_' is only there for pages to include.";

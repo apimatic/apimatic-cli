@@ -32,6 +32,7 @@ import {
   MissingLoadedFile,
   PluginSettings,
   PortalBuildOptions,
+  PortalUse,
   PortalScaffoldProblem,
   PortalSettings,
   PortalSource,
@@ -150,7 +151,10 @@ export class PortalSourceContext {
   }
 
   /** Reads and validates the whole source directory, or reports the first problem found. */
-  public async resolve(build: PortalBuildOptions): Promise<Result<PortalSource, PortalSourceProblem>> {
+  public async resolve(
+    build: PortalBuildOptions,
+    use: PortalUse = 'build'
+  ): Promise<Result<PortalSource, PortalSourceProblem>> {
     const document = await this.readConfigDocument();
     if (document.isErr()) {
       return err(document.error);
@@ -179,7 +183,7 @@ export class PortalSourceContext {
       : null;
     const contentDirectory = await this.existingContentDirectory();
 
-    const content = await this.content(contentDirectory, specs, settings.generatedPages);
+    const content = await this.content(contentDirectory, specs, settings.generatedPages, use);
     if (content.isErr()) {
       return err({ kind: 'invalidContent', problems: content.error });
     }
@@ -211,7 +215,7 @@ export class PortalSourceContext {
     specs: PortalSpec[],
     generatedPages: GeneratedPages
   ): Promise<Result<AcceptedContent, ContentProblem[]>> {
-    return await this.content(await this.existingContentDirectory(), specs, generatedPages);
+    return await this.content(await this.existingContentDirectory(), specs, generatedPages, 'preview');
   }
 
   private async existingContentDirectory(): Promise<DirectoryPath | null> {
@@ -222,7 +226,8 @@ export class PortalSourceContext {
   private async content(
     contentDirectory: DirectoryPath | null,
     specs: PortalSpec[],
-    generatedPages: GeneratedPages
+    generatedPages: GeneratedPages,
+    use: PortalUse
   ): Promise<Result<AcceptedContent, ContentProblem[]>> {
     // Walked once, and every check reads the one tree: `getDirectory` stats every entry in it.
     // Not swallowed: a tree that cannot be walked would otherwise pass as one with no files,
@@ -243,14 +248,14 @@ export class PortalSourceContext {
       this.readParsed(content.snippets(), parseSnippet),
       this.read(content.navigationFiles())
     ]);
-    const snippets = ContentTree.withInclusion(pages, readSnippets);
+    const snippets = ContentTree.withInclusion(pages, readSnippets, this.sourceDirectory);
     const read = {
       pages,
       snippets,
       navigationFiles,
       missingImages: await this.missingImages(pages, snippets, content)
     };
-    return content.check(read, specs, generatedPages).map((notices) => ({
+    return content.check(read, specs, generatedPages, use).map((notices) => ({
       notices,
       // Each was read, or the check would have refused the one it could not.
       files: [...read.pages, ...read.snippets, ...read.navigationFiles].flatMap(({ file, contents }) =>

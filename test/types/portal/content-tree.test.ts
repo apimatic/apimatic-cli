@@ -95,7 +95,7 @@ describe('ContentTree', () => {
     const note = { file: inContent('_snippets', 'note.mdx'), contents: undefined, parsed: undefined };
     const snippets = [{ ...note, isIncluded: true }];
 
-    const checked = tree.check({ pages, snippets, navigationFiles: [], missingImages: [] }, [], GENERATED);
+    const checked = tree.check({ pages, snippets, navigationFiles: [], missingImages: [] }, [], GENERATED, 'build');
 
     expect(checked._unsafeUnwrapErr()).to.deep.include({
       kind: 'invalidSnippets',
@@ -114,7 +114,8 @@ describe('ContentTree', () => {
     const checked = onlySnippets.check(
       { pages: home, snippets: [], navigationFiles, missingImages: [] },
       [],
-      GENERATED
+      GENERATED,
+      'build'
     );
 
     expect(checked._unsafeUnwrapErr()).to.deep.equal([
@@ -134,7 +135,7 @@ describe('ContentTree', () => {
       [inContent('guides', 'nav.json'), JSON.stringify({ title: 'Guides' })]
     );
 
-    const checked = tree.check({ pages, snippets: [], navigationFiles, missingImages: [] }, [], GENERATED);
+    const checked = tree.check({ pages, snippets: [], navigationFiles, missingImages: [] }, [], GENERATED, 'build');
 
     expect(checked._unsafeUnwrapErr()).to.deep.equal([
       {
@@ -158,7 +159,7 @@ describe('ContentTree', () => {
     };
 
     const problems = tree
-      .check({ pages, snippets: [], navigationFiles, missingImages: [image] }, [], GENERATED)
+      .check({ pages, snippets: [], navigationFiles, missingImages: [image] }, [], GENERATED, 'build')
       ._unsafeUnwrapErr();
 
     expect(problems.map(({ kind }) => kind)).to.deep.equal(['missingImages', 'invalidNavigation']);
@@ -172,7 +173,7 @@ describe('ContentTree', () => {
     );
 
     const notices = tree
-      .check({ pages, snippets: [], navigationFiles, missingImages: [] }, [], GENERATED)
+      .check({ pages, snippets: [], navigationFiles, missingImages: [] }, [], GENERATED, 'build')
       ._unsafeUnwrap();
 
     expect(notices.sharedTabNames.map(({ name, tabs }) => [name, tabs.map(({ owner }) => owner.kind)])).to.deep.equal([
@@ -192,7 +193,7 @@ describe('ContentTree', () => {
     );
 
     const notices = tree
-      .check({ pages, snippets: [], navigationFiles, missingImages: [] }, [], GENERATED)
+      .check({ pages, snippets: [], navigationFiles, missingImages: [] }, [], GENERATED, 'build')
       ._unsafeUnwrap();
 
     expect(notices.sharedTabNames).to.deep.equal([]);
@@ -205,7 +206,7 @@ describe('ContentTree', () => {
     );
 
     const notices = tree
-      .check({ pages, snippets: [], navigationFiles, missingImages: [] }, [], GENERATED)
+      .check({ pages, snippets: [], navigationFiles, missingImages: [] }, [], GENERATED, 'build')
       ._unsafeUnwrap();
 
     expect(notices.sharedTabNames.map(({ name, tabs }) => [name, tabs.map(({ owner }) => owner.kind)])).to.deep.equal([
@@ -228,7 +229,8 @@ describe('ContentTree', () => {
             missingImages: []
           },
           [],
-          GENERATED
+          GENERATED,
+          'build'
         )
         ._unsafeUnwrap()
         .sharedTabNames.map(({ name, tabs }) => [name, tabs.map(({ owner }) => owner.kind)]);

@@ -1,4 +1,5 @@
 import { FilePath } from '../file/filePath.js';
+import { PagePercentImage, UnbuildableName } from './portal-source.js';
 import { TabEntry } from './portal-navigation.js';
 import { SharedTabName } from './portal-tabs.js';
 
@@ -36,4 +37,8 @@ export interface ContentNotices {
   noTabsListed: NoTabsListed | undefined;
   /** The root `nav.json` that titles Home while Home is the only tab, so no tab bar shows the name. */
   unseenHomeTitle: FilePath | undefined;
+  /** Names that fail only elsewhere: in the preview, when this is a build, or on a newer Node.js. */
+  failingNames: UnbuildableName[];
+  /** Images that fail only in the preview, when this is a build. */
+  failingImages: PagePercentImage[];
 }
