@@ -9,9 +9,14 @@ interface MarkdownNode {
   children?: MarkdownNode[];
 }
 
-/** What a step adds to the parser that reads each file, an included one too. */
 export interface RemarkProcessor {
   data(): { fromMarkdownExtensions?: unknown[] };
+}
+
+/** Runs `transform` on each file as it is parsed, an included one too. */
+export function whenParsed<Tree>(processor: RemarkProcessor, transform: (tree: Tree) => void): void {
+  const data = processor.data();
+  data.fromMarkdownExtensions = [...(data.fromMarkdownExtensions ?? []), { transforms: [transform] }];
 }
 
 /** Writes `![alt][ref]` as `![alt](url)`, the only form Fumadocs' `remarkImage` imports. page.ts checks the same. */
@@ -37,6 +42,6 @@ export function remarkImageReferences(this: RemarkProcessor) {
     };
     inline(tree);
   };
-  // As each file is parsed: a label is its own file's, and a page may include a part that leaves the definition out.
-  (this.data().fromMarkdownExtensions ??= []).push({ transforms: [writeInline] });
+  // Not once they are one page: a label is its own file's, and a page may include a part that leaves the definition out.
+  whenParsed(this, writeInline);
 }

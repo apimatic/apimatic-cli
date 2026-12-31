@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { filePathOf, imgSource } from './remark-jsx-images';
-import type { RemarkProcessor } from './src/lib/remark-image-references';
+import { whenParsed, type RemarkProcessor } from './src/lib/remark-image-references';
 
 /** An mdast node, as far as an `<include>` and the images of the file it brings in go. */
 interface MarkdownNode {
@@ -29,17 +29,15 @@ export function remarkIncludedImages(this: RemarkProcessor) {
     }
     node.children?.forEach((child) => note(child, node));
   };
-  // As each file is parsed, since `remarkInclude` empties the tag and keeps nothing of its path.
-  (this.data().fromMarkdownExtensions ??= []).push({ transforms: [(tree: MarkdownNode) => note(tree)] });
+  // By the time the steps run, `remarkInclude` has emptied the tag and kept nothing of its path.
+  whenParsed(this, (tree: MarkdownNode) => note(tree));
 
   return (tree: MarkdownNode, { dirname, cwd }: { dirname?: string; cwd: string }) => {
     if (dirname === undefined) return;
     const visit = (node: MarkdownNode, directory: string) => {
       const include = node.type === 'root' ? includes.get(node) : undefined;
-      const own =
-        include === undefined
-          ? directory
-          : path.dirname(path.resolve(include.isFromCwd ? cwd : directory, include.path));
+      const start = include?.isFromCwd ? cwd : directory;
+      const own = include === undefined ? directory : path.dirname(path.resolve(start, include.path));
       // Relative, as the page's folder comes with `/` on Windows and the resolved one with `\`.
       const folder = path.relative(dirname, own).replaceAll(path.sep, '/');
       if (folder !== '') moveImage(node, folder);
