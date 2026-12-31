@@ -14,6 +14,8 @@ export function collectionPagesReload(): Plugin {
   return {
     name: 'apimatic:collection-pages-reload',
     apply: 'serve',
+    // Held back 100 ms by default, a removed page's reload can reach a browser already loading, and be lost.
+    config: () => ({ server: { watch: { atomic: false } } }),
     configureServer(server) {
       const directories = COLLECTION_DIRECTORIES.map((name) => path.resolve(server.config.root, name));
       const isInCollection = (file: string) => directories.some((directory) => isInside(directory, file));

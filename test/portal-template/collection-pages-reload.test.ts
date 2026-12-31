@@ -1,7 +1,10 @@
 import { EventEmitter } from 'node:events';
+import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { expect } from 'chai';
-import type { ViteDevServer } from 'vite';
+import { createServer, type ViteDevServer } from 'vite';
+import { sleep } from '../../src/infrastructure/timer-extensions';
 import { collectionPagesReload } from '../../portal-template/collection-pages-reload';
 
 // Run against a real dev server in the plan's step 1 spike: without the plugin an added page
@@ -22,6 +25,13 @@ describe('collectionPagesReload', () => {
 
     watcher.emit(event, file);
     return changes;
+  };
+
+  const until = async (holds: () => boolean) => {
+    const deadline = Date.now() + 10 * 1000;
+    while (!holds() && Date.now() < deadline) {
+      await sleep(10);
+    }
   };
 
   it('treats a page added or removed under generated/ as an edit to the module declaring the collections', () => {
@@ -74,6 +84,38 @@ describe('collectionPagesReload', () => {
     expect(changesAfter('add', temporary)).to.be.empty;
     expect(changesAfter('unlink', temporary)).to.be.empty;
     expect(changesAfter('add', path.join(root, 'generated', 'sdks', 'nav.json'))).to.deep.equal([sourceModule]);
+  });
+
+  // A reload sent later can reach a browser already loading the page for the nav.json, and be lost.
+  it('tells of a page removed before the nav.json saved after it, with Vite’s own watcher', async () => {
+    const project = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'collection-pages-reload-')));
+    const [page, navigation] = ['setup.md', 'nav.json'].map((name) => path.join(project, 'content', name));
+    fs.mkdirSync(path.join(project, 'content'));
+    fs.writeFileSync(page, 'Text.');
+    fs.writeFileSync(navigation, '{}');
+    const server = await createServer({
+      root: project,
+      configFile: false,
+      logLevel: 'silent',
+      server: { middlewareMode: true, ws: false },
+      plugins: [collectionPagesReload()]
+    });
+
+    try {
+      await until(() => server.watcher.getWatched()[path.dirname(page)]?.length === 2);
+      const changed: string[] = [];
+      server.watcher.on('change', (file) => changed.push(path.basename(file)));
+
+      fs.rmSync(page);
+      await sleep(20);
+      fs.writeFileSync(navigation, '{ "pages": [] }');
+      await until(() => new Set(changed).size === 2);
+
+      expect([...new Set(changed)]).to.deep.equal(['source.ts', 'nav.json']);
+    } finally {
+      await server.close();
+      fs.rmSync(project, { recursive: true, force: true });
+    }
   });
 
   it('applies only to the dev server, not the build', () => {

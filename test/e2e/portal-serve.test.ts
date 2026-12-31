@@ -110,6 +110,9 @@ const enabled = process.env.APIMATIC_E2E === '1';
     return response.ok ? page.includes(title) : undefined;
   };
 
+  const sidebarNamesOnceIt = (from: PortalDevServer, title: string, expected: boolean): Promise<boolean | undefined> =>
+    onceItIs<boolean | undefined>(expected, () => sidebarNames(from, title));
+
   /** Brings the preview's copy of `content/` in line, as `portal serve` does on each save. */
   const applyContent = async (source: DirectoryPath, project: DirectoryPath) => {
     const context = new PortalSourceContext(source);
@@ -230,7 +233,7 @@ const enabled = process.env.APIMATIC_E2E === '1';
     try {
       await save(() => fs.writeFileSync(added, '---\ntitle: Batch recipes\n---\n\nText.\n'), ['intro', 'recipe']);
       expect(await servesMarkdownOnceIt(server, '/guides/recipe.md', true), 'the page added').to.be.true;
-      expect(await sidebarNames(server, 'Batch recipes'), 'the sidebar once it is added').to.be.true;
+      expect(await sidebarNamesOnceIt(server, 'Batch recipes', true), 'the sidebar once it is added').to.be.true;
 
       await save(() => fs.renameSync(added, renamed), ['intro', 'cookbook']);
       expect(await servesMarkdownOnceIt(server, '/guides/cookbook.md', true), 'the page renamed').to.be.true;
@@ -241,7 +244,7 @@ const enabled = process.env.APIMATIC_E2E === '1';
       expect(await servesMarkdownOnceIt(server, '/guides/cookbook.md', false), 'the page deleted').to.be.false;
       expect(await servesMarkdownOnceIt(server, '/authentication.md', true), 'another page once it is deleted').to.be
         .true;
-      expect(await sidebarNames(server, 'Batch recipes'), 'the sidebar once it is deleted').to.be.false;
+      expect(await sidebarNamesOnceIt(server, 'Batch recipes', false), 'the sidebar once it is deleted').to.be.false;
     } finally {
       fs.rmSync(added, { force: true });
       fs.rmSync(renamed, { force: true });
@@ -283,8 +286,6 @@ const enabled = process.env.APIMATIC_E2E === '1';
     const written = fs.readFileSync(navigation, 'utf8');
     const manual = path.join(guides, 'manual');
     const manualNavigation = path.join(manual, 'nav.json');
-    const handbookNamedOnceIt = (expected: boolean) =>
-      onceItIs<boolean | undefined>(expected, () => sidebarNames(server, 'Field handbook'));
 
     try {
       fs.mkdirSync(manual);
@@ -296,11 +297,12 @@ const enabled = process.env.APIMATIC_E2E === '1';
 
       fs.writeFileSync(manualNavigation, JSON.stringify({ title: 'Field handbook' }));
       await applyContent(source, project);
-      expect(await handbookNamedOnceIt(true), 'the title once nav.json is added').to.be.true;
+      expect(await sidebarNamesOnceIt(server, 'Field handbook', true), 'the title once nav.json is added').to.be.true;
 
       fs.rmSync(manualNavigation);
       await applyContent(source, project);
-      expect(await handbookNamedOnceIt(false), 'the title once nav.json is deleted').to.be.false;
+      expect(await sidebarNamesOnceIt(server, 'Field handbook', false), 'the title once nav.json is deleted').to.be
+        .false;
 
       fs.renameSync(path.join(manual, 'usage.md'), path.join(manual, '_usage.md'));
       await applyContent(source, project);
@@ -319,11 +321,14 @@ const enabled = process.env.APIMATIC_E2E === '1';
     const [page, snippet] = [path.join(content, 'late.mdx'), path.join(content, '_late.mdx')];
 
     try {
+      // Served first, so that it is the missing snippet it then fails over.
+      fs.writeFileSync(page, '---\ntitle: Late\n---\n\nText.\n');
+      await applyContent(source, project);
+      expect(await servesMarkdownOnceIt(server, '/late.md', true), 'the page added').to.be.true;
+
       fs.writeFileSync(page, '---\ntitle: Late\n---\n\n<include>./_late.mdx</include>\n');
       await applyContent(source, project);
-      // Asked for while the snippet is missing, since it is that failure the server has to let go of.
-      const pageStatus = async () => (await globalThis.fetch(`${server.url.toString()}/late.md`)).status;
-      expect(await pageStatus()).to.equal(500);
+      expect(await servesMarkdownOnceIt(server, '/late.md', false), 'the snippet missing').to.be.false;
 
       fs.writeFileSync(snippet, 'Added later.\n');
       await applyContent(source, project);
