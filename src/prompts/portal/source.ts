@@ -524,6 +524,10 @@ function pageHtmlSentence(notice: PageHtmlFileNotice): string {
       const written = f.var('language-' + notice.language);
       return `${written} is not a language the portal highlights, so the block is shown as plain text.`;
     }
+    case 'relativeAddress': {
+      const written = f.var(notice.attribute + '="' + notice.address + '"');
+      return `${written} is a relative address, and the build does not copy the file it names.`;
+    }
   }
 }
 
@@ -535,6 +539,10 @@ function pageHtmlHint(notice: PageHtmlFileNotice): string | null {
         : null;
     case 'notClosed':
       return 'write a tag meant as text in backticks.';
+    case 'relativeAddress': {
+      const staticFolder = f.var(STATIC_FROM_ROOT);
+      return `write an image in Markdown syntax, or save the file in ${staticFolder} and write its address from the site's root.`;
+    }
     case 'script':
     case 'eventAttribute':
     case 'invalidStyle':

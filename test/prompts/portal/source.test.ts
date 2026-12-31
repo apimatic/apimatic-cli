@@ -877,6 +877,23 @@ describe('reportPageHtmlNotices', () => {
     ]);
   });
 
+  it('says the file a relative address names is not copied, and how to write the address', () => {
+    reportPageHtmlNotices(
+      [
+        { kind: 'relativeAddress', line: 5, attribute: 'src', address: './pic.png', file: guide },
+        { kind: 'relativeAddress', line: 8, attribute: 'poster', address: 'first.png', file: guide }
+      ],
+      source
+    );
+
+    expect(printed()).to.deep.equal([
+      "'content/guides/intro.md'",
+      `  line 5: 'src="./pic.png"' is a relative address, and the build does not copy the file it names.`,
+      `  line 8: 'poster="first.png"' is a relative address, and the build does not copy the file it names.`,
+      "Hint: write an image in Markdown syntax, or save the file in 'src/static' and write its address from the site's root."
+    ]);
+  });
+
   it('says text that is no tag is shown as text, and which language of a code block is not highlighted', () => {
     reportPageHtmlNotices(
       [

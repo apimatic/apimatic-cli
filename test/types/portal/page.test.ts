@@ -328,6 +328,22 @@ describe('parsePage', () => {
       ]);
     });
 
+    // The build writes such an address as it is and copies no file for it, so the image does not load (apimatic-io#2403).
+    it('says which address of an image or a video is relative', async () => {
+      const markdown =
+        '<img src="./pic.png" alt="A picture">\n\n<p><img\n  src=" shots/list.png "></p>\n\n' +
+        '<video poster="../first.png"><source src="clip.mp4"></video>\n\n' +
+        '<img src="/images/logo.png"> <img src="https://example.com/a.png"> <img src="//cdn.example.com/a.png">\n\n' +
+        '<img src="data:image/png;base64,AAAA"> <a href="./other">Other</a> <img src="">\n';
+
+      expect(await notices(markdown)).to.deep.equal([
+        { kind: 'relativeAddress', line: 1, attribute: 'src', address: './pic.png' },
+        { kind: 'relativeAddress', line: 4, attribute: 'src', address: 'shots/list.png' },
+        { kind: 'relativeAddress', line: 6, attribute: 'poster', address: '../first.png' },
+        { kind: 'relativeAddress', line: 6, attribute: 'src', address: 'clip.mp4' }
+      ]);
+    });
+
     it('says a script named in a sentence is left out', async () => {
       expect(await notices('Add a <script> tag to your page.\n')).to.deep.equal([
         { kind: 'script', line: 1, loadsFile: false }

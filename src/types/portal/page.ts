@@ -38,7 +38,9 @@ export type PageHtmlNotice =
   // Text in angle brackets that names no tag React takes, which the build writes as the text it is.
   | { kind: 'notATag'; line: number; text: string }
   // The language of a pasted code block that the build has no grammar for: the block is shown as plain text.
-  | { kind: 'unknownLanguage'; line: number; language: string };
+  | { kind: 'unknownLanguage'; line: number; language: string }
+  // The build writes the address as it is and copies no file for it, where it bundles a Markdown image's file.
+  | { kind: 'relativeAddress'; line: number; attribute: string; address: string };
 
 /** What the build takes in for a body. */
 interface BodyFiles {
@@ -118,6 +120,9 @@ const TAG_NAME_CHARACTERS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXY
 
 // The class a code block names its language by, as the build's highlighter reads it.
 const LANGUAGE_CLASS = 'language-';
+
+// Each names a file its element shows, such as an image, a video or its first frame.
+const FILE_ATTRIBUTES = new Set(['src', 'poster']);
 
 /** Parsed once, as the build parses it, `.mdx` as MDX; a body that does not parse is the build's to report. */
 export async function parsePage(contents: string, fileName: FileName, label: string): Promise<ParsedPage> {
@@ -361,6 +366,10 @@ function attributeNotices(
     }
     if (name === 'class' && isCodeBlock) {
       return unknownLanguages(value, read).map((language) => ({ kind: 'unknownLanguage', line, language }));
+    }
+    // A browser reads such an address from the page's own, which changes with a `/` at its end.
+    if (FILE_ATTRIBUTES.has(name) && located(value.trim())?.from === 'page') {
+      return [{ kind: 'relativeAddress', line, attribute: name, address: value.trim() }];
     }
     return [];
   });
