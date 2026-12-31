@@ -11,6 +11,13 @@ export interface PluginAuthor {
   email?: string;
 }
 
+export interface PluginResources {
+  mcp?: { enabled?: boolean; [key: string]: unknown };
+  [key: string]: unknown;
+}
+
+export type McpSwitch = 'unasked' | 'on' | 'off';
+
 /** The `plugin` block of `apimatic.json`: the identity `plugin generate` records. */
 export interface PluginIdentityData {
   // Optional on disk: `sdk publish` creates a config carrying languages alone, and
@@ -23,6 +30,7 @@ export interface PluginIdentityData {
   license?: string;
   homepage?: string;
   repository?: string;
+  resources?: PluginResources;
   // A hand-written config may carry fields this CLI version does not model; the index
   // signature is what lets a read-modify-write round-trip preserve them.
   [key: string]: unknown;

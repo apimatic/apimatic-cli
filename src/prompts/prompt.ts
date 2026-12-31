@@ -58,6 +58,35 @@ export const noteWrapped = (message: string, title: string) => {
   }
 };
 
+// A prompt's frame is drawn once per line, so a line the terminal wraps by itself falls out of the gutter.
+const GUTTER_COLUMNS = 4;
+
+/** The words of `text` on lines no wider than `width`, counting what is seen and not the colour codes. */
+export function wrapped(text: string, width: number): string[] {
+  const lines: string[] = [];
+  let line = '';
+  let seen = 0;
+  for (const word of text.split(' ')) {
+    const length = stripVTControlCharacters(word).length;
+    if (line !== '' && seen + 1 + length > width) {
+      lines.push(line);
+      line = '';
+      seen = 0;
+    }
+    line = line === '' ? word : `${line} ${word}`;
+    seen = seen === 0 ? length : seen + 1 + length;
+  }
+  return [...lines, line];
+}
+
+/** A question, and the lines that explain it, kept inside the prompt's gutter at the terminal's width. */
+export function explained(question: string, ...explanations: string[]): string {
+  const width = (getColumns(process.stdout) || 80) - GUTTER_COLUMNS;
+  const [first, ...rest] = wrapped(question, width);
+  const hints = explanations.flatMap((explanation) => wrapped(explanation, width)).map((line) => f.hint(line));
+  return first + [...rest, ...hints].map((line) => f.continuation(line)).join('');
+}
+
 export const notZippedForUpload = (directory: DirectoryPath, reason: string): string =>
   `${f.path(directory)} could not be zipped for upload: ${reason}`;
 

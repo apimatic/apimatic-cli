@@ -136,7 +136,7 @@ describe('GeneratedPages', () => {
 
   describe('the context plugin', () => {
     it('gets a folder of its own, with its index page and a titled nav.json, when there is a plugin', () => {
-      const pages = pagesFor({ typescript: {} }, { kind: 'bundled' });
+      const pages = pagesFor({ typescript: {} }, { kind: 'bundled', shipsMcp: false });
 
       expect(written(pages)).to.deep.equal([
         'sdks/index.mdx <- sdks',
@@ -158,7 +158,7 @@ describe('GeneratedPages', () => {
     });
 
     it('installs the bundled copy from where the portal offers it, listing every language', () => {
-      const plugin = pagesFor({ python: {}, csharp: {} }, { kind: 'bundled' }).pages().at(-1);
+      const plugin = pagesFor({ python: {}, csharp: {} }, { kind: 'bundled', shipsMcp: false }).pages().at(-1);
 
       expect(plugin?.data).to.deep.equal({
         installPath: '/__downloads/plugin.zip',
@@ -179,13 +179,13 @@ describe('GeneratedPages', () => {
 
   describe('whether the server is asked for artifacts', () => {
     it('is yes with a language, whatever the plugin', () => {
-      for (const plugin of [null, { kind: 'bundled' } as const, HOSTED]) {
+      for (const plugin of [null, { kind: 'bundled', shipsMcp: false } as const, HOSTED]) {
         expect(pagesFor({ typescript: {} }, plugin).needsArtifacts(), plugin?.kind ?? 'no plugin').to.be.true;
       }
     });
 
     it('is no without one, whatever the plugin', () => {
-      for (const plugin of [null, { kind: 'bundled' } as const, HOSTED]) {
+      for (const plugin of [null, { kind: 'bundled', shipsMcp: false } as const, HOSTED]) {
         expect(pagesFor(undefined, plugin).needsArtifacts(), plugin?.kind ?? 'no plugin').to.be.false;
       }
     });
@@ -202,7 +202,7 @@ describe('GeneratedPages', () => {
       );
 
     it('is nothing when every page is backed', () => {
-      const pages = pagesFor({ typescript: {}, python: {} }, { kind: 'bundled' });
+      const pages = pagesFor({ typescript: {}, python: {} }, { kind: 'bundled', shipsMcp: false });
 
       expect(pages.missingFrom(artifactsWith(['typescript', 'python'], ['typescript', 'python'], true))).to.be.null;
     });
@@ -222,7 +222,7 @@ describe('GeneratedPages', () => {
       const hosted: PluginSource = { kind: 'hosted', url: new UrlPath('https://plugins.acme.test/calc.zip') };
       const artifacts = artifactsWith(['typescript'], ['typescript'], false);
 
-      expect(pagesFor({ typescript: {} }, { kind: 'bundled' }).missingFrom(artifacts)).to.deep.equal({
+      expect(pagesFor({ typescript: {} }, { kind: 'bundled', shipsMcp: false }).missingFrom(artifacts)).to.deep.equal({
         sdks: [],
         sdkDocs: [],
         plugin: true
@@ -238,9 +238,16 @@ describe('GeneratedPages', () => {
   });
 
   // `portal serve` checks the content's tab names again only when the generated sections change.
+  it('ships MCP servers only with a plugin the portal bundles, and only when its switch is on', () => {
+    expect(pagesFor({ typescript: {} }, { kind: 'bundled', shipsMcp: true }).shipsMcp()).to.be.true;
+    expect(pagesFor({ typescript: {} }, { kind: 'bundled', shipsMcp: false }).shipsMcp()).to.be.false;
+    expect(pagesFor({ typescript: {} }, HOSTED).shipsMcp()).to.be.false;
+    expect(pagesFor({ typescript: {} }).shipsMcp()).to.be.false;
+  });
+
   it('makes the same sections whatever the languages, and another with a plugin, wherever it is installed from', () => {
     const typescript = pagesFor({ typescript: {} });
-    const bundled = pagesFor({ typescript: {} }, { kind: 'bundled' });
+    const bundled = pagesFor({ typescript: {} }, { kind: 'bundled', shipsMcp: false });
     const hosted = pagesFor(
       { typescript: {} },
       { kind: 'hosted', url: new UrlPath('https://plugins.acme.test/calc.zip') }

@@ -184,6 +184,48 @@ describe('ApimaticConfigDocument', () => {
     });
   });
 
+  // `recordMcp` spreads both levels, so a wrong shape is refused before a write can corrupt it.
+  describe('plugin resources', () => {
+    const resourcesFindings = (resources: unknown) =>
+      parsedObject({ plugin: { ...PLUGIN, resources } }).findingsFor('plugin');
+
+    ['mcp', 7, [], null].forEach((resources) => {
+      it(`reports resources written as ${JSON.stringify(resources)}`, () => {
+        expect(resourcesFindings(resources)).to.deep.equal([
+          { block: 'plugin', field: 'plugin.resources', problem: 'is not a JSON object' }
+        ]);
+      });
+    });
+
+    [true, 'on', []].forEach((mcp) => {
+      it(`reports an mcp entry written as ${JSON.stringify(mcp)}`, () => {
+        expect(resourcesFindings({ mcp })).to.deep.equal([
+          { block: 'plugin', field: 'plugin.resources.mcp', problem: 'is not a JSON object' }
+        ]);
+      });
+    });
+
+    ['true', 1, null].forEach((enabled) => {
+      it(`reports a switch written as ${JSON.stringify(enabled)}`, () => {
+        expect(resourcesFindings({ mcp: { enabled } })).to.deep.equal([
+          { block: 'plugin', field: 'plugin.resources.mcp.enabled', problem: 'must be true or false' }
+        ]);
+      });
+    });
+
+    it('accepts either answer, no answer, and no resources at all', () => {
+      expect(resourcesFindings({ mcp: { enabled: true } })).to.deep.equal([]);
+      expect(resourcesFindings({ mcp: { enabled: false } })).to.deep.equal([]);
+      expect(resourcesFindings({ mcp: {} })).to.deep.equal([]);
+      expect(resourcesFindings({})).to.deep.equal([]);
+      expect(parsedObject({ plugin: PLUGIN }).findingsFor('plugin')).to.deep.equal([]);
+    });
+
+    it('leaves a kind of resource this CLI version does not model alone', () => {
+      expect(resourcesFindings({ skills: { enabled: 'later' } })).to.deep.equal([]);
+    });
+  });
+
   describe('findingsFor', () => {
     const document = parsedObject({ schemaVersion: 2, plugin: 'acme', languages: { csharp: 'v3' } });
 

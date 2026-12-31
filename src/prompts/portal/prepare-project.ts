@@ -7,12 +7,20 @@ import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { FileName } from '../../types/file/fileName.js';
 import { FileProblem } from '../../types/file/file-problem.js';
 import { FilePath } from '../../types/file/filePath.js';
+import { MCP_FILE_NAME, McpFinding } from '../../types/plugin/mcp-servers-file.js';
 import { SharedEndpoint, UnplacedSamples } from '../../types/portal/code-samples.js';
 import { ContentNotices } from '../../types/portal/content-notices.js';
 import { MissingArtifacts } from '../../types/portal/generated-pages.js';
 import { PortalArtifacts } from '../../types/portal/portal-artifacts.js';
 import { HtmlFileNotice, PortalSourceProblem } from '../../types/portal/portal-source.js';
+import { plural } from '../../utils/string-utils.js';
 import { format as f } from '../format.js';
+import {
+  literalSecretsWarning,
+  MCP_NOT_IN_PLUGIN,
+  mcpFileMissingError,
+  mcpFindingSentences
+} from '../plugin/mcp.js';
 import { notZippedForUpload } from '../prompt.js';
 import { describeMissingArtifacts, generateArtifacts } from './artifacts.js';
 import { reportAuthorizationFailure } from './authorization.js';
@@ -59,6 +67,29 @@ export class PreparePortalProjectPrompts {
 
   public sourceNotZipped(problem: FileProblem, sourceDirectory: DirectoryPath) {
     log.error(notZippedForUpload(sourceDirectory, problem.reason));
+  }
+
+  public mcpFileMissing(path: FilePath) {
+    log.error(mcpFileMissingError(path));
+  }
+
+  public mcpFileInvalid(path: FilePath, findings: readonly McpFinding[]) {
+    const message = `${f.var(MCP_FILE_NAME)} at ${f.path(path)} cannot be used:`;
+    log.error([message, ...mcpFindingSentences(findings)].join('\n'));
+  }
+
+  public mcpServersFound(path: FilePath, count: number) {
+    log.info(`Found ${plural(count, 'MCP server')} in ${f.path(path)} for the context plugin.`);
+  }
+
+  public mcpNotInPlugin() {
+    log.warn(MCP_NOT_IN_PLUGIN);
+  }
+
+  public literalSecrets(fields: readonly string[]) {
+    if (fields.length > 0) {
+      log.warn(literalSecretsWarning(fields));
+    }
   }
 
   public generateArtifacts(fn: Promise<Result<PortalArtifacts, ServiceError>>) {

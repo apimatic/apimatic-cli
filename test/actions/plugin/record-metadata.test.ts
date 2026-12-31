@@ -47,7 +47,6 @@ describe('PluginRecordMetadataAction', () => {
 
     // The spinner would render to stdout; pass the underlying promise straight through.
     sinon.stub(PluginRecordMetadataPrompts.prototype, 'spinnerAccountInfo').callsFake((fn) => fn);
-    sinon.stub(PluginRecordMetadataPrompts.prototype, 'metadataRecorded');
     sinon.stub(ApiService.prototype, 'getAccountInfo').resolves(ok(ACCOUNT));
 
     action = new PluginRecordMetadataAction(new DirectoryPath(tmpDirResult.path), COMMAND_METADATA, 'auth-key');

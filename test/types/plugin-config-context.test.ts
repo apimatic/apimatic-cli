@@ -612,6 +612,115 @@ describe('PluginConfigContext', () => {
     });
   });
 
+  describe('the MCP switch', () => {
+    const present = async () => {
+      const state = await context.getPluginConfigState();
+      if (state.state !== 'present') {
+        expect.fail(`expected a present config, got ${state.state}`);
+      }
+      return state;
+    };
+
+    [
+      { name: 'a file with no plugin block', config: { languages: { csharp: {} } } },
+      { name: 'a plugin block with no resources', config: { plugin: METADATA } },
+      { name: 'resources that say nothing of MCP', config: { plugin: { ...METADATA, resources: {} } } },
+      { name: 'an MCP entry with no answer', config: { plugin: { ...METADATA, resources: { mcp: {} } } } }
+    ].forEach(({ name, config }) => {
+      it(`is unasked for ${name}`, async () => {
+        withConfig(config);
+
+        expect((await present()).mcp()).to.equal('unasked');
+      });
+    });
+
+    it('is on or off as the file answers', async () => {
+      withConfig({ plugin: { ...METADATA, resources: { mcp: { enabled: true } } } });
+      expect((await present()).mcp()).to.equal('on');
+
+      withConfig({ plugin: { ...METADATA, resources: { mcp: { enabled: false } } } });
+      expect((await present()).mcp()).to.equal('off');
+    });
+
+    it('is unasked for a project without apimatic.json', () => {
+      expect(PluginConfig.empty.mcp()).to.equal('unasked');
+    });
+
+    it('refuses an answer that is neither true nor false, naming it', async () => {
+      withConfig({ plugin: { ...METADATA, resources: { mcp: { enabled: 'yes' } } } });
+
+      const state = await context.getPluginConfigState();
+
+      expect(state.state).to.equal('unreadable');
+      expect(state.state === 'unreadable' && state.reason).to.contain("'plugin.resources.mcp.enabled'");
+    });
+
+    // The switch is no part of being set up, so a project that was never asked still runs unattended.
+    it('leaves a project set up whatever it says', async () => {
+      withConfig({ plugin: METADATA, languages: { csharp: {} } });
+
+      expect((await present()).isSetUp()).to.be.true;
+    });
+  });
+
+  describe('recordMcp', () => {
+    it('writes the answer under the plugin block, beside the identity', async () => {
+      withConfig({ plugin: METADATA, languages: { csharp: {} } });
+
+      const config = (await context.recordMcp(true))._unsafeUnwrap();
+
+      expect(config.mcp()).to.equal('on');
+      expect(writtenDocument()).to.deep.equal({
+        plugin: { ...METADATA, resources: { mcp: { enabled: true } } },
+        languages: { csharp: {} }
+      });
+    });
+
+    it('records a no as an answer, so the project is not asked again', async () => {
+      withConfig({ plugin: METADATA });
+
+      expect((await context.recordMcp(false))._unsafeUnwrap().mcp()).to.equal('off');
+      expect(writtenDocument().plugin?.resources).to.deep.equal({ mcp: { enabled: false } });
+    });
+
+    it('keeps what else the resources and the MCP entry hold', async () => {
+      withConfig({ plugin: { ...METADATA, resources: { skills: { enabled: true }, mcp: { note: 'kept' } } } });
+
+      await context.recordMcp(true);
+
+      expect(writtenDocument().plugin?.resources).to.deep.equal({
+        skills: { enabled: true },
+        mcp: { note: 'kept', enabled: true }
+      });
+    });
+
+    it('does not rewrite the file when the answer is already recorded', async () => {
+      withFile('{"plugin":{"pluginId":"acme-payments","resources":{"mcp":{"enabled":true}}}}');
+
+      await context.recordMcp(true);
+
+      expect(written()).to.equal('{"plugin":{"pluginId":"acme-payments","resources":{"mcp":{"enabled":true}}}}');
+    });
+
+    it('refuses to write into resources it could not read', async () => {
+      withConfig({ plugin: { ...METADATA, resources: 'mcp' } });
+
+      expect((await context.recordMcp(true))._unsafeUnwrapErr()).to.equal('unreadable');
+    });
+  });
+
+  describe('metadata', () => {
+    it('is the identity once the id, the name and the version are all recorded', () => {
+      expect(PluginConfig.create({ ...METADATA, languages: {} }).metadata()).to.deep.equal(METADATA);
+    });
+
+    it('is nothing while any of the three is missing', () => {
+      expect(PluginConfig.create({ ...METADATA, pluginVersion: undefined, languages: {} }).metadata()).to.be.undefined;
+      expect(PluginConfig.create({ ...METADATA, pluginName: ' ', languages: {} }).metadata()).to.be.undefined;
+      expect(PluginConfig.empty.metadata()).to.be.undefined;
+    });
+  });
+
   // `plugin generate` asks for the identity and the languages only while `apimatic.json` lacks them.
   describe('setup', () => {
     const plugin = { pluginId: 'acme-payments', pluginName: 'Acme Payments' };

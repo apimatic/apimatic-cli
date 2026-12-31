@@ -17,7 +17,7 @@ describe('PortalPagesService', () => {
   let generated: DirectoryPath;
 
   const pagesFor = (languages: Record<string, object> = { typescript: {} }, plugin = false) =>
-    GeneratedPages.of(PortalLanguages.fromBlock(languages, [])._unsafeUnwrap(), plugin ? { kind: 'bundled' } : null);
+    GeneratedPages.of(PortalLanguages.fromBlock(languages, [])._unsafeUnwrap(), plugin ? { kind: 'bundled', shipsMcp: false } : null);
 
   /** Every file written, relative to the generated directory. */
   const files = () =>

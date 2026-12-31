@@ -65,7 +65,6 @@ export class PluginRecordMetadataAction {
       }
     }
 
-    this.prompts.metadataRecorded(metadata);
     return ActionResult.success(writeResult.value);
   };
 }
