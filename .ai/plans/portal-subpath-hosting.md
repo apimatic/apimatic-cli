@@ -523,12 +523,14 @@ follow-up.
 - **Reference-style images (`![alt][ref]`).** Fumadocs' `remarkImage` sizes and imports inline
   images only, so a reference kept a root-relative `src` that misses the base.
   - `remarkImageReferences` (`lib/remark-image-references.ts`) writes each one as an inline image
-    ahead of `remarkImage`. It is registered in the global options (`vite.config.ts`), which the
+    ahead of `remarkImage`; since 2026-12-31 as each file is parsed, so an included file keeps its
+    own labels. It is registered in the global options (`vite.config.ts`), which the
     content collection takes. The generated collection replaces them and leaves it out: with no
     `publicDir`, an SDK page's root-relative image would fail the build once imported (measured).
   - `src/types/portal/page.ts` checks those images before a build too. A missing one is then
     reported by the CLI, not by a failed build. A contract test holds the two to the same images.
   - The Markdown copies keep the reference as written, since fumadocs-core 16.17 (section 9).
+    Changed 2026-12-31 for an included file's: they show its image inline, with the bundled address.
 
 ### 5.11 The query on load (`lib/search-options.ts`, added 2026-10-07)
 

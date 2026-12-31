@@ -284,16 +284,12 @@ export class PortalSourceContext {
       ...pages.map(({ file, parsed }) => ({ file, images: parsed?.images ?? [] })),
       ...snippets
         .filter(({ isIncluded }) => isIncluded)
-        .map(({ file, parsed }) => {
-          const images = parsed?.body.map((body) => body.images).unwrapOr([]) ?? [];
-          // The build looks for the others beside each page that includes it, and names that page.
-          return { file, images: images.filter(({ from }) => from === 'static') };
-        })
+        .map(({ file, parsed }) => ({ file, images: parsed?.body.map((body) => body.images).unwrapOr([]) ?? [] }))
     ];
     const images = written.flatMap(({ file: page, images }) =>
       images.map(({ url, line, from, path }) => {
         const file = FilePath.resolve(from === 'static' ? this.staticDirectory : page.directory(), path);
-        // One beside its page that `content/`'s copy leaves out is never looked for, nor one a `..` takes out of `static/`.
+        // One beside its file that `content/`'s copy leaves out is never looked for, nor one a `..` takes out of `static/`.
         const lookedFor = from === 'page' ? content.holds(file) : this.staticDirectory.contains(file.directory());
         return { file: page, line, address: url, missing: lookedFor ? file : null };
       })

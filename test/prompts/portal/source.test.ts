@@ -292,8 +292,8 @@ describe('reportSourceProblem', () => {
         "  line 8: '../secret.png' is an invalid image path.",
         "'content/guides/intro.md'",
         "  line 3: '/images/gone.png' was not found.",
-        "Hint: a path starting with '/' is read from 'src/static', any other from the page's folder. File names " +
-          'are case-sensitive.'
+        "Hint: a path starting with '/' is read from 'src/static', any other from the folder of the file that shows " +
+          'the image. File names are case-sensitive.'
       ]);
     });
 

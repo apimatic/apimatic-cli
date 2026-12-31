@@ -2673,16 +2673,18 @@ describe('PortalSourceContext', () => {
       ]);
     });
 
-    // The build looks for `./…` beside each page that includes the snippet, and names that page.
-    it("names a snippet's missing images from static/ alone, and only once a page includes it", async () => {
-      const images = '![Key](/images/missing.png)\n\n![Diagram](./missing.png)\n';
+    it("looks for a snippet's images in static/ and beside the snippet, and only once a page includes it", async () => {
+      const images = '![Key](/images/missing.png)\n\n![Diagram](./missing.png)\n\n![Flow](./flow.png)\n';
+      write('content/_snippets/flow.png', 'png');
+      write('content/missing.png', 'png');
       write('content/_snippets/note.mdx', images);
       write('content/_snippets/draft.mdx', images);
       write('content/_snippets/parts.mdx', `## One\n\nText.\n\n## Two\n\n${images}`);
       write('content/guide.mdx', page('Guide') + including('_snippets/note.mdx', '_snippets/parts.mdx#one'));
 
       expect(await missingImages()).to.deep.equal([
-        ['content/_snippets/note.mdx:1', '/images/missing.png', 'static/images/missing.png']
+        ['content/_snippets/note.mdx:1', '/images/missing.png', 'static/images/missing.png'],
+        ['content/_snippets/note.mdx:3', './missing.png', 'content/_snippets/missing.png']
       ]);
     });
 

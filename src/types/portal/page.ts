@@ -16,7 +16,7 @@ export interface PageImage {
   /** As the page writes it: a Markdown image's address, or the `src` of an `<img>` in an `.mdx` page, trimmed. */
   url: string;
   line: number;
-  /** An image written as `/…` is read from the static directory, any other from beside its page. */
+  /** An image written as `/…` is read from the static directory, any other from beside the file that shows it. */
   from: 'static' | 'page';
   /** Decoded, without its query or fragment, with `/` between segments. */
   path: string;
