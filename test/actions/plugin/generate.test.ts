@@ -241,18 +241,18 @@ describe('PluginGenerateAction', () => {
 
   describe('plugin config', () => {
     const ACCOUNT = { FullName: 'Acme', Email: 'developers@acme.com' } as unknown as SubscriptionInfo;
-    const METADATA = { pluginId: 'acme-payments', pluginName: 'Acme Payments', pluginVersion: '0.1.0' };
+    const NAMING = { pluginId: 'acme-payments', pluginName: 'Acme Payments' };
+    const METADATA = { ...NAMING, pluginVersion: '0.1.0' };
     const CSHARP = { publishing: { source: { repositoryUrl: 'https://github.com/acme/acme-csharp' } } };
 
     // The real PluginRecordMetadataAction runs; only its prompts and the account call are stubbed,
     // so these assert what actually lands on disk.
     const answersMetadata = () =>
-      sinon.stub(PluginRecordMetadataPrompts.prototype, 'inputPluginMetadata').resolves({ metadata: METADATA });
+      sinon.stub(PluginRecordMetadataPrompts.prototype, 'inputPluginNaming').resolves({ naming: NAMING });
     const cancelsMetadata = (reason = 'A plugin ID is required') =>
-      sinon.stub(PluginRecordMetadataPrompts.prototype, 'inputPluginMetadata').resolves({ cancelled: reason });
+      sinon.stub(PluginRecordMetadataPrompts.prototype, 'inputPluginNaming').resolves({ cancelled: reason });
 
     beforeEach(() => {
-      sinon.stub(PluginRecordMetadataPrompts.prototype, 'spinnerAccountInfo').callsFake((fn) => fn);
       sinon.stub(ApiService.prototype, 'getAccountInfo').resolves(ok(ACCOUNT));
     });
 
@@ -348,12 +348,12 @@ describe('PluginGenerateAction', () => {
       // What `sdk publish` leaves behind: languages, and no plugin block yet.
       it('asks only for the plugin identity when the languages are recorded, and says where they came from', async () => {
         await writeConfig({ languages: { csharp: CSHARP } });
-        const inputPluginMetadata = PluginRecordMetadataPrompts.prototype.inputPluginMetadata as sinon.SinonStub;
+        const inputPluginNaming = PluginRecordMetadataPrompts.prototype.inputPluginNaming as sinon.SinonStub;
         const included = sinon.stub(PluginGeneratePrompts.prototype, 'recordedLanguagesIncluded');
         generated();
 
         expect((await execute()).isSuccess()).to.be.true;
-        expect(inputPluginMetadata.calledOnce).to.be.true;
+        expect(inputPluginNaming.calledOnce).to.be.true;
         expect(selectLanguages.called).to.be.false;
         expect(included.calledOnceWith([Language.CSHARP])).to.be.true;
         expect(Object.keys(uploadedConfig().languages)).to.deep.equal(['csharp']);
@@ -376,13 +376,13 @@ describe('PluginGenerateAction', () => {
 
       it('asks only for the languages when the plugin block is there and no language the plugin can carry is recorded', async () => {
         await writeConfig({ plugin: METADATA, languages: { ruby: {} } });
-        const inputPluginMetadata = PluginRecordMetadataPrompts.prototype.inputPluginMetadata as sinon.SinonStub;
+        const inputPluginNaming = PluginRecordMetadataPrompts.prototype.inputPluginNaming as sinon.SinonStub;
         generated();
 
         await execute();
 
         expect(selectLanguages.calledOnce).to.be.true;
-        expect(inputPluginMetadata.called).to.be.false;
+        expect(inputPluginNaming.called).to.be.false;
       });
 
       it('asks for the languages of a project whose apimatic.json has no languages block', async () => {
@@ -401,14 +401,14 @@ describe('PluginGenerateAction', () => {
         await fsExtra.remove(configPath());
         isInteractive.returns(false);
         const needsTerminal = sinon.stub(PluginGeneratePrompts.prototype, 'setupNeedsTerminal');
-        const inputPluginMetadata = PluginRecordMetadataPrompts.prototype.inputPluginMetadata as sinon.SinonStub;
+        const inputPluginNaming = PluginRecordMetadataPrompts.prototype.inputPluginNaming as sinon.SinonStub;
         const generatePlugin = sinon.stub(PluginService.prototype, 'generatePlugin');
 
         expect((await execute()).isFailed()).to.be.true;
         const [, config] = needsTerminal.firstCall.args;
         expect(config.hasMetadata()).to.be.false;
         expect(config.hasRecordedLanguages()).to.be.false;
-        expect(inputPluginMetadata.called).to.be.false;
+        expect(inputPluginNaming.called).to.be.false;
         expect(selectLanguages.called).to.be.false;
         expect(generatePlugin.called).to.be.false;
       });
@@ -659,26 +659,27 @@ describe('PluginGenerateAction', () => {
 
     it('reports the answer that was actually missing, not always the plugin id', async () => {
       await fsExtra.remove(configPath());
-      cancelsMetadata('No plugin version was chosen');
+      cancelsMetadata('A plugin name is required');
       sinon.stub(PluginService.prototype, 'generatePlugin');
       const metadataCancelled = sinon.stub(PluginRecordMetadataPrompts.prototype, 'metadataCancelled');
 
       await execute();
 
-      expect(metadataCancelled.firstCall.args[0]).to.equal('No plugin version was chosen');
+      expect(metadataCancelled.firstCall.args[0]).to.equal('A plugin name is required');
     });
 
     it('generates straight away when the config is already complete', async () => {
-      const inputPluginMetadata = answersMetadata();
+      const inputPluginNaming = answersMetadata();
       generated();
 
       expect((await execute()).isSuccess()).to.be.true;
-      expect(inputPluginMetadata.called).to.be.false;
+      expect(inputPluginNaming.called).to.be.false;
     });
   });
 
   describe('MCP servers', () => {
-    const METADATA = { pluginId: 'acme-payments', pluginName: 'Acme Payments', pluginVersion: '0.1.0' };
+    const NAMING = { pluginId: 'acme-payments', pluginName: 'Acme Payments' };
+    const METADATA = { ...NAMING, pluginVersion: '0.1.0' };
     const SERVERS = {
       mcpServers: {
         'acme-docs': { type: 'http', url: 'https://docs.acme.com/mcp', description: 'Guides.' }
@@ -1006,16 +1007,15 @@ describe('PluginGenerateAction', () => {
       it('asks a new project for its identity first, and records both', async () => {
         await fsExtra.remove(configPath());
         generated();
-        const inputPluginMetadata = sinon
-          .stub(PluginRecordMetadataPrompts.prototype, 'inputPluginMetadata')
-          .resolves({ metadata: METADATA });
-        sinon.stub(PluginRecordMetadataPrompts.prototype, 'spinnerAccountInfo').callsFake((fn) => fn);
+        const inputPluginNaming = sinon
+          .stub(PluginRecordMetadataPrompts.prototype, 'inputPluginNaming')
+          .resolves({ naming: NAMING });
         sinon.stub(ApiService.prototype, 'getAccountInfo').resolves(err(ServiceError.ServerError));
         sinon.stub(PluginRecordMetadataPrompts.prototype, 'accountInfoUnavailable');
 
         expect((await execute()).isSuccess()).to.be.true;
 
-        expect(inputPluginMetadata.calledBefore(confirmMcp)).to.be.true;
+        expect(inputPluginNaming.calledBefore(confirmMcp)).to.be.true;
         expect(writtenConfig().plugin).to.include(METADATA);
         expect(writtenConfig().plugin.resources).to.deep.equal({ mcp: { enabled: false } });
         expect(configurationRecorded.calledOnceWithExactly(METADATA, 'off')).to.be.true;
@@ -1026,8 +1026,7 @@ describe('PluginGenerateAction', () => {
         generated();
         confirmMcp.resolves(undefined);
         sinon.stub(PluginRecordMcpPrompts.prototype, 'mcpCancelled');
-        sinon.stub(PluginRecordMetadataPrompts.prototype, 'inputPluginMetadata').resolves({ metadata: METADATA });
-        sinon.stub(PluginRecordMetadataPrompts.prototype, 'spinnerAccountInfo').callsFake((fn) => fn);
+        sinon.stub(PluginRecordMetadataPrompts.prototype, 'inputPluginNaming').resolves({ naming: NAMING });
         sinon.stub(ApiService.prototype, 'getAccountInfo').resolves(err(ServiceError.ServerError));
         sinon.stub(PluginRecordMetadataPrompts.prototype, 'accountInfoUnavailable');
 

@@ -41,15 +41,21 @@ export interface PluginConfigData extends PluginIdentityData {
   languages: PluginLanguages;
 }
 
-/** The fields the CLI asks for; everything else is derived, resolved or constant. */
+/** Where a plugin's version starts. Nothing asks for it: it is changed in `apimatic.json`. */
+export const DEFAULT_PLUGIN_VERSION = '0.1.0';
+
+/** The identity the CLI records; everything else is derived, resolved or constant. */
 export interface PluginMetadata {
   pluginId: string;
   pluginName: string;
   pluginVersion: string;
 }
 
+/** The part of the identity the CLI asks for. */
+export type PluginNaming = Pick<PluginMetadata, 'pluginId' | 'pluginName'>;
+
 export const PLACEHOLDER_METADATA: Readonly<PluginMetadata> = Object.freeze({
   pluginId: 'my-api-plugin',
   pluginName: 'My API Plugin',
-  pluginVersion: '0.1.0'
+  pluginVersion: DEFAULT_PLUGIN_VERSION
 });

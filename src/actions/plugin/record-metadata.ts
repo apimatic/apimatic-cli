@@ -3,7 +3,7 @@ import { PluginRecordMetadataPrompts } from '../../prompts/plugin/record-metadat
 import { SubscriptionInfo } from '../../types/api/account.js';
 import { CommandMetadata } from '../../types/common/command-metadata.js';
 import { DirectoryPath } from '../../types/file/directoryPath.js';
-import { PluginAuthor, PluginMetadata } from '../../types/plugin/plugin-config.js';
+import { DEFAULT_PLUGIN_VERSION, PluginAuthor, PluginNaming } from '../../types/plugin/plugin-config.js';
 import { PluginConfig } from '../../types/plugin-config-context.js';
 import { ProjectContext } from '../../types/project-context.js';
 import { ActionResult } from '../action-result.js';
@@ -11,10 +11,9 @@ import { ActionResult } from '../action-result.js';
 /**
  * Suggested in the prompts as an example of the shape each field takes.
  */
-const DEFAULT_METADATA: PluginMetadata = {
+const EXAMPLE_NAMING: PluginNaming = {
   pluginId: 'acme-payments',
-  pluginName: 'Acme Payments',
-  pluginVersion: '0.1.0'
+  pluginName: 'Acme Payments'
 };
 
 /**
@@ -36,16 +35,15 @@ export class PluginRecordMetadataAction {
   }
 
   public readonly execute = async (project: ProjectContext): Promise<ActionResult<PluginConfig>> => {
-    const input = await this.prompts.inputPluginMetadata(DEFAULT_METADATA);
+    const input = await this.prompts.inputPluginNaming(EXAMPLE_NAMING);
     if ('cancelled' in input) {
       this.prompts.metadataCancelled(input.cancelled);
       return ActionResult.cancelled();
     }
 
-    const metadata = input.metadata;
-    const account = await this.prompts.spinnerAccountInfo(
-      this.apiService.getAccountInfo(this.configDir, this.commandMetadata.shell, this.authKey)
-    );
+    const metadata = { ...input.naming, pluginVersion: DEFAULT_PLUGIN_VERSION };
+    // No spinner: the account only supplies the author, so the user hears of it only when it is left out.
+    const account = await this.apiService.getAccountInfo(this.configDir, this.commandMetadata.shell, this.authKey);
     if (account.isErr()) {
       this.prompts.accountInfoUnavailable();
     }
