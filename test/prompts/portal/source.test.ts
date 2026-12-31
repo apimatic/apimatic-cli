@@ -855,7 +855,8 @@ describe('reportPageHtmlNotices', () => {
     reportPageHtmlNotices(
       [
         { kind: 'notClosed', line: 7, tag: 'style', takes: 'paragraph', file: guide },
-        { kind: 'notClosed', line: 9, tag: 'details', takes: 'page', file: guide }
+        { kind: 'notClosed', line: 9, tag: 'details', takes: 'page', file: guide },
+        { kind: 'notClosed', line: 12, tag: 'id', takes: 'following', file: guide }
       ],
       source
     );
@@ -864,7 +865,18 @@ describe('reportPageHtmlNotices', () => {
       "'content/guides/intro.md'",
       "  line 7: '<style>' is not closed, so the rest of its paragraph is read as part of it.",
       "  line 9: '<details>' is not closed, so the rest of the page is read as part of it.",
-      'Hint: write a tag meant as text in backticks.'
+      "  line 12: '<id>' is not closed, so what follows it is read as part of it.",
+      'Hint: write a tag meant as text in backticks.',
+      "Hint: inside a block of HTML, write '&lt;' for a '<' meant as text."
+    ]);
+  });
+
+  it('says a ref is left out', () => {
+    reportPageHtmlNotices([{ kind: 'refAttribute', line: 6, file: guide }], source);
+
+    expect(printed()).to.deep.equal([
+      "'content/guides/intro.md'",
+      "  line 6: 'ref' is not an attribute of HTML, so the page leaves it out."
     ]);
   });
 

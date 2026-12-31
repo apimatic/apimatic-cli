@@ -260,13 +260,14 @@ describe('parsePage', () => {
     it('says which tag left open in a sentence takes the rest of the page', async () => {
       const markdown =
         'Use the <details> tag to fold a section.\n\nWrap it in <b> to make it bold.\n\n' +
-        'A <template> holds markup.\n\nEach <li> is an item.\n';
+        'A <template> holds markup.\n\nEach <li> is an item.\n\nGroup it in a <div> to style it.\n';
 
       expect(await notices(markdown)).to.deep.equal([
         { kind: 'notClosed', line: 1, tag: 'details', takes: 'page' },
         { kind: 'notClosed', line: 3, tag: 'b', takes: 'page' },
         { kind: 'notClosed', line: 5, tag: 'template', takes: 'page' },
-        { kind: 'notClosed', line: 7, tag: 'li', takes: 'page' }
+        { kind: 'notClosed', line: 7, tag: 'li', takes: 'page' },
+        { kind: 'notClosed', line: 9, tag: 'div', takes: 'page' }
       ]);
     });
 
@@ -316,6 +317,24 @@ describe('parsePage', () => {
       ]);
     });
 
+    // The build reads the first as a tag named `https:` and the second as a `<com>` with two classes.
+    it('says an address or a dotted name in angle brackets is shown as text', async () => {
+      const markdown =
+        '<p>See <https://example.com/docs>.</p>\n\n<table><tr><td>List<com.example.Item></td></tr></table>\n';
+
+      expect(await notices(markdown)).to.deep.equal([
+        { kind: 'notATag', line: 1, text: '<https://example.com/docs>' },
+        { kind: 'notATag', line: 3, text: '<com.example.Item>' }
+      ]);
+    });
+
+    // React takes `ref` for its own and throws on its text, which leaves the reader an error in place of the page.
+    it('says a ref is left out', async () => {
+      expect(await notices('<a href="https://example.com" ref="nofollow">A link</a>\n')).to.deep.equal([
+        { kind: 'refAttribute', line: 1 }
+      ]);
+    });
+
     // The highlighter stops the build over one, so the template takes its name off the block.
     it('says which language of a pasted code block the portal does not highlight', async () => {
       const markdown =
@@ -344,15 +363,65 @@ describe('parsePage', () => {
       ]);
     });
 
-    it('says a script named in a sentence is left out', async () => {
-      expect(await notices('Add a <script> tag to your page.\n')).to.deep.equal([
-        { kind: 'script', line: 1, loadsFile: false }
+    // Neither holds HTML, so the rest of the paragraph is read as its text and left out with it.
+    it('says a script or a title named in a sentence is left out, and takes the rest of its paragraph', async () => {
+      expect(await notices('Add a <script> tag to your page.\n\nSet the <title> tag first.\n')).to.deep.equal([
+        { kind: 'script', line: 1, loadsFile: false },
+        { kind: 'notClosed', line: 1, tag: 'script', takes: 'paragraph' },
+        { kind: 'headTag', line: 3, tag: 'title' },
+        { kind: 'notClosed', line: 3, tag: 'title', takes: 'paragraph' }
       ]);
     });
 
+    // A block tag ends the paragraph a sentence is read in, and the parser then finds no end for the tag around it.
+    it('says nothing of a tag that is closed around a block tag', async () => {
+      const markdown =
+        '<a href="/x"><div class="card">Card</div></a>\n\n<span><div>In a span</div></span>\n\n' +
+        '<b><p>Bold</p></b>\n\n<a href="/y"><h3>Heading</h3></a>\n';
+
+      expect(await notices(markdown)).to.deep.equal([]);
+    });
+
     // Its end tag may come in a later block, with Markdown between the two.
-    it('says nothing of a tag left open by a block of HTML', async () => {
-      expect(await notices('<noscript>\n\nTurn JavaScript on.\n\n</noscript>\n')).to.deep.equal([]);
+    it('says nothing of a tag that a block of HTML leaves open and a later block closes', async () => {
+      const markdown =
+        '<noscript>\n\nTurn JavaScript on.\n\n</noscript>\n\n' +
+        '<details>\n<summary>More</summary>\n\nFolded **text**.\n\n</details>\n\n<div class="note">\n\nA note.\n\n</div>\n';
+
+      expect(await notices(markdown)).to.deep.equal([]);
+    });
+
+    // No block ends it, so every block after it is inside it: folded away, or part of a link.
+    it('says which tag a block of HTML leaves open for the rest of the page', async () => {
+      const markdown = 'Intro.\n\n<details> is a tag that folds.\n\nMore.\n\n<a name="install">\n\nThe end.\n';
+
+      expect(await notices(markdown)).to.deep.equal([
+        { kind: 'notClosed', line: 3, tag: 'details', takes: 'page' },
+        { kind: 'notClosed', line: 7, tag: 'a', takes: 'page' }
+      ]);
+    });
+
+    // The tag around it ends it. A title holds no HTML, so it holds no block either.
+    it('says which takes no more than what follows it', async () => {
+      const markdown =
+        '<p>GET /users/<id> returns one.</p>\n\n<table><tr><td>List<String></td></tr></table>\n\n' +
+        '<title> is a tag for a name.\n\nMore.\n';
+
+      expect(await notices(markdown)).to.deep.equal([
+        { kind: 'notClosed', line: 1, tag: 'id', takes: 'following' },
+        { kind: 'notClosed', line: 3, tag: 'string', takes: 'following' },
+        { kind: 'headTag', line: 5, tag: 'title' },
+        { kind: 'notClosed', line: 5, tag: 'title', takes: 'following' }
+      ]);
+    });
+
+    // The Markdown between two blocks of HTML ends such a tag, and that is not read here.
+    it('says nothing in a block of HTML of a tag that may go without its end tag', async () => {
+      const markdown =
+        '<ul><li>one<li>two</ul>\n\n<table><tr><td>a<td>b<tr><td>c</table>\n\n' +
+        '<div><object data="/a.swf"><param name="loop" value="1"></object></div>\n\n<p align="center">\n\nCentred.\n';
+
+      expect(await notices(markdown)).to.deep.equal([]);
     });
 
     it('says nothing of an .mdx page, whose tags are JSX', async () => {
@@ -377,6 +446,21 @@ describe('parseSnippet', () => {
 
     expect(parsed.body._unsafeUnwrap().images.map(({ url }) => url)).to.deep.equal(['/images/key.png']);
     expect(parsed.htmlNotices).to.deep.equal([{ kind: 'script', line: 3, loadsFile: false }]);
+  });
+
+  // The build stops over it and names the page that includes the snippet, at the snippet's line.
+  it('refuses an .mdx snippet with a tag whose style is not CSS, by its line', async () => {
+    const mdx = '---\ntitle: Note\n---\n\n<Btn style="outline" />\n\n<div style="color">Text</div>\n';
+
+    expect((await snippet(mdx, '_note.mdx')).body._unsafeUnwrapErr()).to.equal(
+      'content/_note.mdx: the style "color" on line 7 is not valid CSS.'
+    );
+  });
+
+  it('takes an .mdx snippet whose styles are CSS, or a component reads its own', async () => {
+    const parsed = await snippet('<Btn style="outline" />\n\n<div style="color: red">Text</div>\n', '_note.mdx');
+
+    expect(parsed.body.isOk()).to.be.true;
   });
 
   it('says nothing of the HTML of one that is not valid MDX', async () => {

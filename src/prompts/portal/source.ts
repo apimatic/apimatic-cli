@@ -500,6 +500,12 @@ export function reportHtmlNotices(notices: HtmlFileNotice[], sourceDirectory: Di
   reportHints(notices.map(htmlNoticeHint));
 }
 
+const REST_TAKEN = {
+  paragraph: 'the rest of its paragraph',
+  following: 'what follows it',
+  page: 'the rest of the page'
+};
+
 function pageHtmlSentence(notice: PageHtmlFileNotice): string {
   switch (notice.kind) {
     case 'script':
@@ -510,14 +516,14 @@ function pageHtmlSentence(notice: PageHtmlFileNotice): string {
       return `${f.var('<' + notice.tag + '>')} is not supported.`;
     case 'eventAttribute':
       return `${f.var(notice.attribute)} is not supported. ${SCRIPT_FIX}`;
+    case 'refAttribute':
+      return `${f.var('ref')} is not an attribute of HTML, so the page leaves it out.`;
     case 'invalidStyle': {
       const written = f.var('style="' + notice.style + '"');
       return `${written} is not valid CSS, so the page leaves it out.`;
     }
-    case 'notClosed': {
-      const rest = notice.takes === 'page' ? 'the rest of the page' : 'the rest of its paragraph';
-      return `${f.var('<' + notice.tag + '>')} is not closed, so ${rest} is read as part of it.`;
-    }
+    case 'notClosed':
+      return `${f.var('<' + notice.tag + '>')} is not closed, so ${REST_TAKEN[notice.takes]} is read as part of it.`;
     case 'notATag':
       return `${f.var(notice.text)} is not a tag, so the page shows it as text.`;
     case 'unknownLanguage': {
@@ -538,13 +544,17 @@ function pageHtmlHint(notice: PageHtmlFileNotice): string | null {
         ? `a page's title and description come from its front matter.`
         : null;
     case 'notClosed':
-      return 'write a tag meant as text in backticks.';
+      // Markdown is not read inside a block of HTML, where backticks would be shown as they are.
+      return notice.takes === 'following'
+        ? `inside a block of HTML, write ${f.var('&lt;')} for a ${f.var('<')} meant as text.`
+        : 'write a tag meant as text in backticks.';
     case 'relativeAddress': {
       const staticFolder = f.var(STATIC_FROM_ROOT);
       return `write an image in Markdown syntax, or save the file in ${staticFolder} and write its address from the site's root.`;
     }
     case 'script':
     case 'eventAttribute':
+    case 'refAttribute':
     case 'invalidStyle':
     case 'notATag':
     case 'unknownLanguage':
