@@ -185,8 +185,8 @@ function withReadStyles(tree: MarkdownNode, label: string): Result<MarkdownNode,
 /** Of a tag in an `.mdx` file. A component may take any text for its `style`, as JSX tells the two apart. */
 function unreadStyleOf(node: MarkdownNode): { style: string; line: number } | undefined {
   const name = node.name ?? '';
-  const isTag =
-    node.type.startsWith('mdxJsx') && !name.includes('.') && name.charAt(0) === name.charAt(0).toLowerCase();
+  const first = name.charAt(0);
+  const isTag = node.type.startsWith('mdxJsx') && !name.includes('.') && first === first.toLowerCase();
   const style = isTag
     ? node.attributes?.find((attribute) => attribute.type === 'mdxJsxAttribute' && attribute.name === 'style')?.value
     : undefined;
