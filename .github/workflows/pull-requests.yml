@@ -3,7 +3,7 @@ name: Pull request rules
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
-    branches: [dev, beta, main]
+    branches: [dev, beta, main, next]
 
 permissions:
   contents: read
@@ -17,8 +17,8 @@ concurrency:
 jobs:
   commits:
     name: Commit messages
-    # A PR into dev lands as one squash commit headed by its title; a hotfix lands on main with its own commits.
-    if: github.base_ref == 'dev' || (github.base_ref == 'main' && github.head_ref != 'beta')
+    # A PR into dev or next lands as one squash commit headed by its title; a hotfix lands on main with its own commits.
+    if: github.base_ref == 'dev' || github.base_ref == 'next' || (github.base_ref == 'main' && github.head_ref != 'beta')
     runs-on: ubuntu-latest
     steps:
       - name: checkout cli
@@ -26,7 +26,7 @@ jobs:
         with:
           persist-credentials: false
           # Only the hotfix lint into main reads history; the title path needs one commit.
-          fetch-depth: ${{ github.base_ref == 'dev' && 1 || 0 }}
+          fetch-depth: ${{ github.base_ref != 'main' && 1 || 0 }}
 
       - name: setup pnpm
         uses: pnpm/action-setup@a15d269cd4658e1107c09f1fabf4cbd7bd1f308a # v4.4.0
@@ -46,7 +46,7 @@ jobs:
 
       # The squash commit is the title plus the description, so both are linted as that commit: a breaking footer in the description needs ! in the title.
       - name: lint the title and description
-        if: github.base_ref == 'dev'
+        if: github.base_ref != 'main'
         env:
           TITLE: ${{ github.event.pull_request.title }}
           BODY: ${{ github.event.pull_request.body }}
@@ -64,7 +64,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: checkout cli
-        if: github.base_ref != 'dev'
+        if: github.base_ref != 'dev' && github.base_ref != 'next'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
@@ -81,8 +81,8 @@ jobs:
           refuse() { echo "::error::$1"; exit 1; }
           # Only exit 1 means "not an ancestor"; any other git failure ends the check with git's own message.
           contains() { git merge-base --is-ancestor "$1" "$2" || { status=$?; [ "$status" -eq 1 ] && return 1; exit "$status"; }; }
-          if [ "$TARGET" = dev ]; then
-            [ "$SOURCE" != 1.x ] || refuse "1.x is never merged into dev; make the fix again on a branch cut from dev."
+          if [ "$TARGET" = dev ] || [ "$TARGET" = next ]; then
+            [ "$SOURCE" != 1.x ] || refuse "1.x is never merged into $TARGET; make the fix again on a branch cut from $TARGET."
             exit 0
           fi
           [ "$SOURCE_REPO" = "$REPO" ] || refuse "$TARGET takes pull requests only from branches in $REPO, not from $SOURCE_REPO."

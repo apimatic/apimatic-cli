@@ -125,6 +125,8 @@ Always start work from `dev`, the default branch. This applies to branches and w
 - Open pull requests against `dev`.
 - Never commit to `main`, and never branch from or target it unless the task is a hotfix you were asked for. If a task appears to require it otherwise, stop and ask.
 
+**CLI 3.0 is the exception until it ships.** Its work starts from `next`: branch from `origin/next` and open pull requests against `next`. `dev` reaches `next` only as a merge commit, and `next` reaches `dev` only on release day (`.ai/plans/release-pipeline.md`, 7.7).
+
 **Worktrees** — a new worktree may not start at the `origin/dev` tip, so move it there before making any changes: `git fetch origin dev && git reset --hard origin/dev` (fresh, clean worktrees only). Confirm with `git log --oneline -1` that HEAD matches the `origin/dev` tip.
 
 ## Releases
@@ -135,7 +137,7 @@ A merge into `main`, `beta` or `1.x` is the release: semantic-release picks the 
 
 Uses [Conventional Commits](https://www.conventionalcommits.org/) enforced by commitlint + husky. Pre-commit runs lint-staged (ESLint + Prettier).
 
-A PR into `dev` is squash-merged, and its title alone becomes the commit header that decides the release and its line in the notes. Write it for users as a Conventional Commit header, title a revert `revert(scope): …`, and mark a breaking change with `!` (`feat(sdk)!: …`) in a title or any commit; a `BREAKING CHANGE:` footer alone is ignored by the release, and the checks refuse one under a header without `!`.
+A PR into `dev` or `next` is squash-merged, and its title alone becomes the commit header that decides the release and its line in the notes. Write it for users as a Conventional Commit header, title a revert `revert(scope): …`, and mark a breaking change with `!` (`feat(sdk)!: …`) in a title or any commit; a `BREAKING CHANGE:` footer alone is ignored by the release, and the checks refuse one under a header without `!`.
 
 **Do not commit or push automatically.** Always wait for explicit instruction from the user before running `git commit` or `git push`.
 
