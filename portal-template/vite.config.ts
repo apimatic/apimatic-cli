@@ -6,9 +6,9 @@ import tailwindcss from '@tailwindcss/vite';
 import { fumadocsMdx } from 'fumadocs-mdx/vite';
 import rehypeRaw from 'rehype-raw';
 import { brokenPages } from './broken-pages.ts';
+import { collectionPagesReload } from './collection-pages-reload.ts';
 import { dependencyDirectories } from './dependency-directories.ts';
 import { downloads } from './downloads.ts';
-import { generatedPagesReload } from './generated-pages-reload.ts';
 import { readBuildPaths, readPortalIdentity } from './portal-config.ts';
 import { prerenderPages } from './prerender-pages.ts';
 import { remarkJsxImages } from './remark-jsx-images.ts';
@@ -39,7 +39,7 @@ export default defineConfig(async ({ command, isPreview }) => {
     plugins: [
       sharedJsonMagic(portalProjectDirectory),
       brokenPages(),
-      generatedPagesReload(),
+      collectionPagesReload(),
       downloads(paths.downloadsDir),
       staticFunctionsBase(),
       staticImages(paths.staticDir),

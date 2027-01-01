@@ -15,6 +15,7 @@ import { GENERATED_DIRECTORY_NAME, PAGE_TEMPLATES } from '../src/types/portal/ge
 import { GENERATED_INCLUDES_DIRECTORY_NAME } from '../src/types/portal/page-fragments';
 import { PortalIdentity } from '../src/types/portal/portal-config';
 import { PortalFrame } from '../src/types/portal/portal-source';
+import { COLLECTION_DIRECTORIES } from '../portal-template/collection-pages-reload';
 import type { BuildPaths } from '../portal-template/portal-config';
 import type { CodeSamplesFile as TemplateCodeSamplesFile } from '../portal-template/src/lib/code-samples.server';
 import { languageAliases } from '../portal-template/src/lib/languages';
@@ -150,6 +151,10 @@ describe('portal template packaging', () => {
     }
   });
 
+  it('reloads the preview for the pages of each directory the CLI writes them to', () => {
+    expect(COLLECTION_DIRECTORIES).to.have.members([CONTENT_COPY_DIRECTORY_NAME, GENERATED_DIRECTORY_NAME]);
+  });
+
   // Without it the footer sits straight under the header on the 404 page, then jumps down when its scripts run.
   it('keeps the footer at the foot of a page that has nothing above it yet', () => {
     const stylesheet = fs.readFileSync(path.join(templateRoot, 'src/styles/app.css'), 'utf8');
@@ -200,10 +205,10 @@ describe('portal template packaging', () => {
     expect(basePath).to.contain('new URL(withBasePath(path), window.location.origin)');
   });
 
-  it('registers the plugin that reloads the generated pages under portal serve', () => {
+  it('registers the plugin that reloads the collections’ pages under portal serve', () => {
     const config = fs.readFileSync(path.join(templateRoot, 'vite.config.ts'), 'utf8');
 
-    expect(config).to.contain('generatedPagesReload()');
+    expect(config).to.contain('collectionPagesReload()');
   });
 
   it("pre-bundles the runtime that the fumadocs-mdx macro's output imports", () => {

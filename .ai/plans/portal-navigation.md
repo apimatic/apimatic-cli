@@ -668,7 +668,8 @@ Navigation change:
 - `src/commands/portal/serve.ts` and `src/prompts/portal/serve.ts`: both tell
   the user that editing the order file needs the preview restarted, which is
   the opposite of what the transformer buys (section 15). It reloads; adding
-  or removing a page and editing `apimatic.json` still do not.
+  or removing a page and editing `apimatic.json` still do not. *(Amended
+  2026-12-28: adding or removing a page reloads too, apimatic-io#2399.)*
 
 Second change, additionally:
 

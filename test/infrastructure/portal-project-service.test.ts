@@ -538,7 +538,7 @@ describe('PortalProjectService', () => {
     const prepareCopy = async () =>
       (await service.prepare(project, sourceFor({ contentDirectory: content }), NO_ARTIFACTS))._unsafeUnwrap();
 
-    // The dev server lists the pages once, when it starts, so the copy has to be whole by then.
+    // A build lists the pages once, when it starts, so the copy has to be whole by then.
     it('is made while the project is prepared, of every file but those the build never reads', async () => {
       await prepareCopy();
 
@@ -564,6 +564,43 @@ describe('PortalProjectService', () => {
       expect(filesIn(copy())).to.deep.equal(['guides/diagram.svg', 'index.md', 'logo.png']);
     });
 
+    // Windows and macOS take the two names for one file, so the page just written must not be deleted as the old one.
+    it('keeps a page renamed only in its capitals, under its new name', async () => {
+      await prepareCopy();
+      fs.renameSync(pageIn('guides', 'intro.md').toString(), pageIn('guides', 'Intro.md').toString());
+
+      const applied = await service.applyContent(project, content, [
+        { file: pageIn('guides', 'Intro.md'), contents: '# Intro' }
+      ]);
+
+      expect(applied.isOk()).to.be.true;
+      expect(filesIn(copy())).to.deep.equal(['guides/Intro.md', 'index.md', 'logo.png']);
+      expect(readCopy('guides/Intro.md')).to.equal('# Intro');
+    });
+
+    // Left empty, the old folder would keep its name on Windows and macOS, and its pages the old address.
+    it('keeps the pages of a folder renamed only in its capitals, under its new name', async () => {
+      await prepareCopy();
+      fs.renameSync(path.join(content.toString(), 'guides'), path.join(content.toString(), 'Guides'));
+
+      const applied = await service.applyContent(project, content, [
+        { file: pageIn('Guides', 'intro.md'), contents: '# Intro' }
+      ]);
+
+      expect(applied.isOk()).to.be.true;
+      expect(filesIn(copy())).to.deep.equal(['Guides/intro.md', 'index.md', 'logo.png']);
+    });
+
+    it('takes a file in place of a folder of the same name', async () => {
+      await prepareCopy();
+      const guides = path.join(content.toString(), 'guides');
+      fs.rmSync(guides, { recursive: true });
+      fs.writeFileSync(guides, 'a file');
+
+      expect((await service.applyContent(project, content, [])).isOk()).to.be.true;
+      expect(filesIn(copy())).to.deep.equal(['guides', 'index.md', 'logo.png']);
+    });
+
     // The dev server reloads the pages of whatever is written, so an unchanged file is left alone.
     it('writes nothing that did not change', async () => {
       await prepareCopy();
@@ -581,8 +618,9 @@ describe('PortalProjectService', () => {
 
     it('says why when the copy cannot be brought in line', async () => {
       await prepareCopy();
-      fs.rmSync(path.join(copy().toString(), 'guides'), { recursive: true });
-      fs.writeFileSync(path.join(copy().toString(), 'guides'), 'a file where a folder goes');
+      const page = path.join(copy().toString(), 'guides', 'intro.md');
+      fs.rmSync(page);
+      fs.mkdirSync(page);
 
       const applied = await service.applyContent(project, content, [
         { file: pageIn('guides', 'intro.md'), contents: '# Intro' }

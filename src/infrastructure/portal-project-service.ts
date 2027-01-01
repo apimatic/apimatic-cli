@@ -271,7 +271,7 @@ export class PortalProjectService {
     const copy = projectDirectory.join(CONTENT_COPY_DIRECTORY_NAME);
     await this.fileService.createDirectoryIfNotExists(copy);
     if (source.contentDirectory !== null) {
-      // Before the dev server starts: it lists the pages once, and one missing then stays missing.
+      // Before the build starts, which lists the pages once.
       await this.syncContent(source.contentDirectory, copy, []);
     }
     return copy;
@@ -355,19 +355,22 @@ export class PortalProjectService {
   }
 
   private async syncContent(from: DirectoryPath, to: DirectoryPath, checked: CheckedFile[]): Promise<void> {
-    const files = await this.contentFiles(from);
-    for (const file of files) {
-      const target = file.rebased(from, to);
-      const read = checked.find((each) => each.file.isEqual(file));
-      if (read === undefined) {
-        await this.fileService.copyIfChanged(file, target);
-      } else {
-        await this.fileService.replaceContentsIfChanged(target, read.contents);
+    const files = (await this.contentFiles(from)).map((file) => ({ file, target: file.rebased(from, to) }));
+    const targets = new Set(files.map(({ target }) => target.toString()));
+    // Deleted first, with the folders left empty: where case is ignored, a page renamed only in capitals is one file.
+    for (const copied of await this.contentFiles(to)) {
+      if (!targets.has(copied.toString())) {
+        await this.fileService.deleteFile(copied);
+        await this.fileService.removeEmptyDirectories(copied.directory(), to);
       }
     }
-    for (const copied of await this.contentFiles(to)) {
-      if (!files.some((file) => file.rebased(from, to).isEqual(copied))) {
-        await this.fileService.deleteFile(copied);
+    const contentsByPath = new Map(checked.map(({ file, contents }) => [file.toString(), contents]));
+    for (const { file, target } of files) {
+      const contents = contentsByPath.get(file.toString());
+      if (contents === undefined) {
+        await this.fileService.copyIfChanged(file, target);
+      } else {
+        await this.fileService.replaceContentsIfChanged(target, contents);
       }
     }
   }

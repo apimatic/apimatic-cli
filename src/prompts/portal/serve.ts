@@ -16,6 +16,7 @@ import { format as f } from '../format.js';
 import { logTail, noteWrapped, withSpinner } from '../prompt.js';
 import { describeMissingArtifacts } from './artifacts.js';
 import {
+  CONTENT_FROM_ROOT,
   contentPath,
   reportContentNotices,
   reportContentProblems,
@@ -62,8 +63,8 @@ export class PortalServePrompts {
     noteWrapped(
       [
         'Changes show here as you save.',
-        `Restart after adding or removing a page, creating ${f.var(STATIC_FROM_ROOT)}, or changing the path in ` +
-          `${f.var('portal.site.url')}.`,
+        `Restart after creating or removing ${f.var(CONTENT_FROM_ROOT)}, creating ${f.var(STATIC_FROM_ROOT)}, ` +
+          `or changing the path in ${f.var('portal.site.url')}.`,
         'Press CTRL+C to stop.'
       ].join('\n'),
       'Live preview'
