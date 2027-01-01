@@ -6,6 +6,7 @@ import { format as f } from '../format.js';
 import { Result } from 'neverthrow';
 import { noteWrapped, notZippedForUpload, withSpinner } from '../prompt.js';
 import { ServiceError } from '../../infrastructure/service-error.js';
+import { APIMATIC_CONFIG_FILE_NAME } from '../../types/apimatic-config/document.js';
 import {
   AVAILABLE_LANGUAGES,
   Language,
@@ -178,7 +179,13 @@ export class SdkGeneratePrompts {
     log.error(message);
   }
 
-  public generateSdk(fn: Promise<Result<NodeJS.ReadableStream, ServiceError>>) {
+  public configNotUsable(reason: string, path: FilePath) {
+    const message =
+      `${f.var(APIMATIC_CONFIG_FILE_NAME)} cannot be used: ${reason}. ` + `Fix it at ${f.path(path)} and try again.`;
+    log.error(message);
+  }
+
+  public generateSdk(fn: Promise<Result<Uint8Array, ServiceError>>) {
     return withSpinner('Generating SDK', 'SDK generated successfully.', 'SDK Generation failed.', fn);
   }
 
@@ -186,8 +193,8 @@ export class SdkGeneratePrompts {
     log.error(serviceError.errorMessage);
   }
 
-  public srcDirNotZipped(sourceDirectory: DirectoryPath, problem: FileProblem) {
-    log.error(notZippedForUpload(sourceDirectory, problem.reason));
+  public specNotZipped(specDirectory: DirectoryPath, problem: FileProblem) {
+    log.error(notZippedForUpload(specDirectory, problem.reason));
   }
 
   public sdkNotUnzipped(problem: FileProblem) {

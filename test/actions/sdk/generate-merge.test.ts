@@ -152,7 +152,7 @@ describe('GenerateAction (sdk) — a regeneration merges', () => {
 
     expect((await execute(WITH_TESTS, { ...csharp, includeTests: true })).isSuccess()).to.be.true;
 
-    expect(generateSdk.lastCall.args[3]).to.be.true;
+    expect(generateSdk.lastCall.args[1].includeTests).to.be.true;
     expect(read('tests/Acme.Tests/BookTests.cs')).to.equal('public sealed class BookTests;\n');
     expect(read('Acme.slnx')).to.equal('<Solution with tests />');
     expect(read('src/Acme/Book.cs')).to.equal('// mine\npublic sealed class Book;\n');
@@ -160,7 +160,7 @@ describe('GenerateAction (sdk) — a regeneration merges', () => {
 
     expect((await execute(SDK, csharp)).isSuccess()).to.be.true;
 
-    expect(generateSdk.lastCall.args[3]).to.be.false;
+    expect(generateSdk.lastCall.args[1].includeTests).to.be.false;
     expect(fs.existsSync(at('tests/Acme.Tests/BookTests.cs'))).to.be.false;
     expect(fs.existsSync(at('global.json'))).to.be.false;
     expect(read('Acme.slnx')).to.equal('<Solution />');
@@ -356,7 +356,13 @@ describe('GenerateAction (sdk) — a regeneration merges', () => {
 
   it('gives the restore command when the directory cannot be put back either', async () => {
     await recorded();
-    sinon.stub(FileService.prototype, 'writeBytes').rejects(new Error('EACCES: permission denied'));
+    // Only the SDK directory refuses writes: the engine's answer is saved to a temp file by the same call.
+    const real = FileService.prototype.writeBytes;
+    sinon.stub(FileService.prototype, 'writeBytes').callsFake(function (this: FileService, file, content) {
+      return file.toString().startsWith(sdk().toString())
+        ? Promise.reject(new Error('EACCES: permission denied'))
+        : real.call(this, file, content);
+    });
     sinon.stub(GitContext.prototype, 'restore').resolves(err('EBUSY: resource busy'));
     sinon.stub(SdkGeneratePrompts.prototype, 'sdkNotWritten');
     const sdkNotRestored = sinon.stub(SdkGeneratePrompts.prototype, 'sdkNotRestored');

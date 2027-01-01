@@ -57,7 +57,8 @@ describe('SdkPublishAction', () => {
       gitInit = true,
       language = Language.PYTHON,
       includeTests = false,
-      publishTypes = [PublishType.PackagePublishing]
+      publishTypes = [PublishType.PackagePublishing],
+      profile = withoutPackageSettings
     } = {}
   ) =>
     new SdkPublishAction(new DirectoryPath(root), COMMAND_METADATA).execute(
@@ -72,7 +73,7 @@ describe('SdkPublishAction', () => {
       gitInit,
       ProfileId.tryCreate('profile')._unsafeUnwrap(),
       SemVersion.tryCreate('1.0.0')._unsafeUnwrap(),
-      withoutPackageSettings,
+      profile,
       dryRun,
       'summary',
       onPublishSdkError
@@ -238,7 +239,22 @@ describe('SdkPublishAction', () => {
 
     expect((await execute(true, { language: Language.CSHARP, includeTests: true })).isSuccess()).to.be.true;
 
-    expect(generateSdk.firstCall.args[3]).to.be.true;
+    expect(generateSdk.firstCall.args[1].includeTests).to.be.true;
+  });
+
+  it('generates with the package configuration its profile sets', async () => {
+    quietGeneration();
+    sinon.stub(SdkPublishPrompts.prototype, 'dryRunNotice');
+    sinon.stub(LauncherService.prototype, 'openDirectoryInEditorOrFileExplorer').resolves();
+    const packageConfiguration = { name: 'acme-sdk' };
+    const profile = {
+      ...withoutPackageSettings,
+      getPackageConfigurationDataForLanguage: () => packageConfiguration
+    } as unknown as PublishingProfile;
+
+    expect((await execute(true, { profile })).isSuccess()).to.be.true;
+
+    expect(generateSdk.firstCall.args[1].packageConfiguration).to.equal(packageConfiguration);
   });
 
   it('runs a dry run on the SDK directory the project names, not a throwaway one', async () => {

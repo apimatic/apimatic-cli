@@ -118,11 +118,19 @@ export class ProjectContext {
     return zipped.mapErr(({ reason }): SpecZipProblem => ({ kind: 'zipFailed', specDirectory, reason }));
   }
 
-  public async buildZip(
-    tempDirectory: DirectoryPath,
-    packageSettingsDirectory?: DirectoryPath
-  ): Promise<Result<FilePath, FileProblem>> {
-    return await this.zippedBuild(tempDirectory, false, packageSettingsDirectory);
+  /** What a generation uploads: the contents of `spec/`, holding what its links point to. */
+  public async specZipFollowingLinks(tempDirectory: DirectoryPath): Promise<Result<FilePath, FileProblem>> {
+    const staged = tempDirectory.join(SPEC_DIRECTORY_NAME);
+    try {
+      await this.fileService.copyDirectoryContentsFollowingLinks(this.specDirectory(), staged);
+    } catch (error) {
+      return err({ kind: 'zipFailed', reason: errorMessage(error) });
+    }
+    return await new TempContext(tempDirectory).zip(staged);
+  }
+
+  public async buildZip(tempDirectory: DirectoryPath): Promise<Result<FilePath, FileProblem>> {
+    return await this.zippedBuild(tempDirectory, false);
   }
 
   /** The service builds a portal's plugin from this upload, so it carries the resources that plugin ships. */
@@ -197,10 +205,9 @@ export class ProjectContext {
 
   private async zippedBuild(
     tempDirectory: DirectoryPath,
-    withResources: boolean,
-    packageSettingsDirectory?: DirectoryPath
+    withResources: boolean
   ): Promise<Result<FilePath, FileProblem>> {
-    const staged = await this.stagedBuild(tempDirectory, withResources, packageSettingsDirectory);
+    const staged = await this.stagedBuild(tempDirectory, withResources);
     if (staged.isErr()) {
       return err(staged.error);
     }
@@ -210,8 +217,7 @@ export class ProjectContext {
   // A copy that fails is reported as a zip that fails: either way, the build could not be packed.
   private async stagedBuild(
     tempDirectory: DirectoryPath,
-    withResources: boolean,
-    packageSettingsDirectory?: DirectoryPath
+    withResources: boolean
   ): Promise<Result<DirectoryPath, FileProblem>> {
     const staged = tempDirectory.join(SOURCE_DIRECTORY_NAME);
     const leftOut = withResources
@@ -220,10 +226,6 @@ export class ProjectContext {
     const excluded = leftOut.map((name) => new FileName(name));
     try {
       await this.fileService.copyDirectoryContentsFollowingLinks(this.source, staged, excluded);
-      if (packageSettingsDirectory) {
-        const packageSettings = staged.join('package-settings');
-        await this.fileService.copyDirectoryContentsFollowingLinks(packageSettingsDirectory, packageSettings);
-      }
       return ok(staged);
     } catch (error) {
       return err({ kind: 'zipFailed', reason: errorMessage(error) });
