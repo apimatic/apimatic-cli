@@ -1398,6 +1398,36 @@ const pagesAsking = (output: DirectoryPath) =>
     expect(page).to.match(/<img[^>]* src="\/api\/assets\/flow[^"]*\.png"/);
   });
 
+  // The page's folder holds a `flow.png` of its own, which Fumadocs would show in the place of the snippets'.
+  it("bundles an included file's images from that file's own folder, and by its own labels", () => {
+    const page = read('figures/index.html');
+    const shown = (alt: string) => {
+      const tag = page.match(/<img[^>]*>/g)?.find((each) => each.includes(`alt="${alt}"`));
+      const asset = /src="\/api\/(assets\/[^"]+)"/.exec(tag ?? '')?.[1];
+      expect(asset, alt).to.not.be.undefined;
+      return fs.readFileSync(path.join(output.toString(), asset!));
+    };
+    const source = (relative: string) => fs.readFileSync(path.join(built!.source.toString(), relative));
+
+    for (const alt of ['inline', 'as a tag', 'by reference', 'nested', 'a section']) {
+      expect(shown(`Snippet, ${alt}`).equals(source('content/_snippets/flow.png')), alt).to.be.true;
+    }
+    expect(shown('Snippet beside the page').equals(source('content/flow.png')), 'beside the page').to.be.true;
+    expect(shown('Label of the page').equals(source('static/images/diagram.png')), 'the label').to.be.true;
+  });
+
+  // An image our step writes inline after the include lands on the page's earlier text, at the place it has in its own file.
+  it("keeps the page's text in the Markdown twin when a snippet holds a reference-style image", () => {
+    const twin = read('figures.md').replaceAll('\r\n', '\n');
+
+    expect(twin).to.contain(
+      ' alt="How a calculation flows, at a set width" />\n\nThe steps, from beside this page: <img src="./flow.png"'
+    );
+    expect(twin).to.contain('\n\nText before the snippets.\n\n![Snippet, inline](');
+    expect(twin).to.contain('\n\n![Snippet, by reference](').and.contain('\n\n![Snippet, a section](');
+    expect(twin).to.contain('\n\nText after the snippets.\n\n');
+  });
+
   // Fumadocs swapped a bundled image for its import's name, `<img src="__img0" />` (fuma-nama/fumadocs#3662).
   it('keeps the images as written in the Markdown twins and llms-full.txt', () => {
     const full = read('llms-full.txt');

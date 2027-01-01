@@ -11,6 +11,7 @@ import { downloads } from './downloads.ts';
 import { generatedPagesReload } from './generated-pages-reload.ts';
 import { readBuildPaths, readPortalIdentity } from './portal-config.ts';
 import { prerenderPages } from './prerender-pages.ts';
+import { remarkIncludedImages } from './remark-included-images.ts';
 import { remarkJsxImages } from './remark-jsx-images.ts';
 import { remarkJsxStyles } from './remark-jsx-styles.ts';
 import { sharedJsonMagic } from './shared-json-magic.ts';
@@ -52,6 +53,7 @@ export default defineConfig(async ({ command, isPreview }) => {
             remarkPlugins: (plugins) => [
               remarkStaticOutputs,
               remarkImageReferences,
+              remarkIncludedImages,
               [remarkJsxImages, { publicDir }],
               remarkJsxStyles,
               ...plugins

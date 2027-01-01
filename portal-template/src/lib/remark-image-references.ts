@@ -9,9 +9,19 @@ interface MarkdownNode {
   children?: MarkdownNode[];
 }
 
+export interface RemarkProcessor {
+  data(): { fromMarkdownExtensions?: unknown[] };
+}
+
+/** Runs `transform` on each file as it is parsed, an included one too. */
+export function whenParsed<Tree>(processor: RemarkProcessor, transform: (tree: Tree) => void): void {
+  const data = processor.data();
+  data.fromMarkdownExtensions = [...(data.fromMarkdownExtensions ?? []), { transforms: [transform] }];
+}
+
 /** Writes `![alt][ref]` as `![alt](url)`, the only form Fumadocs' `remarkImage` imports. page.ts checks the same. */
-export function remarkImageReferences() {
-  return (tree: MarkdownNode) => {
+export function remarkImageReferences(this: RemarkProcessor) {
+  const writeInline = (tree: MarkdownNode) => {
     const definitions = new Map<string, MarkdownNode>();
     const define = (node: MarkdownNode) => {
       // The first definition of a label wins, as CommonMark reads them.
@@ -32,4 +42,6 @@ export function remarkImageReferences() {
     };
     inline(tree);
   };
+  // Before a file joins a page: a label is its own file's, and a page may include a part that leaves the definition out.
+  whenParsed(this, writeInline);
 }

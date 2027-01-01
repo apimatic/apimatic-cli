@@ -13,12 +13,8 @@ describe('the reference-style images of the content pages', () => {
     children?: Node[];
   }
 
-  /** A page's tree once the step has run, as `remarkImage` receives it. */
-  const transformed = (markdown: string): Node => {
-    const tree = remark().parse(markdown) as Node;
-    remarkImageReferences()(tree);
-    return tree;
-  };
+  /** A file's tree as the step leaves it once parsed, before a page that includes it takes it in. */
+  const transformed = (markdown: string): Node => remark().use(remarkImageReferences).parse(markdown) as Node;
 
   const all = (node: Node, type: string): Node[] => [
     ...(node.type === type ? [node] : []),

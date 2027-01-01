@@ -457,7 +457,9 @@ function reportMissingImages(images: MissingLoadedFile[], sourceDirectory: Direc
     log.error(underFile(page, lines, sourceDirectory));
   }
   const staticFolder = f.var(STATIC_FROM_ROOT);
-  const readFrom = `a path starting with ${f.var('/')} is read from ${staticFolder}, any other from the page's folder.`;
+  const readFrom =
+    `a path starting with ${f.var('/')} is read from ${staticFolder}, any other from the folder of the file ` +
+    `that shows the image.`;
   reportHints([images.some(({ missing }) => missing !== null) ? `${readFrom} ${CASE_SENTENCE}` : readFrom]);
 }
 
