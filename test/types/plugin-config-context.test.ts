@@ -547,7 +547,7 @@ describe('PluginConfigContext', () => {
       expect(writtenDocument().languages).to.deep.equal({ csharp: CSHARP_ENTRY, python: {} });
     });
 
-    // php, ruby and go were never the selection's to decide.
+    // ruby and go were never the selection's to decide.
     it('leaves a language a plugin cannot carry alone', async () => {
       withConfig({ languages: { ruby: CSHARP_ENTRY, go: {}, python: {} } });
 
@@ -584,7 +584,7 @@ describe('PluginConfigContext', () => {
       expect(state.recordedLanguages()).to.deep.equal([Language.CSHARP, Language.TYPESCRIPT, Language.PYTHON]);
     });
 
-    // php, ruby and go have no v4 renderer, so a plugin cannot carry them whatever the file
+    // ruby and go have no v4 renderer, so a plugin cannot carry them whatever the file
     // says. They are named rather than silently counted in.
     it('separates the languages a plugin cannot carry from the ones it can', async () => {
       withConfig({ languages: { csharp: CSHARP_ENTRY, ruby: CSHARP_ENTRY, go: {} } });

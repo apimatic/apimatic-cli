@@ -17,7 +17,8 @@ describe('the stability a language offers', () => {
     [Language.CSHARP]: [Stability.STABLE, Stability.BETA],
     [Language.TYPESCRIPT]: [Stability.STABLE, Stability.BETA],
     [Language.PYTHON]: [Stability.STABLE, Stability.BETA],
-    [Language.JAVA]: [Stability.BETA]
+    [Language.JAVA]: [Stability.BETA],
+    [Language.PHP]: [Stability.BETA]
   };
 
   it('offers each language the levels v4 renders it at', () => {
@@ -35,7 +36,9 @@ describe('the stability a language offers', () => {
 
   // The service refuses stable for a language v4 renders only at beta.
   it('defaults a beta-only language to beta', () => {
-    expect(defaultStability(Language.JAVA)).to.equal(Stability.BETA);
+    for (const language of [Language.JAVA, Language.PHP]) {
+      expect(defaultStability(language), language).to.equal(Stability.BETA);
+    }
   });
 
   // A language with no table entry is not generatable at all, so the fallback only has to be a
@@ -50,6 +53,7 @@ describe('the stability a language offers', () => {
 describe('a language checklist', () => {
   it('names a beta-only language as beta, and the rest by their names alone', () => {
     expect(languageChoiceLabel(Language.JAVA)).to.equal('Java (beta)');
+    expect(languageChoiceLabel(Language.PHP)).to.equal('PHP (beta)');
     expect([Language.CSHARP, Language.TYPESCRIPT, Language.PYTHON].map(languageChoiceLabel)).to.deep.equal([
       'C#',
       'TypeScript',
