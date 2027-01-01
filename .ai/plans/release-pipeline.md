@@ -179,6 +179,7 @@ the beta line. The CLI never fetches the URL; only editors use it.
 | `beta` | `dev` | merge commit | `x.y.z-beta.N` → `beta` |
 | `main` | `beta`; hotfix branches cut from `main` | merge commit | `x.y.z` → `latest` |
 | `1.x` | fix branches cut from `1.x` | merge commit | `1.x.y` → `release-1.x` |
+| `next` | 3.0 branches cut from `next`; `dev` | squash; `dev` arrives as a **merge commit** | nothing (7.7) |
 
 1. **A release branch takes only merge commits.** semantic-release reads every
    commit on the branch to choose the version and write the notes. A squash
@@ -695,6 +696,27 @@ It has no `test.yml` and no `pull-requests.yml`. Its lockfile resolves
 4. Fix branches cut from `1.x` → PR → merge commit → `1.5.1` on `release-1.x`.
 5. If 2.x needs the same fix, make it separately on a branch from `dev`
    (rule 5).
+
+### 7.7 The `next` line, until 3.0.0 ships
+
+CLI 3.0 has the CLI run each generation itself. That takes several pull
+requests that cannot ship one by one, and 2.x keeps releasing from `dev`
+meanwhile. So the work is collected on `next`, a branch cut from `dev`. It is
+the one exception to D9, and it ends on the day 3.0.0 is published.
+
+- **Work for 3.0:** branch from `next` → PR into `next` → **Squash and
+  merge**, titled as a PR into `dev` is. `Commit messages` lints the title and
+  `Tests` runs.
+- **Bringing `dev` in:** PR `dev → next` → **Create a merge commit**, so `next`
+  holds dev's commits and main's tags. A squash brings the content without
+  them, and the merge into `dev` on release day would then conflict.
+- **`next` publishes nothing.** `release.config.cjs` and `release.yml` do not
+  name it. They gain it when the first build worth installing exists.
+- **Ruleset (admin):** require a pull request; allow squash and merge commit;
+  the required checks of dev's ruleset; block force pushes and deletion.
+- **The end:** on release day `next` is merged into `dev` and deleted, and this
+  section, its row in section 4 and the `next` entries in the workflows go
+  with it.
 
 ## 8. Day to day
 

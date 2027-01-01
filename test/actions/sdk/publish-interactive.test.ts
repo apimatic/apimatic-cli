@@ -105,7 +105,7 @@ describe('SdkPublishInteractiveAction — the tests project', () => {
     expect((await publish(Language.CSHARP)).isSuccess()).to.be.true;
 
     expect(includeTests.calledOnce).to.be.true;
-    expect(generateSdk.firstCall.args[3]).to.be.true;
+    expect(generateSdk.firstCall.args[1].includeTests).to.be.true;
     expect(publishingSummary.firstCall.args[0]).to.contain('Tests:     generated with the SDK');
   });
 
@@ -114,7 +114,7 @@ describe('SdkPublishInteractiveAction — the tests project', () => {
 
     expect((await publish(Language.CSHARP)).isSuccess()).to.be.true;
 
-    expect(generateSdk.firstCall.args[3]).to.be.false;
+    expect(generateSdk.firstCall.args[1].includeTests).to.be.false;
     expect(publishingSummary.firstCall.args[0]).to.not.contain('Tests:');
   });
 
@@ -122,7 +122,7 @@ describe('SdkPublishInteractiveAction — the tests project', () => {
     expect((await publish(Language.PYTHON)).isSuccess()).to.be.true;
 
     expect(includeTests.called).to.be.false;
-    expect(generateSdk.firstCall.args[3]).to.be.false;
+    expect(generateSdk.firstCall.args[1].includeTests).to.be.false;
   });
 
   it('stops, generating nothing, when the question is cancelled', async () => {

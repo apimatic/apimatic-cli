@@ -2,6 +2,7 @@ import { expect } from 'chai';
 import { ConfigFinding } from '../../../src/types/apimatic-config/document';
 import {
   buildLanguageEntry,
+  declaredPackage,
   namesNone,
   PluginLanguages,
   withLanguage
@@ -159,6 +160,29 @@ describe('withLanguage', () => {
 
     expect(languages[Language.PYTHON]?.publishing?.package).to.deep.equal({ version: '1.2.3' });
     expect(languages[Language.CSHARP]).to.be.undefined;
+  });
+});
+
+describe('declaredPackage', () => {
+  it('answers the configuration and the version as the entry wrote them', () => {
+    const entry = { publishing: { packageConfiguration: CSHARP_CONFIGURATION, package: { version: '1.2.3' } } };
+
+    expect(declaredPackage(entry)).to.deep.equal({ configuration: CSHARP_CONFIGURATION, version: '1.2.3' });
+  });
+
+  it('judges neither value, which the engine checks', () => {
+    const entry = { publishing: { packageConfiguration: 'Acme.Payments.Sdk', package: { version: 2 } } };
+
+    expect(declaredPackage(entry)).to.deep.equal({ configuration: 'Acme.Payments.Sdk', version: 2 });
+  });
+
+  it('answers neither for an entry that declares none, or whose blocks are not objects', () => {
+    const neither = { configuration: undefined, version: undefined };
+
+    for (const entry of [undefined, {}, 'csharp', { publishing: {} }, { publishing: 'nuget' }]) {
+      expect(declaredPackage(entry)).to.deep.equal(neither);
+    }
+    expect(declaredPackage({ publishing: { package: '1.2.3' } })).to.deep.equal(neither);
   });
 });
 

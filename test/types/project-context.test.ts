@@ -7,6 +7,7 @@ import sinon from 'sinon';
 import { DirectoryPath } from '../../src/types/file/directoryPath';
 import { GENERATED, ProjectContext } from '../../src/types/project-context';
 import { Language } from '../../src/types/sdk/generate';
+import { linkDirectory } from '../helpers/directory-link';
 
 describe('ProjectContext', () => {
   let projectDirectory: string;
@@ -104,18 +105,37 @@ describe('ProjectContext', () => {
       expect(await project().specsExist()).to.be.true;
     });
 
-    it('zips src/ for the generators with the package settings and content/, leaving out static/', async () => {
+    it('zips src/ for the generators with content/, leaving out static/', async () => {
       write('src/spec/openapi.json', '{}');
       write('src/content/index.md', '# Home');
       write('src/static/images/logo.png', 'png');
-      const temp = new DirectoryPath(inProject('temp'));
-      const settings = new DirectoryPath(inProject('settings'));
-      write('settings/package.json', '{}');
 
-      const zip = (await project().buildZip(temp, settings))._unsafeUnwrap();
+      const zip = (await project().buildZip(new DirectoryPath(inProject('temp'))))._unsafeUnwrap();
 
       const entries = new AdmZip(zip.toString()).getEntries().map((entry) => entry.entryName);
-      expect(entries).to.have.members(['spec/openapi.json', 'content/index.md', 'package-settings/package.json']);
+      expect(entries).to.have.members(['spec/openapi.json', 'content/index.md']);
+    });
+
+    it('zips the contents of spec/ alone for a generation, with what a linked folder points to', async () => {
+      write('src/spec/openapi.json', '{}');
+      write('src/content/index.md', '# Home');
+      write('shared/book.json', '{}');
+      linkDirectory(inProject('src', 'spec', 'schemas'), inProject('shared'));
+
+      const zip = (await project().specZipFollowingLinks(new DirectoryPath(inProject('temp'))))._unsafeUnwrap();
+
+      const entries = new AdmZip(zip.toString()).getEntries().map((entry) => entry.entryName);
+      expect(entries).to.have.members(['openapi.json', 'schemas/book.json']);
+    });
+
+    it('reports a spec/ it cannot copy as a zip that failed', async () => {
+      write('src/spec/openapi.json', '{}');
+      linkDirectory(inProject('src', 'spec', 'schemas'), inProject('missing'));
+
+      const problem = (await project().specZipFollowingLinks(new DirectoryPath(inProject('temp'))))._unsafeUnwrapErr();
+
+      expect(problem.kind).to.equal('zipFailed');
+      expect(problem.reason).to.not.be.empty;
     });
 
     describe('plugin-resources/', () => {

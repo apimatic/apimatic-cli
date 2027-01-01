@@ -37,6 +37,12 @@ export class TempContext {
     await this.fileService.writeFile(tempFile, portalStream);
     return tempFile;
   }
+
+  public async saveBytes(content: Uint8Array): Promise<FilePath> {
+    const tempFile = freshFileIn(this.tempDirectory);
+    await this.fileService.writeBytes(tempFile, content);
+    return tempFile;
+  }
 }
 
 /** A file name nothing else in the directory has. */

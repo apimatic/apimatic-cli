@@ -11,7 +11,6 @@ import { SemVersion } from '../../types/publish/version.js';
 import { Language, Stability } from '../../types/sdk/generate.js';
 import { TestsChoice } from '../../types/sdk/tests-choice.js';
 import { PublishingProfile } from '../../types/publish/publishing-profile.js';
-import { PackageSettingsContext } from '../../types/package-settings-context.js';
 import { ProjectContext } from '../../types/project-context.js';
 import { ActionResult } from '../action-result.js';
 import { GenerateAction } from './generate.js';
@@ -52,15 +51,6 @@ export class SdkPublishAction {
     }
 
     const publishResult = await withDirPath(async (tempDirectory): Promise<ActionResult<PublishingInfo>> => {
-      const packageConfigurationData = publishingProfile.getPackageConfigurationDataForLanguage(language);
-      let packageSettingsDirectory: DirectoryPath | undefined;
-
-      if (packageConfigurationData) {
-        packageSettingsDirectory = tempDirectory.join('package-settings');
-        const packageSettingsContext = new PackageSettingsContext(packageSettingsDirectory);
-        await packageSettingsContext.writeConfiguration(packageConfigurationData, language);
-      }
-
       const sdkGenerateAction = new GenerateAction(this.configDir, this.commandMetadata);
       const sdkGenerationResult = await sdkGenerateAction.execute(
         project,
@@ -71,7 +61,7 @@ export class SdkPublishAction {
         force,
         canAsk,
         gitInit,
-        packageSettingsDirectory
+        publishingProfile.getPackageConfigurationDataForLanguage(language)
       );
       if (sdkGenerationResult.isActionRequired()) {
         this.prompts.conflictsNotPublished();

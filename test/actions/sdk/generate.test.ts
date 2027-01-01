@@ -10,6 +10,10 @@ import { CommandMetadata } from '../../../src/types/common/command-metadata.js';
 import { DirectoryPath } from '../../../src/types/file/directoryPath.js';
 import { FileProblem } from '../../../src/types/file/file-problem.js';
 import { ProjectContext } from '../../../src/types/project-context.js';
+import {
+  PackageConfigurationData,
+  PythonPackageConfiguration
+} from '../../../src/types/publish/package-settings-configuration.js';
 import { Language, Stability } from '../../../src/types/sdk/generate.js';
 import { TestsChoice } from '../../../src/types/sdk/tests-choice.js';
 import { TempContext } from '../../../src/types/temp-context.js';
@@ -22,6 +26,7 @@ describe('GenerateAction (sdk)', () => {
   let root: string;
   let generates: (files: Files) => Promise<void>;
   let generateSdk: sinon.SinonStub;
+  let uploaded: () => string[];
 
   const sdk = () => new DirectoryPath(path.join(root, 'sdk', 'python'));
   const at = (relative: string) => path.join(sdk().toString(), relative);
@@ -34,6 +39,7 @@ describe('GenerateAction (sdk)', () => {
       destination?: DirectoryPath;
       language?: Language;
       includeTests?: boolean;
+      profilePackageConfiguration?: PackageConfigurationData;
     } = {}
   ) => {
     await generates(GENERATED);
@@ -46,13 +52,14 @@ describe('GenerateAction (sdk)', () => {
       TestsChoice.for(language, options.includeTests ?? false),
       options.force ?? true,
       options.canAsk ?? false,
-      false
+      false,
+      options.profilePackageConfiguration
     );
   };
 
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'sdk-generate-'));
-    ({ generates, generateSdk } = stubSdkGeneration(root));
+    ({ generates, generateSdk, uploaded } = stubSdkGeneration(root));
     sinon.stub(SdkGeneratePrompts.prototype, 'sdkGenerated');
     sinon.stub(SdkGeneratePrompts.prototype, 'gitInitSteps');
   });
@@ -73,7 +80,7 @@ describe('GenerateAction (sdk)', () => {
 
     expect((await execute({ language: Language.CSHARP, includeTests: true })).isSuccess()).to.be.true;
 
-    expect(generateSdk.firstCall.args[3]).to.be.true;
+    expect(generateSdk.firstCall.args[1].includeTests).to.be.true;
     expect(testsNotAvailable.called).to.be.false;
   });
 
@@ -82,7 +89,7 @@ describe('GenerateAction (sdk)', () => {
 
     expect((await execute({ includeTests: true })).isSuccess()).to.be.true;
 
-    expect(generateSdk.firstCall.args[3]).to.be.false;
+    expect(generateSdk.firstCall.args[1].includeTests).to.be.false;
     expect(testsNotAvailable.firstCall.args[0]).to.equal(Language.PYTHON);
   });
 
@@ -91,7 +98,7 @@ describe('GenerateAction (sdk)', () => {
 
     expect((await execute()).isSuccess()).to.be.true;
 
-    expect(generateSdk.firstCall.args[3]).to.be.false;
+    expect(generateSdk.firstCall.args[1].includeTests).to.be.false;
     expect(testsNotAvailable.called).to.be.false;
   });
 
@@ -123,14 +130,95 @@ describe('GenerateAction (sdk)', () => {
     });
   }
 
-  it('reports a source directory it could not zip, without generating', async () => {
+  it('reports a spec directory it could not zip, without generating', async () => {
     const problem: FileProblem = { kind: 'zipFailed', reason: 'EACCES: permission denied' };
     sinon.stub(TempContext.prototype, 'zip').resolves(err(problem));
-    const srcDirNotZipped = sinon.stub(SdkGeneratePrompts.prototype, 'srcDirNotZipped');
+    const specNotZipped = sinon.stub(SdkGeneratePrompts.prototype, 'specNotZipped');
 
     expect((await execute()).isFailed()).to.be.true;
     expect(generateSdk.called).to.be.false;
-    expect(srcDirNotZipped.firstCall.args[1]).to.equal(problem);
+    expect(specNotZipped.firstCall.args[0].toString()).to.equal(path.join(root, 'src', 'spec'));
+    expect(specNotZipped.firstCall.args[1]).to.equal(problem);
+  });
+
+  describe('what the engine is sent', () => {
+    const packageConfiguration: PythonPackageConfiguration = {
+      name: 'acme-sdk',
+      description: null,
+      authors: [],
+      maintainers: [],
+      keywords: [],
+      classifiers: [],
+      urls: {}
+    };
+    const declaring = (python: object) =>
+      writeFiles(root, { 'src/apimatic.json': JSON.stringify({ languages: { python, csharp: {} } }) });
+
+    it('uploads the contents of spec/ alone', async () => {
+      writeFiles(root, {
+        'src/spec/schemas/book.json': '{}',
+        'src/content/index.md': '# Home',
+        'src/apimatic.json': '{}'
+      });
+
+      expect((await execute()).isSuccess()).to.be.true;
+
+      expect(uploaded()).to.have.members(['openapi.json', 'schemas/book.json']);
+    });
+
+    it('names the package configuration and the version apimatic.json declares for the language', async () => {
+      declaring({ publishing: { packageConfiguration, package: { version: '1.4.0' } } });
+
+      expect((await execute()).isSuccess()).to.be.true;
+
+      expect(generateSdk.firstCall.args[1]).to.deep.equal({
+        language: 'python',
+        includeTests: false,
+        packageConfiguration,
+        packageVersion: '1.4.0'
+      });
+    });
+
+    it('names neither for a language that declares none, or in a project with no apimatic.json', async () => {
+      declaring({ publishing: { packageConfiguration, package: { version: '1.4.0' } } });
+      expect((await execute({ language: Language.CSHARP })).isSuccess()).to.be.true;
+      fs.rmSync(path.join(root, 'src', 'apimatic.json'));
+      expect((await execute()).isSuccess()).to.be.true;
+
+      const none = { includeTests: false, packageConfiguration: undefined, packageVersion: undefined };
+      expect(generateSdk.firstCall.args[1]).to.deep.equal({ language: 'csharp', ...none });
+      expect(generateSdk.secondCall.args[1]).to.deep.equal({ language: 'python', ...none });
+    });
+
+    it('leaves a value of the wrong kind for the engine to refuse', async () => {
+      declaring({ publishing: { packageConfiguration: 'acme-sdk', package: { version: 2 } } });
+
+      expect((await execute()).isSuccess()).to.be.true;
+
+      expect(generateSdk.firstCall.args[1].packageConfiguration).to.equal('acme-sdk');
+      expect(generateSdk.firstCall.args[1].packageVersion).to.equal(2);
+    });
+
+    it('takes the package configuration of a publishing profile over the declared one, with the declared version', async () => {
+      declaring({ publishing: { packageConfiguration, package: { version: '1.4.0' } } });
+      const fromProfile = { ...packageConfiguration, name: 'acme-from-profile' };
+
+      expect((await execute({ profilePackageConfiguration: fromProfile })).isSuccess()).to.be.true;
+
+      expect(generateSdk.firstCall.args[1].packageConfiguration).to.equal(fromProfile);
+      expect(generateSdk.firstCall.args[1].packageVersion).to.equal('1.4.0');
+    });
+
+    it('stops before generating when apimatic.json cannot be read as JSON', async () => {
+      writeFiles(root, { 'src/apimatic.json': '{ "languages": ' });
+      const configNotUsable = sinon.stub(SdkGeneratePrompts.prototype, 'configNotUsable');
+
+      expect((await execute()).isFailed()).to.be.true;
+
+      expect(configNotUsable.firstCall.args[0]).to.equal('it is not valid JSON');
+      expect(configNotUsable.firstCall.args[1].toString()).to.equal(path.join(root, 'src', 'apimatic.json'));
+      expect(generateSdk.called).to.be.false;
+    });
   });
 
   it('reports a generated SDK it cannot expand, with the reason it could not', async () => {

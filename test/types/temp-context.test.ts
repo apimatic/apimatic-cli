@@ -31,4 +31,17 @@ describe('TempContext', () => {
       expect(problem.reason).to.not.be.empty;
     });
   });
+
+  describe('saveBytes', () => {
+    it('keeps an answer in a file of its own below the temp directory', async () => {
+      const temp = new TempContext(new DirectoryPath(inRoot('temp')));
+
+      const first = await temp.saveBytes(new Uint8Array([80, 75, 3, 4]));
+      const second = await temp.saveBytes(new Uint8Array([80, 75, 5, 6]));
+
+      expect(path.dirname(first.toString())).to.equal(inRoot('temp'));
+      expect([...fs.readFileSync(first.toString())]).to.deep.equal([80, 75, 3, 4]);
+      expect([...fs.readFileSync(second.toString())]).to.deep.equal([80, 75, 5, 6]);
+    });
+  });
 });

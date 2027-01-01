@@ -1,5 +1,10 @@
-import { SdkGenerationService } from '../../infrastructure/services/sdk-generation-service.js';
+import { SDK_ARCHIVE_NAME, SdkGenerationService } from '../../infrastructure/services/sdk-generation-service.js';
+import { findingClause } from '../../types/apimatic-config/document.js';
+import { declaredPackage, languagesOf } from '../../types/apimatic-config/languages-block.js';
 import { DirectoryPath } from '../../types/file/directoryPath.js';
+import { FileName } from '../../types/file/fileName.js';
+import { FilePath } from '../../types/file/filePath.js';
+import { PackageConfigurationData } from '../../types/publish/package-settings-configuration.js';
 import { ActionResult } from '../action-result.js';
 import { withDirPath } from '../../infrastructure/tmp-extensions.js';
 import { ConflictChoice, SdkGeneratePrompts, UnresolvedChoice } from '../../prompts/sdk/generate.js';
@@ -30,6 +35,8 @@ export class GenerateAction {
   /**
    * `canAsk` is whether a question may be put to the developer at all; `force` answers every question
    * without asking. `gitInit` makes the SDK directory a repository of its own when it is not one.
+   * `profilePackageConfiguration` is what a publishing profile sets for the package, and replaces
+   * what `apimatic.json` declares.
    */
   public readonly execute = async (
     project: ProjectContext,
@@ -40,7 +47,7 @@ export class GenerateAction {
     force: boolean,
     canAsk: boolean,
     gitInit: boolean,
-    packageSettingsDirectory?: DirectoryPath
+    profilePackageConfiguration?: PackageConfigurationData
   ): Promise<ActionResult> => {
     if (!isAvailableLanguage(language)) {
       this.prompts.languageNotAvailable(language);
@@ -60,6 +67,12 @@ export class GenerateAction {
       this.prompts.specDirectoryEmpty(sourceDirectory);
       return ActionResult.failed();
     }
+    const config = await project.config().read();
+    if (config.state === 'unparseable') {
+      this.prompts.configNotUsable(findingClause(config.findings), config.path);
+      return ActionResult.failed();
+    }
+    const declared = declaredPackage(config.state === 'parsed' ? languagesOf(config.document)[language] : undefined);
 
     const gitContext = new GitContext(sdk);
     const needsGit = gitInit || (await gitContext.hasGitDirectory());
@@ -153,9 +166,9 @@ export class GenerateAction {
 
     return await withDirPath(async (tempDirectory) => {
       const tempContext = new TempContext(tempDirectory);
-      const build = await project.buildZip(tempDirectory, packageSettingsDirectory);
-      if (build.isErr()) {
-        this.prompts.srcDirNotZipped(sourceDirectory, build.error);
+      const spec = await project.specZipFollowingLinks(tempDirectory);
+      if (spec.isErr()) {
+        this.prompts.specNotZipped(project.specDirectory(), spec.error);
         return ActionResult.failed();
       }
 
@@ -165,10 +178,13 @@ export class GenerateAction {
       }
       const response = await this.prompts.generateSdk(
         this.sdkGenerationService.generateSdk(
-          build.value,
-          language,
-          stability,
-          tests.generated(),
+          spec.value,
+          {
+            language,
+            includeTests: tests.generated(),
+            packageConfiguration: profilePackageConfiguration ?? declared.configuration,
+            packageVersion: declared.version
+          },
           this.configDir,
           this.commandMetadata,
           this.authKey
@@ -179,8 +195,10 @@ export class GenerateAction {
         return ActionResult.failed();
       }
 
-      const archive = await tempContext.save(response.value);
-      const generated = await tempContext.unzip(archive);
+      const outputs = await tempContext.unzip(await tempContext.saveBytes(response.value));
+      const generated = outputs.isErr()
+        ? outputs
+        : await tempContext.unzip(new FilePath(outputs.value, new FileName(SDK_ARCHIVE_NAME)));
       if (generated.isErr()) {
         this.prompts.sdkNotUnzipped(generated.error);
         return ActionResult.failed();

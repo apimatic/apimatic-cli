@@ -114,6 +114,22 @@ export function recordedPublishing(entry: unknown): RecordedPublishing {
   };
 }
 
+/** What an entry declares for its package, as written: the engine checks both values, so neither is judged here. */
+export interface DeclaredPackage {
+  configuration: unknown;
+  version: unknown;
+}
+
+export function declaredPackage(entry: unknown): DeclaredPackage {
+  const publishing = objectAt<PluginLanguageEntry<Language>>(entry, 'publishing');
+  const release = objectAt<LanguagePublishing<unknown>>(publishing, 'package');
+
+  return {
+    configuration: publishing['packageConfiguration' satisfies keyof LanguagePublishing<unknown>],
+    version: release['version' satisfies keyof PackageRelease]
+  };
+}
+
 // `T` only types `key`, so renaming a field fails to compile here instead of reading nothing.
 function objectAt<T>(value: unknown, key: keyof T & string): JsonObject {
   const found = isJsonObject(value) ? value[key] : undefined;
