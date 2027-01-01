@@ -155,7 +155,8 @@ const withMetadata = (
     ...plugin,
     pluginId: metadata.pluginId,
     pluginName: metadata.pluginName,
-    pluginVersion: metadata.pluginVersion,
+    // Nothing asks for the version, so one already in the file is the user's own.
+    pluginVersion: plugin.pluginVersion ?? metadata.pluginVersion,
     ...(!plugin.author && author && { author }),
     license: plugin.license ?? DEFAULT_PLUGIN_LICENSE
   });

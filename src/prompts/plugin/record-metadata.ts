@@ -1,41 +1,25 @@
 import { isCancel, log, text } from '@clack/prompts';
-import { Result } from 'neverthrow';
-import { ServiceError } from '../../infrastructure/service-error.js';
-import { SubscriptionInfo } from '../../types/api/account.js';
-import { PLUGIN_ID_PATTERN, PluginMetadata } from '../../types/plugin/plugin-config.js';
-import { SemVersion } from '../../types/publish/version.js';
+import { PLUGIN_ID_PATTERN, PluginNaming } from '../../types/plugin/plugin-config.js';
 import { format as f } from '../format.js';
-import { withSpinner } from '../prompt.js';
+import { explained } from '../prompt.js';
 import { APIMATIC_CONFIG_FILE_NAME } from '../../types/apimatic-config/document.js';
 
 /**
  * Which answer was missing, so a caller that abandons the run can say what it was waiting for
  * instead of naming whichever field happens to be asked first.
  */
-export type PluginMetadataResult = { metadata: PluginMetadata } | { cancelled: string };
+export type PluginNamingResult = { naming: PluginNaming } | { cancelled: string };
 
 export class PluginRecordMetadataPrompts {
   public metadataCancelled(reason: string) {
     log.warn(`${reason}. Exiting without generating a plugin.`);
   }
 
-  public spinnerAccountInfo(fn: Promise<Result<SubscriptionInfo, ServiceError>>) {
-    return withSpinner(
-      'Retrieving your subscription info',
-      'Subscription info retrieved',
-      'Subscription info retrieval failed',
-      fn
-    );
-  }
-
-  /**
-   * Required fields get a `placeholder` but no `defaultValue`, so an empty answer re-prompts.
-   * Optional ones get both, so Enter accepts the suggestion — the same split `quickstart` uses.
-   */
-  public async inputPluginMetadata(defaults: PluginMetadata): Promise<PluginMetadataResult> {
+  /** Both fields are required: each gets a `placeholder` but no `defaultValue`, so an empty answer re-prompts. */
+  public async inputPluginNaming(examples: PluginNaming): Promise<PluginNamingResult> {
     const pluginId = await text({
-      message: 'Enter an ID for your plugin:',
-      placeholder: defaults.pluginId,
+      message: explained('Enter an ID for your plugin:', 'Developers use this ID to install your plugin.'),
+      placeholder: examples.pluginId,
       validate: (value) => {
         if (!value) return 'Plugin ID is required.';
         if (!PLUGIN_ID_PATTERN.test(value))
@@ -46,25 +30,14 @@ export class PluginRecordMetadataPrompts {
 
     const pluginName = await text({
       message: 'Enter a name for your plugin:',
-      placeholder: defaults.pluginName,
+      placeholder: examples.pluginName,
       validate: (value) => {
         if (!value) return 'Plugin name is required.';
       }
     });
     if (isCancel(pluginName)) return { cancelled: 'A plugin name is required' };
 
-    const pluginVersion = await text({
-      message: 'Enter a version for your plugin:',
-      placeholder: `Provide a version or press Enter to use ${defaults.pluginVersion}.`,
-      defaultValue: defaults.pluginVersion,
-      validate: (value) => {
-        if (value && SemVersion.tryCreate(value).isErr())
-          return 'Please enter a valid version in the format major.minor.patch (e.g., 0.1.0).';
-      }
-    });
-    if (isCancel(pluginVersion)) return { cancelled: 'No plugin version was chosen' };
-
-    return { metadata: { pluginId, pluginName, pluginVersion } };
+    return { naming: { pluginId, pluginName } };
   }
 
   public accountInfoUnavailable() {

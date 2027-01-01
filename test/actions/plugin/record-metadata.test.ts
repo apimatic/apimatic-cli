@@ -17,11 +17,11 @@ import { CommandMetadata } from '../../../src/types/common/command-metadata.js';
 
 const COMMAND_METADATA: CommandMetadata = { commandName: 'plugin generate', shell: 'test' };
 
-// Kept deliberately different from SUGGESTED_DEFAULTS: if the two matched, an action that dropped
-// the answers and wrote its own suggestions would still satisfy every assertion below.
-const ANSWERS = { pluginId: 'bank-of-acme', pluginName: 'Bank of Acme', pluginVersion: '2.1.0' };
+// Kept deliberately different from EXAMPLES: if the two matched, an action that dropped
+// the answers and wrote its own examples would still satisfy every assertion below.
+const ANSWERS = { pluginId: 'bank-of-acme', pluginName: 'Bank of Acme' };
 
-const SUGGESTED_DEFAULTS = { pluginId: 'acme-payments', pluginName: 'Acme Payments', pluginVersion: '0.1.0' };
+const EXAMPLES = { pluginId: 'acme-payments', pluginName: 'Acme Payments' };
 
 const ACCOUNT = {
   FullName: 'Acme',
@@ -45,8 +45,6 @@ describe('PluginRecordMetadataAction', () => {
     sourceDirectory = path.join(tmpDirResult.path, 'some-project-folder', 'src');
     await fsExtra.ensureDir(sourceDirectory);
 
-    // The spinner would render to stdout; pass the underlying promise straight through.
-    sinon.stub(PluginRecordMetadataPrompts.prototype, 'spinnerAccountInfo').callsFake((fn) => fn);
     sinon.stub(ApiService.prototype, 'getAccountInfo').resolves(ok(ACCOUNT));
 
     action = new PluginRecordMetadataAction(new DirectoryPath(tmpDirResult.path), COMMAND_METADATA, 'auth-key');
@@ -59,16 +57,25 @@ describe('PluginRecordMetadataAction', () => {
 
   const answers = (overrides: Partial<typeof ANSWERS> = {}) =>
     sinon
-      .stub(PluginRecordMetadataPrompts.prototype, 'inputPluginMetadata')
-      .resolves({ metadata: { ...ANSWERS, ...overrides } });
+      .stub(PluginRecordMetadataPrompts.prototype, 'inputPluginNaming')
+      .resolves({ naming: { ...ANSWERS, ...overrides } });
 
-  it('writes the metadata and a default licence into the plugin block', async () => {
+  it('writes the answers, the starting version and a default licence into the plugin block', async () => {
     answers();
 
     const result = await execute();
 
     expect(result.isSuccess()).to.be.true;
-    expect(writtenPlugin()).to.include({ ...ANSWERS, license: 'MIT' });
+    expect(writtenPlugin()).to.include({ ...ANSWERS, pluginVersion: '0.1.0', license: 'MIT' });
+  });
+
+  it('keeps a version the file already holds', async () => {
+    await fsExtra.writeJson(configPath(), { plugin: { pluginVersion: '2.1.0' } });
+    answers();
+
+    await execute();
+
+    expect(writtenPlugin()).to.include({ ...ANSWERS, pluginVersion: '2.1.0' });
   });
 
   it('records the author from the account', async () => {
@@ -79,17 +86,17 @@ describe('PluginRecordMetadataAction', () => {
     expect(writtenPlugin().author).to.deep.equal({ name: 'Acme', email: 'developers@acme.com' });
   });
 
-  it('offers the hard-coded examples as the prompt defaults', async () => {
-    const inputPluginMetadata = answers();
+  it('offers the hard-coded examples as the prompt placeholders', async () => {
+    const inputPluginNaming = answers();
 
     await execute();
 
-    expect(inputPluginMetadata.firstCall.args[0]).to.deep.equal(SUGGESTED_DEFAULTS);
+    expect(inputPluginNaming.firstCall.args[0]).to.deep.equal(EXAMPLES);
   });
 
   it('cancels without writing anything when the user escapes the prompts', async () => {
     sinon
-      .stub(PluginRecordMetadataPrompts.prototype, 'inputPluginMetadata')
+      .stub(PluginRecordMetadataPrompts.prototype, 'inputPluginNaming')
       .resolves({ cancelled: 'A plugin ID is required' });
 
     const result = await execute();
@@ -101,13 +108,13 @@ describe('PluginRecordMetadataAction', () => {
   // The outro prints the result's message, so a reason left on it would be shown twice.
   it('names the missing answer once, in the warning', async () => {
     sinon
-      .stub(PluginRecordMetadataPrompts.prototype, 'inputPluginMetadata')
-      .resolves({ cancelled: 'No plugin version was chosen' });
+      .stub(PluginRecordMetadataPrompts.prototype, 'inputPluginNaming')
+      .resolves({ cancelled: 'A plugin name is required' });
     const metadataCancelled = sinon.stub(PluginRecordMetadataPrompts.prototype, 'metadataCancelled');
 
     const result = await execute();
 
-    expect(metadataCancelled.calledOnceWithExactly('No plugin version was chosen')).to.be.true;
+    expect(metadataCancelled.calledOnceWithExactly('A plugin name is required')).to.be.true;
     expect(result.isCancelled()).to.be.true;
     expect(result.getMessage()).to.equal(ActionResult.cancelled().getMessage());
   });
