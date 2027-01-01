@@ -38,11 +38,13 @@ export const LINKED_DEPENDENCIES = [
   'fumadocs-openapi',
   'fumadocs-ui',
   'lucide-react',
+  'parse5',
   'react',
   'react-dom',
   'rehype-raw',
   'remark',
   'shiki',
+  'style-to-js',
   'tailwindcss',
   'tslib',
   'vite',
@@ -72,6 +74,8 @@ export interface PortalProjectPaths {
   viteBinary: FilePath;
   /** The source's `content/`, which the project's copy stands in for; null where the source has none. */
   contentSource: DirectoryPath | null;
+  /** The source's `static/`, which the build copies into the site as it is; null where the source has none. */
+  staticSource: DirectoryPath | null;
 }
 
 /** `portal.config.json`, which the template reads as `BuildPaths`; a test holds the two to one shape. */
@@ -150,7 +154,8 @@ export class PortalProjectService {
     return ok({
       projectDirectory,
       viteBinary: new FilePath(viteDirectory.join('bin'), new FileName('vite.js')),
-      contentSource: source.contentDirectory
+      contentSource: source.contentDirectory,
+      staticSource: source.staticDirectory
     });
   }
 

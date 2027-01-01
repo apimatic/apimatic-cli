@@ -29,7 +29,7 @@ describe('PortalDevServerService', () => {
 
   const start = (viteBinary: FilePath) =>
     new PortalDevServerService().start(
-      { projectDirectory: new DirectoryPath(root), viteBinary, contentSource: null },
+      { projectDirectory: new DirectoryPath(root), viteBinary, contentSource: null, staticSource: null },
       port
     );
 

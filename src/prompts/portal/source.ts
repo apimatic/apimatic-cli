@@ -2,7 +2,7 @@ import { log } from '@clack/prompts';
 import { APIMATIC_CONFIG_FILE_NAME } from '../../types/apimatic-config/document.js';
 import { DirectoryPath } from '../../types/file/directoryPath.js';
 import { listedInProse } from '../../utils/string-utils.js';
-import { ContentNotices, NoTabsListed, UnreadInclude } from '../../types/portal/content-notices.js';
+import { ContentNotices, NoTabsListed, PageHtmlFileNotice, UnreadInclude } from '../../types/portal/content-notices.js';
 import { SCRIPTS_SETTING } from '../../types/portal/portal-config.js';
 import { API_REFERENCE_TOKEN, NAVIGATION_FILE_NAME, TabEntry } from '../../types/portal/portal-navigation.js';
 import {
@@ -500,6 +500,76 @@ export function reportHtmlNotices(notices: HtmlFileNotice[], sourceDirectory: Di
   reportHints(notices.map(htmlNoticeHint));
 }
 
+const REST_TAKEN = {
+  paragraph: 'the rest of its paragraph',
+  following: 'what follows it',
+  page: 'the rest of the page'
+};
+
+function pageHtmlSentence(notice: PageHtmlFileNotice): string {
+  switch (notice.kind) {
+    case 'script':
+      return notice.loadsFile
+        ? `${f.var('<script>')} is not supported. List it in ${f.var(SCRIPTS_SETTING)}.`
+        : `${f.var('<script>')} is not supported. ${SCRIPT_FIX}`;
+    case 'headTag':
+      return `${f.var('<' + notice.tag + '>')} is not supported.`;
+    case 'eventAttribute':
+      return `${f.var(notice.attribute)} is not supported. ${SCRIPT_FIX}`;
+    case 'refAttribute':
+      return `${f.var('ref')} is not an attribute of HTML, so the page leaves it out.`;
+    case 'invalidStyle': {
+      const written = f.var('style="' + notice.style + '"');
+      return `${written} is not valid CSS, so the page leaves it out.`;
+    }
+    case 'notClosed':
+      return `${f.var('<' + notice.tag + '>')} is not closed, so ${REST_TAKEN[notice.takes]} is read as part of it.`;
+    case 'notATag':
+      return `${f.var(notice.text)} is not a tag, so the page shows it as text.`;
+    case 'unknownLanguage': {
+      const written = f.var('language-' + notice.language);
+      return `${written} is not a language the portal highlights, so the block is shown as plain text.`;
+    }
+    case 'relativeAddress': {
+      const written = f.var(notice.attribute + '="' + notice.address + '"');
+      return `${written} is a relative address, and the build does not copy the file it names.`;
+    }
+  }
+}
+
+function pageHtmlHint(notice: PageHtmlFileNotice): string | null {
+  switch (notice.kind) {
+    case 'headTag':
+      return notice.tag === 'title' || notice.tag === 'meta'
+        ? `a page's title and description come from its front matter.`
+        : null;
+    case 'notClosed':
+      // Markdown is not read inside a block of HTML, where backticks would be shown as they are.
+      return notice.takes === 'following'
+        ? `inside a block of HTML, write ${f.var('&lt;')} for a ${f.var('<')} meant as text.`
+        : 'write a tag meant as text in backticks.';
+    case 'relativeAddress': {
+      const staticFolder = f.var(STATIC_FROM_ROOT);
+      return `write an image in Markdown syntax, or save the file in ${staticFolder} and write its address from the site's root.`;
+    }
+    case 'script':
+    case 'eventAttribute':
+    case 'refAttribute':
+    case 'invalidStyle':
+    case 'notATag':
+    case 'unknownLanguage':
+      return null;
+  }
+}
+
+export function reportPageHtmlNotices(notices: PageHtmlFileNotice[], sourceDirectory: DirectoryPath): void {
+  for (const [file, ofFile] of byFile(notices)) {
+    const lines = ofFile.map((notice) => `line ${notice.line}: ${pageHtmlSentence(notice)}`);
+    log.warn(underFile(file, lines, sourceDirectory));
+  }
+  reportHints(notices.map(pageHtmlHint));
+}
+
 export function reportShadowedFiles(shadowed: FileName[]): void {
   if (shadowed.length === 0) {
     return;
@@ -554,6 +624,7 @@ export function reportContentNotices(notices: ContentNotices, sourceDirectory: D
   reportSharedTabNames(notices.sharedTabNames, sourceDirectory);
   reportNoTabsListed(notices.noTabsListed, sourceDirectory);
   reportUnseenHomeTitle(notices.unseenHomeTitle, sourceDirectory);
+  reportPageHtmlNotices(notices.pageHtml, sourceDirectory);
 }
 
 /** Nothing names these root nodes and no `tabs` says they are no tab, so the choice is put once per build. */

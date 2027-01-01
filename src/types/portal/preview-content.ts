@@ -1,5 +1,6 @@
+import { isDeepStrictEqual } from 'node:util';
 import { FilePath } from '../file/filePath.js';
-import { ContentNotices, NoTabsListed } from './content-notices.js';
+import { ContentNotices, NoTabsListed, PageHtmlFileNotice } from './content-notices.js';
 import { isSameTabEntry } from './portal-navigation.js';
 import { SharedTabName, TabOwner } from './portal-tabs.js';
 
@@ -41,13 +42,20 @@ export class PreviewContent {
       ),
       sharedTabNames: whenAnyNew(current.sharedTabNames, previous.sharedTabNames, isSameSharedName),
       noTabsListed: whenNew(current.noTabsListed, previous.noTabsListed, isSameNoTabs),
-      unseenHomeTitle: whenNew(current.unseenHomeTitle, previous.unseenHomeTitle, isSameFile)
+      unseenHomeTitle: whenNew(current.unseenHomeTitle, previous.unseenHomeTitle, isSameFile),
+      pageHtml: whenAnyMore(current.pageHtml, previous.pageHtml, isSamePageHtml)
     };
   }
 }
 
 function whenAnyNew<T>(current: T[], previous: T[], isSame: (left: T, right: T) => boolean): T[] {
   return current.some((item) => !previous.some((earlier) => isSame(item, earlier))) ? current : [];
+}
+
+/** `current` when it holds more of an item than `previous` did, for items a save can add a second of with the same words. */
+function whenAnyMore<T>(current: T[], previous: T[], isSame: (left: T, right: T) => boolean): T[] {
+  const countIn = (items: T[], item: T) => items.filter((other) => isSame(item, other)).length;
+  return current.some((item) => countIn(current, item) > countIn(previous, item)) ? current : [];
 }
 
 function whenNew<T>(
@@ -60,6 +68,13 @@ function whenNew<T>(
 
 function isSameFile(left: FilePath | undefined, right: FilePath | undefined): boolean {
   return left === undefined || right === undefined ? left === right : left.isEqual(right);
+}
+
+// What a notice says, without where: its line moves with every line written above it.
+const saidBy = (notice: PageHtmlFileNotice) => ({ ...notice, file: undefined, line: undefined });
+
+function isSamePageHtml(left: PageHtmlFileNotice, right: PageHtmlFileNotice): boolean {
+  return left.file.isEqual(right.file) && isDeepStrictEqual(saidBy(left), saidBy(right));
 }
 
 function isSameNoTabs(left: NoTabsListed, right: NoTabsListed): boolean {

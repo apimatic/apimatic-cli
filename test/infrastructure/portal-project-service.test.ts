@@ -86,7 +86,8 @@ describe('PortalProjectService', () => {
       ignoredNavigationFiles: [],
       sharedTabNames: [],
       noTabsListed: undefined,
-      unseenHomeTitle: undefined
+      unseenHomeTitle: undefined,
+      pageHtml: []
     },
     ...overrides
   });

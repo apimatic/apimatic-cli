@@ -5,7 +5,7 @@ import { FileName } from '../../../src/types/file/fileName';
 import { FilePath } from '../../../src/types/file/filePath';
 import { ContentFile, ContentTree, ReadPage } from '../../../src/types/portal/content-tree';
 import { GeneratedPages } from '../../../src/types/portal/generated-pages';
-import { parsePage } from '../../../src/types/portal/page';
+import { parsePage, parseSnippet } from '../../../src/types/portal/page';
 import { PortalLanguages } from '../../../src/types/portal/portal-languages';
 
 // The tree is built in memory and every file handed over, so nothing here touches the disk.
@@ -179,6 +179,50 @@ describe('ContentTree', () => {
       ['Guides', ['home', 'folder']]
     ]);
     expect(relative(notices.ignoredNavigationFiles)).to.deep.equal(['content/Nav.json']);
+  });
+
+  it('says which page holds HTML the build does not show as written', async () => {
+    const navigationFiles = handed(
+      [inContent('nav.json'), JSON.stringify({ tabs: ['guides'], pages: ['index'] })],
+      [inContent('guides', 'nav.json'), JSON.stringify({ title: 'Guides' })]
+    );
+    const withHtml = await parsed(
+      [inContent('index.md'), '---\ntitle: Home\n---\n\n<script src="/js/a.js"></script>\n'],
+      [inContent('guides', 'intro.mdx'), '---\ntitle: Intro\n---\n\n<script src="/js/a.js"></script>\n']
+    );
+
+    const notices = tree
+      .check({ pages: withHtml, snippets: [], navigationFiles, missingImages: [] }, [], GENERATED)
+      ._unsafeUnwrap();
+
+    expect(notices.pageHtml).to.deep.equal([{ kind: 'script', line: 5, loadsFile: true, file: inContent('index.md') }]);
+  });
+
+  // One that no page includes is still being written, and the build never reads it.
+  it('says it of a snippet too, once a page includes the whole of it', async () => {
+    const navigationFiles = handed(
+      [inContent('nav.json'), JSON.stringify({ tabs: ['guides'], pages: ['index'] })],
+      [inContent('guides', 'nav.json'), JSON.stringify({ title: 'Guides' })]
+    );
+    const plain = await parsed(
+      [inContent('index.md'), '---\ntitle: Home\n---\n'],
+      [inContent('guides', 'intro.mdx'), '---\ntitle: Intro\n---\n']
+    );
+    const html = '<button onclick="start()">Start</button>\n';
+    const snippet = async (name: string, isIncluded: boolean) => {
+      const file = inContent('_snippets', name);
+      const read = await parseSnippet(html, file.name(), file.relativeTo(source));
+      return { file, contents: html, parsed: read, isIncluded };
+    };
+    const snippets = [await snippet('used.md', true), await snippet('draft.md', false)];
+
+    const notices = tree
+      .check({ pages: plain, snippets, navigationFiles, missingImages: [] }, [], GENERATED)
+      ._unsafeUnwrap();
+
+    expect(notices.pageHtml).to.deep.equal([
+      { kind: 'eventAttribute', line: 1, attribute: 'onclick', file: inContent('_snippets', 'used.md') }
+    ]);
   });
 
   // The shared-name warning describes the tabs, so it lists them as the tab bar shows them.

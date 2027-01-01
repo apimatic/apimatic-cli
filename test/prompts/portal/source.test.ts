@@ -8,6 +8,7 @@ import {
   reportHtmlNotices,
   reportLeftOutSpecs,
   reportNoTabsListed,
+  reportPageHtmlNotices,
   reportShadowedFiles,
   reportSharedTabNames,
   reportSourceProblem,
@@ -802,6 +803,133 @@ describe('reportHtmlNotices', () => {
   });
 });
 
+describe('reportPageHtmlNotices', () => {
+  const source = new DirectoryPath('project').join('src');
+  const guide = new FilePath(source.join('content').join('guides'), new FileName('intro.md'));
+  let warn: sinon.SinonStub;
+  let message: sinon.SinonStub;
+
+  beforeEach(() => {
+    warn = sinon.stub(log, 'warn');
+    message = sinon.stub(log, 'message');
+  });
+
+  afterEach(() => {
+    sinon.restore();
+  });
+
+  const printed = () =>
+    [...warn.getCalls(), ...message.getCalls()].flatMap((call) =>
+      stripVTControlCharacters(String(call.args[0])).split('\n')
+    );
+
+  it('lists what a page holds that the build leaves out under the page, a line each with what to do', () => {
+    const home = new FilePath(source.join('content'), new FileName('index.md'));
+    reportPageHtmlNotices(
+      [
+        { kind: 'headTag', line: 5, tag: 'title', file: guide },
+        { kind: 'headTag', line: 6, tag: 'link', file: guide },
+        { kind: 'script', line: 8, loadsFile: false, file: guide },
+        { kind: 'script', line: 9, loadsFile: true, file: guide },
+        { kind: 'eventAttribute', line: 11, attribute: 'onclick', file: guide },
+        { kind: 'headTag', line: 3, tag: 'meta', file: home }
+      ],
+      source
+    );
+
+    expect(warn.callCount).to.equal(2);
+    expect(printed()).to.deep.equal([
+      "'content/guides/intro.md'",
+      "  line 5: '<title>' is not supported.",
+      "  line 6: '<link>' is not supported.",
+      "  line 8: '<script>' is not supported. Put the code in a separate script file.",
+      "  line 9: '<script>' is not supported. List it in 'portal.scripts'.",
+      "  line 11: 'onclick' is not supported. Put the code in a separate script file.",
+      "'content/index.md'",
+      "  line 3: '<meta>' is not supported.",
+      "Hint: a page's title and description come from its front matter."
+    ]);
+  });
+
+  it('says how far a tag left open reaches, and how to write one meant as text', () => {
+    reportPageHtmlNotices(
+      [
+        { kind: 'notClosed', line: 7, tag: 'style', takes: 'paragraph', file: guide },
+        { kind: 'notClosed', line: 9, tag: 'details', takes: 'page', file: guide },
+        { kind: 'notClosed', line: 12, tag: 'id', takes: 'following', file: guide }
+      ],
+      source
+    );
+
+    expect(printed()).to.deep.equal([
+      "'content/guides/intro.md'",
+      "  line 7: '<style>' is not closed, so the rest of its paragraph is read as part of it.",
+      "  line 9: '<details>' is not closed, so the rest of the page is read as part of it.",
+      "  line 12: '<id>' is not closed, so what follows it is read as part of it.",
+      'Hint: write a tag meant as text in backticks.',
+      "Hint: inside a block of HTML, write '&lt;' for a '<' meant as text."
+    ]);
+  });
+
+  it('says a ref is left out', () => {
+    reportPageHtmlNotices([{ kind: 'refAttribute', line: 6, file: guide }], source);
+
+    expect(printed()).to.deep.equal([
+      "'content/guides/intro.md'",
+      "  line 6: 'ref' is not an attribute of HTML, so the page leaves it out."
+    ]);
+  });
+
+  it('says a style that is not CSS is left out, as it is written', () => {
+    reportPageHtmlNotices([{ kind: 'invalidStyle', line: 4, style: 'color', file: guide }], source);
+
+    expect(printed()).to.deep.equal([
+      "'content/guides/intro.md'",
+      `  line 4: 'style="color"' is not valid CSS, so the page leaves it out.`
+    ]);
+  });
+
+  it('says the file a relative address names is not copied, and how to write the address', () => {
+    reportPageHtmlNotices(
+      [
+        { kind: 'relativeAddress', line: 5, attribute: 'src', address: './pic.png', file: guide },
+        { kind: 'relativeAddress', line: 8, attribute: 'poster', address: 'first.png', file: guide }
+      ],
+      source
+    );
+
+    expect(printed()).to.deep.equal([
+      "'content/guides/intro.md'",
+      `  line 5: 'src="./pic.png"' is a relative address, and the build does not copy the file it names.`,
+      `  line 8: 'poster="first.png"' is a relative address, and the build does not copy the file it names.`,
+      "Hint: write an image in Markdown syntax, or save the file in 'src/static' and write its address from the site's root."
+    ]);
+  });
+
+  it('says text that is no tag is shown as text, and which language of a code block is not highlighted', () => {
+    reportPageHtmlNotices(
+      [
+        { kind: 'notATag', line: 4, text: '<String, Item>', file: guide },
+        { kind: 'unknownLanguage', line: 9, language: 'curl', file: guide }
+      ],
+      source
+    );
+
+    expect(printed()).to.deep.equal([
+      "'content/guides/intro.md'",
+      "  line 4: '<String, Item>' is not a tag, so the page shows it as text.",
+      "  line 9: 'language-curl' is not a language the portal highlights, so the block is shown as plain text."
+    ]);
+  });
+
+  it('says nothing without a notice', () => {
+    reportPageHtmlNotices([], source);
+
+    expect(warn.called).to.be.false;
+    expect(message.called).to.be.false;
+  });
+});
+
 describe('reportShadowedFiles', () => {
   let warn: sinon.SinonStub;
 
@@ -846,6 +974,7 @@ describe('reportContentNotices', () => {
           sharedTabNames: [],
           noTabsListed: undefined,
           unseenHomeTitle: undefined,
+          pageHtml: [],
           ...notices
         },
         source

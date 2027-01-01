@@ -7,7 +7,10 @@ import { SiteAddress } from '../../types/portal/config/site-address.js';
 import { Result } from 'neverthrow';
 import { format as f } from '../format.js';
 import { logTail, noteWrapped, withSpinner } from '../prompt.js';
-import { plural } from '../../utils/string-utils.js';
+import { listedInProse, plural } from '../../utils/string-utils.js';
+
+// One broken component stops every page that uses it, so a warning names the first few pages and errors of many.
+const NAMED_PAGES = 5;
 
 function describeSaveProblem(problem: PortalSaveProblem): string {
   switch (problem.kind) {
@@ -67,6 +70,22 @@ export class PortalGeneratePrompts {
       fn,
       { indicator: 'timer' }
     );
+  }
+
+  /** Such a build passes: a browser renders each page again, which one that only needs the browser gets through. */
+  public pagesNotRendered(pages: string[], errors: string[]) {
+    const rest = pages.length - NAMED_PAGES;
+    const named = pages.slice(0, NAMED_PAGES).map(f.var);
+    const names = listedInProse(rest > 0 ? [...named, `${rest} more`] : named);
+    const [subject, possessive, again, failing] =
+      pages.length === 1 ? ['the page is', 'its', 'it', 'it fails'] : ['these pages are', 'their', 'each', 'one fails'];
+    log.warn(
+      `The build could not render ${names}, so ${subject} published without ${possessive} content. ` +
+        `A reader's browser renders ${again} again, and shows an error in place of the portal if ${failing} there too.`
+    );
+    if (errors.length > 0) {
+      log.message(errors.slice(0, NAMED_PAGES).join('\n'));
+    }
   }
 
   public buildFailed(output: string, logPath: FilePath | null) {
